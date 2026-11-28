@@ -2356,6 +2356,125 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   white-space: nowrap;
 }
 
+.cv-chord-transition-chord {
+  padding: 0 1px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+
+.cv-chord-transition-chord:hover {
+  background: var(--cv-panel-hover);
+}
+
+/* Hovered chord: its diagram or notes. Fixed, so the dialog's overflow does not clip it. */
+.cv-chord-transition-preview {
+  position: fixed;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border: 1px solid var(--cv-panel-border);
+  border-radius: 6px;
+  background: var(--cv-panel-solid);
+  color: var(--cv-panel-fg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.cv-chord-transition-preview svg {
+  display: block;
+}
+
+.cv-chord-transition-preview svg.cv-chord-transition-preview-empty {
+  display: none;
+}
+
+.cv-chord-transition-preview-notes {
+  padding: 2px 4px;
+  font-size: 1rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The read-only chord dialog opened from a chord, above a dimming layer that closes it. */
+.cv-chord-transition-selector-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.cv-chord-transition-modal .cv-transition-chordsel.chordSelector {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 4;
+  width: min(92vw, 520px);
+  min-width: 0;
+  max-height: min(86vh, 520px);
+  overflow: auto;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  padding: 30px 10px 10px;
+  border: 1px solid var(--cv-panel-border);
+  border-radius: 10px;
+  background: var(--cv-panel-solid);
+  color: var(--cv-panel-fg);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34);
+  text-align: left;
+  touch-action: manipulation;
+}
+
+.cv-transition-chordsel select,
+.cv-transition-chordsel input[type="text"],
+.cv-transition-chordsel input[type="button"] {
+  background: var(--cv-panel-bg);
+  color: var(--cv-panel-fg);
+  border: 1px solid var(--cv-panel-border);
+}
+
+.cv-transition-chordsel canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--cv-panel-solid);
+}
+
+/* Fully specified: the client view's generic dialog button look must not reach it. */
+.cv-chord-transition-modal .cv-transition-chordsel .cv-transition-chordsel-close {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  min-width: 0;
+  height: 28px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font-size: 24px;
+  line-height: 1;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+.cv-chord-transition-modal .cv-transition-chordsel .cv-transition-chordsel-close:hover {
+  background: var(--cv-panel-hover);
+  opacity: 1;
+}
+
 .cv-chord-transition-source {
   font-size: 0.8em;
 }

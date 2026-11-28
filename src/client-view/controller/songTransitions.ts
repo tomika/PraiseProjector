@@ -98,12 +98,6 @@ function songEndpoint(doc: ChordProDocument, display: Display, first: boolean, h
   return chord ? { key, chord } : null;
 }
 
-export function localizeTransitionChord(chord: string, noteSystem: NoteSystemCode): string {
-  if (noteSystem === "S") return chord;
-  const note = (value: string) => value.replace(/^Bb|^B/, (prefix) => (prefix === "Bb" ? "B" : "H"));
-  return note(chord.replace(/\/([A-G][b#]?)$/, (_, bass: string) => "/" + note(bass)));
-}
-
 export function localizeTransitionKey(name: string, noteSystem: NoteSystemCode): string {
   const key = standard.getKey(name);
   return key ? new Key(getChordSystem(noteSystem), key.signature, key.scaleType).name : name;

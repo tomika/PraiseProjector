@@ -1,18 +1,86 @@
-import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
+import { chordNoteNames } from "../../../chordpro/chord-note-names";
 import { getChordSystem } from "../../../chordpro/chordpro_base";
 import { playPianoChordSequence } from "../../../chordpro/midi";
-import type { TransitionRecommendation } from "../../../chordpro/transition-instruction";
+import type { NoteSystemCode } from "../../../chordpro/note_system";
+import { localizeTransitionChord, type TransitionRecommendation } from "../../../chordpro/transition-instruction";
 import { CHORD_TRANSITION_STYLES, type ChordTransitionStyle } from "../../../common/chord-transition-settings";
+import { UnicodeSymbol } from "../../../common/symbols";
 import { isAppModalOpen } from "../../hardware-input/modalGuard";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
-import { localizeTransitionChord, localizeTransitionKey, type SongTransitionDialog } from "../controller/songTransitions";
+import type { ChordBoxKind } from "../controller/ClientViewStore";
+import { localizeTransitionKey, type SongTransitionDialog } from "../controller/songTransitions";
 import { icon } from "./assets";
+import {
+  attachTransitionChordSelector,
+  closeTransitionChordDialog,
+  drawTransitionChordDiagram,
+  showTransitionChordDialog,
+} from "./transitionChordTools";
 
 const STYLE_ICONS = {
   pop: "transition-electric-guitar.svg",
   cadential: "transition-harp.svg",
 } satisfies Record<ChordTransitionStyle, string>;
+
+const POPUP_GAP = 6;
+const VIEWPORT_MARGIN = 4;
+
+interface ChordPreview {
+  chord: string;
+  anchor: DOMRect;
+}
+
+const noteLabel = (note: string) => note.charAt(0) + note.slice(1).replace(/b/g, UnicodeSymbol.flat).replace(/#/g, UnicodeSymbol.sharp);
+
+/**
+ * A hovered chord's diagram as selected for the song's chord boxes, or its
+ * notes when neither the guitar nor the piano diagram is selected (or the
+ * chord has no diagram). Placed below the chord, or above it near the bottom.
+ */
+function ChordPreviewPopup({
+  preview,
+  boxType,
+  noteSystem,
+  dark,
+}: {
+  preview: ChordPreview;
+  boxType: ChordBoxKind;
+  noteSystem: NoteSystemCode;
+  dark: boolean;
+}) {
+  const popup = useRef<HTMLDivElement>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  const diagramType = boxType === "GUITAR" || boxType === "PIANO" ? boxType : null;
+  const [diagramDrawn, setDiagramDrawn] = useState(!!diagramType);
+  const { chord, anchor } = preview;
+
+  useLayoutEffect(() => {
+    if (diagramType && svg.current) setDiagramDrawn(drawTransitionChordDiagram(diagramType, chord, noteSystem, svg.current, dark));
+  }, [chord, dark, diagramType, noteSystem]);
+
+  useLayoutEffect(() => {
+    const element = popup.current;
+    if (!element) return;
+    const { width, height } = element.getBoundingClientRect();
+    let top = anchor.bottom + POPUP_GAP;
+    if (top + height > window.innerHeight - VIEWPORT_MARGIN) top = Math.max(VIEWPORT_MARGIN, anchor.top - height - POPUP_GAP);
+    const left = Math.min(Math.max(VIEWPORT_MARGIN, anchor.left + anchor.width / 2 - width / 2), window.innerWidth - width - VIEWPORT_MARGIN);
+    element.style.left = `${left}px`;
+    element.style.top = `${top}px`;
+    element.style.visibility = "visible";
+  }, [anchor, diagramDrawn]);
+
+  const notes = diagramType && diagramDrawn ? null : chordNoteNames(getChordSystem(noteSystem), localizeTransitionChord(chord, noteSystem));
+  return (
+    <div ref={popup} className="cv-chord-transition-preview" aria-hidden="true">
+      {diagramType && <svg ref={svg} className={diagramDrawn ? undefined : "cv-chord-transition-preview-empty"} />}
+      {notes && <span className="cv-chord-transition-preview-notes">{notes.map(noteLabel).join(" – ")}</span>}
+      {!notes && !(diagramType && diagramDrawn) && <span className="cv-chord-transition-preview-notes">?</span>}
+    </div>
+  );
+}
 
 export function ChordTransitionDialog({
   dialog,
@@ -22,10 +90,13 @@ export function ChordTransitionDialog({
   stopPlayback: MutableRefObject<(() => void) | null>;
 }) {
   const store = useClientViewStore();
-  const { displaySettings } = useClientViewState();
+  const { displaySettings, isDark } = useClientViewState();
   const { t } = useLocalization();
   const modal = useRef<HTMLDialogElement>(null);
+  const selectorSlot = useRef<HTMLDivElement>(null);
   const timedOut = useRef(false);
+  const [preview, setPreview] = useState<ChordPreview | null>(null);
+  const [chordDialogOpen, setChordDialogOpen] = useState(false);
   // Any touch, click or key inside the dialog keeps it open: the countdown stops for good.
   const [held, setHeld] = useState(false);
   const [playing, setPlaying] = useState<TransitionRecommendation | null>(null);
@@ -53,6 +124,11 @@ export function ChordTransitionDialog({
   }, [stopPlayback, store]);
 
   useEffect(() => {
+    const slot = selectorSlot.current;
+    return slot ? attachTransitionChordSelector(slot) : undefined;
+  }, []);
+
+  useEffect(() => {
     if (!durationMs || held) return;
     const timer = setTimeout(() => {
       timedOut.current = true;
@@ -69,6 +145,8 @@ export function ChordTransitionDialog({
   };
 
   const changeStyle = (style: ChordTransitionStyle) => {
+    // The hovered chord's row may be replaced, and a removed button sends no pointerleave.
+    setPreview(null);
     store.toggleChordTransitionStyle(style);
     if (playing) {
       stopPlayback.current?.();
@@ -107,6 +185,13 @@ export function ChordTransitionDialog({
     });
   };
 
+  const openChord = (chord: string) => {
+    setHeld(true);
+    setPreview(null);
+    showTransitionChordDialog(chord, noteSystem, isDark, () => setChordDialogOpen(false));
+    setChordDialogOpen(true);
+  };
+
   const save = async (recommendation: TransitionRecommendation) => {
     setSaving(true);
     setError(null);
@@ -138,10 +223,12 @@ export function ChordTransitionDialog({
       }}
       onCancel={(event) => {
         event.preventDefault();
-        store.dismissChordTransition();
+        // Esc closes the chord dialog first, then the transition dialog.
+        if (chordDialogOpen) closeTransitionChordDialog();
+        else store.dismissChordTransition();
       }}
     >
-      <div className="cv-chord-transition-content">
+      <div className="cv-chord-transition-content" onScroll={() => setPreview(null)}>
         <header className="cv-chord-transition-header">
           <h2 id="cv-chord-transition-title">{t("ChordTransitionsTitle")}</h2>
           <div id="cv-chord-transition-keys" className="cv-chord-transition-keys" title={keyRange}>
@@ -174,7 +261,7 @@ export function ChordTransitionDialog({
         <ul className="cv-chord-transition-list">
           {dialog.recommendations.map((recommendation) => (
             <li key={recommendation.chords.join(" ")} className="cv-chord-transition-row">
-              <button type="button" className="cv-chord-transition-recommendation" onClick={() => setHeld(true)}>
+              <div className="cv-chord-transition-recommendation">
                 <span className="cv-chord-transition-chords">
                   {recommendation.chords.map((chord, index) => (
                     <span
@@ -188,7 +275,18 @@ export function ChordTransitionDialog({
                       }
                     >
                       {index > 0 && <span className="cv-chord-transition-arrow">→</span>}
-                      {localizeTransitionChord(chord, noteSystem)}
+                      <button
+                        type="button"
+                        className="cv-chord-transition-chord"
+                        onPointerEnter={(event) => {
+                          if (event.pointerType === "mouse" && !chordDialogOpen)
+                            setPreview({ chord, anchor: event.currentTarget.getBoundingClientRect() });
+                        }}
+                        onPointerLeave={() => setPreview(null)}
+                        onClick={() => openChord(chord)}
+                      >
+                        {localizeTransitionChord(chord, noteSystem)}
+                      </button>
                     </span>
                   ))}
                 </span>
@@ -206,7 +304,7 @@ export function ChordTransitionDialog({
                     </span>
                   ))}
                 </span>
-              </button>
+              </div>
               <button
                 type="button"
                 className="cv-chord-transition-action"
@@ -262,6 +360,18 @@ export function ChordTransitionDialog({
           <div />
         </div>
       )}
+      {preview && (
+        <ChordPreviewPopup
+          key={`${preview.chord}@${preview.anchor.left},${preview.anchor.top}`}
+          preview={preview}
+          boxType={displaySettings.chordBoxType}
+          noteSystem={noteSystem}
+          dark={isDark}
+        />
+      )}
+      {/* A tap outside the read-only chord dialog closes only that dialog. */}
+      {chordDialogOpen && <div className="cv-chord-transition-selector-overlay" onClick={() => closeTransitionChordDialog()} />}
+      <div ref={selectorSlot} />
     </dialog>
   );
 }
