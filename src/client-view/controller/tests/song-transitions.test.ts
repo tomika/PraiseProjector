@@ -201,6 +201,27 @@ test("locally saved instructions survive host echoes and can be edited while the
   assert.deepEqual(f.fake.callsTo("display.setInstructions"), []);
 });
 
+test("no transition popup while every chord display is off, and turning chords off closes it", async (t) => {
+  const f = await createStoreFixture({
+    config: { entryMode: "embedded" },
+    settings: { clientViewChordTransitions: settings },
+    display: before,
+    playlist,
+  });
+  t.after(f.dispose);
+  f.store.setDisplaySetting("chordBoxType", "NO_CHORDS");
+  f.fake.emitDisplay(after);
+  await tick();
+  assert.equal(f.state().transitionDialog, null);
+
+  f.store.setDisplaySetting("chordBoxType", "");
+  f.fake.emitDisplay(before);
+  await tick();
+  assert.ok(f.state().transitionDialog);
+  f.store.setDisplaySetting("chordBoxType", "NO_CHORDS");
+  assert.equal(f.state().transitionDialog, null);
+});
+
 test("existing dialogs and the first frame of a followed session do not start a transition popup", async (t) => {
   const f = await createStoreFixture({
     config: { entryMode: "embedded" },

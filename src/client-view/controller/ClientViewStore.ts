@@ -419,6 +419,11 @@ export function clientModalOpen(state: ClientViewState): boolean {
   );
 }
 
+/** Every chord display is off (the NO_CHORDS chord-box mode), so chord transitions are not offered. */
+export function chordsHidden(state: ClientViewState): boolean {
+  return state.displaySettings.chordBoxType === "NO_CHORDS";
+}
+
 // ── mode-derived UI selectors ────────────────────────────────────────────────
 // The UI layers gate affordances off these named intents rather than branching on
 // `state.mode` directly, so the mode → intent mapping lives in exactly one place
@@ -628,7 +633,7 @@ export class ClientViewStore {
     this.state = { ...this.state, ...patch };
     if (patch.display) this.trackSongTransition(previous);
     const dialog = this.state.transitionDialog;
-    if (dialog && (clientModalOpen(this.state) || (dialog.saved && this.state.showInstructions))) {
+    if (dialog && (clientModalOpen(this.state) || chordsHidden(this.state) || (dialog.saved && this.state.showInstructions))) {
       this.state = { ...this.state, transitionDialog: null };
     }
     for (const listener of [...this.listeners]) listener();
@@ -1777,6 +1782,7 @@ export class ClientViewStore {
       startsFollowing ||
       !this.startupSelectionSettled ||
       clientModalOpen(this.state) ||
+      chordsHidden(this.state) ||
       !settings.enabled ||
       !pair.from ||
       !pair.to ||
