@@ -1,6 +1,14 @@
 import type { ChordTransitionPlacement, ChordTransitionStyle } from "../common/chord-transition-settings";
+import type { NoteSystemCode } from "./note_system";
 
 export const TRANSITION_INSTRUCTION_PREFIX = "♪⌒♪";
+
+/** Transition chords are saved with standard (English) note names; this spells one in the given note system. */
+export function localizeTransitionChord(chord: string, noteSystem: NoteSystemCode): string {
+  if (noteSystem === "S") return chord;
+  const note = (value: string) => value.replace(/^Bb|^B/, (prefix) => (prefix === "Bb" ? "B" : "H"));
+  return note(chord.replace(/\/([A-G][b#]?)$/, (_, bass: string) => "/" + note(bass)));
+}
 
 export interface TransitionSongPair {
   from: string;

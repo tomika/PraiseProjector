@@ -97,6 +97,8 @@ export interface LayoutOccurrence {
   readonly blockTextInset?: number;
   /** Comment blocks: height of the text line (and its chip); a larger comment font grows it. */
   readonly blockTextHeight?: number;
+  /** Comment blocks with inline chords (transition comments): their runs, x from the block's left edge, inset included. */
+  readonly blockRuns?: readonly LayoutGridRun[];
 }
 
 export interface LayoutGridRun {
@@ -133,6 +135,34 @@ function resultMap(measurer: TextMeasurer, requests: readonly MeasurementRequest
   return new Map(measurer.measure(requests).map((result) => [result.id, result.size] as const));
 }
 
+/** Raw text (caret scaling) and chord-token measurements of grid-style runs. */
+function runMeasurementRequests(
+  requests: MeasurementRequest[],
+  plan: DisplayPlan,
+  occurrence: DisplayOccurrence,
+  textFont: string,
+  chordFont: string
+) {
+  for (const run of occurrence.gridRuns) {
+    const rawFont = run.kind === "text" ? textFont : chordFont;
+    segmentVisualUnits(run.text).forEach((unit, index) =>
+      requests.push({ id: `${run.id}:raw:${index}`, text: unit.text, role: "lyric", font: rawFont })
+    );
+    if (run.kind === "chord")
+      run.visual.tokens.forEach((token, index) =>
+        requests.push({
+          id: `${run.id}:token:${index}`,
+          text: token.text,
+          role: token.role,
+          font: chordFont,
+          chordFormat: plan.chordFormat,
+          noteSystemCode: plan.noteSystemCode,
+          key: plan.key,
+        })
+      );
+  }
+}
+
 function measurementRequests(plan: DisplayPlan): MeasurementRequest[] {
   const requests: MeasurementRequest[] = [];
   for (const meta of plan.meta) requests.push({ id: `${meta.id}:text`, text: meta.text, role: "lyric", font: meta.font });
@@ -158,32 +188,18 @@ function measurementRequests(plan: DisplayPlan): MeasurementRequest[] {
           })
         );
     } else if (occurrence.kind === "grid") {
-      for (const run of occurrence.gridRuns) {
-        const rawFont = run.kind === "text" ? occurrence.style.font : plan.display.chordFont;
-        segmentVisualUnits(run.text).forEach((unit, index) =>
-          requests.push({ id: `${run.id}:raw:${index}`, text: unit.text, role: "lyric", font: rawFont })
-        );
-        if (run.kind === "chord")
-          run.visual.tokens.forEach((token, index) =>
-            requests.push({
-              id: `${run.id}:token:${index}`,
-              text: token.text,
-              role: token.role,
-              font: plan.display.chordFont,
-              chordFormat: plan.chordFormat,
-              noteSystemCode: plan.noteSystemCode,
-              key: plan.key,
-            })
-          );
-      }
+      runMeasurementRequests(requests, plan, occurrence, occurrence.style.font, plan.display.chordFont);
     } else if (occurrence.kind === "comment") {
-      for (const unit of segmentVisualUnits(occurrence.text))
-        requests.push({
-          id: `${occurrence.id}:comment:u${unit.sourceStart}-${unit.sourceEnd}`,
-          text: unit.text,
-          role: "lyric",
-          font: occurrence.style.font,
-        });
+      // A transition comment's chords keep the comment's font and colour.
+      if (occurrence.gridRuns.length) runMeasurementRequests(requests, plan, occurrence, occurrence.style.font, occurrence.style.font);
+      else
+        for (const unit of segmentVisualUnits(occurrence.text))
+          requests.push({
+            id: `${occurrence.id}:comment:u${unit.sourceStart}-${unit.sourceEnd}`,
+            text: unit.text,
+            role: "lyric",
+            font: occurrence.style.font,
+          });
     } else if (occurrence.kind !== "abc") {
       requests.push({ id: `${occurrence.id}:block`, text: occurrence.text, role: "lyric", font: occurrence.style.font });
     }
@@ -404,7 +420,21 @@ function layoutGrid(plan: DisplayPlan, occurrence: DisplayOccurrence, measured: 
   return { width: x, height, runs, caretStops };
 }
 
-function layoutComment(occurrence: DisplayOccurrence, measured: ReadonlyMap<string, { width: number; height: number }>, inset: number) {
+function layoutComment(
+  plan: DisplayPlan,
+  occurrence: DisplayOccurrence,
+  measured: ReadonlyMap<string, { width: number; height: number }>,
+  inset: number
+): { width: number; height: number; caretStops: RowCaretStop[]; runs?: LayoutGridRun[] } {
+  if (occurrence.gridRuns.length) {
+    const runs = layoutGrid(plan, occurrence, measured);
+    return {
+      width: runs.width + 2 * inset,
+      height: runs.height,
+      caretStops: runs.caretStops.map((stop) => ({ ...stop, pos: stop.pos + inset })),
+      runs: runs.runs.map((run) => ({ ...run, x: run.x + inset })),
+    };
+  }
   const caretStops: RowCaretStop[] = [];
   let width = inset;
   let height = 0;
@@ -472,7 +502,7 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
     // A comment's background hugs its text (the canvas painted it per glyph)
     // with a small inset, instead of banding the whole content column.
     const commentInset = occurrence.kind === "comment" ? commentChipInset(plan.display) : 0;
-    const comment = occurrence.kind === "comment" ? layoutComment(occurrence, measured, commentInset) : undefined;
+    const comment = occurrence.kind === "comment" ? layoutComment(plan, occurrence, measured, commentInset) : undefined;
     const blockSize = grid ?? comment ?? measured.get(`${occurrence.id}:block`) ?? { width: 0, height: 0 };
     const extraCommentHeight = occurrence.kind === "comment" ? plan.display.chordLineHeight / 2 : 0;
     const textHeight = Math.max(plan.display.lyricsLineHeight, blockSize.height);
@@ -492,7 +522,13 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
       tagSeparation,
       ...(grid ? { grid } : {}),
       ...(comment
-        ? { blockCaretStops: comment.caretStops, blockTextTop: extraCommentHeight / 2, blockTextInset: commentInset, blockTextHeight: textHeight }
+        ? {
+            blockCaretStops: comment.caretStops,
+            blockTextTop: extraCommentHeight / 2,
+            blockTextInset: commentInset,
+            blockTextHeight: textHeight,
+            ...(comment.runs ? { blockRuns: comment.runs } : {}),
+          }
         : {}),
       blockWidth,
       blockHeight,

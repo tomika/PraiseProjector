@@ -15,7 +15,12 @@ import {
   fixChordProText,
 } from "../chordpro_base";
 import { Instructions, lazyAbcExpansion, type InstructionItem } from "../chordpro_instructions";
-import { parseTransitionInstruction, transitionInstructionLabel } from "../transition-instruction";
+import {
+  localizeTransitionChord,
+  parseTransitionInstruction,
+  transitionInstructionLabel,
+  type TransitionInstruction,
+} from "../transition-instruction";
 import type { ChordProDirectiveStyles, ChordProDisplayProperties } from "../chordpro_styles";
 import { buildChordVisualModel, CHORDFORMAT_NOCHORDS, CHORDFORMAT_NOSECTIONDUP, CHORDFORMAT_SIMPLIFIED, type ChordVisualModel } from "./chord-visual";
 import {
@@ -148,6 +153,7 @@ export interface DisplayOccurrence {
   /** Editing only: a comment naming a section from inside another section, which is never an instruction. */
   readonly misplacedReference?: boolean;
   readonly chords: readonly DisplayChord[];
+  /** Text and inline chord runs of a grid row, or of a transition comment ({@link projectedTransition}). */
   readonly gridRuns: readonly DisplayGridRun[];
   readonly suppressChords: boolean;
   readonly instructionsAdapter: InstructionsOccurrenceAdapter | null;
@@ -362,6 +368,11 @@ export interface ProjectedLine {
   readonly reference?: string;
 }
 
+/** The key-change transition a synthetic comment row shows, if it is one. */
+export function projectedTransition(projected: ProjectedLine): TransitionInstruction | null {
+  return projected.role === "label" && projected.item && projected.item.multiplier == null ? parseTransitionInstruction(projected.item.value) : null;
+}
+
 export interface DisplaySequence {
   /** A cached readonly ABC expansion, when this projection needs partial ChordPro. */
   readonly document?: ChordProDocument;
@@ -498,7 +509,11 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
     if (item.multiplier == null) {
       const transition = parseTransitionInstruction(item.value);
       if (transition && instructions.transitionVisible?.(transition) === false) continue;
-      const label = transition ? transitionInstructionLabel(transition.chords) : item.value;
+      // Saved with English note names; the row spells them in the song's note system,
+      // and the display plan formats them like the song's chords.
+      const label = transition
+        ? transitionInstructionLabel(transition.chords.map((chord) => localizeTransitionChord(chord, document.system.systemCode)))
+        : item.value;
       labels[i] = label.trim();
       const line = genInstructionComment(document, label, "italic");
       line.instructedSectionIndex = i;
@@ -966,6 +981,8 @@ export function buildDisplayPlan(options: BuildDisplayPlanOptions): DisplayPlan 
     if (tag?.text && tag.identity) previousTagIdentity = tag.identity;
     const duplicateSection = noSectionDuplicates && !!document.sectionInfo.get(line.getTagInfo().key)?.duplicate;
     const suppressChords = noChords || duplicateSection;
+    // A transition comment's chords are formatted like the song's, as inline chord runs.
+    const chordRuns = kind === "grid" || (kind === "comment" && !noChords && !options.differential && !!projectedTransition(projected));
     const chords = suppressChords
       ? []
       : line.chords.map((chord, chordIndex) => {
@@ -1023,7 +1040,7 @@ export function buildDisplayPlan(options: BuildDisplayPlanOptions): DisplayPlan 
         ? { misplacedReference: true }
         : {}),
       chords,
-      gridRuns: kind === "grid" ? buildGridRuns(id, line, options, actualKey) : [],
+      gridRuns: chordRuns ? buildGridRuns(id, line, options, actualKey) : [],
       suppressChords,
       instructionsAdapter: instructionsAdapterForLine(line, options.instructionsPane),
     });

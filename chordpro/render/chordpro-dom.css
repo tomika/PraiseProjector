@@ -198,6 +198,12 @@
   white-space: pre;
 }
 
+/* A transition comment's chord flows with the comment text; its tokens are inline-blocks. */
+.chp-dom-chord.chp-dom-comment-chord {
+  position: static;
+  display: inline;
+}
+
 .chp-dom-grid-chord {
   position: relative;
   display: inline-flex;

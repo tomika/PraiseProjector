@@ -2101,6 +2101,27 @@ export class DomSongRenderer {
       chip.style.lineHeight = `${textHeight}px`;
       if (this.input.differential)
         this.appendDifferentialText(chip, occurrence.textUnits, { font: occurrence.style.font, color: occurrence.style.color });
+      else if (occurrence.gridRuns.length)
+        // A transition comment: its chords are formatted like the song's, in the comment's font and colour.
+        for (const run of occurrence.gridRuns) {
+          if (run.kind === "chord") {
+            const style = { font: occurrence.style.font, color: occurrence.style.color, unknownColor: occurrence.style.color };
+            const chord = createChordNode(this.doc, run.id, run.visual, style);
+            chord.classList.add("chp-dom-comment-chord");
+            chord.dataset.sourceStart = String(run.sourceStart);
+            chord.dataset.sourceEnd = String(run.sourceEnd);
+            chip.appendChild(chord);
+            continue;
+          }
+          for (const unit of segmentVisualUnits(run.text)) {
+            const text = this.doc.createElement("span");
+            text.className = "chp-dom-comment-text";
+            text.dataset.sourceStart = String(run.sourceStart + unit.sourceStart);
+            text.dataset.sourceEnd = String(run.sourceStart + unit.sourceEnd);
+            text.textContent = unit.text;
+            chip.appendChild(text);
+          }
+        }
       else
         for (const unit of segmentVisualUnits(occurrence.text)) {
           const text = this.doc.createElement("span");

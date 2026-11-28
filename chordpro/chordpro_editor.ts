@@ -13,7 +13,7 @@ import {
 import { getKeyCodeString } from "./keycodes";
 import { ChordSelector } from "./chord_selector";
 import { Instrument, playChord } from "./midi";
-import { parseTransitionInstruction, transitionInstructionLabel } from "./transition-instruction";
+import { localizeTransitionChord, parseTransitionInstruction, transitionInstructionLabel } from "./transition-instruction";
 import type { AbcWysiwygEditor } from "./abc_editor";
 import type { NoteTimingEvent, SynthOptions, TimingCallbacks, TuneObject, TuneObjectArray } from "abcjs";
 import { abcjs, isAbcjsLoaded, loadAbcjs } from "./abcjs-lazy";
@@ -1792,8 +1792,9 @@ export class ChordProEditor extends ChordDrawer {
     // Gated on `chordBoxType` alone: diagrams are NOT readonly-only.
     if (!this.chordPro || !this.chordBoxType || this.printSurface) return null;
     const chordBoxType = this.chordBoxType;
-    const document = this.getDisplaySequence()?.document ?? this.chordPro;
-    const chords = collectChordDiagramLabels(document, this.system, this.chordFormat, this.readOnly, this.displayNormalizedChord);
+    const sequence = this.getDisplaySequence();
+    const document = sequence?.document ?? this.chordPro;
+    const chords = collectChordDiagramLabels(document, this.system, this.chordFormat, this.readOnly, this.displayNormalizedChord, sequence);
     return {
       chords,
       size: chordBoxType === "PIANO" ? this.displayProps.pianoChordSize : this.displayProps.guitarChordSize,
@@ -6190,7 +6191,7 @@ export class ChordProEditor extends ChordDrawer {
       const transition = parseTransitionInstruction(item.value);
       const editable = item.multiplier == null && !transition;
       content.innerText = transition
-        ? transitionInstructionLabel(transition.chords)
+        ? transitionInstructionLabel(transition.chords.map((chord) => localizeTransitionChord(chord, this.system.systemCode)))
         : item.value +
           ((item.multiplier ?? 0) > 1 ? " " + item.multiplier + "x" : "") +
           (item.transpose ? " " + (item.transpose > 0 ? "#" : "b") + Math.abs(item.transpose) : "");

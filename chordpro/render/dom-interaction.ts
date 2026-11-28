@@ -225,6 +225,22 @@ export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, 
         lyricsHeight: entry.blockTextHeight ?? plan.display.lyricsLineHeight,
         caretStops: entry.blockCaretStops,
       });
+      // A transition comment's chords are hit like a grid's.
+      for (const run of entry.blockRuns ?? []) {
+        if (run.kind !== "chord") continue;
+        const sourceRun = entry.source.gridRuns.find((candidate) => candidate.id === run.id);
+        if (!sourceRun) continue;
+        gridChords.push({
+          left: blockLeft + run.x,
+          top: blockTop + (entry.blockTextTop ?? 0),
+          width: run.width,
+          height: entry.blockTextHeight ?? plan.display.lyricsLineHeight,
+          line: entry.source.origin ?? entry.source.source,
+          text: sourceRun.text,
+          sourceStart: run.sourceStart,
+          sourceEnd: run.sourceEnd,
+        });
+      }
     }
     // The label is right-aligned in the tag lane (CSS `text-align: right` over a
     // fixed lane column) and shares the exact top/line-height of the first
