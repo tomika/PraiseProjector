@@ -62,6 +62,8 @@ export class ChordSelector {
   private chordLayoutGenerator: ChordLayoutGenerator;
   private inModalState = false;
   private readOnly = false;
+  /** `mode: "SHOW"` selectors stay disabled whatever a dialog's read-only state. */
+  private readonly showOnly: boolean;
   private onCloseCallback?: (chord?: string) => void;
   private onCloseOnceCallback?: (chord?: string) => void;
   private onConfirmDiscard?: (discard: () => void) => void;
@@ -146,6 +148,7 @@ export class ChordSelector {
     private readonly chordBoxDrawer?: (type: ChordBoxType, chord: string | ChordDetails, canvas: HTMLCanvasElement, variant: number) => NoteHitBox[]
   ) {
     this.onConfirmDiscard = options.onConfirmDiscard;
+    this.showOnly = options.mode === "SHOW";
     let guitarTuning = [24 + 7, 24 + 2, 12 + 10, 12 + 5, 12, 7];
     if (options.musicChordBox) {
       this.musicChordBoxDivName = options.musicChordBox;
@@ -730,12 +733,17 @@ export class ChordSelector {
     this.onCloseOnceCallback = onCloseOnce;
 
     this.readOnly = !!readOnly;
-    makeReadonly(this.selBaseNote, this.readOnly);
-    makeReadonly(this.selBassNote, this.readOnly);
-    makeReadonly(this.selModifier, this.readOnly);
-    if (this.subscript) makeReadonly(this.subscript, this.readOnly);
-    if (this.steps) makeReadonly(this.steps, this.readOnly);
-    if (this.notes) makeReadonly(this.notes, this.readOnly);
+    // The `readonly` class alone is not styled anywhere: the fields themselves
+    // must refuse pointer edits too, not only the keyboard (see handleKeyDown).
+    for (const select of [this.selBaseNote, this.selBassNote, this.selModifier]) {
+      makeReadonly(select, this.readOnly);
+      select.disabled = this.readOnly || this.showOnly;
+    }
+    for (const input of [this.subscript, this.steps, this.notes]) {
+      if (!input) continue;
+      makeReadonly(input, this.readOnly);
+      input.readOnly = this.readOnly;
+    }
     if (this.applyButton) makeVisible(this.applyButton, !this.readOnly);
 
     this.parent.style.display = "block";
