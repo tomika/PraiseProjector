@@ -42,7 +42,12 @@ import {
   CHORDFORMAT_SUBSCRIPT,
 } from "../../../chordpro/chord_drawer";
 import type { ChordProEditorOptions } from "../../../chordpro/chordpro_editor";
-import { parseTransitionInstruction, splitInstructionLines, TRANSITION_INSTRUCTION_PREFIX } from "../../../chordpro/transition-instruction";
+import {
+  parseTransitionInstruction,
+  splitInstructionLines,
+  TRANSITION_INSTRUCTION_PREFIX,
+  type TransitionInstruction,
+} from "../../../chordpro/transition-instruction";
 import type { ChordProStylesSettings } from "../../../chordpro/chordpro_styles";
 import { CHORDFORMAT_ROMAN_MASK } from "../../../chordpro/render/chord-visual";
 import type { AbcDisplayMode, CommentDisplayMode } from "../../../chordpro/render/display-plan";
@@ -283,13 +288,14 @@ async function fitAndZoom(
   sizingMode: ZoomSizingMode,
   requestedFontSize: number,
   autoWrap: boolean,
+  showInstructions: boolean,
   fitViewport?: HTMLElement | null,
   retryOnFailure = true
 ): Promise<number | null> {
   const generation = advanceFitGeneration(host);
   let applied = false;
   try {
-    applied = await fitAndZoomInternal(host, api, sizingMode, requestedFontSize, autoWrap, generation, fitViewport);
+    applied = await fitAndZoomInternal(host, api, sizingMode, requestedFontSize, autoWrap, showInstructions, generation, fitViewport);
   } catch {
     // A disposed editor can reject while its asynchronous DOM layout settles.
   }
@@ -311,7 +317,7 @@ async function fitAndZoom(
     // of waiting for PageFlip's safety timeout.
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     if (fitGenerations.get(host) !== generation || !host.isConnected) return null;
-    return fitAndZoom(host, api, sizingMode, requestedFontSize, autoWrap, fitViewport, false);
+    return fitAndZoom(host, api, sizingMode, requestedFontSize, autoWrap, showInstructions, fitViewport, false);
   }
   return null;
 }
@@ -325,12 +331,21 @@ function usesVerticalScroll(sizingMode: ZoomSizingMode): boolean {
   return sizingMode !== "FIT_PAGE";
 }
 
+/** The FIT_PAGE composite scale of a layout: the largest that fits it in both pane dimensions. */
+function fitPageScale(snapshot: { readonly width: number; readonly height: number }, cw: number, ch: number): number {
+  return snapshot.width && snapshot.height ? Math.min(cw / snapshot.width, ch / snapshot.height) : 0;
+}
+
+/** Rounding slack when comparing the font size of two fit trials, so equal sizes compare equal. */
+const SAME_FONT_SIZE_TOLERANCE = 0.001;
+
 async function fitAndZoomInternal(
   host: HTMLDivElement,
   api: BoundEditor,
   sizingMode: ZoomSizingMode,
   requestedFontSize: number,
   autoWrap: boolean,
+  showInstructions: boolean,
   generation: number,
   fitViewport?: HTMLElement | null
 ): Promise<boolean> {
@@ -355,11 +370,17 @@ async function fitAndZoomInternal(
   // including FIT_PAGE where the final composite may subsequently scale down.
   if (scrollMode || autoWrap) host.style.width = `${cw}px`;
   else host.style.removeProperty("width");
+  // Instructions show every repeated section in full when the page scrolls. A full
+  // page collapses a repeat to its first line, unless the full expansion fits at the
+  // same font size too: that trial runs below, once the collapsed layout is known.
+  api.enableInstructionRendering(showInstructions ? (scrollMode ? "FULL" : "FIRST_LINE") : "", false);
+  const expansionTrial = showInstructions && !scrollMode && api.hasCollapsedRepeats();
   // Opacity is enough in desktop Chromium, but Android WebView can composite
   // child render layers between async font trials. Cover the whole page as well;
   // unlike the editor host, no renderer-owned child style can undo this guard.
-  if (automaticFontGrowth || !host.style.transform) coverFitPage(host, true);
-  if (automaticFontGrowth) host.style.opacity = "0";
+  const trialLayouts = automaticFontGrowth || expansionTrial;
+  if (trialLayouts || !host.style.transform) coverFitPage(host, true);
+  if (trialLayouts) host.style.opacity = "0";
   else if (!host.style.transform) host.style.visibility = "hidden";
   // Automatic modes first need the unwrapped natural layout to establish the
   // existing FIT_WIDTH visual font. MANUAL can apply its independent wrapping
@@ -406,13 +427,31 @@ async function fitAndZoomInternal(
       finalSnapshot = await settledSnapshot(api);
     }
   }
+  if (expansionTrial) {
+    if (fitGenerations.get(host) !== generation) return false;
+    // Same content font size in both layouts, so the composite scale alone compares
+    // the font size on screen. Equal or larger keeps the full expansion.
+    const collapsedScale = fitPageScale(finalSnapshot, cw, ch);
+    const expanded = await snapshotAfterUpdate(api, () => {
+      api.enableInstructionRendering("FULL", false);
+      api.update();
+    });
+    if (fitGenerations.get(host) !== generation) return false;
+    if (expanded && collapsedScale > 0 && fitPageScale(expanded, cw, ch) >= collapsedScale * (1 - SAME_FONT_SIZE_TOLERANCE)) {
+      finalSnapshot = expanded;
+    } else {
+      api.enableInstructionRendering("FIRST_LINE", false);
+      api.update();
+      finalSnapshot = await settledSnapshot(api);
+    }
+  }
   const applySnapshot = (snapshot: ReturnType<BoundEditor["getLayoutSnapshot"]>) => {
     // A same-generation zero-size snapshot is a failed fit. Leave its cover in
     // place; fitAndZoom will restore a prior transform or schedule one retry.
     if (fitGenerations.get(host) !== generation || !snapshot.width || !snapshot.height) return false;
     const ew = snapshot.width;
     const eh = snapshot.height;
-    const z = manualFontSize ? 1 : scrollMode ? cw / ew : Math.min(cw / ew, ch / eh);
+    const z = manualFontSize ? 1 : scrollMode ? cw / ew : fitPageScale(snapshot, cw, ch);
     fitScales.set(host, z);
     const tx = (cw - ew * z) / 2;
     api.setViewportAlignedTitleGeometry(cw / z, tx / z);
@@ -434,9 +473,17 @@ async function fitAndZoomInternal(
   return applySnapshot(finalSnapshot);
 }
 
+/** A neighbour page's instructions, as its display will carry them once a turn selects it. */
+interface NeighbourInstructions {
+  readonly text: string | undefined;
+  readonly shown: boolean;
+  readonly transitionVisible: (transition: TransitionInstruction) => boolean;
+}
+
 /** Render a song into an editor and fit it to its pane. Used for the neighbour
- *  pages; the current page uses the slightly richer effect below (transpose
- *  delta + highlight). Mirrors praiseprojector.ts displayChanged(). */
+ *  pages, with every setting the current page applies except its own display
+ *  state (highlight, repeat counts); the current page uses the slightly richer
+ *  effect below (transpose delta + highlight). Mirrors praiseprojector.ts displayChanged(). */
 function renderSong(
   host: HTMLDivElement,
   api: BoundEditor,
@@ -447,6 +494,7 @@ function renderSong(
   dark: boolean,
   sizingMode: ZoomSizingMode,
   commentDisplay: CommentDisplayMode,
+  instructions: NeighbourInstructions,
   fitViewport?: HTMLElement | null
 ): void {
   // suppressDraw: apply settings + transpose before the first paint; fitAndZoom()
@@ -472,7 +520,8 @@ function renderSong(
   );
   if (shift !== 0) api.transpose(shift);
   api.darkMode(dark);
-  void fitAndZoom(host, api, sizingMode, settings.zoomFontSize, autoWrap, fitViewport);
+  api.applyInstructions(instructions.text ?? "", false, instructions.transitionVisible);
+  void fitAndZoom(host, api, sizingMode, settings.zoomFontSize, autoWrap, instructions.shown, fitViewport);
 }
 
 function getDisplayChordProStyles(display: Display): ChordProStylesSettings | null {
@@ -554,6 +603,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const sizingModeRef = useRef<ZoomSizingMode>("FIT_PAGE");
   const zoomFontSizeRef = useRef(settings.zoomFontSize);
   const autoWrapRef = useRef(false);
+  const showInstructionsRef = useRef(showInstructions);
   const pinchActiveRef = useRef(false);
   const pinchSuppressPointerRef = useRef(false);
   const pendingTurnFitRef = useRef<PendingTurnFit | null>(null);
@@ -711,13 +761,13 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   // otherwise honour the selected zoom sizing mode while maxText is on.
   const sizingMode: ZoomSizingMode = toolbarOnRight ? "FIT_WIDTH" : settings.maxText ? settings.zoomSizingMode : "FIT_PAGE";
   const autoWrap = settings.maxText && settings.zoomAutoWrap;
-  const scrollMode = usesVerticalScroll(sizingMode);
   // Mirror into a ref the once-bound ResizeObserver can read.
   useEffect(() => {
     sizingModeRef.current = sizingMode;
     zoomFontSizeRef.current = settings.zoomFontSize;
     autoWrapRef.current = autoWrap;
-  }, [autoWrap, settings.zoomFontSize, sizingMode]);
+    showInstructionsRef.current = showInstructions;
+  }, [autoWrap, settings.zoomFontSize, showInstructions, sizingMode]);
 
   useEffect(() => {
     const el = swipeRef.current;
@@ -1103,13 +1153,35 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       raf = requestAnimationFrame(() => {
         const fitViewport = prevPageRef.current ?? nextPageRef.current ?? pane;
         if (apiRef.current && hostRef.current)
-          void fitAndZoom(hostRef.current, apiRef.current, sizingModeRef.current, zoomFontSizeRef.current, autoWrapRef.current, fitViewport).then(
-            syncRomanKeyFont
-          );
+          void fitAndZoom(
+            hostRef.current,
+            apiRef.current,
+            sizingModeRef.current,
+            zoomFontSizeRef.current,
+            autoWrapRef.current,
+            showInstructionsRef.current,
+            fitViewport
+          ).then(syncRomanKeyFont);
         if (prevApiRef.current && prevHostRef.current)
-          void fitAndZoom(prevHostRef.current, prevApiRef.current, sizingModeRef.current, zoomFontSizeRef.current, autoWrapRef.current, fitViewport);
+          void fitAndZoom(
+            prevHostRef.current,
+            prevApiRef.current,
+            sizingModeRef.current,
+            zoomFontSizeRef.current,
+            autoWrapRef.current,
+            showInstructionsRef.current,
+            fitViewport
+          );
         if (nextApiRef.current && nextHostRef.current)
-          void fitAndZoom(nextHostRef.current, nextApiRef.current, sizingModeRef.current, zoomFontSizeRef.current, autoWrapRef.current, fitViewport);
+          void fitAndZoom(
+            nextHostRef.current,
+            nextApiRef.current,
+            sizingModeRef.current,
+            zoomFontSizeRef.current,
+            autoWrapRef.current,
+            showInstructionsRef.current,
+            fitViewport
+          );
       });
     };
     const observer = new ResizeObserver(() => {
@@ -1229,13 +1301,11 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       autoWrap && sizingMode === "MANUAL"
     );
     api.darkMode(dark);
-    // Instructions: set the text on the editor, then toggle the overlay via the
-    // render mode (legacy displayChanged → enableInstructionRendering): "FULL" in
-    // scroll mode, "FIRST_LINE" in fit mode, "" off. Re-applied on every load
-    // since api.load() rebuilds the editor instance. fitAndZoom redraws, so
-    // draw=false here is enough.
+    // Instructions: set the text on the editor here. fitAndZoom picks their render
+    // mode (legacy displayChanged → enableInstructionRendering), since in full page
+    // mode that depends on what fits. Re-applied on every load since api.load()
+    // rebuilds the editor instance. fitAndZoom redraws, so draw=false is enough.
     api.applyInstructions(display.instructions ?? "", false, (transition) => store.transitionInstructionVisible(transition));
-    api.enableInstructionRendering(showInstructions ? (scrollMode ? "FULL" : "FIRST_LINE") : "", false);
     api.setCommentDisplay(commentDisplay, false);
     api.setSectionRepeatCounts(sectionRepeatCounts, false);
     // Submit the current decoration without drawing; fitAndZoom owns the single
@@ -1269,6 +1339,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       sizingMode,
       settings.zoomFontSize,
       autoWrap,
+      showInstructions,
       prevPageRef.current ?? nextPageRef.current ?? swipeRef.current
     );
     // Keep the revealed neighbour in place until the incoming current page has
@@ -1320,7 +1391,6 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     chordProStyles,
     settings,
     dark,
-    scrollMode,
     showInstructions,
     showRomanKey,
     commentDisplay,
@@ -1349,6 +1419,14 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   }, [display.song, highlightControl, store]);
 
   // ── neighbour pages: preload prev/next for the flip reveal ────────────────────
+  // Their instructions are read while rendering, so one saved meanwhile (a chord
+  // transition kept as a device preference) reloads that page as well.
+  const neighbourInstructions = (next: boolean) => {
+    const entry = neighbourPreloadingEnabled ? store.neighbourEntry(next) : undefined;
+    return entry ? store.neighbourInstructions(entry) : undefined;
+  };
+  const prevInstructions = neighbourInstructions(false);
+  const nextInstructions = neighbourInstructions(true);
   useEffect(() => {
     // A neighbour page is only PAINTED while a flip reveals it, and a completed
     // turn keeps the revealed one on screen until the incoming current page has
@@ -1359,7 +1437,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     // by turning the flip inactive, after `snapBack` → `hideNeighbours`).
     if (!neighbourPreloadingEnabled || flipActive) return;
     let cancelled = false;
-    const load = async (entry: NavEntry | undefined, host: HTMLDivElement | null, api: BoundEditor | null) => {
+    const load = async (entry: NavEntry | undefined, host: HTMLDivElement | null, api: BoundEditor | null, instructions: string | undefined) => {
       if (!api || !host) return;
       if (!entry) {
         api.load("", false, undefined, undefined, undefined, CLIENT_VIEW_EDITOR_OPTIONS);
@@ -1380,14 +1458,15 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
           dark,
           sizingMode,
           commentDisplay,
+          { text: instructions, shown: showInstructions, transitionVisible: (transition) => store.neighbourTransitionVisible(entry, transition) },
           prevPageRef.current ?? nextPageRef.current ?? swipeRef.current
         );
       } catch {
         /* a neighbour that fails to load simply won't reveal during a flip */
       }
     };
-    void load(store.neighbourEntry(false), prevHostRef.current, prevApiRef.current);
-    void load(store.neighbourEntry(true), nextHostRef.current, nextApiRef.current);
+    void load(store.neighbourEntry(false), prevHostRef.current, prevApiRef.current, prevInstructions);
+    void load(store.neighbourEntry(true), nextHostRef.current, nextApiRef.current, nextInstructions);
     return () => {
       cancelled = true;
     };
@@ -1407,6 +1486,9 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     dark,
     sizingMode,
     commentDisplay,
+    showInstructions,
+    prevInstructions,
+    nextInstructions,
     store,
   ]);
 

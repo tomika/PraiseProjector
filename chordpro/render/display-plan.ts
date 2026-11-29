@@ -447,10 +447,25 @@ function readonlySectionLabel(line: ChordProLine) {
   return label;
 }
 
-/** A section line as an instruction item plays it: the item's repeat count and transpose. */
-function projectSectionLine(origin: ChordProLine, item: InstructionItem) {
+/**
+ * A transition instruction's chord row as the song shows it. Saved with English note
+ * names for the song's key, the chords move onto the key the song now shows (its
+ * `{key}`, transpose and capo included) and are spelt in its note system. A song
+ * without a key moves them by `fallbackShift`, the host's transposition.
+ */
+export function shownTransitionLabel(transition: TransitionInstruction, document: ChordProDocument, fallbackShift = 0): string {
+  const system = document.system;
+  const shift = transitionShiftTo(transition, system, document.key) ?? fallbackShift;
+  return transitionInstructionLabel(
+    transition.chords.map((chord) => localizeTransitionChord(shiftTransitionChord(chord, shift, transition.targetKey), system.systemCode))
+  );
+}
+
+/** A section line as an instruction item plays it: its repeat count (the item's, or the
+ *  share of it one shown occurrence takes) and the item's transpose. */
+function projectSectionLine(origin: ChordProLine, item: InstructionItem, multiplier = item.multiplier) {
   const line = cloneForProjection(origin);
-  line.multiplierOverride = item.multiplier;
+  line.multiplierOverride = multiplier;
   if (item.transpose) {
     line.transposeOverride = item.transpose;
     line.transpose(item.transpose);
@@ -509,6 +524,7 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
   const groups: number[] = new Array(instructions.items.length);
   const labels: string[] = new Array(instructions.items.length);
   const lines: ProjectedLine[] = [];
+  const occurrences = Instructions.itemOccurrences(document, instructions.items);
 
   for (let i = 0; i < instructions.items.length; ++i) {
     const item = instructions.items[i];
@@ -517,18 +533,8 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
     if (item.multiplier == null) {
       const transition = parseTransitionInstruction(item.value);
       if (transition && instructions.transitionVisible?.(transition) === false) continue;
-      // Saved with English note names for the song's key; the row moves them onto the
-      // key the song now shows (its transpose and capo included), spells them in its
-      // note system, and the display plan formats them like the song's chords. A song
-      // without a key moves them by the host's transposition.
-      const shift = transition ? (transitionShiftTo(transition, document.system, document.key) ?? options.transitionShift ?? 0) : 0;
-      const label = transition
-        ? transitionInstructionLabel(
-            transition.chords.map((chord) =>
-              localizeTransitionChord(shiftTransitionChord(chord, shift, transition.targetKey), document.system.systemCode)
-            )
-          )
-        : item.value;
+      // The display plan formats the row's chords like the song's.
+      const label = transition ? shownTransitionLabel(transition, document, options.transitionShift) : item.value;
       labels[i] = label.trim();
       const line = genInstructionComment(document, label, "italic");
       line.instructedSectionIndex = i;
@@ -536,38 +542,42 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
       continue;
     }
 
-    // Key by section value AND effective transpose so a same-section repeat with a
-    // different transpose still emits the full transposed block, while a repeat
-    // with the same transpose collapses to the first-line preview / label comment.
-    const repeatKey = item.value + "@" + (item.transpose ?? 0);
-    if (hiddenSections.has(repeatKey)) continue;
-    const groupFirst = groupFirstIndex.get(repeatKey);
+    // Repeats are tracked per shown occurrence: section value, effective transpose and
+    // block. A same-section repeat with a different transpose, or another block of a
+    // shared name, still emits its full block, while an item showing only blocks
+    // already shown at the same transpose collapses to the first-line preview / label
+    // comment. An unknown section shows no occurrence and keeps one key of its own.
+    const shown = occurrences[i] ?? [];
+    const base = item.value + "@" + (item.transpose ?? 0) + "#";
+    const keys = shown.length ? shown.map(({ index }) => base + index) : [base];
+    if (keys.every((key) => hiddenSections.has(key))) continue;
+    const repeat = keys.every((key) => firstLines.has(key));
     // FULL renders each repeat as its own full section, so every occurrence keeps
     // its own highlight group; other modes share the first occurrence's group so
     // the highlight covers the original block and its preview/label together.
-    if (groupFirst != null && options.instructionsMode !== "FULL") groups[i] = groupFirst;
-    else if (groupFirst == null) groupFirstIndex.set(repeatKey, i);
+    if (repeat && options.instructionsMode !== "FULL") groups[i] = groupFirstIndex.get(keys[0]) ?? i;
+    for (const key of keys) if (!groupFirstIndex.has(key)) groupFirstIndex.set(key, i);
 
-    if (!firstLines.has(repeatKey) || options.instructionsMode === "FULL") {
-      let firstLine: ProjectedLine | null = null;
-      let matched = false;
-      for (const origin of document.lines) {
-        if (!Instructions.matchesSection(origin, item)) continue;
-        matched = true;
-        if (abcMode === "HIDDEN" && (origin instanceof ChordProAbc || origin.abcSource)) continue;
-        const line = projectSectionLine(origin, item);
-        line.instructedSectionIndex = i;
-        const projected: ProjectedLine = { line, origin, item, instructionIndex: i, role: "section" };
-        if (!firstLine) firstLine = projected;
-        lines.push(projected);
-      }
-      if (matched && !firstLine) hiddenSections.add(repeatKey);
-      if (!firstLines.has(repeatKey)) firstLines.set(repeatKey, firstLine);
+    if (!repeat || options.instructionsMode === "FULL") {
+      shown.forEach(({ lines: blockLines, multiplier }, part) => {
+        let firstLine: ProjectedLine | null = null;
+        for (const origin of blockLines) {
+          if (abcMode === "HIDDEN" && (origin instanceof ChordProAbc || origin.abcSource)) continue;
+          const line = projectSectionLine(origin, item, multiplier);
+          line.instructedSectionIndex = i;
+          const projected: ProjectedLine = { line, origin, item, instructionIndex: i, role: "section" };
+          firstLine ??= projected;
+          lines.push(projected);
+        }
+        if (!firstLine) hiddenSections.add(keys[part]);
+        if (!firstLines.has(keys[part])) firstLines.set(keys[part], firstLine);
+      });
+      if (!shown.length && !firstLines.has(keys[0])) firstLines.set(keys[0], null);
       continue;
     }
 
     if (options.instructionsMode === "FIRST_LINE") {
-      const first = firstLines.get(repeatKey);
+      const first = keys.map((key) => firstLines.get(key)).find((projected) => !!projected);
       // Notation has no "first line" to preview; such a repeat gets the label row.
       if (first && !(first.line instanceof ChordProAbc)) {
         const line = firstLinePreview(first.line, item.multiplier);
@@ -583,6 +593,14 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
   }
 
   return { lines, instructed: true, groups, labels };
+}
+
+/**
+ * True when an instructed sequence collapses a repeated section to a first-line
+ * preview or a label row, which FULL would show in full; FULL then differs from it.
+ */
+export function hasCollapsedRepeats(sequence: DisplaySequence): boolean {
+  return sequence.instructed && sequence.lines.some(({ role, item }) => (role === "ellipsis" || role === "label") && item?.multiplier != null);
 }
 
 /**

@@ -444,3 +444,32 @@ test("a prepended transition is visible only after its exact forward turn, and s
   assert.ok(f.state().transitionDialog);
   assert.equal(f.store.canSaveChordTransition(f.state().transitionDialog!), false);
 });
+
+test("a neighbour page shows a saved transition as it will once the turn has shown it", async (t) => {
+  const f = await createStoreFixture({
+    config: { entryMode: "embedded" },
+    settings: { clientViewChordTransitions: settings },
+    capabilities: { canControlDisplay: true, canEditWorkingPlaylist: true },
+    display: before,
+    playlist,
+  });
+  t.after(f.dispose);
+  f.fake.emitDisplay(after);
+  await tick();
+  const dialog = f.state().transitionDialog!;
+  await f.store.saveChordTransition(dialog, dialog.recommendations[0]);
+  const instructions = f.state().display.instructions;
+  const saved = parseTransitionInstruction(instructions?.split("\n")[0] ?? "")!;
+  assert.equal(saved.placement, "next");
+  // Turning back from the song it leads into is no forward turn.
+  assert.equal(f.store.neighbourTransitionVisible({ songId: "before" }, saved), false);
+
+  f.fake.emitDisplay(before);
+  await tick();
+  // The next page of the song before it is the forward turn that shows the bridge.
+  assert.equal(f.store.neighbourTransitionVisible({ songId: "after", instructions }, saved), true);
+  assert.equal(f.store.neighbourInstructions({ songId: "after", instructions }), instructions);
+  f.fake.emitDisplay({ ...before, songId: "third" });
+  await tick();
+  assert.equal(f.store.neighbourTransitionVisible({ songId: "after", instructions }, saved), false);
+});

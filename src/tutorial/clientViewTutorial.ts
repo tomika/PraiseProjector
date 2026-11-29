@@ -123,11 +123,11 @@ export const clientViewTutorial: TutorialDefinition = {
             "#swipe-handler",
             tx(
               "Zoommódok",
-              "A Teljes oldal a teljes dalt a rendelkezésre álló területre illeszti. A Szélesség a szélességet tölti ki, és hosszabb dalnál függőlegesen görgethető marad. A Kézi megadott betűméretet használ. Az Automatikus sortörés külön kapcsolható; rövid dalnál az illesztés nagyobb betűméretet is választhat. Kétujjas koppintás vagy Ctrl+Shift+görgő váltja a módot.",
+              "A Teljes oldal a teljes dalt a rendelkezésre álló területre illeszti. A Szélesség a szélességet tölti ki, és hosszabb dalnál függőlegesen görgethető marad. A Kézi megadott betűméretet használ. Bekapcsolt instrukcióknál a Szélesség és a Kézi mód minden ismétlődő szakaszt teljes egészében mutat; a Teljes oldal csak az első sorát, kivéve ha a teljes kifejtés ugyanakkora betűmérettel is kifér. Az Automatikus sortörés külön kapcsolható; rövid dalnál az illesztés nagyobb betűméretet is választhat. Kétujjas koppintás vagy Ctrl+Shift+görgő váltja a módot.",
               "Zoom modes",
-              "Fit page fits the entire song into the available area. Fit width fills the width and keeps longer songs vertically scrollable. Manual uses an explicit font size. Auto wrap is a separate option; fitting may choose a larger font for short songs. A two-finger tap or Ctrl+Shift+wheel cycles modes."
+              "Fit page fits the entire song into the available area. Fit width fills the width and keeps longer songs vertically scrollable. Manual uses an explicit font size. With instructions on, Fit width and Manual show every repeated section in full; Fit page shows only its first line, unless the full expansion also fits at the same font size. Auto wrap is a separate option; fitting may choose a larger font for short songs. A two-finger tap or Ctrl+Shift+wheel cycles modes."
             ),
-            { helpIcons: ["images/fitpage.svg", "images/scrollpage.svg", { label: "M" }, "images/wrap.svg"] }
+            { helpIcons: ["images/fitpage.svg", "images/scrollpage.svg", { label: "M" }, "images/wrap.svg", "images/wand.svg"] }
           ),
           s(
             "song-pinch",

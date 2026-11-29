@@ -8,7 +8,7 @@ import { chordSystemCodec, songDataCodec, uniType } from "../common/pp-codecs";
 import { ChordProAbc, ChordProDocument, getChordSystem, rxAbcEndDirective } from "../chordpro/chordpro_base";
 import { projectDisplaySequence } from "../chordpro/render/display-plan";
 import type { AbcRange } from "../common/pp-types";
-import { Instructions } from "../chordpro/chordpro_instructions";
+import { Instructions, type SectionOccurrence } from "../chordpro/chordpro_instructions";
 import { normalizeSongLanguage, DEFAULT_SONG_LANGUAGE } from "../common/song-language";
 
 export const songStoreCodec = uniType(
@@ -454,10 +454,12 @@ export class Song {
         } else if (type === "start_of_bridge" || type === "sob") {
           currentType = Song.SectionType.bridge;
           currentTag = !tag ? "Bridge" : tag;
-        } else {
+        } else if (type.startsWith("start_of_") || /^so[a-z]$/.test(type)) {
           currentType = Song.SectionType.unknown;
           currentTag = "";
         }
+        // Any other directive (metadata, a comment, a section break) leaves the
+        // section it stands in: `{composer: …}` inside a verse keeps its label.
 
         const lastSection = slist[slist.length - 1];
         if (slist.length > 0 && lastSection && lastSection.text !== "") {
@@ -499,6 +501,16 @@ export class Song {
     this._sections = slist.filter((s) => s.text.trim() !== "");
     for (const section of this._sections) {
       section.sourceSignature = lines.slice(section.from, section.to).join("\n");
+    }
+    if (linesToRemove.size > 0) {
+      // Section ranges index the stored text, as the document parsed from it numbers
+      // its lines; that text no longer holds the removed lines.
+      const removed = [...linesToRemove];
+      const stored = (line: number) => line - removed.filter((index) => index < line).length;
+      for (const section of this._sections) {
+        section.from = stored(section.from);
+        section.to = stored(section.to);
+      }
     }
     this._sectionSignatures = null;
 
@@ -555,6 +567,7 @@ export class Song {
     const list = new Instructions();
     list.parse(source, this.doc);
     if (list.hasOnlyTransitionAnnotations) return this.Sections;
+    const occurrences = Instructions.itemOccurrences(this.doc, list.items);
     for (let i = 0; i < list.items.length; ++i) {
       const item = list.items[i];
       // Free-form comment lines (no resolved section info) do not appear in
@@ -566,17 +579,35 @@ export class Song {
       const key = item.info.instructionName().toLocaleLowerCase();
       const ss = this._sectionsMap.get(key);
       if (!ss) continue;
-      for (const s of ss) {
+      for (const { section: s, multiplier } of Song.occurrenceSections(ss, occurrences[i], item.multiplier)) {
         // Clone the cached Section so we can stamp instruction metadata
         // without mutating the shared canonical instance.
         const clone = new Song.Section(s.text, s.from, s.to, s.block, s.type, s.tag);
         clone.instructedIndex = i;
-        clone.instructedMultiplier = item.multiplier;
+        clone.instructedMultiplier = multiplier;
         clone.sourceSignature = s.sourceSignature;
         sections.push(clone);
       }
     }
     return sections;
+  }
+
+  /** The sections of a shared name that an item shows, each with its repeat count:
+   *  those holding the lines of the occurrences it addresses
+   *  (`Instructions.itemOccurrences`), as the display shows them. All of them, at the
+   *  item's count, when the source lines do not tell. */
+  private static occurrenceSections(
+    sections: InstanceType<typeof Song.Section>[],
+    occurrences: readonly SectionOccurrence[] | null | undefined,
+    itemMultiplier: number
+  ): { section: InstanceType<typeof Song.Section>; multiplier: number }[] {
+    const shown: { section: InstanceType<typeof Song.Section>; multiplier: number }[] = [];
+    for (const { lines, multiplier } of occurrences ?? [])
+      for (const line of lines) {
+        const section = sections.find((s) => line.sourceLineNumber >= s.from && line.sourceLineNumber < s.to);
+        if (section && !shown.some((entry) => entry.section === section)) shown.push({ section, multiplier });
+      }
+    return shown.length ? shown : sections.map((section) => ({ section, multiplier: itemMultiplier }));
   }
 
   /** Project the same readonly ABC expansion and instruction indices as clients.

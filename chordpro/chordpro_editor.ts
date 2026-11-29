@@ -13,7 +13,7 @@ import {
 import { getKeyCodeString } from "./keycodes";
 import { ChordSelector } from "./chord_selector";
 import { Instrument, playChord } from "./midi";
-import { localizeTransitionChord, parseTransitionInstruction, transitionInstructionLabel } from "./transition-instruction";
+import { parseTransitionInstruction } from "./transition-instruction";
 import type { AbcWysiwygEditor } from "./abc_editor";
 import type { NoteTimingEvent, SynthOptions, TimingCallbacks, TuneObject, TuneObjectArray } from "abcjs";
 import { abcjs, isAbcjsLoaded, loadAbcjs } from "./abcjs-lazy";
@@ -31,7 +31,14 @@ import { Settings } from "../common/settings";
 import { NoteHitBox, Point, Rectangle } from "./ui_base";
 import { ChordBoxType, ChordDrawer, CHORDFORMAT_INKEY, CHORDFORMAT_SUBSCRIPT } from "./chord_drawer";
 import { CHORDFORMAT_ROMAN_MASK } from "./render/chord-visual";
-import { projectDisplaySequence, type AbcDisplayMode, type CommentDisplayMode, type DisplaySequence } from "./render/display-plan";
+import {
+  hasCollapsedRepeats,
+  projectDisplaySequence,
+  shownTransitionLabel,
+  type AbcDisplayMode,
+  type CommentDisplayMode,
+  type DisplaySequence,
+} from "./render/display-plan";
 import { buildChordVisualModel } from "./render/chord-visual";
 import { collectChordDiagramLabels } from "./render/diagram-chords";
 import { safeMetaAlignment } from "./layout/meta-alignment";
@@ -2365,6 +2372,12 @@ export class ChordProEditor extends ChordDrawer {
       this.invalidateDisplaySemantics();
     }
     if (draw) this.draw();
+  }
+
+  /** Whether the current instructions rendering collapses a repeated section, which "FULL" would show in full. */
+  hasCollapsedRepeats(): boolean {
+    const sequence = this.getDisplaySequence();
+    return !!sequence && hasCollapsedRepeats(sequence);
   }
 
   /** How readonly raw order shows the song's comments (see `CommentDisplayMode`). */
@@ -6191,7 +6204,7 @@ export class ChordProEditor extends ChordDrawer {
       const transition = parseTransitionInstruction(item.value);
       const editable = item.multiplier == null && !transition;
       content.innerText = transition
-        ? transitionInstructionLabel(transition.chords.map((chord) => localizeTransitionChord(chord, this.system.systemCode)))
+        ? shownTransitionLabel(transition, document, this.currentShift)
         : item.value +
           ((item.multiplier ?? 0) > 1 ? " " + item.multiplier + "x" : "") +
           (item.transpose ? " " + (item.transpose > 0 ? "#" : "b") + Math.abs(item.transpose) : "");

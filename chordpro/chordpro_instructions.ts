@@ -14,6 +14,15 @@ export type InstructionItem = {
   info?: ChordProSectionInfo;
 };
 
+/** One occurrence of a section that an instruction item shows (see `Instructions.itemOccurrences`). */
+export type SectionOccurrence = {
+  /** Index among the section's distinct occurrences (`Instructions.sectionBlocks`). */
+  readonly index: number;
+  readonly lines: readonly ChordProLine[];
+  /** How many times the item plays this occurrence. */
+  readonly multiplier: number;
+};
+
 export const INSTRUCTION_TRANSPOSE_MIN = -11;
 export const INSTRUCTION_TRANSPOSE_MAX = 11;
 
@@ -157,6 +166,63 @@ export class Instructions {
     return line.getTagInfo().tag.toString().toLocaleLowerCase() === item.value.toLocaleLowerCase();
   }
 
+  /**
+   * The distinct occurrences of the section an item names, in document order: each
+   * `{start_of_…}` block of it, or the converted parts of one ABC block. A name can
+   * have several: unlabelled blocks of a kind all answer to `verse`, and a label may
+   * be written out again. An occurrence with the same text as an earlier one is a
+   * repeat of it, so it counts once.
+   */
+  static sectionBlocks(doc: ChordProDocument, item: InstructionItem): ChordProLine[][] {
+    const blocks = new Map<unknown, ChordProLine[]>();
+    let occurrence = 0;
+    let previous: ChordProSectionInfo | undefined;
+    for (const line of doc.lines) {
+      const info = line.getSectionInfo();
+      if (previous && (info.key !== previous.key || line.startsSection === info.name)) ++occurrence;
+      previous = info;
+      if (!Instructions.matchesSection(line, item)) continue;
+      const id = line.abcSource ?? occurrence;
+      const block = blocks.get(id);
+      if (block) block.push(line);
+      else blocks.set(id, [line]);
+    }
+    const distinct = new Map<string, ChordProLine[]>();
+    for (const block of blocks.values()) {
+      const text = block.map((line) => (line instanceof ChordProAbc ? line.getAbc() : line.text)).join("\n");
+      if (!distinct.has(text)) distinct.set(text, block);
+    }
+    return [...distinct.values()];
+  }
+
+  /**
+   * The occurrences each item shows, null for a free-text item. The n-th mention of
+   * a section shows its n-th occurrence ({@link sectionBlocks}), wrapping around, and
+   * an item repeated m times takes m mentions; so the default instructions show every
+   * block of a shared name once, in order. Each shown occurrence (`index` into
+   * `sectionBlocks`) carries how many of those mentions it takes: `verse 3x` over
+   * three different verses plays each once, `Chorus 3x` over one chorus plays it 3x.
+   */
+  static itemOccurrences(doc: ChordProDocument, items: readonly InstructionItem[]): (SectionOccurrence[] | null)[] {
+    const blocksByName = new Map<string, ChordProLine[][]>();
+    const mentions = new Map<string, number>();
+    return items.map((item) => {
+      if (item.multiplier == null) return null;
+      const name = Instructions.itemKey(item).toLocaleLowerCase();
+      const blocks = blocksByName.get(name) ?? Instructions.sectionBlocks(doc, item);
+      blocksByName.set(name, blocks);
+      const first = mentions.get(name) ?? 0;
+      const count = Math.max(1, item.multiplier);
+      mentions.set(name, first + count);
+      const shown: SectionOccurrence[] = [];
+      for (let i = 0; i < Math.min(count, blocks.length); ++i) {
+        const index = (first + i) % blocks.length;
+        shown.push({ index, lines: blocks[index], multiplier: Math.floor((count - 1 - i) / blocks.length) + 1 });
+      }
+      return shown;
+    });
+  }
+
   format() {
     this.normalize();
     return this.items
@@ -238,7 +304,8 @@ export class Instructions {
       const info = line.getSectionInfo();
       const instructionName = info.normalizedInstructionName() || line.abcSource?.getSectionInfo().normalizedInstructionName();
       if (instructionName) {
-        while (i + 1 < doc.lines.length && doc.lines[i + 1].getSectionInfo() === info) ++i;
+        // A block written right after another of the same name is its own entry.
+        while (i + 1 < doc.lines.length && doc.lines[i + 1].getSectionInfo() === info && doc.lines[i + 1].startsSection !== info.name) ++i;
         lines.push(instructionName);
       }
     }

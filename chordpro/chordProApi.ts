@@ -345,6 +345,8 @@ function bindEditor(editorDiv: HTMLDivElement) {
       const instance = getBoundEditor();
       if (instance) instance.enableInstructionRendering(mode, draw);
     },
+    /** Whether the current instructions rendering collapses a repeated section to its first line or a label. */
+    hasCollapsedRepeats: () => getBoundEditor()?.hasCollapsedRepeats() ?? false,
     /** How readonly rendering without instructions shows the song's comments — see display-plan's CommentDisplayMode. */
     setCommentDisplay: (mode: CommentDisplayMode, draw = true) => {
       const instance = getBoundEditor();

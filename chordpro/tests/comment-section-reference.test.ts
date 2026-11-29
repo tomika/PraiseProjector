@@ -7,6 +7,7 @@ import { commentChipInset, layoutSong } from "../layout/song-layout";
 import {
   buildDisplayPlan,
   DisplayIdentityRegistry,
+  hasCollapsedRepeats,
   projectDisplaySequence,
   type CommentDisplayMode,
   type DisplayInstructionsMode,
@@ -161,6 +162,29 @@ test("a reference to an unlabelled section is labelled with the comment", () => 
 test("the instructions mode alone decides an instructed display", () => {
   const instructed = plan({ instructionsMode: "FIRST_LINE", instructions: "Verse 1\nChorus\nVerse 2\nChorus\nSlowly at the end" });
   assert.deepEqual(rows(instructed).slice(4), ["lyrics[Verse 2]: Second", "lyrics[Chorus]: Refrain here ...", "comment: Slowly at the end"]);
+});
+
+test("only a repeat collapsed to its first line or a label makes the full expansion differ", () => {
+  const document = new ChordProDocument(getChordSystem("G"), SONG);
+  const collapses = (instructionsMode: DisplayInstructionsMode, text?: string) => {
+    let instructions: Instructions | null = null;
+    if (text != null) {
+      instructions = new Instructions();
+      instructions.parse(text, document);
+    }
+    return hasCollapsedRepeats(projectDisplaySequence({ document, readOnly: true, instructionsMode, instructions, commentDisplay: "PREVIEW" }));
+  };
+  // The song's comments as default instructions repeat the chorus.
+  assert.equal(collapses("FIRST_LINE"), true);
+  assert.equal(collapses("COMMENT"), true);
+  assert.equal(collapses("FULL"), false);
+  assert.equal(collapses("FIRST_LINE", "Verse 1\nChorus\nVerse 2\nChorus\nSlowly at the end"), true);
+  // A plain comment row and a section shown once look the same in every mode.
+  assert.equal(collapses("FIRST_LINE", "Verse 1\nChorus\nVerse 2\nSlowly at the end"), false);
+  // A repeat at another transpose is shown in full anyway.
+  assert.equal(collapses("FIRST_LINE", "Chorus\nChorus +2"), false);
+  // Raw order, its references previewed, is no instructed sequence.
+  assert.equal(collapses(""), false);
 });
 
 test("a reference label is abbreviated like the section labels", () => {

@@ -1848,6 +1848,20 @@ export class ClientViewStore {
     );
   }
 
+  /** {@link transitionInstructionVisible} for a neighbour page: as it will be once a
+   *  turn from the current song has shown that neighbour. */
+  neighbourTransitionVisible(entry: NavEntry, instruction: TransitionInstruction): boolean {
+    if (!this.isForwardTransition(instruction)) return false;
+    if (instruction.placement === "previous") return entry.songId === instruction.from;
+    const incoming = { from: this.state.display.songId, to: entry.songId };
+    return entry.songId === instruction.to && this.isForwardTransition(incoming) && matchesTransitionPair(instruction, incoming);
+  }
+
+  /** The instructions a neighbour page shows: those its display carries once a turn selects it. */
+  neighbourInstructions(entry: NavEntry): string | undefined {
+    return this.localTransitionInstructions(entry.songId) ?? entry.instructions;
+  }
+
   canSaveChordTransition(dialog: SongTransitionDialog): boolean {
     const { display, incomingTransition, mode, capabilities } = this.state;
     return (
