@@ -132,6 +132,7 @@ export interface PlaylistPanelMethods {
   updatePlaylistItemPreferences: (songId: string, transpose?: number, capo?: number, instructions?: string) => Playlist | null;
   getScheduleDate: () => Date | null;
   getPlaylistOrigin: () => PlaylistOrigin | null;
+  detachPlaylistOrigin: (origin: PlaylistOrigin) => void;
   getCurrentPlaylist: () => Playlist;
   replacePlaylist: (items: PlaylistEntryData[]) => Promise<void>;
   applyPlaylistEdit: (items: PlaylistEntryData[], sources: readonly (number | null)[], storeInstructions?: readonly number[]) => Promise<void>;
@@ -420,6 +421,23 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
   getPlaylistOrigin(): PlaylistOrigin | null {
     const origin = this.state.playlistOrigin;
     return origin ? { ...origin } : null;
+  }
+
+  /**
+   * Unlinks the working list from `origin`, the stored playlist it was loaded from or
+   * saved to, when it is still linked to it: the user declined to store its changes
+   * there, so no later sync or exit offers that again. The undo history forgets the
+   * link too, so undoing back to the loaded content does not restore it.
+   */
+  detachPlaylistOrigin(origin: PlaylistOrigin): void {
+    const isSource = (other: PlaylistOrigin | null) => !!other && other.leaderId === origin.leaderId && other.scheduledAt === origin.scheduledAt;
+    if (!isSource(this.state.playlistOrigin)) return;
+    const unlink = (snapshot: PlaylistHistorySnapshot) => (isSource(snapshot.origin) ? { ...snapshot, origin: null } : snapshot);
+    this.undoStack = this.undoStack.map(unlink);
+    this.redoStack = this.redoStack.map(unlink);
+    this.legacyScheduleDate = null;
+    this.setState({ playlistOrigin: null });
+    this.persistPlaylistOrigin(null);
   }
 
   private findLeaderById(leaderId: string): Leader | undefined {

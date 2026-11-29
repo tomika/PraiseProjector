@@ -36,6 +36,8 @@ export interface LeftPanelMethods {
   updatePlaylistItemPreferences: (songId: string, transpose?: number, capo?: number, instructions?: string) => Playlist | null;
   getScheduleDate: () => Date | null;
   getPlaylistOrigin: () => PlaylistOrigin | null;
+  /** Unlinks the working list from that stored playlist (see PlaylistPanel). */
+  detachPlaylistOrigin: (origin: PlaylistOrigin) => void;
   getPlaylistPanelIdentity: () => object | null;
   getCurrentPlaylist: () => Playlist;
   /** Entries for changes made outside the playlist panel (the MCP assistant); see PlaylistPanel. */
@@ -199,6 +201,7 @@ const LeftPanel = forwardRef<LeftPanelMethods, LeftPanelProps>(
           playlistPanelRef.current?.updatePlaylistItemPreferences(songId, transpose, capo, instructions) ?? null,
         getScheduleDate: () => playlistPanelRef.current?.getScheduleDate() ?? null,
         getPlaylistOrigin: () => playlistPanelRef.current?.getPlaylistOrigin() ?? null,
+        detachPlaylistOrigin: (origin: PlaylistOrigin) => playlistPanelRef.current?.detachPlaylistOrigin(origin),
         getPlaylistPanelIdentity: () => playlistPanelRef.current,
         getCurrentPlaylist: () => playlistPanelRef.current?.getCurrentPlaylist() ?? new Playlist("CurrentPlaylist", []),
         replacePlaylist: (items: PlaylistEntryData[]) => playlistPanelRef.current?.replacePlaylist(items) ?? Promise.reject(new Error(PANEL_MISSING)),

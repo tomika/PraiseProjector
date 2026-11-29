@@ -2426,6 +2426,10 @@ const AppContent: React.FC = () => {
             return false;
           }
         }
+      } else if (result === "no") {
+        // Declining once is enough: the working list no longer counts as that stored
+        // list, so neither a later sync nor closing the program asks again.
+        leftPanelRef.current?.detachPlaylistOrigin(origin);
       }
       return result !== "cancel";
     },
