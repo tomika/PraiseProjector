@@ -15,6 +15,7 @@ import ClientViewSettings from "./settings/ClientViewSettings";
 import HardwareControlSettings from "./settings/HardwareControlSettings";
 import PerformanceSettings from "./settings/PerformanceSettings";
 import ScoreSettings from "./settings/ScoreSettings";
+import PictureConversionSettings from "./settings/PictureConversionSettings";
 import ClientsSettings from "./settings/ClientsSettings";
 import McpSettings, { isMcpRuntimeAvailable } from "./settings/McpSettings";
 import { Leader } from "../../db-common";
@@ -52,6 +53,7 @@ function normalizeSettingsTab(tab: string | undefined, hasWebServerRuntime: bool
     "sections",
     "chordpro-styles",
     "score",
+    "picture-conversion",
     "clients",
     "about",
     ...(hasWebServerRuntime ? ["webserver", "netdisplay"] : []),
@@ -326,6 +328,9 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
       sections: <SectionsSettings settings={settings} updateSetting={updateSetting} />,
       "chordpro-styles": <ChordProStylesSettings settings={settings} updateSetting={updateSetting} />,
       score: <ScoreSettings settings={settings} updateSetting={updateSetting} isActive={activeTab === "score"} />,
+      "picture-conversion": (
+        <PictureConversionSettings settings={settings} updateSetting={updateSetting} isActive={activeTab === "picture-conversion"} />
+      ),
       images: <ImagesSettings settings={settings} updateSetting={updateSetting} />,
       clients: <ClientsSettings settings={settings} updateSetting={updateSetting} />,
       webserver: <WebServerSettings settings={settings} updateSetting={updateSetting} />,
@@ -405,6 +410,15 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
             <li className="nav-item">
               <a className={`nav-link ${activeTab === "score" ? "active" : ""}`} href="#" onClick={() => setActiveTab("score")}>
                 {t("SettingsPageScore")}
+              </a>
+            </li>
+            <li className="nav-item">
+              <a
+                className={`nav-link ${activeTab === "picture-conversion" ? "active" : ""}`}
+                href="#"
+                onClick={() => setActiveTab("picture-conversion")}
+              >
+                {t("SettingsPagePictureConversion")}
               </a>
             </li>
             <li className="nav-item">

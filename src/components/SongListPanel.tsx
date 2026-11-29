@@ -12,6 +12,7 @@ import { useLeader } from "../contexts/LeaderContext";
 import { useMessageBox, ConfirmOptions } from "../contexts/MessageBoxContext";
 import { Settings } from "../types";
 import { cloudApi } from "../../common/cloudApi";
+import { normalizePpConvUrl } from "../../common/pp-conv";
 import { SongPreference } from "../../db-common/SongPreference";
 import { Leader } from "../../db-common/Leader";
 import { convertHistoryEntriesToSongsWithHistory } from "./compareDialogUtils";
@@ -20,6 +21,23 @@ import { useMenuViewportFit, type MenuAnchor } from "./ContextMenu/menuPlacement
 import "./SongListPanel.css";
 
 const CompareDialog = React.lazy(() => import("./CompareDialog"));
+
+/** Picture types a clipboard may hold, with the suffix the picture converter expects. */
+const CLIPBOARD_PICTURE_SUFFIXES: Record<string, string> = {
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/gif": ".gif",
+  "image/bmp": ".bmp",
+  "image/webp": ".webp",
+  "image/tiff": ".tiff",
+};
+
+async function clipboardItemHasText(item: ClipboardItem): Promise<boolean> {
+  if (item.types.includes("text/plain") && (await (await item.getType("text/plain")).text()).trim()) return true;
+  if (!item.types.includes("text/html")) return false;
+  const html = await (await item.getType("text/html")).text();
+  return !!new DOMParser().parseFromString(html, "text/html").body.textContent?.trim();
+}
 
 let addSongToPlaylistCallback: ((song: Song) => void) | null = null;
 
@@ -1698,6 +1716,15 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
               return;
             }
           }
+        }
+        // A screenshot or a copied picture goes to the picture converter, when one is set up.
+        // Office applications put a picture of the copied text next to the text: the text wins.
+        const imageType = item.types.find((type) => CLIPBOARD_PICTURE_SUFFIXES[type]);
+        if (imageType && normalizePpConvUrl(this.props.settings.ppConvUrl ?? "") && !(await clipboardItemHasText(item))) {
+          const blob = await item.getType(imageType);
+          const file = new File([blob], `clipboard-picture${CLIPBOARD_PICTURE_SUFFIXES[imageType]}`, { type: imageType });
+          this.props.onExternalFilesDropped?.([file]);
+          return;
         }
         if (item.types.includes("text/html")) {
           const blob = await item.getType("text/html");

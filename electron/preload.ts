@@ -3,6 +3,8 @@ import { Display, PlaylistEntry } from "../common/pp-types";
 import { Settings } from "../src/types";
 import { ApiResponse } from "../common/ipc-types";
 import type { McpBridgeRequest, McpBridgeResponse } from "../common/mcp-bridge";
+import type { PpConvBridgeResult, PpConvHttpRequest } from "../common/pp-conv";
+import type { PpConvDetection, PpConvEngineId, PpConvInstallOptions, PpConvInstallProgress, PpConvInstallResult } from "../common/pp-conv-installer";
 import type {
   WebServerApiRequest,
   WebServerEvent,
@@ -219,6 +221,27 @@ contextBridge.exposeInMainWorld("electronAPI", {
     options?: { requestId: string; timeoutMs?: number; clearCookiesAfterSnapshot?: boolean }
   ) => ipcRenderer.invoke("proxy-post", baseUrl, path, data, headers, options),
   proxyAbort: (requestId: string) => ipcRenderer.send("proxy-abort", requestId),
+
+  // pp-conv picture conversion service, reached from the main process (see pp-conv-bridge.ts)
+  ppConv: {
+    request: (requestId: string, baseUrl: string, request: PpConvHttpRequest): Promise<PpConvBridgeResult> =>
+      ipcRenderer.invoke("pp-conv:request", requestId, baseUrl, request),
+    abort: (requestId: string) => ipcRenderer.send("pp-conv:abort", requestId),
+  },
+  // Installing pp-conv with Podman, Docker or wslc (see pp-conv-installer.ts)
+  ppConvInstaller: {
+    detect: (): Promise<PpConvDetection> => ipcRenderer.invoke("pp-conv-installer:detect"),
+    install: (options: PpConvInstallOptions): Promise<PpConvInstallResult> => ipcRenderer.invoke("pp-conv-installer:install", options),
+    start: (engine: PpConvEngineId): Promise<PpConvInstallResult> => ipcRenderer.invoke("pp-conv-installer:start", engine),
+    cancel: () => ipcRenderer.send("pp-conv-installer:cancel"),
+    onProgress: (callback: (progress: PpConvInstallProgress) => void) => {
+      const subscription = (_event: IpcRendererEvent, progress: PpConvInstallProgress) => callback(progress);
+      ipcRenderer.on("pp-conv-installer:progress", subscription);
+      return () => {
+        ipcRenderer.removeListener("pp-conv-installer:progress", subscription);
+      };
+    },
+  },
 
   // Current display state management
   setCurrentDisplay: (display: Display) => ipcRenderer.invoke("set-current-display", display),

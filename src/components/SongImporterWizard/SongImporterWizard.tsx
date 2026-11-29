@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useEffect, Suspense, lazy } from "react";
+import React, { useState, useCallback, useMemo, useRef, useEffect, Suspense, lazy } from "react";
 import { DocumentImporter } from "../../services/DocumentImporter";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { ChordProConverter } from "../../services/ChordProConverter";
@@ -24,6 +24,11 @@ import { ChordBoxType, ChordDrawer } from "../../../chordpro/chord_drawer";
 import { defaultDisplayProperties } from "../../../chordpro/chordpro_styles";
 import { NoteHitBox } from "../../../chordpro/ui_base";
 import { readSongLanguageSettings } from "../../../common/song-language-settings";
+import { useSettings } from "../../contexts/SettingsContext";
+import { usePpConvService, type PpConvStatus } from "../../hooks/usePpConvService";
+import { isAbortError, PpConvError, type PpConvJob } from "../../services/ppConv/ppConvClient";
+import { isPictureFile, PDF_TEXT_METHOD, ppConvImportMethods, ppConvInputSuffixes, ppConvResultFiles } from "../../services/ppConv/ppConvImport";
+import { ppConvErrorText, ppConvStatusText } from "../../services/ppConv/ppConvStatusText";
 
 const CompareDialog = lazy(() => import("../CompareDialog"));
 
@@ -50,6 +55,75 @@ const DIRECT_EXTENSIONS = [".chp", ".abc", ".musicxml", ".xml", ".mxl"];
 
 function fileExtension(name: string) {
   return name.substring(name.lastIndexOf(".")).toLowerCase();
+}
+
+/** A picture only the pp-conv service can read (a PDF also has the document import). */
+function needsPictureService(file: File) {
+  return isPictureFile(file.name) && !DocumentImporter.isSupportedFile(file.name);
+}
+
+const IMPORT_METHOD_LABELS: Record<string, StringKey> = {
+  [PDF_TEXT_METHOD]: "SongImportMethodText",
+  auto: "SongImportMethodAuto",
+  chords: "SongImportMethodChords",
+  "chords-split": "SongImportMethodChordsSplit",
+  score: "SongImportMethodScore",
+};
+
+/** The progress stages pp-conv reports, as the importer names them. */
+function conversionStageKey(stage: string): StringKey | null {
+  if (stage.startsWith("audiveris")) return "SongImportStageScore";
+  switch (stage) {
+    case "queued":
+      return "SongImportStageQueued";
+    case "starting":
+    case "plan":
+      return "SongImportStageStarting";
+    case "detect":
+      return "SongImportStageDetect";
+    case "download-model":
+      return "SongImportStageDownloadModel";
+    case "load-model":
+      return "SongImportStageLoadModel";
+    case "render-pdf":
+      return "SongImportStageRenderPdf";
+    case "prepare-image":
+    case "preparing":
+      return "SongImportStagePrepare";
+    case "prompt":
+    case "generate":
+      return "SongImportStageReading";
+    case "process-result":
+    case "align-chords":
+      return "SongImportStageAlignChords";
+    case "write":
+    case "done":
+      return "SongImportStageWrite";
+    default:
+      return null;
+  }
+}
+
+function formatDuration(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+interface PictureConversion {
+  fileName: string;
+  job: PpConvJob | null;
+  started: number;
+}
+
+/** The songs a conversion made of a picture or PDF, imported one after the other. */
+interface ConvertedImport {
+  source: File;
+  method: string;
+  songs: File[];
+  /** The song being imported. */
+  index: number;
+  /** What the automatic recognition decided (`score`, `chords-auto`), when it decided. */
+  route: string | null;
 }
 
 function looksLikeChordPro(text: string): boolean {
@@ -106,6 +180,27 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
   const [isReadingScore, setIsReadingScore] = useState(false);
   const importControllerRef = useRef<AbortController | null>(null);
   const [importedFiles, setImportedFiles] = useState<File[]>([]);
+
+  // Pictures (and, on request, PDFs) are read by the pp-conv service.
+  const { settings } = useSettings();
+  const ppConvUrl = settings?.ppConvUrl ?? "";
+  const { client: ppConvClient, status: ppConvStatus, ensure: ensurePpConv } = usePpConvService(ppConvUrl, settings?.ppConvToken ?? "");
+  const ppConvOperations = ppConvStatus.state === "ready" ? ppConvStatus.service.operations : null;
+  const [importMethod, setImportMethod] = useState("");
+  const [conversion, setConversion] = useState<PictureConversion | null>(null);
+  const [conversionNow, setConversionNow] = useState(0);
+  const [conversionError, setConversionError] = useState<string | null>(null);
+  // The result of the last conversion; the picture stays the selected file, so going back
+  // to the first step can send it again with another method.
+  const [converted, setConverted] = useState<ConvertedImport | null>(null);
+  const importMethods = useMemo(
+    () => (selectedFile && ppConvOperations ? ppConvImportMethods(selectedFile.name, ppConvOperations) : []),
+    [ppConvOperations, selectedFile]
+  );
+  const effectiveImportMethod = importMethods.includes(importMethod) ? importMethod : (importMethods[0] ?? "");
+  const pictureSuffixes = ppConvOperations
+    ? ppConvInputSuffixes(ppConvOperations).filter((suffix) => !DocumentImporter.getSupportedExtensions().includes(suffix))
+    : [];
 
   // Line classification state (Tab 1)
   const [allLines, setAllLines] = useState<ImportLines>(new ImportLines());
@@ -170,6 +265,8 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     const controller = new AbortController();
     importControllerRef.current = controller;
     setIsReadingScore(false);
+    setConversion(null);
+    setConversionError(null);
     setMessageBox(null);
     return controller.signal;
   }, []);
@@ -345,7 +442,81 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     [format, startAbcImportFlow, startChordProNormalizationFlow, t]
   );
 
-  const minTabIndex = isChordProDirectFlow ? 2 : 0;
+  /** A picture was chosen, but the service cannot read it now. */
+  const showPictureUnavailable = useCallback(
+    (fileName: string, status: PpConvStatus) => {
+      const message =
+        status.state === "off" || status.state === "invalid-url"
+          ? t("SongImportPictureNotConfigured")
+          : status.state === "ready"
+            ? format("SongImportUnsupportedFormatMessage", fileName)
+            : format("SongImportPictureUnavailableMessage", ppConvStatusText(status, t, ppConvClient?.baseUrl ?? ppConvUrl).text);
+      setMessageBox({
+        title: t("SongImportPictureUnavailableTitle"),
+        message,
+        onConfirm: () => setMessageBox(null),
+        onCancel: () => setMessageBox(null),
+      });
+    },
+    [format, ppConvClient, ppConvUrl, t]
+  );
+
+  /** The service reads the picture; its ChordPro or MusicXML result continues as an imported file. */
+  const convertFileAndAdvance = useCallback(
+    async (file: File, operation: string) => {
+      const client = ppConvClient;
+      if (!client) return;
+      const signal = beginImport();
+      const started = Date.now();
+      setConverted(null);
+      setConversion({ fileName: file.name, job: null, started });
+      setConversionNow(started);
+      const timer = window.setInterval(() => setConversionNow(Date.now()), 1000);
+      try {
+        const data = await file.arrayBuffer();
+        if (signal.aborted) return;
+        const result = await client.convert(
+          { data, name: file.name, mediaType: file.type, operation },
+          {
+            signal,
+            onUpdate: (job) => {
+              if (!signal.aborted) setConversion((current) => current && { ...current, job });
+            },
+          }
+        );
+        if (signal.aborted) return;
+        let files: File[];
+        try {
+          files = ppConvResultFiles(result, file.name);
+        } catch (error) {
+          console.error("Import", "Unusable picture conversion result", error);
+          throw new Error(t("SongImportConversionInvalidOutput"));
+        }
+        setConversion(null);
+        // The picture stays in the batch; its songs (several for a page of songs) are imported one by one.
+        setConverted({ source: file, method: operation, songs: files, index: 0, route: result.job.detected ? result.job.route : null });
+        setImportMethod(operation);
+        await startDirectFlow(files[0], signal);
+      } catch (error) {
+        if (signal.aborted || isAbortError(error)) return;
+        console.error("Import", "Picture conversion failed", error);
+        const reason =
+          error instanceof PpConvError && error.kind !== "failed" && error.kind !== "cancelled"
+            ? ppConvErrorText(error, t, client.baseUrl)
+            : error instanceof Error
+              ? error.message
+              : String(error);
+        setConversionError(format("SongImportConversionFailed", reason));
+      } finally {
+        window.clearInterval(timer);
+        if (!signal.aborted) setConversion(null);
+      }
+    },
+    [beginImport, format, ppConvClient, startDirectFlow, t]
+  );
+
+  // A converted picture can go back to the first step to try another method.
+  const minTabIndex = isChordProDirectFlow && !converted ? 2 : 0;
   const chordModesResolved = useHMode >= 0 && lcMollMode >= 0;
 
   useEffect(() => {
@@ -373,7 +544,14 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
   const handleFileSelect = useCallback(
     async (file: File) => {
       const signal = beginImport();
-      if (!DocumentImporter.isSupportedFile(file.name)) {
+      if (needsPictureService(file)) {
+        const status = await ensurePpConv();
+        if (signal.aborted) return;
+        if (status.state !== "ready" || !ppConvImportMethods(file.name, status.service.operations).length) {
+          showPictureUnavailable(file.name, status);
+          return;
+        }
+      } else if (!DocumentImporter.isSupportedFile(file.name)) {
         setMessageBox({
           title: t("SongImportUnsupportedFormatTitle"),
           message: format("SongImportUnsupportedFormatMessage", file.name),
@@ -385,12 +563,14 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
 
       setSelectedFile(file);
       setImportedFiles([file]);
+      setImportMethod("");
+      setConverted(null);
       setIsChordProDirectFlow(false);
 
       // Auto-load ChordPro and ABC files
       await startDirectFlow(file, signal);
     },
-    [beginImport, format, startDirectFlow, t]
+    [beginImport, ensurePpConv, format, showPictureUnavailable, startDirectFlow, t]
   );
 
   const parseFileAndAdvance = useCallback(
@@ -486,14 +666,18 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     [beginImport, format, startAbcImportFlow, startChordProNormalizationFlow, startDirectFlow, t]
   );
 
+  const initialFilesKey = initialFiles?.map((file) => `${file.name}:${file.size}:${file.lastModified}`).join("|");
+
   const handleFileUpload = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
       const files = event.target.files;
       if (files && files.length > 0) {
+        // A dropped picture may still be waiting for the service check: the chosen file wins.
+        processedInitialFilesKeyRef.current = initialFilesKey ?? null;
         handleFileSelect(files[0]);
       }
     },
-    [handleFileSelect]
+    [handleFileSelect, initialFilesKey]
   );
 
   const handleNextFromFileSelection = useCallback(async () => {
@@ -507,27 +691,71 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
       return;
     }
 
-    await parseFileAndAdvance(selectedFile);
-  }, [parseFileAndAdvance, selectedFile, t]);
+    let methods = importMethods;
+    if (needsPictureService(selectedFile)) {
+      const status = await ensurePpConv();
+      methods = status.state === "ready" ? ppConvImportMethods(selectedFile.name, status.service.operations) : [];
+      if (!methods.length) {
+        showPictureUnavailable(selectedFile.name, status);
+        return;
+      }
+    } else if (!methods.length && ppConvClient && fileExtension(selectedFile.name) === ".pdf") {
+      // A PDF chosen before the service answered: its methods come from the service (else its text is read).
+      const status = await ensurePpConv();
+      if (status.state === "ready") methods = ppConvImportMethods(selectedFile.name, status.service.operations);
+    }
+    const method = methods.includes(importMethod) ? importMethod : (methods[0] ?? "");
+    if (!method || method === PDF_TEXT_METHOD) {
+      setConverted(null);
+      await parseFileAndAdvance(selectedFile);
+    } else if (converted && converted.source === selectedFile && converted.method === method) {
+      // Back from a later step without changing the method: the result is still here.
+      await startDirectFlow(converted.songs[converted.index], beginImport());
+    } else {
+      await convertFileAndAdvance(selectedFile, method);
+    }
+  }, [
+    beginImport,
+    converted,
+    convertFileAndAdvance,
+    ensurePpConv,
+    importMethod,
+    importMethods,
+    parseFileAndAdvance,
+    ppConvClient,
+    selectedFile,
+    showPictureUnavailable,
+    startDirectFlow,
+    t,
+  ]);
 
   useEffect(() => {
-    if (!initialFiles || initialFiles.length === 0) return;
+    if (!initialFiles || !initialFilesKey) return;
+    // Dropped or pasted pictures and PDFs wait until the service has answered: it decides the methods offered.
+    const mayUseService = initialFiles.some((file) => isPictureFile(file.name) || fileExtension(file.name) === ".pdf");
+    if (mayUseService && ppConvStatus.state === "checking") return;
 
     // Guard against effect re-runs caused by callback dependency identity changes.
     // Re-process only when the incoming initial file batch actually changes.
-    const initialFilesKey = initialFiles.map((file) => `${file.name}:${file.size}:${file.lastModified}`).join("|");
     if (processedInitialFilesKeyRef.current === initialFilesKey) return;
     processedInitialFilesKeyRef.current = initialFilesKey;
 
-    const supportedFiles = initialFiles.filter((file) => DocumentImporter.isSupportedFile(file.name));
+    const operations = ppConvStatus.state === "ready" ? ppConvStatus.service.operations : [];
+    const supportedFiles = initialFiles.filter(
+      (file) => (!needsPictureService(file) && DocumentImporter.isSupportedFile(file.name)) || ppConvImportMethods(file.name, operations).length > 0
+    );
     if (supportedFiles.length === 0) {
       beginImport();
-      const firstName = initialFiles[0]?.name || "";
+      const firstFile = initialFiles[0];
       // Surfacing a message box in response to processing the incoming file
       // batch (external prop); the ref-key guard above prevents effect re-runs.
+      if (firstFile && needsPictureService(firstFile)) {
+        showPictureUnavailable(firstFile.name, ppConvStatus);
+        return;
+      }
       setMessageBox({
         title: t("SongImportUnsupportedFormatTitle"),
-        message: format("SongImportUnsupportedFormatMessage", firstName),
+        message: format("SongImportUnsupportedFormatMessage", firstFile?.name || ""),
         onConfirm: () => setMessageBox(null),
         onCancel: () => setMessageBox(null),
       });
@@ -537,9 +765,15 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     const firstFile = supportedFiles[0];
     setImportedFiles(supportedFiles);
     setSelectedFile(firstFile);
+    setImportMethod("");
+    setConverted(null);
     setIsChordProDirectFlow(false);
-    void parseFileAndAdvance(firstFile);
-  }, [beginImport, format, initialFiles, parseFileAndAdvance, t]);
+    // A file the service can read waits on the first step, where its method is chosen (automatic by default).
+    if (ppConvImportMethods(firstFile.name, operations).length) {
+      beginImport();
+      setCurrentTab(0);
+    } else void parseFileAndAdvance(firstFile);
+  }, [beginImport, format, initialFiles, initialFilesKey, parseFileAndAdvance, ppConvStatus, showPictureUnavailable, t]);
 
   // === Tab 1: Line Classification ===
 
@@ -879,6 +1113,15 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
           onSongImported(song);
         }
 
+        // A converted page of several songs continues with its next song.
+        if (converted && converted.index + 1 < converted.songs.length) {
+          const next = converted.index + 1;
+          setConverted({ ...converted, index: next });
+          void startDirectFlow(converted.songs[next], beginImport());
+          return;
+        }
+        setConverted(null);
+
         // Reset wizard for next file
         if (importedFiles.length > 1) {
           // Remove current file from list
@@ -888,6 +1131,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
           if (remainingFiles.length > 0) {
             // Load next file
             setSelectedFile(remainingFiles[0]);
+            setImportMethod("");
             setCurrentTab(0);
           } else {
             onClose();
@@ -927,18 +1171,34 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
         onCancel: () => setMessageBox(null),
       });
     }
-  }, [database, format, generatedChordPro, importLanguage, importedFiles, onClose, onSongImported, selectedFile, setCompareDialogState, t]);
+  }, [
+    beginImport,
+    converted,
+    database,
+    format,
+    generatedChordPro,
+    importLanguage,
+    importedFiles,
+    onClose,
+    onSongImported,
+    selectedFile,
+    setCompareDialogState,
+    startDirectFlow,
+    t,
+  ]);
 
   // === Navigation ===
 
   const handlePrevious = useCallback(() => {
     if (currentTab > minTabIndex) {
-      setCurrentTab(Math.max(minTabIndex, currentTab - 1));
+      // A directly loaded file has no line classification step: back from the chords goes to the file.
+      const target = currentTab === 2 && isChordProDirectFlow ? 0 : currentTab - 1;
+      setCurrentTab(Math.max(minTabIndex, target));
     }
-  }, [currentTab, minTabIndex]);
+  }, [currentTab, isChordProDirectFlow, minTabIndex]);
 
   const handleNext = useCallback(() => {
-    if (isReadingScore) return;
+    if (isReadingScore || conversion) return;
     switch (currentTab) {
       case 0:
         handleNextFromFileSelection();
@@ -956,6 +1216,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
   }, [
     currentTab,
     isReadingScore,
+    conversion,
     handleNextFromFileSelection,
     handleNextFromLineClassification,
     handleNextFromChordNormalization,
@@ -964,25 +1225,105 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
 
   // === Render ===
 
+  const importBusy = isReadingScore || !!conversion;
+
+  const conversionStageText = (job: PpConvJob | null): string => {
+    if (!job) return t("SongImportStageSending");
+    if (job.state === "queued" && job.position) return format("SongImportStageQueuedAt", String(job.position));
+    const key = conversionStageKey(job.stage);
+    return key ? t(key) : job.stage;
+  };
+
+  const renderConversion = (current: PictureConversion) => {
+    const job = current.job;
+    const percent = job?.percent ?? 0;
+    const detected = job?.detected ? (job.route === "score" ? t("SongImportDetectedScore") : t("SongImportDetectedChords")) : "";
+    return (
+      <div className="song-importer-conversion" role="status">
+        <label>
+          {format("SongImportConversionRunning", current.fileName)}
+          <progress max={100} value={percent} />
+        </label>
+        <div className="song-importer-conversion-details">
+          <span>{Math.floor(percent)}%</span>
+          <span>{conversionStageText(job)}</span>
+          {detected && <span>{detected}</span>}
+          <span>{format("SongImportConversionElapsed", formatDuration((conversionNow - current.started) / 1000))}</span>
+          <button type="button" onClick={() => beginImport()}>
+            {t("Cancel")}
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  /** How the song in the editor was made: method, what the automatic recognition found, which song of the page. */
+  const convertedSummary = (current: ConvertedImport) =>
+    [
+      IMPORT_METHOD_LABELS[current.method] ? t(IMPORT_METHOD_LABELS[current.method]) : current.method,
+      current.route === "score" ? t("SongImportDetectedScore") : current.route === "chords-auto" ? t("SongImportDetectedChords") : "",
+      current.songs.length > 1 ? format("SongImportConvertedSong", String(current.index + 1), String(current.songs.length)) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
+  const renderConvertedNote = () =>
+    converted && (
+      <div className="song-importer-converted-note" role="note">
+        {format("SongImportConvertedWith", convertedSummary(converted))} {t("SongImportConvertedBackHint")}
+      </div>
+    );
+
   const renderTab0 = () => (
     <div className="wizard-tab file-selection-tab">
       <h2>{t("SongImportSelectInputFileTitle")}</h2>
       <div className="file-input-container">
         <input
           type="file"
-          accept={DocumentImporter.getSupportedExtensions().join(",")}
+          accept={[...DocumentImporter.getSupportedExtensions(), ...pictureSuffixes].join(",")}
           onChange={handleFileUpload}
           className="file-input"
           aria-label={t("SongImportSelectFileAria")}
+          disabled={!!conversion}
         />
         {selectedFile && (
           <div className="selected-file-info">
             <strong>{t("SongImportSelectedLabel")}</strong> {selectedFile.name}
           </div>
         )}
+        {importMethods.length > 1 && (
+          <label className="song-importer-method">
+            {t("SongImportMethod")}
+            <select
+              value={effectiveImportMethod}
+              disabled={importBusy}
+              onChange={(event) => {
+                setImportMethod(event.target.value);
+                setConversionError(null);
+              }}
+            >
+              {importMethods.map((method) => (
+                <option key={method} value={method}>
+                  {IMPORT_METHOD_LABELS[method] ? t(IMPORT_METHOD_LABELS[method]) : method}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {conversionError && (
+          <p role="alert" className="song-importer-conversion-error">
+            {conversionError}
+          </p>
+        )}
+        {converted && converted.source === selectedFile && !conversion && (
+          <div className="song-importer-converted-note" role="note">
+            {format("SongImportConvertedWith", convertedSummary(converted))} {t("SongImportConvertedRetryHint")}
+          </div>
+        )}
+        {conversion && renderConversion(conversion)}
       </div>
       <div className="supported-formats">
-        {isReadingScore && <p role="status">{t("SongImportConvertingScore")}</p>}
+        {isReadingScore && !conversion && <p role="status">{t("SongImportConvertingScore")}</p>}
         <p>
           <strong>{t("SongImportSupportedFormatsTitle")}</strong>
         </p>
@@ -994,6 +1335,15 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
           <li>{t("SongImportFormatDocx")}</li>
           <li>{t("SongImportFormatPdf")}</li>
           <li>{t("SongImportFormatHtml")}</li>
+          {ppConvStatus.state === "ready" ? (
+            pictureSuffixes.length > 0 && <li>{format("SongImportFormatPictures", pictureSuffixes.join(", "))}</li>
+          ) : (
+            <li className="supported-formats-note">
+              {ppConvStatus.state === "off" || ppConvStatus.state === "invalid-url"
+                ? t("SongImportFormatPicturesOff")
+                : format("SongImportFormatPicturesUnavailable", ppConvStatusText(ppConvStatus, t, ppConvClient?.baseUrl ?? ppConvUrl).text)}
+            </li>
+          )}
         </ul>
       </div>
     </div>
@@ -1094,6 +1444,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
   const renderTab2 = () => (
     <div className="wizard-tab chord-normalization-tab">
       <h2>{t("SongImportNormalizeChordsTitle")}</h2>
+      {renderConvertedNote()}
       <div className="chord-options">
         <label>
           <input ref={useHInputRef} type="checkbox" checked={useHMode > 0} onChange={(e) => handleUseHChange(e.target.checked)} />
@@ -1224,6 +1575,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
   const renderTab3 = () => (
     <div className="wizard-tab chordpro-editor-tab">
       <h2>{t("SongImportEditChordProTitle")}</h2>
+      {renderConvertedNote()}
       <div className="chordpro-editor-wrapper">
         <ChordProEditorComponent
           ref={chordProEditorRef}
@@ -1276,8 +1628,8 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
           <button onClick={handlePrevious} disabled={currentTab <= minTabIndex} className="prev-button">
             {t("SongImportPrevious")}
           </button>
-          <button onClick={handleNext} className="next-button" disabled={isReadingScore || (currentTab === 2 && !chordModesResolved)}>
-            {currentTab === 3 ? t("SongImportSaveClose") : t("SongImportNext")}
+          <button onClick={handleNext} className="next-button" disabled={importBusy || (currentTab === 2 && !chordModesResolved)}>
+            {currentTab === 3 ? t("SongImportSaveClose") : currentTab === 0 && conversionError ? t("SongImportConversionRetry") : t("SongImportNext")}
           </button>
         </div>
 

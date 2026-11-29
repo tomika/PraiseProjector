@@ -1,6 +1,14 @@
 import { Display as PPDisplay, DisplayUpdateRequest as PPDisplayUpdateRequest } from "../../common/pp-types";
 import type { WebServerInterface } from "../../common/webserver-interface";
 import type { McpBridgeRequest, McpBridgeResponse, McpServerStatus } from "../../common/mcp-bridge";
+import type { PpConvBridgeResult, PpConvHttpRequest } from "../../common/pp-conv";
+import type {
+  PpConvDetection,
+  PpConvEngineId,
+  PpConvInstallOptions,
+  PpConvInstallProgress,
+  PpConvInstallResult,
+} from "../../common/pp-conv-installer";
 import { Settings } from "../types";
 
 export type Display = PPDisplay;
@@ -59,6 +67,20 @@ export interface IElectronAPI {
     options?: { requestId: string; timeoutMs?: number; clearCookiesAfterSnapshot?: boolean }
   ) => Promise<{ data: unknown; ppHeaders: Record<string, string> } | { error: { message: string; status?: number; data?: unknown } }>;
   proxyAbort?: (requestId: string) => void;
+
+  // pp-conv picture conversion service, reached from the main process
+  ppConv?: {
+    request: (requestId: string, baseUrl: string, request: PpConvHttpRequest) => Promise<PpConvBridgeResult>;
+    abort: (requestId: string) => void;
+  };
+  // Installing pp-conv on this computer with Podman, Docker or wslc
+  ppConvInstaller?: {
+    detect: () => Promise<PpConvDetection>;
+    install: (options: PpConvInstallOptions) => Promise<PpConvInstallResult>;
+    start: (engine: PpConvEngineId) => Promise<PpConvInstallResult>;
+    cancel: () => void;
+    onProgress: (callback: (progress: PpConvInstallProgress) => void) => () => void;
+  };
 
   // General WebServer API request handler
   onWebserverApiRequest?: (

@@ -175,6 +175,66 @@
   margin-bottom: 1rem;
 }
 
+/* Pictures: the pp-conv operation and the running conversion */
+.song-importer-method {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.song-importer-method select {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--pp-input-border);
+  border-radius: 4px;
+  background: var(--pp-input-bg);
+  color: var(--pp-text-color);
+}
+
+.song-importer-conversion {
+  margin-top: 1rem;
+}
+
+.song-importer-conversion progress {
+  width: 100%;
+}
+
+.song-importer-conversion-details {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-top: 0.5rem;
+}
+
+.song-importer-conversion-details button {
+  margin-inline-start: auto;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--pp-input-border);
+  border-radius: 4px;
+  background: var(--pp-input-bg);
+  color: var(--pp-text-color);
+  cursor: pointer;
+}
+
+.song-importer-conversion-error {
+  margin-top: 1rem;
+  color: #dc3545;
+}
+
+[data-theme="dark"] .song-importer-conversion-error {
+  color: #ff8a8a;
+}
+
+.supported-formats-note {
+  color: var(--pp-text-muted);
+}
+
+.song-importer-converted-note {
+  margin: 0.5rem 0;
+  font-size: 0.875rem;
+  color: var(--pp-text-muted);
+}
+
 .supported-formats {
   background: var(--pp-bg-tertiary);
   padding: 1rem;

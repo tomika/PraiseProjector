@@ -22,6 +22,8 @@ import { promisify } from "node:util";
 import os from "node:os";
 const execAsync = promisify(execCb);
 import { getProxyConfigValue, initializeProxy } from "./proxy";
+import { initializePpConvBridge } from "./pp-conv-bridge";
+import { initializePpConvInstaller } from "./pp-conv-installer";
 import { UdpServer, getUdpServerInstance } from "./udp";
 import { P2PTransport, getP2PTransportInstance, toP2PSessionId } from "./p2p-transport";
 import { initializeWebServer, getWebServerInstance, type WebServerSettings } from "./webserver";
@@ -1216,6 +1218,8 @@ app.on("ready", () => {
   loadReleasesUrl();
   createWindow();
   initializeProxy();
+  initializePpConvBridge();
+  initializePpConvInstaller();
 
   // Setup BLE Peripheral IPC handlers (works if @abandonware/bleno is installed)
   // DISABLED: Bluetooth support is untested - re-enable when ready
@@ -1585,7 +1589,8 @@ ipcMain.handle("save-database-file", async (_event, payload: { data: ArrayBuffer
 
 // Settings sync from renderer - update webserver settings
 ipcMain.on("sync-settings", (_event, settings: Settings) => {
-  console.log("Settings synced from renderer:", settings);
+  // The picture converter's access token must not end up in the log.
+  console.log("Settings synced from renderer:", settings.ppConvToken ? { ...settings, ppConvToken: "***" } : settings);
 
   const nextDisableHardwareAccelerationOnStartup = !!settings.disableHardwareAccelerationOnStartup;
   if (nextDisableHardwareAccelerationOnStartup !== disableHardwareAccelerationOnStartup) {

@@ -214,6 +214,12 @@ export interface Settings {
   mcpAllowLiveControl: boolean;
   mcpConfirmChanges: boolean;
 
+  // pp-conv picture conversion service (song sheet / sheet music pictures → songs).
+  // An empty address turns picture import off; see src/services/ppConv.
+  ppConvUrl: string;
+  /** Only when the service runs with PPCONV_TOKEN. */
+  ppConvToken: string;
+
   // Update channel: "stable" uses latest.yml, "testing" uses the testing subfolder
   updateChannel: "stable" | "testing";
 
