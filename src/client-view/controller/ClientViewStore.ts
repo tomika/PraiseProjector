@@ -26,6 +26,7 @@ import { CHORD_TRANSITION_STYLES, normalizeChordTransitionSettings, type ChordTr
 import {
   insertTransitionInstruction,
   matchesTransitionPair,
+  shiftTransitionInstruction,
   type TransitionInstruction,
   type TransitionRecommendation,
   type TransitionSongPair,
@@ -1796,7 +1797,15 @@ export class ClientViewStore {
       instructions: song.instructions ?? this.transitionList().find((entry) => entry.songId === song.songId)?.instructions,
     });
     this.transitionPending = true;
-    void recommendSongTransition(withListedInstructions(previous.display), withListedInstructions(display), lastHighlight, settings, adjacent)
+    const { useCapo } = this.state.displaySettings;
+    void recommendSongTransition(
+      withListedInstructions(previous.display),
+      withListedInstructions(display),
+      lastHighlight,
+      settings,
+      adjacent,
+      useCapo
+    )
       .then((dialog) => {
         if (revision !== this.transitionRevision || this.disposed) return;
         this.transitionPending = false;
@@ -1867,7 +1876,12 @@ export class ClientViewStore {
     const { placement } = normalizeChordTransitionSettings(readPersistedSettings().clientViewChordTransitions);
     const current = this.state.display;
     const owner = placement === "previous" ? previous : current;
-    const instruction = { ...recommendation, ...dialog.pair, sourceKey: dialog.sourceKey, targetKey: dialog.targetKey, placement };
+    // Saved in the owner's written key: neither its transpose nor a capo the view
+    // adds is part of it, only the capo its own metadata names.
+    const instruction = shiftTransitionInstruction(
+      { ...recommendation, ...dialog.pair, sourceKey: dialog.sourceKey, targetKey: dialog.targetKey, placement },
+      -dialog.soundingShifts[placement]
+    );
     const list = this.transitionListKey();
     const entry = this.transitionList().find((item) => item.songId === owner.songId);
     const base = placement === "previous" && list === "playlist" ? (entry?.instructions ?? owner.instructions) : owner.instructions;

@@ -3,7 +3,12 @@ import { chordNoteNames } from "../../../chordpro/chord-note-names";
 import { getChordSystem } from "../../../chordpro/chordpro_base";
 import { playPianoChordSequence } from "../../../chordpro/midi";
 import type { NoteSystemCode } from "../../../chordpro/note_system";
-import { localizeTransitionChord, type TransitionRecommendation } from "../../../chordpro/transition-instruction";
+import {
+  localizeTransitionChord,
+  shiftTransitionChord,
+  shiftTransitionKey,
+  type TransitionRecommendation,
+} from "../../../chordpro/transition-instruction";
 import { CHORD_TRANSITION_STYLES, type ChordTransitionStyle } from "../../../common/chord-transition-settings";
 import { UnicodeSymbol } from "../../../common/symbols";
 import { isAppModalOpen } from "../../hardware-input/modalGuard";
@@ -11,6 +16,13 @@ import { useLocalization } from "../../localization/LocalizationContext";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import type { ChordBoxKind } from "../controller/ClientViewStore";
 import { localizeTransitionKey, type SongTransitionDialog } from "../controller/songTransitions";
+import {
+  initialTransitionCapoState,
+  nextTransitionCapoState,
+  transitionCapoFrets,
+  transitionCapoLabel,
+  transitionCapoStates,
+} from "../controller/transitionCapo";
 import { icon } from "./assets";
 import {
   attachTransitionChordSelector,
@@ -104,8 +116,20 @@ export function ChordTransitionDialog({
   const [error, setError] = useState<"play" | "save" | null>(null);
   const noteSystem = displaySettings.bb ? "S" : "G";
   const canSave = store.canSaveChordTransition(dialog);
-  const { durationMs } = dialog;
-  const keyRange = `${localizeTransitionKey(dialog.sourceKey, noteSystem)} → ${localizeTransitionKey(dialog.targetKey, noteSystem)}`;
+  const { durationMs, capos } = dialog;
+  // Keys and chords are shown for the chosen capo; playing and saving keep sounding pitch.
+  const [capoState, setCapoState] = useState(() => initialTransitionCapoState(dialog.capoMode, capos));
+  const capoFrets = transitionCapoFrets(capoState, capos);
+  const capoLabel = transitionCapoLabel(capoState, capos);
+  const shown = (chord: string) => shiftTransitionChord(chord, -capoFrets, dialog.targetKey);
+  const shownKey = (key: string) => localizeTransitionKey(shiftTransitionKey(key, -capoFrets), noteSystem);
+  const keyRange = `${shownKey(dialog.sourceKey)} → ${shownKey(dialog.targetKey)}`;
+  const capoTitle = {
+    none: t("ChordTransitionsCapoIgnore"),
+    previous: t("ChordTransitionsCapoPreviousFret"),
+    next: t("ChordTransitionsCapoNextFret"),
+    same: t("ChordTransitionsCapoBothFret"),
+  }[capoLabel].replace("{0}", String(capoFrets));
 
   useEffect(() => {
     if (isAppModalOpen(undefined, "dialog.cv-chord-transition-modal")) {
@@ -235,6 +259,28 @@ export function ChordTransitionDialog({
             {keyRange}
           </div>
           <div className="cv-chord-transition-controls">
+            {transitionCapoStates(capos).length > 1 && (
+              <button
+                type="button"
+                className="cv-chord-transition-capo"
+                title={capoTitle}
+                aria-label={capoTitle}
+                onClick={() => {
+                  setPreview(null);
+                  setCapoState(nextTransitionCapoState(capoState, capos));
+                }}
+              >
+                {capoLabel === "none" ? (
+                  <span className="cv-chord-transition-capo-off">C</span>
+                ) : capoLabel === "previous" ? (
+                  "C→"
+                ) : capoLabel === "next" ? (
+                  "→C"
+                ) : (
+                  "C"
+                )}
+              </button>
+            )}
             {!dialog.saved && (
               <div className="cv-chord-transition-filters" role="group" aria-label={t("ChordTransitionsStyles")}>
                 {CHORD_TRANSITION_STYLES.map((style) => {
@@ -280,12 +326,12 @@ export function ChordTransitionDialog({
                         className="cv-chord-transition-chord"
                         onPointerEnter={(event) => {
                           if (event.pointerType === "mouse" && !chordDialogOpen)
-                            setPreview({ chord, anchor: event.currentTarget.getBoundingClientRect() });
+                            setPreview({ chord: shown(chord), anchor: event.currentTarget.getBoundingClientRect() });
                         }}
                         onPointerLeave={() => setPreview(null)}
-                        onClick={() => openChord(chord)}
+                        onClick={() => openChord(shown(chord))}
                       >
-                        {localizeTransitionChord(chord, noteSystem)}
+                        {localizeTransitionChord(shown(chord), noteSystem)}
                       </button>
                     </span>
                   ))}

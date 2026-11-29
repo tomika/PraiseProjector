@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { ChordProDocument, getChordSystem } from "../../../../chordpro/chordpro_base";
 import { Instructions } from "../../../../chordpro/chordpro_instructions";
 import { projectDisplaySequence } from "../../../../chordpro/render/display-plan";
-import { insertTransitionInstruction, parseTransitionInstruction } from "../../../../chordpro/transition-instruction";
+import { insertTransitionInstruction, parseTransitionInstruction, shiftTransitionInstruction } from "../../../../chordpro/transition-instruction";
 import { MAX_CHORD_TRANSITION_RECOMMENDATIONS, normalizeChordTransitionSettings } from "../../../../common/chord-transition-settings";
 import { CLIENT_BASE_ROWS } from "../../../../common/hardware-input";
 import type { Display } from "../../../../common/pp-types";
@@ -28,14 +28,15 @@ const after: Display = {
 const playlist = [before, after, { songId: "third" }].map(({ songId }) => ({ songId, title: songId }));
 
 test("endpoints come from the highlight, the instructed order or the raw song, including grids", async () => {
+  // The view's capo moves no endpoint; "none" keeps the differing capos from skipping the pair.
   const source = { ...before, instructions: "Verse\nIntro", capo: 4 };
   const target = { ...after, instructions: "Intro +2\nVerse" };
-  const instructed = await recommendSongTransition(source, target, undefined, settings, true);
+  const instructed = await recommendSongTransition(source, target, undefined, { ...settings, capo: "none" }, true);
   assert.ok(instructed);
   assert.deepEqual(instructed.recommendations[0].chords, ["G7", "C#m"]);
   assert.ok(instructed.recommendations.every((item) => item.chords[0] === "G7" && item.chords.at(-1) === "C#m"));
   assert.equal(instructed.durationMs, 0);
-  const highlighted = await recommendSongTransition(source, target, { ...source, from: 5, to: 6 }, settings, true);
+  const highlighted = await recommendSongTransition(source, target, { ...source, from: 5, to: 6 }, { ...settings, capo: "none" }, true);
   assert.equal(highlighted?.recommendations[0].chords[0], "F");
   const raw = await recommendSongTransition(before, after, undefined, settings, true);
   assert.deepEqual(raw?.recommendations[0].chords, ["F", "D"]);
@@ -220,6 +221,83 @@ test("no transition popup while every chord display is off, and turning chords o
   assert.ok(f.state().transitionDialog);
   f.store.setDisplaySetting("chordBoxType", "NO_CHORDS");
   assert.equal(f.state().transitionDialog, null);
+});
+
+test("by default no transition popup between songs on different capos", async (t) => {
+  const f = await createStoreFixture({
+    config: { entryMode: "embedded" },
+    settings: { clientViewChordTransitions: settings },
+    display: { ...before, capo: 2 },
+    playlist,
+  });
+  t.after(f.dispose);
+  f.fake.emitDisplay({ ...after, capo: 3 });
+  await tick();
+  assert.equal(f.state().transitionDialog, null);
+
+  f.fake.emitDisplay({ ...before, capo: 3 });
+  await tick();
+  assert.deepEqual(f.state().transitionDialog?.capos, { previous: 3, next: 3 });
+  assert.equal(f.state().transitionDialog?.capoMode, "skip");
+});
+
+test("transitions are recommended at sounding pitch: each song's transpose plus its own metadata capo", async () => {
+  const none = { ...settings, capo: "none" } as const;
+  const capoed = { ...after, song: "{capo: 2}\n" + after.song, transpose: 1, capo: 3 };
+  const dialog = await recommendSongTransition(before, capoed, undefined, none, true);
+  assert.ok(dialog);
+  assert.deepEqual(dialog.soundingShifts, { previous: 0, next: 3 });
+  assert.deepEqual(dialog.capos, { previous: 0, next: 5 });
+  assert.equal(dialog.targetKey, "F");
+  assert.equal(dialog.recommendations[0].chords.at(-1), "F");
+  assert.equal(await recommendSongTransition(before, capoed, undefined, settings, true), null, "skip: the capos differ");
+
+  // A transition saved in the next song's written key is shown at sounding pitch.
+  const saved = insertTransitionInstruction("", {
+    from: before.songId,
+    to: after.songId,
+    placement: "next",
+    sourceKey: "C",
+    targetKey: "D",
+    chords: ["G", "A7", "D"],
+    style: "cadential",
+    rating: 5,
+  });
+  const shown = await recommendSongTransition(before, { ...capoed, instructions: saved }, undefined, none, true);
+  assert.equal(shown?.saved, true);
+  assert.deepEqual(shown?.recommendations[0].chords, ["Bb", "C7", "F"]);
+  assert.equal(shown?.targetKey, "F");
+});
+
+test("a transition is saved in the written key of the song holding it", async (t) => {
+  const capoedSong = "{capo: 1}\n" + after.song;
+  const f = await createStoreFixture({
+    config: { entryMode: "embedded" },
+    settings: { clientViewChordTransitions: { ...settings, capo: "none" } },
+    display: before,
+    songs: playlist,
+    playlist,
+  });
+  t.after(f.dispose);
+  t.mock.method(f.fake.api.song, "getSongData", async (songId: string) => ({
+    text: songId === before.songId ? before.song : capoedSong,
+    system: "S",
+  }));
+  await f.store.selectDatabaseSong(before.songId);
+  await f.store.selectDatabaseSong(after.songId);
+  await tick();
+  const dialog = f.state().transitionDialog;
+  assert.ok(dialog && f.store.canSaveChordTransition(dialog));
+  assert.deepEqual(dialog.soundingShifts, { previous: 0, next: 1 });
+  const recommendation = dialog.recommendations[0];
+  await f.store.saveChordTransition(dialog, recommendation);
+  const saved = parseTransitionInstruction(f.state().display.instructions?.split("\n")[0] ?? "");
+  const expected = shiftTransitionInstruction(
+    { ...recommendation, ...dialog.pair, sourceKey: dialog.sourceKey, targetKey: dialog.targetKey, placement: "next" as const },
+    -1
+  );
+  assert.deepEqual(saved, expected);
+  assert.notDeepEqual(saved?.chords, recommendation.chords);
 });
 
 test("existing dialogs and the first frame of a followed session do not start a transition popup", async (t) => {

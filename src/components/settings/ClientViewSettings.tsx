@@ -195,6 +195,19 @@ export default function ClientViewSettings({ settings, updateSetting }: Props) {
               <option value="previous">{t("ChordTransitionsPrevious")}</option>
             </select>
           </label>
+          <label>
+            {t("ChordTransitionsCapo")}
+            <select
+              className="form-control"
+              value={transitions.capo}
+              onChange={(event) => updateTransitions({ capo: event.target.value as typeof transitions.capo })}
+            >
+              <option value="skip">{t("ChordTransitionsCapoSkip")}</option>
+              <option value="none">{t("ChordTransitionsCapoIgnore")}</option>
+              <option value="previous">{t("ChordTransitionsCapoPreviousSong")}</option>
+              <option value="next">{t("ChordTransitionsCapoNextSong")}</option>
+            </select>
+          </label>
         </div>
       )}
     </div>

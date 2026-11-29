@@ -1,4 +1,4 @@
-import type { ChordTransitionSettings, ChordTransitionStyle } from "../../../common/chord-transition-settings";
+import type { ChordTransitionCapoMode, ChordTransitionSettings, ChordTransitionStyle } from "../../../common/chord-transition-settings";
 import type { Display } from "../../../common/pp-types";
 import { matchesAbcRange } from "../../../chordpro/abc-range";
 import { loadAbcjs } from "../../../chordpro/abcjs-lazy";
@@ -11,11 +11,14 @@ import { projectDisplaySequence } from "../../../chordpro/render/display-plan";
 import {
   matchesTransitionPair,
   parseTransitionInstruction,
+  shiftTransitionInstruction,
   splitInstructionLines,
+  transitionShiftTo,
   type TransitionInstruction,
   type TransitionRecommendation,
   type TransitionSongPair,
 } from "../../../chordpro/transition-instruction";
+import { effectiveCapo, skipsTransition, type TransitionCapos } from "./transitionCapo";
 
 const standard = getChordSystem("S");
 type StyledTransition = RankedChordTransition & Pick<TransitionRecommendation, "style">;
@@ -28,6 +31,12 @@ interface SongTransitionDialogBase {
   targetKey: string;
   recommendations: TransitionRecommendation[];
   durationMs: number;
+  /** The two songs' capos as their chords are shown; the keys and chords above are at sounding pitch. */
+  capos: TransitionCapos;
+  /** The capo setting the dialog's capo state starts from. */
+  capoMode: ChordTransitionCapoMode;
+  /** Semitones from each song's written chords to sounding pitch; a saved transition is moved back by its song's. */
+  soundingShifts: TransitionCapos;
 }
 
 export type SongTransitionDialog = SongTransitionDialogBase &
@@ -58,12 +67,21 @@ function chordsInLine(line: ChordProLine): string[] {
   return chords;
 }
 
+/**
+ * Semitones from a song's written chords to sounding pitch: its transpose plus
+ * the capo its own metadata names, its chords being the shapes played above it.
+ */
+function soundingShift(doc: ChordProDocument, display: Display) {
+  return (display.transpose ?? 0) + doc.capo;
+}
+
 /** The renderer owns grid/ABC order, instruction repeats and section transposes. */
 function songEndpoint(doc: ChordProDocument, display: Display, first: boolean, highlight?: SongHighlight) {
   const songKey = doc.system.getKey(doc.key) ?? doc.system.getKey(analyzeDocumentKeys(doc.expandAbc()).key ?? "");
   if (!songKey) return null;
-  doc.transpose(display.transpose ?? 0);
-  const soundingKey = doc.system.getKey(songKey.transposedKey(display.transpose ?? 0)) ?? songKey;
+  const shift = soundingShift(doc, display);
+  doc.transpose(shift);
+  const soundingKey = doc.system.getKey(songKey.transposedKey(shift)) ?? songKey;
   const key = new Key(standard, soundingKey.signature, soundingKey.scaleType);
   const raw = () => projectDisplaySequence({ document: doc, readOnly: true, instructionsMode: "", abcMode: "CHORDS" }).lines;
   const instructions = display.instructions?.trim() ? new Instructions() : null;
@@ -103,11 +121,21 @@ export function localizeTransitionKey(name: string, noteSystem: NoteSystemCode):
   return key ? new Key(getChordSystem(noteSystem), key.signature, key.scaleType).name : name;
 }
 
-function savedFor(instructions: string | undefined, pair: TransitionSongPair, placement: TransitionInstruction["placement"]) {
+/**
+ * A transition saved in the song holding it, moved to sounding pitch: onto the
+ * song's sounding key, or by its sounding shift when a key is unknown.
+ */
+function savedFor(
+  instructions: string | undefined,
+  pair: TransitionSongPair,
+  placement: TransitionInstruction["placement"],
+  soundingKey: Key,
+  shift: number
+) {
   const saved = splitInstructionLines(instructions ?? "")
     .map((line) => parseTransitionInstruction(line.trim()))
     .find((item) => item?.placement === placement && matchesTransitionPair(item, pair));
-  return saved ?? null;
+  return saved ? shiftTransitionInstruction(saved, transitionShiftTo(saved, standard, soundingKey.name) ?? shift) : null;
 }
 
 export async function recommendSongTransition(
@@ -115,11 +143,19 @@ export async function recommendSongTransition(
   current: Display,
   highlight: SongHighlight | undefined,
   settings: ChordTransitionSettings,
-  adjacent: boolean
+  adjacent: boolean,
+  useCapo = true
 ): Promise<SongTransitionDialog | null> {
   const pair = { from: previous.songId, to: current.songId };
   const oldSong = readSong(previous);
   const newSong = readSong(current);
+  const soundingShifts = { previous: soundingShift(oldSong, previous), next: soundingShift(newSong, current) };
+  // Shown chords are the shapes above both the song's own capo and the one the view adds.
+  const capos = {
+    previous: oldSong.capo + effectiveCapo(previous.capo, useCapo),
+    next: newSong.capo + effectiveCapo(current.capo, useCapo),
+  };
+  if (skipsTransition(settings.capo, capos)) return null;
   if ([oldSong, newSong].some((doc) => doc.lines.some((line) => line instanceof ChordProAbc))) {
     await loadAbcjs().catch(() => undefined);
   }
@@ -137,8 +173,14 @@ export async function recommendSongTransition(
     sourceKey: from.key.name,
     targetKey: to.key.name,
     durationMs: settings.autoClose ? settings.seconds * 1000 : 0,
+    capos,
+    capoMode: settings.capo,
+    soundingShifts,
   };
-  const saved = adjacent && (savedFor(current.instructions, pair, "next") ?? savedFor(previous.instructions, pair, "previous"));
+  const saved =
+    adjacent &&
+    (savedFor(current.instructions, pair, "next", to.key, soundingShifts.next) ??
+      savedFor(previous.instructions, pair, "previous", from.key, soundingShifts.previous));
   if (saved) return { ...dialog, sourceKey: saved.sourceKey, targetKey: saved.targetKey, saved: true, recommendations: [saved] };
 
   const candidatesByStyle = new Map<ChordTransitionStyle, StyledTransition[]>();

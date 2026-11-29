@@ -2288,6 +2288,33 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   filter: var(--cv-icon-invert);
 }
 
+/* Which capo the chords are shown for: struck-through C (none), C→ (previous song's), →C (next song's), C (both). */
+.cv-chord-transition-capo {
+  display: inline-grid;
+  place-items: center;
+  min-width: clamp(32px, 9.5vw, 40px);
+  height: 40px;
+  padding: 0 6px;
+  border: 1px solid var(--cv-panel-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cv-chord-transition-capo:hover {
+  background: var(--cv-panel-hover);
+}
+
+.cv-chord-transition-capo-off {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
 .cv-chord-transition-filters button[aria-pressed="true"] {
   border-color: var(--cv-selected-fg);
   background: var(--cv-panel-btn-bg);
@@ -2626,6 +2653,11 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
 
   .cv-chord-transition-filters button {
     width: 28px;
+  }
+
+  .cv-chord-transition-capo {
+    min-width: 28px;
+    padding: 0 3px;
   }
 
   .cv-chord-transition-header {
