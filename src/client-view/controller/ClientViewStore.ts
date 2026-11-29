@@ -2319,7 +2319,7 @@ export class ClientViewStore {
     const row = visibleListRows(this.state).find((entry) => entry.songId === songId);
     const listMode = this.state.listMode;
     const filteredDatabase = !!this.state.searchText.trim();
-    this.set({ optionsOpen: false, hotkeyActiveControl: null, hotkeySongId: null });
+    this.set({ optionsOpen: isWidePaneViewport(), hotkeyActiveControl: null, hotkeySongId: null });
     if (!songId || !row || songId === this.state.display.songId) return;
     const lifecycle = this.lifecycleToken;
     await this.showListRow(row, listMode, filteredDatabase, () => this.lifecycleToken === lifecycle && isCurrent());
