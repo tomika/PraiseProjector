@@ -1,4 +1,4 @@
-import { projectedKeyName, type DocumentKeyAnalysis } from "../key-analysis";
+import { analyzeDocumentKeys, projectedKeyName, type DocumentKeyAnalysis } from "../key-analysis";
 import { UnicodeSymbol } from "../../common/symbols";
 import type { AbcRange } from "../../common/pp-types";
 import { matchesAbcRange } from "../abc-range";
@@ -447,15 +447,21 @@ function readonlySectionLabel(line: ChordProLine) {
   return label;
 }
 
+/** The key a song's transition rows anchor on: its `{key}`, else the key estimated
+ *  from its chords, as the transition dialog anchors it (`songTransitions.ts`). */
+export function transitionAnchorKey(document: ChordProDocument): string {
+  return document.key || analyzeDocumentKeys(document.expandAbc()).key || "";
+}
+
 /**
  * A transition instruction's chord row as the song shows it. Saved with English note
- * names for the song's key, the chords move onto the key the song now shows (its
- * `{key}`, transpose and capo included) and are spelt in its note system. A song
- * without a key moves them by `fallbackShift`, the host's transposition.
+ * names for the song's key, the chords move onto the key the song now shows
+ * (`anchorKey`, see {@link transitionAnchorKey}; its transpose and capo included) and
+ * are spelt in its note system. Without any key they move by `fallbackShift`, the
+ * host's transposition.
  */
-export function shownTransitionLabel(transition: TransitionInstruction, document: ChordProDocument, fallbackShift = 0): string {
-  const system = document.system;
-  const shift = transitionShiftTo(transition, system, document.key) ?? fallbackShift;
+export function shownTransitionLabel(transition: TransitionInstruction, system: ChordSystem, anchorKey: string, fallbackShift = 0): string {
+  const shift = transitionShiftTo(transition, system, anchorKey) ?? fallbackShift;
   return transitionInstructionLabel(
     transition.chords.map((chord) => localizeTransitionChord(shiftTransitionChord(chord, shift, transition.targetKey), system.systemCode))
   );
@@ -525,6 +531,7 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
   const labels: string[] = new Array(instructions.items.length);
   const lines: ProjectedLine[] = [];
   const occurrences = Instructions.itemOccurrences(document, instructions.items);
+  let anchorKey: string | undefined;
 
   for (let i = 0; i < instructions.items.length; ++i) {
     const item = instructions.items[i];
@@ -534,7 +541,9 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
       const transition = parseTransitionInstruction(item.value);
       if (transition && instructions.transitionVisible?.(transition) === false) continue;
       // The display plan formats the row's chords like the song's.
-      const label = transition ? shownTransitionLabel(transition, document, options.transitionShift) : item.value;
+      const label = transition
+        ? shownTransitionLabel(transition, document.system, (anchorKey ??= transitionAnchorKey(document)), options.transitionShift)
+        : item.value;
       labels[i] = label.trim();
       const line = genInstructionComment(document, label, "italic");
       line.instructedSectionIndex = i;

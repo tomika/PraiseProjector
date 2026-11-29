@@ -36,7 +36,10 @@ const TRANSITION: TransitionInstruction = {
 
 function transitionPlan(chordFormat: number, shift = 0) {
   const system = getChordSystem("G");
-  const document = new ChordProDocument(system, "{start_of_verse: Verse}\n[E]One [A]two\n{end_of_verse}");
+  // No {key}: its rows anchor on the key estimated from its chords, E.
+  const document = new ChordProDocument(system, "{start_of_verse: Verse}\n[E]One [A]two [H7]three [E]four\n{end_of_verse}");
+  // The editor transposes the document by the shift it reports (transpose minus capo).
+  if (shift) document.transpose(shift);
   const text = insertTransitionInstruction("Verse", { ...TRANSITION, chords: [...TRANSITION.chords] });
   const instructions = new Instructions();
   instructions.parse(text, document);
@@ -110,6 +113,19 @@ test("the document's transposition (transpose minus capo) moves a transition com
   const sequence = projectDisplaySequence({ document, readOnly: true, instructions, instructionsMode: "FULL", transitionShift: -1 });
   assert.equal(sequence.lines[0].line.lyrics, "♪⌒♪ A → D");
   assert.deepEqual(collectChordDiagramLabels(document, document.system, 0, true, false, sequence).slice(0, 2), ["A", "D"]);
+});
+
+test("a song without a key anchors its transitions on the estimated key; with no chords at all on the host's shift", () => {
+  const label = (text: string, transform?: (document: ChordProDocument) => void) => {
+    const document = new ChordProDocument(getChordSystem("G"), text);
+    transform?.(document);
+    const instructions = new Instructions();
+    instructions.parse(insertTransitionInstruction("Verse", { ...TRANSITION, chords: [...TRANSITION.chords] }), document);
+    return projectDisplaySequence({ document, readOnly: true, instructions, instructionsMode: "FULL", transitionShift: -2 }).lines[0].line.lyrics;
+  };
+  // Saved for the song in E; its text was moved to F since: the estimate follows it.
+  assert.equal(label("{start_of_verse: Verse}\n[F]One [B]two [C7]three [F]four\n{end_of_verse}"), "♪⌒♪ C → Gm → F7");
+  assert.equal(label("{start_of_verse: Verse}\nNo chords\n{end_of_verse}"), "♪⌒♪ A → Em → D7");
 });
 
 test("transition chords and keys move by semitones, spelled in the moved key", () => {

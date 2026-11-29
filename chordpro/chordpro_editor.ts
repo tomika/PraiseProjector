@@ -35,6 +35,7 @@ import {
   hasCollapsedRepeats,
   projectDisplaySequence,
   shownTransitionLabel,
+  transitionAnchorKey,
   type AbcDisplayMode,
   type CommentDisplayMode,
   type DisplaySequence,
@@ -6155,6 +6156,7 @@ export class ChordProEditor extends ChordDrawer {
       this.applyInstructions(default_instructions);
     }
     const instructions = this.instructions;
+    let transitionKey: string | undefined;
 
     const normalizeExistingItemsKeeping = (protectedItem?: InstructionItem) => {
       const itemKey = (x: InstructionItem) => (x.info ? x.info.instructionName() : x.value);
@@ -6204,7 +6206,7 @@ export class ChordProEditor extends ChordDrawer {
       const transition = parseTransitionInstruction(item.value);
       const editable = item.multiplier == null && !transition;
       content.innerText = transition
-        ? shownTransitionLabel(transition, document, this.currentShift)
+        ? shownTransitionLabel(transition, this.system, (transitionKey ??= transitionAnchorKey(document)), this.currentShift)
         : item.value +
           ((item.multiplier ?? 0) > 1 ? " " + item.multiplier + "x" : "") +
           (item.transpose ? " " + (item.transpose > 0 ? "#" : "b") + Math.abs(item.transpose) : "");

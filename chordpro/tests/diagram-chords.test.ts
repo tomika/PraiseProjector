@@ -7,12 +7,13 @@ import { CHORDFORMAT_SIMPLIFIED } from "../render/chord-visual";
 import { projectDisplaySequence } from "../render/display-plan";
 import { insertTransitionInstruction, type TransitionInstruction } from "../transition-instruction";
 
-const transition = (placement: TransitionInstruction["placement"], chords: string[]): TransitionInstruction => ({
+/** A transition saved for "song" in `songKey`, the key its rows anchor on (see transitionAnchorKey). */
+const transition = (placement: TransitionInstruction["placement"], chords: string[], songKey = "D"): TransitionInstruction => ({
   from: placement === "next" ? "before" : "song",
   to: placement === "next" ? "song" : "after",
   placement,
-  sourceKey: "C",
-  targetKey: "D",
+  sourceKey: placement === "previous" ? songKey : "C",
+  targetKey: placement === "next" ? songKey : "E",
   chords,
   style: "cadential",
   rating: 5,
@@ -41,20 +42,20 @@ test("editable chord diagrams retain authored extensions and slash bass notes", 
 
 test("displayed transition comments add their chords around the song's", () => {
   const system = getChordSystem("S");
-  const document = new ChordProDocument(system, "{start_of_verse: Verse}\n[D]One [G]two\n{end_of_verse}");
+  const document = new ChordProDocument(system, "{start_of_verse: Verse}\n[D]One [G]two [A7]three [D]four\n{end_of_verse}");
   let text = insertTransitionInstruction("Verse", transition("next", ["F", "A7", "D"]));
   text = insertTransitionInstruction(text, transition("previous", ["D", "Bb/D", "Eb"]));
   const sequence = transitionSequence(document, text);
 
   assert.deepEqual(collectChordDiagramLabels(document, system, 0, true, false, sequence), ["F", "A7", "D", "G", "Bb/D", "Eb"]);
-  assert.deepEqual(collectChordDiagramLabels(document, system, 0, true, false, transitionSequence(document, text, false)), ["D", "G"]);
+  assert.deepEqual(collectChordDiagramLabels(document, system, 0, true, false, transitionSequence(document, text, false)), ["D", "G", "A7"]);
 });
 
 test("transition chords are spelled in the song's note system", () => {
   const system = getChordSystem("G");
   // A song without sections keeps its raw rows next to the transition comment.
   const document = new ChordProDocument(system, "[F]Plain song");
-  const sequence = transitionSequence(document, insertTransitionInstruction("", transition("next", ["B", "Bbm/F", "F"])));
+  const sequence = transitionSequence(document, insertTransitionInstruction("", transition("next", ["B", "Bbm/F", "F"], "F")));
 
   assert.deepEqual(collectChordDiagramLabels(document, system, 0, true, false, sequence), ["H", "Bm/F", "F"]);
 });

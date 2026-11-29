@@ -29,6 +29,9 @@ interface SongTransitionDialogBase {
   pair: TransitionSongPair;
   sourceKey: string;
   targetKey: string;
+  /** The song names no key: its key above is the one estimated from its chords. */
+  sourceKeyEstimated: boolean;
+  targetKeyEstimated: boolean;
   recommendations: TransitionRecommendation[];
   durationMs: number;
   /** The two songs' capos as their chords are shown; the keys and chords above are at sounding pitch. */
@@ -77,7 +80,8 @@ function soundingShift(doc: ChordProDocument, display: Display) {
 
 /** The renderer owns grid/ABC order, instruction repeats and section transposes. */
 function songEndpoint(doc: ChordProDocument, display: Display, first: boolean, highlight?: SongHighlight) {
-  const songKey = doc.system.getKey(doc.key) ?? doc.system.getKey(analyzeDocumentKeys(doc.expandAbc()).key ?? "");
+  const declaredKey = doc.system.getKey(doc.key);
+  const songKey = declaredKey ?? doc.system.getKey(analyzeDocumentKeys(doc.expandAbc()).key ?? "");
   if (!songKey) return null;
   const shift = soundingShift(doc, display);
   doc.transpose(shift);
@@ -113,7 +117,7 @@ function songEndpoint(doc: ChordProDocument, display: Display, first: boolean, h
     chord = endpoint(exact) ?? endpoint(raw().filter(matches)) ?? endpoint(matchingSections);
   }
   chord ??= endpoint(instructed) ?? endpoint(raw());
-  return chord ? { key, chord } : null;
+  return chord ? { key, chord, estimated: !declaredKey } : null;
 }
 
 export function localizeTransitionKey(name: string, noteSystem: NoteSystemCode): string {
@@ -172,6 +176,8 @@ export async function recommendSongTransition(
     pair,
     sourceKey: from.key.name,
     targetKey: to.key.name,
+    sourceKeyEstimated: from.estimated,
+    targetKeyEstimated: to.estimated,
     durationMs: settings.autoClose ? settings.seconds * 1000 : 0,
     capos,
     capoMode: settings.capo,

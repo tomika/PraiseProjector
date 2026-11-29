@@ -473,3 +473,12 @@ test("a neighbour page shows a saved transition as it will once the turn has sho
   await tick();
   assert.equal(f.store.neighbourTransitionVisible({ songId: "after", instructions }, saved), false);
 });
+
+test("a key estimated for a song that names none is flagged for the dialog title", async () => {
+  const keyless = { ...before, song: before.song.replace("{key: C}\n", "") };
+  const dialog = await recommendSongTransition(keyless, after, undefined, settings, true);
+  assert.ok(dialog);
+  assert.deepEqual([dialog.sourceKeyEstimated, dialog.targetKeyEstimated], [true, false]);
+  const declared = await recommendSongTransition(before, after, undefined, settings, true);
+  assert.deepEqual([declared?.sourceKeyEstimated, declared?.targetKeyEstimated], [false, false]);
+});

@@ -123,7 +123,10 @@ export function ChordTransitionDialog({
   const capoLabel = transitionCapoLabel(capoState, capos);
   const shown = (chord: string) => shiftTransitionChord(chord, -capoFrets, dialog.targetKey);
   const shownKey = (key: string) => localizeTransitionKey(shiftTransitionKey(key, -capoFrets), noteSystem);
-  const keyRange = `${shownKey(dialog.sourceKey)} → ${shownKey(dialog.targetKey)}`;
+  // An asterisk marks a key estimated from the chords of a song that names none.
+  const estimatedMark = (estimated: boolean) => (estimated ? "*" : "");
+  const keyRange = `${shownKey(dialog.sourceKey)}${estimatedMark(dialog.sourceKeyEstimated)} → ${shownKey(dialog.targetKey)}${estimatedMark(dialog.targetKeyEstimated)}`;
+  const keyRangeHint = dialog.sourceKeyEstimated || dialog.targetKeyEstimated ? `${keyRange}. ${t("ClientViewEstimatedKeyMarker")}` : keyRange;
   const capoTitle = {
     none: t("ChordTransitionsCapoIgnore"),
     previous: t("ChordTransitionsCapoPreviousFret"),
@@ -255,7 +258,7 @@ export function ChordTransitionDialog({
       <div className="cv-chord-transition-content" onScroll={() => setPreview(null)}>
         <header className="cv-chord-transition-header">
           <h2 id="cv-chord-transition-title">{t("ChordTransitionsTitle")}</h2>
-          <div id="cv-chord-transition-keys" className="cv-chord-transition-keys" title={keyRange}>
+          <div id="cv-chord-transition-keys" className="cv-chord-transition-keys" title={keyRangeHint}>
             {keyRange}
           </div>
           <div className="cv-chord-transition-controls">
