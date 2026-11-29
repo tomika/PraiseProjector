@@ -33,7 +33,9 @@ export function chordNoteNames(system: ChordSystem, chord: string): string[] | n
   if (!details) return null;
   const bass = details.bassNote;
   const notes = system.chordNotes(details, true);
-  const degrees = details.chordInfo.desc.split("-").map((step) => Number(/^[b#]*(\d+)/.exec(step)?.[1]));
+  // A step's own degree is the one in parentheses when it names one: 6(bb7) is the
+  // diminished seventh, a seventh above the root (G♯dim7 has F, not E♯).
+  const degrees = details.chordInfo.desc.split("-").map((step) => Number((/\([b#]*(\d+)\)/.exec(step) ?? /^[b#]*(\d+)/.exec(step))?.[1]));
   const rootLetter = noteLetter(system, parsed.baseNote);
   const bassLetter = bass == null ? -1 : noteLetter(system, parsed.bassNote);
 

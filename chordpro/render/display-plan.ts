@@ -18,7 +18,9 @@ import { Instructions, lazyAbcExpansion, type InstructionItem } from "../chordpr
 import {
   localizeTransitionChord,
   parseTransitionInstruction,
+  shiftTransitionChord,
   transitionInstructionLabel,
+  transitionShiftTo,
   type TransitionInstruction,
 } from "../transition-instruction";
 import type { ChordProDirectiveStyles, ChordProDisplayProperties } from "../chordpro_styles";
@@ -411,6 +413,12 @@ export interface ProjectDisplaySequenceOptions {
   readonly abcMode?: AbcDisplayMode;
   /** Raw readonly order only; SHOW when omitted. */
   readonly commentDisplay?: CommentDisplayMode;
+  /**
+   * Semitones the host has transposed the document since loading it (its
+   * transpose minus any capo). A transition comment of a song without a key
+   * (see `transitionShiftTo`) moves its chords by this, as the song's move.
+   */
+  readonly transitionShift?: number;
 }
 
 function genInstructionComment(document: ChordProDocument, text: string, type: ChordProCommentType = "") {
@@ -509,10 +517,17 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
     if (item.multiplier == null) {
       const transition = parseTransitionInstruction(item.value);
       if (transition && instructions.transitionVisible?.(transition) === false) continue;
-      // Saved with English note names; the row spells them in the song's note system,
-      // and the display plan formats them like the song's chords.
+      // Saved with English note names for the song's key; the row moves them onto the
+      // key the song now shows (its transpose and capo included), spells them in its
+      // note system, and the display plan formats them like the song's chords. A song
+      // without a key moves them by the host's transposition.
+      const shift = transition ? (transitionShiftTo(transition, document.system, document.key) ?? options.transitionShift ?? 0) : 0;
       const label = transition
-        ? transitionInstructionLabel(transition.chords.map((chord) => localizeTransitionChord(chord, document.system.systemCode)))
+        ? transitionInstructionLabel(
+            transition.chords.map((chord) =>
+              localizeTransitionChord(shiftTransitionChord(chord, shift, transition.targetKey), document.system.systemCode)
+            )
+          )
         : item.value;
       labels[i] = label.trim();
       const line = genInstructionComment(document, label, "italic");

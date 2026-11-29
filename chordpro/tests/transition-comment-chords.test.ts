@@ -8,29 +8,39 @@ import { CHORDFORMAT_BB, CHORDFORMAT_NOCHORDS, CHORDFORMAT_SIMPLIFIED, type Chor
 import { buildDisplayPlan, DisplayIdentityRegistry, projectDisplaySequence } from "../render/display-plan";
 import { buildGeometryIndex, hitTestGridChord } from "../render/dom-interaction";
 import type { TextMeasurer } from "../render/text-measurer";
-import { insertTransitionInstruction } from "../transition-instruction";
+import { collectChordDiagramLabels } from "../render/diagram-chords";
+import {
+  insertTransitionInstruction,
+  shiftTransitionChord,
+  shiftTransitionInstruction,
+  shiftTransitionKey,
+  transitionShiftTo,
+  type TransitionInstruction,
+} from "../transition-instruction";
 
 const measurer: TextMeasurer = {
   styleRevision: 0,
   measure: (requests) => requests.map((request) => ({ id: request.id, size: { width: request.text.length * 10, height: 10 } })),
 };
 
-function transitionPlan(chordFormat: number) {
+const TRANSITION: TransitionInstruction = {
+  from: "before",
+  to: "song",
+  placement: "next",
+  sourceKey: "D",
+  targetKey: "E",
+  chords: ["B", "F#m", "E7"],
+  style: "cadential",
+  rating: 5,
+};
+
+function transitionPlan(chordFormat: number, shift = 0) {
   const system = getChordSystem("G");
   const document = new ChordProDocument(system, "{start_of_verse: Verse}\n[E]One [A]two\n{end_of_verse}");
-  const text = insertTransitionInstruction("Verse", {
-    from: "before",
-    to: "song",
-    placement: "next",
-    sourceKey: "D",
-    targetKey: "E",
-    chords: ["B", "F#m", "E7"],
-    style: "cadential",
-    rating: 5,
-  });
+  const text = insertTransitionInstruction("Verse", { ...TRANSITION, chords: [...TRANSITION.chords] });
   const instructions = new Instructions();
   instructions.parse(text, document);
-  const sequence = projectDisplaySequence({ document, readOnly: true, instructions, instructionsMode: "FULL" });
+  const sequence = projectDisplaySequence({ document, readOnly: true, instructions, instructionsMode: "FULL", transitionShift: shift });
   const display = defaultDisplayProperties();
   return buildDisplayPlan({
     document,
@@ -88,4 +98,71 @@ test("a transition comment's chords are laid out in its chip and can be hit", ()
   );
   const target = geometry.gridChords[1];
   assert.equal(hitTestGridChord(geometry, { x: target.left + 1, y: target.top + 1 })?.text, "F#m");
+});
+
+test("the document's transposition (transpose minus capo) moves a transition comment's chords and their diagrams", () => {
+  const plan = transitionPlan(0, -2);
+  const comment = plan.occurrences[0];
+  assert.equal(comment.text, "♪⌒♪ A → Em → D7");
+  const document = comment.source.doc;
+  const instructions = new Instructions();
+  instructions.parse(insertTransitionInstruction("", { ...TRANSITION, chords: ["Bb", "Eb"], targetKey: "Eb" }), document);
+  const sequence = projectDisplaySequence({ document, readOnly: true, instructions, instructionsMode: "FULL", transitionShift: -1 });
+  assert.equal(sequence.lines[0].line.lyrics, "♪⌒♪ A → D");
+  assert.deepEqual(collectChordDiagramLabels(document, document.system, 0, true, false, sequence).slice(0, 2), ["A", "D"]);
+});
+
+test("transition chords and keys move by semitones, spelled in the moved key", () => {
+  assert.equal(shiftTransitionChord("F#m7/C#", -2, "E"), "Em7/B");
+  assert.equal(shiftTransitionChord("C", -2, "F"), "Bb");
+  assert.equal(shiftTransitionChord("Ab", 0, "Ab"), "Ab");
+  assert.equal(shiftTransitionKey("Eb", -1), "D");
+  assert.equal(shiftTransitionKey("Am", 3), "Cm");
+});
+
+test("a moved key landing on seven accidentals is spelled enharmonically, never with E# or B#", () => {
+  assert.equal(shiftTransitionKey("D", -1), "Db");
+  assert.equal(shiftTransitionKey("Bm", -1), "Bbm");
+  assert.equal(shiftTransitionChord("F#m", -1, "D"), "Fm");
+  assert.equal(shiftTransitionChord("F#", -1, "Bm"), "F");
+  assert.equal(shiftTransitionChord("Bb/D", -2, "Eb"), "Ab/C");
+  assert.equal(shiftTransitionChord("Gm", -2, "Eb"), "Fm");
+});
+
+test("a moved chord is never spelled E#, B#, Cb or Fb, even in a key that has them", () => {
+  // E moved by 2 is F# major, whose seventh degree is E#.
+  assert.equal(shiftTransitionChord("Eb", 2, "E"), "F");
+  assert.equal(shiftTransitionChord("G/Eb", 2, "E"), "A/F");
+  assert.equal(shiftTransitionChord("Ab", -2, "Ab"), "F#");
+});
+
+test("a saved transition is anchored on the key it names for its song: written, older sounding saves and later transposes alike", () => {
+  const document = new ChordProDocument(getChordSystem("G"), "{key: E}\n{start_of_verse: Verse}\n[E]One [A]two\n{end_of_verse}");
+  const label = (transition: TransitionInstruction) => {
+    const instructions = new Instructions();
+    instructions.parse(insertTransitionInstruction("Verse", transition), document);
+    // A host shift is only the fallback for a song without a key.
+    return projectDisplaySequence({ document, readOnly: true, instructions, instructionsMode: "FULL", transitionShift: 5 }).lines[0].line.lyrics;
+  };
+  const written = { ...TRANSITION, chords: [...TRANSITION.chords] };
+  // Saved by an older version for a song shown 2 semitones up.
+  const sounding = shiftTransitionInstruction(written, 2);
+  assert.equal(sounding.targetKey, "F#");
+  assert.equal(label(written), "♪⌒♪ H → F#m → E7");
+  assert.equal(label(sounding), "♪⌒♪ H → F#m → E7");
+
+  document.transpose(1);
+  assert.equal(label(written), "♪⌒♪ C → Gm → F7");
+  assert.equal(label(sounding), "♪⌒♪ C → Gm → F7");
+});
+
+test("the anchoring distance ignores mode and enharmonic spelling", () => {
+  const next = { placement: "next", sourceKey: "D", targetKey: "Am" } as const;
+  const english = getChordSystem("S");
+  assert.equal(transitionShiftTo(next, english, "C"), 0);
+  assert.equal(transitionShiftTo(next, english, "Bbm"), 1);
+  assert.equal(transitionShiftTo(next, english, "A#m"), 1);
+  assert.equal(transitionShiftTo({ ...next, placement: "previous" }, english, "C"), -2);
+  assert.equal(transitionShiftTo(next, getChordSystem("G"), "Hm"), 2);
+  assert.equal(transitionShiftTo(next, english, ""), null);
 });

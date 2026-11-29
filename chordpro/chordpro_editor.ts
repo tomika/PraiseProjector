@@ -6700,6 +6700,8 @@ export class ChordProEditor extends ChordDrawer {
         instructions: this.instructions ?? null,
         abcMode: this.abcDisplayMode,
         commentDisplay: this.differentialDisplay ? "SHOW" : this.commentDisplay,
+        // Transition comments move with the song's chords (transpose, capo).
+        transitionShift: this.currentShift,
       });
     return this.displaySequence;
   }

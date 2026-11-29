@@ -1,12 +1,12 @@
 import { ChordProChordBase, ChordProDocument, ChordSystem } from "../chordpro_base";
-import { localizeTransitionChord } from "../transition-instruction";
 import { CHORDFORMAT_SIMPLIFIED } from "./chord-visual";
 import { projectedTransition, type DisplaySequence } from "./display-plan";
 
 /**
- * The chords of the key-change transition comments the sequence displays,
- * spelled in the document's note system. A bridge into the song (`next`) is
- * played before it, one out of it (`previous`) after it.
+ * The chords of the key-change transition comments the sequence displays, as
+ * their rows show them (spelled in the document's note system, moved by any
+ * capo). A bridge into the song (`next`) is played before it, one out of it
+ * (`previous`) after it.
  */
 function displayedTransitionChords(sequence: DisplaySequence | null | undefined, system: ChordSystem) {
   const before: string[] = [];
@@ -14,8 +14,10 @@ function displayedTransitionChords(sequence: DisplaySequence | null | undefined,
   for (const projected of sequence?.lines ?? []) {
     const transition = projectedTransition(projected);
     if (!transition) continue;
-    const chords = transition.chords.map((chord) => localizeTransitionChord(chord, system.systemCode));
-    (transition.placement === "next" ? before : after).push(...chords);
+    const chords = transition.placement === "next" ? before : after;
+    system.findAllChords(projected.line.lyrics, (chord) => {
+      chords.push(chord);
+    });
   }
   return { before, after };
 }

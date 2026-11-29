@@ -19,6 +19,9 @@ test("altered degrees are spelled from the root, not as the root key's accidenta
   assert.deepEqual(chordNoteNames(english, "Bb7"), ["Bb", "D", "F", "Ab"]);
   assert.deepEqual(chordNoteNames(english, "Cm7b5"), ["C", "Eb", "Gb", "Bb"]);
   assert.deepEqual(chordNoteNames(english, "C7#9"), ["C", "E", "G", "Bb", "D#"]);
+  // The diminished seventh is a seventh above the root, not a sixth.
+  assert.deepEqual(chordNoteNames(english, "G#dim7"), ["G#", "B", "D", "F"]);
+  assert.deepEqual(chordNoteNames(english, "Cdim7"), ["C", "Eb", "Gb", "Bbb"]);
   assert.deepEqual(chordNoteNames(getChordSystem("G"), "C7"), ["C", "E", "G", "B"]);
 });
 
