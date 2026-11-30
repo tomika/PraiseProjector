@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PpConvInstallPhase, PpConvInstallResult } from "../../common/pp-conv-installer";
+import type { PpConvInstallPhase, PpConvTaskFailure, PpConvTaskResult } from "../../common/pp-conv-installer";
 
 export type PpConvInstaller = NonNullable<NonNullable<Window["electronAPI"]>["ppConvInstaller"]>;
-export type PpConvTaskKind = "install" | "start";
+/** `restart-session`: the wslc session that stopped answering is restarted (only after the user agreed). */
+export type PpConvTaskKind = "install" | "start" | "restart-session";
 
 const LOG_LINES = 12;
 
 /**
- * Runs one installer task (install/update or start) of the desktop app's pp-conv installer
+ * Runs one installer task (install/update, start or wslc session restart) of the desktop app's pp-conv installer
  * and follows it: the phase, the last lines of the engine's output and the elapsed time.
  * Progress that arrives while this hook runs no task (another page's task) is ignored.
  */
@@ -34,7 +35,7 @@ export function usePpConvInstallerTask(installer: PpConvInstaller | undefined) {
     return () => window.clearInterval(timer);
   }, [task]);
 
-  const run = useCallback(async (kind: PpConvTaskKind, action: () => Promise<PpConvInstallResult>): Promise<PpConvInstallResult> => {
+  const run = useCallback(async <R extends PpConvTaskResult>(kind: PpConvTaskKind, action: () => Promise<R>): Promise<R | PpConvTaskFailure> => {
     const started = Date.now();
     runningRef.current = true;
     setTask({ kind, started });

@@ -16,6 +16,7 @@ import {
   ppConvArchivePath,
   ppConvBuildArgs,
   ppConvEngineMessage,
+  hasWslcCliSession,
   ppConvRunArgs,
   PP_CONV_CPU_BASE,
   PP_CONV_IMAGE,
@@ -180,4 +181,13 @@ test("an engine's failure is one line: wslc's message with its error code, witho
   );
   assert.equal(ppConvEngineMessage("wslc 3.0.5.0\n"), "wslc 3.0.5.0");
   assert.equal(ppConvEngineMessage(""), "");
+});
+
+test("wslc's own session is found in its session list, whatever language the heading is in", () => {
+  const hu = "Azonosító   Létrehozó folyamatazonosítója   Megjelenítendő név\r\n2           30508                           wslc-cli-Tomika\r\n";
+  assert.equal(hasWslcCliSession(hu), true);
+  assert.equal(hasWslcCliSession("[wslc] Found 1 session\nID   Creator PID   Display name\n7    1234          wslc-cli-John Doe\n"), true);
+  // No session yet, or only another application's session: nothing to check.
+  assert.equal(hasWslcCliSession("ID   Creator PID   Display name\n"), false);
+  assert.equal(hasWslcCliSession("ID   Creator PID   Display name\n3    4321          vscode-devcontainers\n"), false);
 });

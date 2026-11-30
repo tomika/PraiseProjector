@@ -8,6 +8,7 @@ import type {
   PpConvInstallOptions,
   PpConvInstallProgress,
   PpConvInstallResult,
+  PpConvSessionRestartResult,
   PpConvUpdateCheck,
 } from "../../common/pp-conv-installer";
 import { Settings } from "../types";
@@ -79,6 +80,8 @@ export interface IElectronAPI {
     detect: () => Promise<PpConvDetection>;
     install: (options: PpConvInstallOptions) => Promise<PpConvInstallResult>;
     start: (engine: PpConvEngineId) => Promise<PpConvInstallResult>;
+    /** Restarts the wslc session that stopped answering (every container in it stops): only after the user agreed. */
+    restartSession: (engine: PpConvEngineId) => Promise<PpConvSessionRestartResult>;
     /** The installed version against GitHub's latest; `force` asks GitHub even when it was asked recently. */
     checkUpdate: (force?: boolean) => Promise<PpConvUpdateCheck>;
     declineUpdate: (commit: string) => void;

@@ -48,6 +48,12 @@ export interface PpConvEngineInfo {
   version: string;
   /** Why the engine does not answer (e.g. the Podman machine is not started). */
   error: string;
+  /**
+   * wslc only: `info` answers, but its session does not (it went stale, e.g. WSAEACCES).
+   * Restarting it stops every container in it, and wslc cannot tell which ones run, so it is
+   * restarted only when the user agrees.
+   */
+  staleSession?: boolean;
 }
 
 export type PpConvContainerState = "running" | "stopped" | "absent" | "unknown";
@@ -106,8 +112,8 @@ export interface PpConvInstallOptions {
 }
 
 /**
- * `machine`: the engine is started first (the Podman machine, or a wslc session that stopped
- * answering is restarted); `run`: the container is started (or created again).
+ * `machine`: the engine is started first (the Podman machine), or the wslc session that stopped
+ * answering is restarted; `run`: the container is started (or created again).
  */
 export type PpConvInstallPhase = "source" | "build" | "machine" | "run" | "wait" | "done";
 
@@ -117,9 +123,15 @@ export interface PpConvInstallProgress {
   line?: string;
 }
 
-export type PpConvInstallResult =
-  | { ok: true; url: string; ref: string; gpu: boolean; note?: string }
-  | { ok: false; error: string; cancelled?: boolean };
+export type PpConvTaskFailure = { ok: false; error: string; cancelled?: boolean };
+
+/** The answer of a task that only prepares the engine (restarting the wslc session). */
+export type PpConvTaskResult = { ok: true } | PpConvTaskFailure;
+
+/** `restarted`: false when the wslc session answered again by itself and was left alone. */
+export type PpConvSessionRestartResult = { ok: true; restarted: boolean } | PpConvTaskFailure;
+
+export type PpConvInstallResult = { ok: true; url: string; ref: string; gpu: boolean; note?: string } | PpConvTaskFailure;
 
 /** Whether pp-conv was installed on this computer (a record, an image or a container). */
 export function isPpConvInstalledHere(detection: PpConvDetection): boolean {
@@ -217,6 +229,14 @@ export function ppConvEngineMessage(output: string): string {
   const last = lines[lines.length - 1] ?? "";
   const code = WSL_ERROR_CODE_LINE.exec(last)?.[1];
   return code && lines.length > 1 ? `${lines[lines.length - 2]} (${code})` : last;
+}
+
+/**
+ * Whether `wslc system session list` lists wslc's own session (`wslc-cli-<user>`, the one its
+ * commands use). Its heading is localized; a row is "<id>  <creator pid>  <name>".
+ */
+export function hasWslcCliSession(sessionList: string): boolean {
+  return /^\s*\d+\s+\d+\s+wslc-cli-\S/im.test(sessionList);
 }
 
 /** The card names of `nvidia-smi -L` ("GPU 0: NVIDIA GeForce RTX 4070 (UUID: …)"). */

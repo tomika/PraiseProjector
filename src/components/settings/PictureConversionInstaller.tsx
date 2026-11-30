@@ -6,10 +6,12 @@ import {
   type PpConvContainerState,
   type PpConvDetection,
   type PpConvEngineId,
+  type PpConvEngineInfo,
   type PpConvInstallResult,
   type PpConvUpdateCheck,
 } from "../../../common/pp-conv-installer";
-import { usePpConvInstallerTask, type PpConvInstaller, type PpConvTaskKind } from "../../hooks/usePpConvInstallerTask";
+import { useMessageBox } from "../../contexts/MessageBoxContext";
+import { usePpConvInstallerTask, type PpConvInstaller } from "../../hooks/usePpConvInstallerTask";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 import { formatInstallerDuration, openPpConvModelsIfMissing, PP_CONV_PHASE_KEYS } from "../../services/ppConv/ppConvLocalService";
 
@@ -31,6 +33,9 @@ const CONTAINER_KEYS: Record<PpConvContainerState, StringKey> = {
   unknown: "PpConvInstallContainerUnknown",
 };
 
+/** The tasks that leave the service running (the session restart has its own handler). */
+type ServiceTaskKind = "install" | "start";
+
 function fill(text: string, ...args: string[]): string {
   return args.reduce((result, arg, index) => result.replace(`{${index}}`, arg), text);
 }
@@ -48,6 +53,7 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
   onAutoStartChange,
 }) => {
   const { t } = useLocalization();
+  const { showConfirmAsync } = useMessageBox();
   const [detection, setDetection] = useState<PpConvDetection | null>(null);
   const [detecting, setDetecting] = useState(false);
   const [update, setUpdate] = useState<PpConvUpdateCheck | null>(null);
@@ -92,7 +98,7 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
     load(false);
   }, [isActive, load]);
 
-  const finish = async (result: PpConvInstallResult, kind: PpConvTaskKind) => {
+  const finish = async (result: PpConvInstallResult, kind: ServiceTaskKind) => {
     if (result.ok) {
       let done = kind === "install" ? fill(t("PpConvInstallDone"), result.ref, result.url) : fill(t("PpConvInstallStarted"), result.url);
       if (result.note) done += ` ${fill(t("PpConvInstallNoGpuNote"), result.note)}`;
@@ -105,7 +111,7 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
     refresh(false);
   };
 
-  const run = (kind: PpConvTaskKind, target: PpConvEngineId | "" = engine) => {
+  const run = (kind: ServiceTaskKind, target: PpConvEngineId | "" = engine) => {
     if (!target) return;
     setOutcome(null);
     void runTask(kind, () => (kind === "install" ? installer.install({ engine: target, gpu: useGpu }) : installer.start(target))).then((result) =>
@@ -113,8 +119,30 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
     );
   };
 
+  /**
+   * The wslc session that stopped answering: restarting it stops every container in it, and wslc
+   * cannot tell which ones run, so the user decides.
+   */
+  const restartSession = async (target: PpConvEngineInfo) => {
+    const agreed = await showConfirmAsync(t("PpConvSessionRestart"), fill(t("PpConvSessionRestartMessage"), target.error), {
+      confirmText: t("PpConvSessionRestartConfirm"),
+      confirmDanger: true,
+    });
+    if (!agreed) return;
+    setOutcome(null);
+    const result = await runTask("restart-session", () => installer.restartSession(target.id));
+    if (result.ok) setOutcome({ text: t(result.restarted ? "PpConvSessionRestarted" : "PpConvSessionAnswersAgain"), failed: false });
+    else
+      setOutcome({
+        text: result.cancelled ? t("PpConvInstallCancelled") : fill(t("PpConvSessionRestartFailed"), result.error),
+        failed: !result.cancelled,
+      });
+    refresh(false);
+  };
+
   const engines = detection?.engines ?? [];
   const runningEngines = engines.filter((candidate) => candidate.running);
+  const staleEngine = engines.find((candidate) => candidate.staleSession && candidate.command);
   const local = detection?.local;
   const installedHere = !!local && (local.image || local.container !== "absent");
   // A stopped container on the chosen engine; or, after a restart of the computer, the installation's
@@ -159,9 +187,11 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
             <li key={candidate.id} className={candidate.running ? "" : "text-muted"}>
               {candidate.running
                 ? fill(t("PpConvInstallEngineRunning"), ENGINE_NAMES[candidate.id], candidate.version)
-                : candidate.command
-                  ? fill(t("PpConvInstallEngineStopped"), ENGINE_NAMES[candidate.id], candidate.error || candidate.version)
-                  : fill(t("PpConvInstallEngineMissing"), ENGINE_NAMES[candidate.id])}
+                : candidate.staleSession
+                  ? fill(t("PpConvInstallEngineSessionStale"), ENGINE_NAMES[candidate.id], candidate.error)
+                  : candidate.command
+                    ? fill(t("PpConvInstallEngineStopped"), ENGINE_NAMES[candidate.id], candidate.error || candidate.version)
+                    : fill(t("PpConvInstallEngineMissing"), ENGINE_NAMES[candidate.id])}
             </li>
           ))}
           <li>{detection.gpus.length ? fill(t("PpConvInstallGpuFound"), detection.gpus.join(", ")) : t("PpConvInstallGpuNone")}</li>
@@ -180,7 +210,9 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
           )}
         </ul>
       )}
-      {detection && !runningEngines.length && !startEngine && <div className="small text-danger mb-2">{t("PpConvInstallNoEngine")}</div>}
+      {detection && !runningEngines.length && !startEngine && !staleEngine && (
+        <div className="small text-danger mb-2">{t("PpConvInstallNoEngine")}</div>
+      )}
 
       <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
         {runningEngines.length > 0 && (
@@ -222,6 +254,16 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
         <button type="button" className="btn btn-outline-secondary btn-sm" disabled={!!busy || !engine} onClick={() => run("install")}>
           {installedHere ? t("PpConvInstallUpdateButton") : t("PpConvInstallButton")}
         </button>
+        {staleEngine && (
+          <button
+            type="button"
+            className="btn btn-outline-secondary btn-sm"
+            disabled={!!busy || detecting}
+            onClick={() => void restartSession(staleEngine)}
+          >
+            {t("PpConvSessionRestart")}
+          </button>
+        )}
         {startEngine && (
           <button type="button" className="btn btn-outline-secondary btn-sm" disabled={!!busy} onClick={() => run("start", startEngine)}>
             {t("PpConvInstallStartButton")}

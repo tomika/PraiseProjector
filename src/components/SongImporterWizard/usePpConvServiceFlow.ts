@@ -39,7 +39,8 @@ function fill(text: string, ...args: string[]): string {
 /**
  * What the importer does with the pp-conv service when it opens, once:
  * 1. desktop app, the service installed on this computer does not answer: starts it (asks
- *    first unless automatic start is on; the answer can turn automatic start on);
+ *    first unless automatic start is on; the answer can turn automatic start on). When its
+ *    wslc session stopped answering, it always asks, and restarts the session first;
  * 2. desktop app: a newer release (or default branch commit) on GitHub is offered as an
  *    update; a declined version is not offered again by itself;
  * 3. the service has no vision model yet: offers to open its model page.
@@ -51,6 +52,8 @@ export function usePpConvServiceFlow({ client, status, check, autoStart, enableA
   const runner = usePpConvInstallerTask(installer);
   const [done, setDone] = useState(false);
   const startedRef = useRef(false);
+  // Cancel between two installer tasks (the session restart and the start) reaches no task in main.
+  const cancelledRef = useRef(false);
   // The flow runs across awaits: it reads the current callbacks and texts, not those of its first render.
   const latest = useRef({ client, check, autoStart, enableAutoStart, ask, t, run: runner.run });
   useEffect(() => {
@@ -74,20 +77,40 @@ export function usePpConvServiceFlow({ client, status, check, autoStart, enableA
         const detection = await installer.detect().catch(() => null);
         const engine = detection?.installed?.engine ?? detection?.local?.engine;
         if (detection && engine && isPpConvInstalledHere(detection)) {
-          let start = latest.current.autoStart;
+          // A wslc session that stopped answering is restarted only on the user's word, also with
+          // automatic start: every container in it stops, and wslc cannot tell which ones run.
+          const stale = detection.engines.find((candidate) => candidate.id === engine && candidate.staleSession);
+          let start = latest.current.autoStart && !stale;
           if (!start) {
-            const answer = await latest.current.ask({
-              title: tr("PpConvStartTitle"),
-              message: tr("PpConvStartMessage"),
-              confirmText: tr("PpConvStartConfirm"),
-              noText: tr("PpConvStartAlways"),
-              cancelText: tr("PpConvStartLater"),
-            });
+            const answer = await latest.current.ask(
+              stale
+                ? {
+                    title: tr("PpConvStartTitle"),
+                    message: fill(tr("PpConvStartStaleSessionMessage"), stale.error),
+                    confirmText: tr("PpConvSessionRestartConfirm"),
+                    cancelText: tr("PpConvStartLater"),
+                  }
+                : {
+                    title: tr("PpConvStartTitle"),
+                    message: tr("PpConvStartMessage"),
+                    confirmText: tr("PpConvStartConfirm"),
+                    noText: tr("PpConvStartAlways"),
+                    cancelText: tr("PpConvStartLater"),
+                  }
+            );
             if (answer === "no") latest.current.enableAutoStart();
             start = answer !== "cancel";
           }
           if (start) {
-            const result = await latest.current.run("start", () => installer.start(engine));
+            cancelledRef.current = false;
+            const result = await latest.current.run("start", async () => {
+              if (stale) {
+                const restarted = await installer.restartSession(engine);
+                if (!restarted.ok) return restarted;
+                if (cancelledRef.current) return { ok: false as const, error: "Cancelled", cancelled: true };
+              }
+              return installer.start(engine);
+            });
             if (result.ok) state = await latest.current.check();
             else if (!result.cancelled)
               await latest.current.ask({
@@ -160,6 +183,9 @@ export function usePpConvServiceFlow({ client, status, check, autoStart, enableA
     phase: runner.phase,
     log: runner.log,
     elapsedMs: runner.elapsedMs,
-    cancel: () => installer?.cancel(),
+    cancel: () => {
+      cancelledRef.current = true;
+      installer?.cancel();
+    },
   };
 }

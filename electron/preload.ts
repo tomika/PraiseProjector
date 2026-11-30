@@ -10,6 +10,7 @@ import type {
   PpConvInstallOptions,
   PpConvInstallProgress,
   PpConvInstallResult,
+  PpConvSessionRestartResult,
   PpConvUpdateCheck,
 } from "../common/pp-conv-installer";
 import type {
@@ -240,6 +241,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     detect: (): Promise<PpConvDetection> => ipcRenderer.invoke("pp-conv-installer:detect"),
     install: (options: PpConvInstallOptions): Promise<PpConvInstallResult> => ipcRenderer.invoke("pp-conv-installer:install", options),
     start: (engine: PpConvEngineId): Promise<PpConvInstallResult> => ipcRenderer.invoke("pp-conv-installer:start", engine),
+    restartSession: (engine: PpConvEngineId): Promise<PpConvSessionRestartResult> => ipcRenderer.invoke("pp-conv-installer:restart-session", engine),
     checkUpdate: (force?: boolean): Promise<PpConvUpdateCheck> => ipcRenderer.invoke("pp-conv-installer:check-update", force === true),
     declineUpdate: (commit: string) => ipcRenderer.send("pp-conv-installer:decline-update", commit),
     cancel: () => ipcRenderer.send("pp-conv-installer:cancel"),
