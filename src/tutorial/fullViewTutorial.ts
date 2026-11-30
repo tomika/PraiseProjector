@@ -1,3 +1,5 @@
+import enStrings from "../localization/strings.en.json";
+import huStrings from "../localization/strings.hu.json";
 import { IconType } from "../services/IconService";
 import { sessionsTutorial } from "./sessionsTutorial";
 import type { TutorialDefinition } from "./tutorialTypes";
@@ -590,6 +592,17 @@ export const fullViewTutorial: TutorialDefinition = {
                   "In Settings → Picture conversion, enter the address of the pp-conv picture conversion service, usually http://127.0.0.1:8787. pp-conv is a separate service running in a container: it turns a picture of a song sheet into a ChordPro song and a picture of sheet music into a score. An access token is needed only when the service was started with PPCONV_TOKEN. The page checks the connection and shows the service's version and the picture formats it accepts, or why it cannot be reached. Models, the device and the default switches of the conversions are set on the service's own page, which Open the service page opens. In the browser and on Android the service must allow the app's page (PPCONV_CORS_ORIGINS); when it does not, the page shows the exact setting. In the desktop app, Install on this computer looks for Podman, Docker and wslc and tells whether an NVIDIA graphics card was found. When the wslc session does not answer, Restart the wslc session restarts it after you confirm; this stops every container in the session. Install downloads the pp-conv source from GitHub (the latest release, or the main branch while there is none) with the chosen container engine, builds and starts the service and fills in its address; meanwhile you see the step, the engine's output and the elapsed time, and Cancel stops it. Building downloads several gigabytes and can take a while. When the graphics card cannot be handed over, the service starts on the processor. Update builds the service again and keeps the downloaded models, and Start the service appears for a stopped container; starting also starts a stopped Podman machine. The page shows the installed version (release and commit) and whether GitHub has a newer one; Search again checks that again too. After an installation without a downloaded vision model, the models tab of the service page opens. With Start and stop the service automatically, the app starts the installed service without asking when the importer needs it and stops it when the app quits; when it is off, the importer asks whether to start it. With an empty address, picture import is off. Changes take effect after saving Settings."
                 ),
                 { helpIcons: [IconType.SETTINGS] }
+              ),
+              s(
+                "settings-picture-conversion-info",
+                ".btn-toolbar button[aria-label='Settings']",
+                tx(
+                  huStrings.PpConvInfoTitle,
+                  `A Beállítások → Képkonvertálás lapon a ${huStrings.PpConvInfoButton} gomb nyitja meg ezt a leírást. ${huStrings.PpConvInfo}`,
+                  enStrings.PpConvInfoTitle,
+                  `The ${enStrings.PpConvInfoButton} button under Settings → Picture conversion opens this explanation. ${enStrings.PpConvInfo}`
+                ),
+                { helpIcons: [IconType.SETTINGS, "fa fa-info-circle"] }
               ),
               s(
                 "settings-mcp",

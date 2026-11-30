@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { normalizePpConvUrl, PP_CONV_DEFAULT_URL } from "../../../common/pp-conv";
+import { useMessageBox } from "../../contexts/MessageBoxContext";
 import { usePpConvService } from "../../hooks/usePpConvService";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { ppConvStatusText } from "../../services/ppConv/ppConvStatusText";
@@ -17,6 +18,7 @@ const CHECK_DELAY_MS = 600;
 /** Settings → Picture conversion: the address (and token) of the pp-conv service. */
 const PictureConversionSettings: React.FC<PictureConversionSettingsProps> = ({ settings, updateSetting, isActive }) => {
   const { t } = useLocalization();
+  const { showMessage } = useMessageBox();
   const [showToken, setShowToken] = useState(false);
   // The service is asked only after typing pauses.
   const [checked, setChecked] = useState({ url: settings.ppConvUrl, token: settings.ppConvToken });
@@ -33,7 +35,13 @@ const PictureConversionSettings: React.FC<PictureConversionSettingsProps> = ({ s
 
   return (
     <div className="settings-page">
-      <p className="text-muted small">{t("PpConvIntro")}</p>
+      <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <p className="text-muted small mb-0">{t("PpConvIntro")}</p>
+        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => showMessage(t("PpConvInfoTitle"), t("PpConvInfo"))}>
+          <i className="fa fa-info-circle me-1" aria-hidden="true" />
+          {t("PpConvInfoButton")}
+        </button>
+      </div>
 
       <label htmlFor="ppConvUrl" className="mb-1">
         {t("PpConvUrl")}
