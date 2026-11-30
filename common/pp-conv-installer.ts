@@ -43,10 +43,10 @@ export interface PpConvEngineInfo {
   id: PpConvEngineId;
   /** The command found, or null when the engine is not installed. */
   command: string | null;
-  /** `<engine> info` answered: the engine (machine, daemon) is running. */
+  /** `<engine> info` answered: the engine (machine, daemon) is running; for wslc, its session answers too. */
   running: boolean;
   version: string;
-  /** Why `info` failed (e.g. the Podman machine is not started). */
+  /** Why the engine does not answer (e.g. the Podman machine is not started). */
   error: string;
 }
 
@@ -105,7 +105,10 @@ export interface PpConvInstallOptions {
   gpu: boolean;
 }
 
-/** `machine`: the Podman machine is started first; `run`: the container is started (or created again). */
+/**
+ * `machine`: the engine is started first (the Podman machine, or a wslc session that stopped
+ * answering is restarted); `run`: the container is started (or created again).
+ */
 export type PpConvInstallPhase = "source" | "build" | "machine" | "run" | "wait" | "done";
 
 export interface PpConvInstallProgress {
@@ -193,6 +196,27 @@ export function ppConvRunArgs(engine: PpConvEngineId, platform: string, gpu: boo
     ...(gpu ? ppConvGpuArgs(engine, platform) : []),
     PP_CONV_IMAGE,
   ];
+}
+
+/**
+ * A line of WSL's (wslc's) error code: "Error code: WSAEACCES", "Hibakód: Wsl/Service/E_ACCESSDENIED",
+ * "Error code: Wsl/Service/CreateInstance/CreateVm/HCS/0x80370102".
+ */
+const WSL_ERROR_CODE_LINE = /^[^:]{1,40}:\s*((?:[\w-]+\/)*(?:(?:WSAE|E_|ERROR_|HCS_E_|WSL_E_)[A-Z0-9_]+|0x[0-9a-f]{8}))$/i;
+
+/**
+ * What an engine said about a failure, in one line: its last line, except that wslc ends with
+ * WSL's issue-tracker advice and puts the error code on a line of its own, so the message and
+ * its code are shown ("… forbidden by its access permissions. (WSAEACCES)").
+ */
+export function ppConvEngineMessage(output: string): string {
+  const lines = output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !/github\.com\/microsoft\/WSL\/issues/i.test(line));
+  const last = lines[lines.length - 1] ?? "";
+  const code = WSL_ERROR_CODE_LINE.exec(last)?.[1];
+  return code && lines.length > 1 ? `${lines[lines.length - 2]} (${code})` : last;
 }
 
 /** The card names of `nvidia-smi -L` ("GPU 0: NVIDIA GeForce RTX 4070 (UUID: …)"). */

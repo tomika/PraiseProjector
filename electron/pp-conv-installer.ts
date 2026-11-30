@@ -12,6 +12,7 @@ import {
   ppConvArchiveCommit,
   ppConvArchivePath,
   ppConvBuildArgs,
+  ppConvEngineMessage,
   ppConvRunArgs,
   ppConvUpdateCheck,
   PP_CONV_CONTAINER,
@@ -45,6 +46,11 @@ const MAX_SOURCE_BYTES = 50 * 1024 * 1024;
 const PROBE_TIMEOUT_MS = 30_000;
 const HEALTH_TIMEOUT_MS = 120_000;
 const MACHINE_START_TIMEOUT_MS = 5 * 60_000;
+/**
+ * A wslc command that has to start the session (after a restart of the computer or of the
+ * session) waits this long for it: a slow start is not taken for a stale session.
+ */
+const SESSION_START_TIMEOUT_MS = 2 * 60_000;
 /** GitHub answers 60 anonymous requests an hour: the latest version is asked at most this often. */
 const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60_000;
 /** After a failed check (offline, rate limited) GitHub is asked again only after this. */
@@ -116,14 +122,6 @@ function runCommand(command: string, args: string[], options: RunOptions = {}): 
   });
 }
 
-function lastLine(text: string): string {
-  const lines = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  return lines[lines.length - 1] ?? "";
-}
-
 /** The commands found for the engines in this session (stopping the service at exit needs no search). */
 const engineCommands = new Map<PpConvEngineId, string>();
 
@@ -136,22 +134,86 @@ async function findEngine(id: PpConvEngineId): Promise<{ command: string; versio
     const result = await runCommand(command, ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
     if (!result.missing && result.code !== null) {
       engineCommands.set(id, command);
-      return { command, version: lastLine(result.stdout || result.stderr) };
+      return { command, version: ppConvEngineMessage(result.stdout || result.stderr) };
     }
   }
   return null;
 }
 
-async function probeEngine(id: PpConvEngineId): Promise<PpConvEngineInfo> {
+interface WslcSessionCheck {
+  /** Null until the check has started. */
+  result: Promise<RunResult> | null;
+  reporters: Set<(line: string) => void>;
+  /** The restart line, once reported. */
+  restarting: string;
+}
+
+/**
+ * One wslc session check at a time: Settings and the importer may look at the same time. Every
+ * caller that waits for it hears about the restart, also one that joined after it was reported.
+ */
+let wslcSessionCheck: WslcSessionCheck | null = null;
+
+/**
+ * Whether the wslc session answers. `wslc info` answers from Windows even when the session's
+ * virtual machine refuses every connection (WSAEACCES once the session went stale), and then
+ * every build, run and image command fails the same way. Such a session is restarted, as
+ * `wslc system session terminate` does by hand: images and volumes stay, and the next
+ * command starts a new session.
+ */
+function checkWslcSession(command: string, report?: (line: string) => void): Promise<RunResult> {
+  let check = wslcSessionCheck;
+  if (!check) {
+    const created: WslcSessionCheck = { result: null, reporters: new Set(), restarting: "" };
+    created.result = (async () => {
+      // A session that has to start first may take a while: only one that fails or never answers is stale.
+      const first = await runCommand(command, ["image", "ls"], { timeoutMs: SESSION_START_TIMEOUT_MS });
+      if (first.code === 0) return first;
+      const reason =
+        ppConvEngineMessage(first.stderr || first.stdout) ||
+        (first.code === null ? `no answer in ${SESSION_START_TIMEOUT_MS / 1000} s` : `exit code ${first.code}`);
+      created.restarting = `The wslc session does not answer (${reason}); restarting it`;
+      console.warn(`pp-conv installer: ${created.restarting}`);
+      for (const reporter of created.reporters) reporter(created.restarting);
+      await runCommand(command, ["system", "session", "terminate"], { timeoutMs: PROBE_TIMEOUT_MS });
+      return runCommand(command, ["image", "ls"], { timeoutMs: SESSION_START_TIMEOUT_MS });
+    })().finally(() => {
+      if (wslcSessionCheck === created) wslcSessionCheck = null;
+    });
+    wslcSessionCheck = check = created;
+  }
+  if (report) {
+    check.reporters.add(report);
+    if (check.restarting) report(check.restarting);
+  }
+  return check.result as Promise<RunResult>;
+}
+
+/**
+ * The answer of work that takes no signal, or Cancelled as soon as the task is cancelled
+ * (the work itself finishes in the background, e.g. a wslc session check another page shares).
+ */
+function unlessCancelled<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(new Cancelled());
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(new Cancelled());
+    signal.addEventListener("abort", abort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
+async function probeEngine(id: PpConvEngineId, report?: (line: string) => void): Promise<PpConvEngineInfo> {
   const found = await findEngine(id);
   if (!found) return { id, command: null, running: false, version: "", error: "" };
-  const info = await runCommand(found.command, ["info"], { timeoutMs: PROBE_TIMEOUT_MS });
+  let info = await runCommand(found.command, ["info"], { timeoutMs: PROBE_TIMEOUT_MS });
+  // wslc's info answers without its session: the session must answer too.
+  if (info.code === 0 && id === "wslc") info = await checkWslcSession(found.command, report);
   return {
     id,
     command: found.command,
     running: info.code === 0,
     version: found.version,
-    error: info.code === 0 ? "" : lastLine(info.stderr || info.stdout),
+    error: info.code === 0 ? "" : ppConvEngineMessage(info.stderr || info.stdout),
   };
 }
 
@@ -188,7 +250,7 @@ function writeInstallRecord(record: PpConvInstallRecord): void {
 }
 
 async function detect(): Promise<PpConvDetection> {
-  const [engines, gpus] = await Promise.all([Promise.all(PP_CONV_ENGINES.map(probeEngine)), detectGpus()]);
+  const [engines, gpus] = await Promise.all([Promise.all(PP_CONV_ENGINES.map((id) => probeEngine(id))), detectGpus()]);
   const installed = readInstallRecord();
   const engine =
     engines.find((candidate) => candidate.id === installed?.engine && candidate.running) ?? engines.find((candidate) => candidate.running);
@@ -388,20 +450,24 @@ async function runContainer(
   if (signal.aborted) throw new Cancelled();
   if (run.code !== 0 && gpu) {
     // Like run.cmd's advice: without a usable GPU hand-over, start it on the processor.
-    note = lastLine(run.stderr || run.stdout);
+    note = ppConvEngineMessage(run.stderr || run.stdout);
     progress({ phase: "run", line: `The graphics card could not be handed over (${note}); starting without it` });
     await runCommand(command, ["rm", "-f", PP_CONV_CONTAINER], { timeoutMs: PROBE_TIMEOUT_MS });
     gpu = false;
     run = await runCommand(command, ppConvRunArgs(engineId, process.platform, false), { signal, onLine: (line) => progress({ phase: "run", line }) });
   }
   if (signal.aborted) throw new Cancelled();
-  if (run.code !== 0) return { ok: false, error: `The container did not start: ${lastLine(run.stderr || run.stdout) || `exit code ${run.code}`}` };
+  if (run.code !== 0)
+    return { ok: false, error: `The container did not start: ${ppConvEngineMessage(run.stderr || run.stdout) || `exit code ${run.code}`}` };
   return { ok: true, gpu, note };
 }
 
 async function install(sender: WebContents, engineId: PpConvEngineId, wantGpu: boolean, signal: AbortSignal): Promise<PpConvInstallResult> {
   const progress = progressTo(sender);
-  const engine = await probeEngine(engineId);
+  const engine = await unlessCancelled(
+    probeEngine(engineId, (line) => progress({ phase: "machine", line })),
+    signal
+  );
   if (!engine.command) return { ok: false, error: `${engineId} is not installed` };
   if (!engine.running) return { ok: false, error: `${engineId} does not answer${engine.error ? `: ${engine.error}` : ""}` };
   const command = engine.command;
@@ -421,7 +487,7 @@ async function install(sender: WebContents, engineId: PpConvEngineId, wantGpu: b
   });
   check();
   if (build.code !== 0)
-    return { ok: false, error: `The image was not built: ${lastLine(build.stderr || build.stdout) || `exit code ${build.code}`}` };
+    return { ok: false, error: `The image was not built: ${ppConvEngineMessage(build.stderr || build.stdout) || `exit code ${build.code}`}` };
 
   const run = await runContainer(command, engineId, wantGpu, signal, progress);
   check();
@@ -442,7 +508,10 @@ async function install(sender: WebContents, engineId: PpConvEngineId, wantGpu: b
  */
 async function start(sender: WebContents, engineId: PpConvEngineId, signal: AbortSignal): Promise<PpConvInstallResult> {
   const progress = progressTo(sender);
-  let engine = await probeEngine(engineId);
+  let engine = await unlessCancelled(
+    probeEngine(engineId, (line) => progress({ phase: "machine", line })),
+    signal
+  );
   if (engine.command && !engine.running && engineId === "podman") {
     progress({ phase: "machine", line: "podman machine start" });
     const machine = await runCommand(engine.command, ["machine", "start"], {
@@ -451,9 +520,12 @@ async function start(sender: WebContents, engineId: PpConvEngineId, signal: Abor
       onLine: (line) => progress({ phase: "machine", line }),
     });
     if (signal.aborted) throw new Cancelled();
-    engine = await probeEngine(engineId);
+    engine = await unlessCancelled(probeEngine(engineId), signal);
     if (!engine.running && machine.code !== 0)
-      return { ok: false, error: `The Podman machine did not start: ${lastLine(machine.stderr || machine.stdout) || `exit code ${machine.code}`}` };
+      return {
+        ok: false,
+        error: `The Podman machine did not start: ${ppConvEngineMessage(machine.stderr || machine.stdout) || `exit code ${machine.code}`}`,
+      };
   }
   if (!engine.command || !engine.running) return { ok: false, error: `${engineId} does not answer${engine.error ? `: ${engine.error}` : ""}` };
   const command = engine.command;
@@ -467,7 +539,7 @@ async function start(sender: WebContents, engineId: PpConvEngineId, signal: Abor
     progress({ phase: "run", line: `${engineId} start ${PP_CONV_CONTAINER}` });
     const result = await runCommand(command, ["start", PP_CONV_CONTAINER], { timeoutMs: 60_000, signal });
     if (signal.aborted) throw new Cancelled();
-    if (result.code !== 0) return { ok: false, error: lastLine(result.stderr || result.stdout) || `exit code ${result.code}` };
+    if (result.code !== 0) return { ok: false, error: ppConvEngineMessage(result.stderr || result.stdout) || `exit code ${result.code}` };
   }
   progress({ phase: "wait", line: `Waiting for ${PP_CONV_LOCAL_URL}` });
   if (!(await waitForHealth(signal))) return { ok: false, error: `The container runs, but ${PP_CONV_LOCAL_URL} does not answer` };

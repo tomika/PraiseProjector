@@ -1431,7 +1431,7 @@
   "PpConvInstallNoGpuNote": "A videókártyát nem sikerült átadni, ezért a processzoron fut ({0}).",
   "PpConvInstallFailed": "A telepítés nem sikerült: {0}",
   "PpConvInstallCancelled": "A telepítés megszakítva.",
-  "PpConvInstallPhaseMachine": "A Podman gép indítása",
+  "PpConvInstallPhaseMachine": "A konténermotor indítása",
   "PpConvInstallLocalSource": "helyi forrásból",
   "PpConvInstallUpdateAvailable": "Újabb változat érhető el a GitHubon: {0}.",
   "PpConvInstallUpToDate": "Ez a legújabb változat.",

@@ -15,6 +15,7 @@ import {
   ppConvArchiveCommit,
   ppConvArchivePath,
   ppConvBuildArgs,
+  ppConvEngineMessage,
   ppConvRunArgs,
   PP_CONV_CPU_BASE,
   PP_CONV_IMAGE,
@@ -151,4 +152,32 @@ test("an installation is recognised by its record, image or container", () => {
   assert.equal(isPpConvInstalledHere(detection({ local: { engine: "docker", image: true, container: "absent" } })), true);
   assert.equal(isPpConvInstalledHere(detection({ local: { engine: "docker", image: false, container: "stopped" } })), true);
   assert.equal(isPpConvInstalledHere(detection({ local: { engine: "docker", image: false, container: "absent" } })), false);
+});
+
+test("an engine's failure is one line: wslc's message with its error code, without WSL's issue-tracker advice", () => {
+  const wslc = [
+    "A szoftvercsatornához a hozzáférési engedélyeket megsértő módon történt hozzáférés. ",
+    "Hibakód: WSAEACCES",
+    "Ha ez a hiba váratlanul jelentkezett, kérjük, keressen rá a meglévő problémák között, vagy nyisson egy új problémát a https://github.com/microsoft/WSL/issues oldalon.",
+    "",
+  ].join("\r\n");
+  assert.equal(ppConvEngineMessage(wslc), "A szoftvercsatornához a hozzáférési engedélyeket megsértő módon történt hozzáférés. (WSAEACCES)");
+  assert.equal(
+    ppConvEngineMessage(
+      "Failed to start the session.\nError code: Wsl/Service/E_ACCESSDENIED\nIf this error is unexpected, see https://github.com/microsoft/WSL/issues"
+    ),
+    "Failed to start the session. (Wsl/Service/E_ACCESSDENIED)"
+  );
+  // A hexadecimal code after WSL's component path.
+  assert.equal(
+    ppConvEngineMessage("Please enable the Virtual Machine Platform.\nError code: Wsl/Service/CreateInstance/CreateVm/HCS/0x80370102\n"),
+    "Please enable the Virtual Machine Platform. (Wsl/Service/CreateInstance/CreateVm/HCS/0x80370102)"
+  );
+  // Other engines: the last line, also when it has a colon.
+  assert.equal(
+    ppConvEngineMessage('STEP 1/9\nError: building at STEP "RUN make": exit status 2\n'),
+    'Error: building at STEP "RUN make": exit status 2'
+  );
+  assert.equal(ppConvEngineMessage("wslc 3.0.5.0\n"), "wslc 3.0.5.0");
+  assert.equal(ppConvEngineMessage(""), "");
 });

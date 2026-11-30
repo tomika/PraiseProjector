@@ -1430,7 +1430,7 @@
   "PpConvInstallNoGpuNote": "The graphics card could not be handed over, so it runs on the processor ({0}).",
   "PpConvInstallFailed": "The installation failed: {0}",
   "PpConvInstallCancelled": "The installation was cancelled.",
-  "PpConvInstallPhaseMachine": "Starting the Podman machine",
+  "PpConvInstallPhaseMachine": "Starting the container engine",
   "PpConvInstallLocalSource": "local source",
   "PpConvInstallUpdateAvailable": "A newer version is available on GitHub: {0}.",
   "PpConvInstallUpToDate": "This is the latest version.",
