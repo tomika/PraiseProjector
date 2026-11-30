@@ -20,6 +20,7 @@ import { useLocalization, StringKey } from "../../localization/LocalizationConte
 import { ensureChordProAssets } from "../../utils/loadChordProAssets";
 import type { ImportDecision } from "../CompareDialog";
 import "./SongImporterWizard.css";
+import ImportSourcePreview, { importSourceKind } from "./ImportSourcePreview";
 import { ChordBoxType, ChordDrawer } from "../../../chordpro/chord_drawer";
 import { defaultDisplayProperties } from "../../../chordpro/chordpro_styles";
 import { NoteHitBox } from "../../../chordpro/ui_base";
@@ -27,8 +28,17 @@ import { readSongLanguageSettings } from "../../../common/song-language-settings
 import { useSettings } from "../../contexts/SettingsContext";
 import { usePpConvService, type PpConvStatus } from "../../hooks/usePpConvService";
 import { isAbortError, PpConvError, type PpConvJob } from "../../services/ppConv/ppConvClient";
-import { isPictureFile, PDF_TEXT_METHOD, ppConvImportMethods, ppConvInputSuffixes, ppConvResultFiles } from "../../services/ppConv/ppConvImport";
+import {
+  estimateRemainingSeconds,
+  isPictureFile,
+  PDF_TEXT_METHOD,
+  ppConvImportMethods,
+  ppConvInputSuffixes,
+  ppConvResultFiles,
+} from "../../services/ppConv/ppConvImport";
 import { ppConvErrorText, ppConvStatusText } from "../../services/ppConv/ppConvStatusText";
+import { formatInstallerDuration, PP_CONV_PHASE_KEYS } from "../../services/ppConv/ppConvLocalService";
+import { usePpConvServiceFlow, type ServicePrompt, type ServicePromptAnswer } from "./usePpConvServiceFlow";
 
 const CompareDialog = lazy(() => import("../CompareDialog"));
 
@@ -49,6 +59,14 @@ const IMPORT_CHORD_SELECTOR_IDS = {
 
 /** Imported songs are created in this chord system (see handleSaveAndRestart). */
 const IMPORT_CHORD_SYSTEM = "G";
+
+/** The wizard's steps, as the header names them ("1. …": the number is drawn apart). */
+const WIZARD_STEPS: StringKey[] = [
+  "SongImportTabFileSelection",
+  "SongImportTabLineClassification",
+  "SongImportTabChordNormalization",
+  "SongImportTabChordProEditor",
+];
 
 /** Files loaded straight into the ChordPro editor without line classification. */
 const DIRECT_EXTENSIONS = [".chp", ".abc", ".musicxml", ".xml", ".mxl"];
@@ -113,6 +131,8 @@ interface PictureConversion {
   fileName: string;
   job: PpConvJob | null;
   started: number;
+  /** When the job left the queue: the remaining time is estimated from the progress since then. */
+  runningSince: number | null;
 }
 
 /** The songs a conversion made of a picture or PDF, imported one after the other. */
@@ -124,6 +144,32 @@ interface ConvertedImport {
   index: number;
   /** What the automatic recognition decided (`score`, `chords-auto`), when it decided. */
   route: string | null;
+}
+
+interface SourceViewPreference {
+  visible: boolean;
+  /** The source panel's share of the editor area, in percent. */
+  width: number;
+}
+
+const SOURCE_VIEW_KEY = "pp-import-source-view";
+
+function readSourceViewPreference(): SourceViewPreference {
+  try {
+    const stored = JSON.parse(localStorage.getItem(SOURCE_VIEW_KEY) ?? "null") as Partial<SourceViewPreference> | null;
+    const width = typeof stored?.width === "number" && stored.width >= 20 && stored.width <= 75 ? stored.width : 40;
+    return { visible: stored?.visible === true, width };
+  } catch {
+    return { visible: false, width: 40 };
+  }
+}
+
+function writeSourceViewPreference(preference: SourceViewPreference) {
+  try {
+    localStorage.setItem(SOURCE_VIEW_KEY, JSON.stringify(preference));
+  } catch {
+    // Not kept: the view still works for this import.
+  }
 }
 
 function looksLikeChordPro(text: string): boolean {
@@ -182,9 +228,33 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
   const [importedFiles, setImportedFiles] = useState<File[]>([]);
 
   // Pictures (and, on request, PDFs) are read by the pp-conv service.
-  const { settings } = useSettings();
+  const { settings, updateSettingWithAutoSave } = useSettings();
   const ppConvUrl = settings?.ppConvUrl ?? "";
-  const { client: ppConvClient, status: ppConvStatus, ensure: ensurePpConv } = usePpConvService(ppConvUrl, settings?.ppConvToken ?? "");
+  const {
+    client: ppConvClient,
+    status: ppConvStatus,
+    check: checkPpConv,
+    ensure: ensurePpConv,
+  } = usePpConvService(ppConvUrl, settings?.ppConvToken ?? "");
+  // Starting, updating and checking the service when the importer opens; its questions have their own dialog.
+  const [servicePrompt, setServicePrompt] = useState<(ServicePrompt & { resolve: (answer: ServicePromptAnswer) => void }) | null>(null);
+  const askService = useCallback(
+    (prompt: ServicePrompt) => new Promise<ServicePromptAnswer>((resolve) => setServicePrompt({ ...prompt, resolve })),
+    []
+  );
+  const answerService = (answer: ServicePromptAnswer) => {
+    servicePrompt?.resolve(answer);
+    setServicePrompt(null);
+  };
+  const serviceFlow = usePpConvServiceFlow({
+    client: ppConvClient,
+    status: ppConvStatus,
+    check: checkPpConv,
+    autoStart: settings?.ppConvAutoStart === true,
+    enableAutoStart: () => updateSettingWithAutoSave("ppConvAutoStart", true),
+    ask: askService,
+  });
+  const servicePending = serviceFlow.pending;
   const ppConvOperations = ppConvStatus.state === "ready" ? ppConvStatus.service.operations : null;
   const [importMethod, setImportMethod] = useState("");
   const [conversion, setConversion] = useState<PictureConversion | null>(null);
@@ -225,6 +295,22 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
   const [isChordProDirectFlow, setIsChordProDirectFlow] = useState(false);
   const [editorSong, setEditorSong] = useState<Song | null>(null);
   const [importLanguage, setImportLanguage] = useState(() => readSongLanguageSettings().defaultSongLanguage);
+  // The original file beside the editor: shown or not, and its width, kept for the next import.
+  const [sourceView, setSourceView] = useState(readSourceViewPreference);
+  const sourceSplitRef = useRef<HTMLDivElement>(null);
+  // The original: the picture or PDF a conversion read, or the imported document.
+  const sourceFile = converted?.source ?? selectedFile;
+  const sourceKind = sourceFile ? importSourceKind(sourceFile.name) : null;
+  const sourceVisible = sourceView.visible && !!sourceKind;
+  // While the splitter is dragged the width is not stored: only when the drag ends.
+  const updateSourceView = useCallback((change: Partial<SourceViewPreference>, keep = true) => {
+    setSourceView((current) => {
+      const next = { ...current, ...change };
+      if (keep) writeSourceViewPreference(next);
+      return next;
+    });
+  }, []);
+  const keepSourceView = useCallback(() => updateSourceView({}), [updateSourceView]);
 
   // MessageBox state
   const [messageBox, setMessageBox] = useState<{
@@ -469,7 +555,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
       const signal = beginImport();
       const started = Date.now();
       setConverted(null);
-      setConversion({ fileName: file.name, job: null, started });
+      setConversion({ fileName: file.name, job: null, started, runningSince: null });
       setConversionNow(started);
       const timer = window.setInterval(() => setConversionNow(Date.now()), 1000);
       try {
@@ -480,7 +566,11 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
           {
             signal,
             onUpdate: (job) => {
-              if (!signal.aborted) setConversion((current) => current && { ...current, job });
+              if (signal.aborted) return;
+              const now = Date.now();
+              setConversion(
+                (current) => current && { ...current, job, runningSince: current.runningSince ?? (job.state === "running" ? now : null) }
+              );
             },
           }
         );
@@ -545,11 +635,14 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     async (file: File) => {
       const signal = beginImport();
       if (needsPictureService(file)) {
-        const status = await ensurePpConv();
-        if (signal.aborted) return;
-        if (status.state !== "ready" || !ppConvImportMethods(file.name, status.service.operations).length) {
-          showPictureUnavailable(file.name, status);
-          return;
+        // While the service is being started, checked or updated, the picture waits on this step for Next.
+        if (!servicePending) {
+          const status = await ensurePpConv();
+          if (signal.aborted) return;
+          if (status.state !== "ready" || !ppConvImportMethods(file.name, status.service.operations).length) {
+            showPictureUnavailable(file.name, status);
+            return;
+          }
         }
       } else if (!DocumentImporter.isSupportedFile(file.name)) {
         setMessageBox({
@@ -570,7 +663,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
       // Auto-load ChordPro and ABC files
       await startDirectFlow(file, signal);
     },
-    [beginImport, ensurePpConv, format, showPictureUnavailable, startDirectFlow, t]
+    [beginImport, ensurePpConv, format, servicePending, showPictureUnavailable, startDirectFlow, t]
   );
 
   const parseFileAndAdvance = useCallback(
@@ -691,9 +784,12 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
       return;
     }
 
+    // Another file chosen while the service is asked (which can take a while) wins.
+    const signal = beginImport();
     let methods = importMethods;
     if (needsPictureService(selectedFile)) {
       const status = await ensurePpConv();
+      if (signal.aborted) return;
       methods = status.state === "ready" ? ppConvImportMethods(selectedFile.name, status.service.operations) : [];
       if (!methods.length) {
         showPictureUnavailable(selectedFile.name, status);
@@ -702,6 +798,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     } else if (!methods.length && ppConvClient && fileExtension(selectedFile.name) === ".pdf") {
       // A PDF chosen before the service answered: its methods come from the service (else its text is read).
       const status = await ensurePpConv();
+      if (signal.aborted) return;
       if (status.state === "ready") methods = ppConvImportMethods(selectedFile.name, status.service.operations);
     }
     const method = methods.includes(importMethod) ? importMethod : (methods[0] ?? "");
@@ -731,9 +828,10 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
 
   useEffect(() => {
     if (!initialFiles || !initialFilesKey) return;
-    // Dropped or pasted pictures and PDFs wait until the service has answered: it decides the methods offered.
+    // Dropped or pasted pictures and PDFs wait until the service has answered (and was started
+    // or updated if the user wanted): it decides the methods offered.
     const mayUseService = initialFiles.some((file) => isPictureFile(file.name) || fileExtension(file.name) === ".pdf");
-    if (mayUseService && ppConvStatus.state === "checking") return;
+    if (mayUseService && (ppConvStatus.state === "checking" || servicePending)) return;
 
     // Guard against effect re-runs caused by callback dependency identity changes.
     // Re-process only when the incoming initial file batch actually changes.
@@ -773,7 +871,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
       beginImport();
       setCurrentTab(0);
     } else void parseFileAndAdvance(firstFile);
-  }, [beginImport, format, initialFiles, initialFilesKey, parseFileAndAdvance, ppConvStatus, showPictureUnavailable, t]);
+  }, [beginImport, format, initialFiles, initialFilesKey, parseFileAndAdvance, ppConvStatus, servicePending, showPictureUnavailable, t]);
 
   // === Tab 1: Line Classification ===
 
@@ -1097,22 +1195,8 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
         return;
       }
 
-      const completeSave = (groupWithSong?: Song) => {
-        setEditedSong(song);
-
-        // Add to database
-        database.addSong(song);
-
-        // If user chose to group with an existing song, create the group
-        if (groupWithSong) {
-          database.MakeGroup(song, groupWithSong);
-        }
-
-        // Notify parent
-        if (onSongImported) {
-          onSongImported(song);
-        }
-
+      // The next song of a converted page, the next file, or the end of the import.
+      const advance = () => {
         // A converted page of several songs continues with its next song.
         if (converted && converted.index + 1 < converted.songs.length) {
           const next = converted.index + 1;
@@ -1141,7 +1225,26 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
         }
       };
 
-      // Check for similar songs in the database before saving
+      const completeSave = (groupWithSong?: Song) => {
+        setEditedSong(song);
+
+        // Add to database
+        database.addSong(song);
+
+        // If user chose to group with an existing song, create the group
+        if (groupWithSong) {
+          database.MakeGroup(song, groupWithSong);
+        }
+
+        // Notify parent
+        if (onSongImported) {
+          onSongImported(song);
+        }
+        advance();
+      };
+
+      // Check for similar songs in the database before saving: the same song (or one very like it)
+      // is imported only if the user wants it, as a song of its own or grouped with the existing one.
       const similarSongs = database.findSimilarSongs(song, true);
       if (similarSongs.length > 0) {
         // Show CompareDialog in Import mode so user can decide
@@ -1150,7 +1253,9 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
           similarSongs,
           onDecision: (decision) => {
             setCompareDialogState(null);
-            if (decision.action === "import-and-group" && decision.groupWithSong) {
+            if (decision.action === "skip") {
+              advance();
+            } else if (decision.action === "import-and-group" && decision.groupWithSong) {
               completeSave(decision.groupWithSong);
             } else {
               // "import" — save as independent song
@@ -1197,8 +1302,12 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     }
   }, [currentTab, isChordProDirectFlow, minTabIndex]);
 
+  // A picture or PDF waits while the service is started, updated or checked; other files go on.
+  const waitsForService =
+    servicePending && currentTab === 0 && !!selectedFile && (isPictureFile(selectedFile.name) || fileExtension(selectedFile.name) === ".pdf");
+
   const handleNext = useCallback(() => {
-    if (isReadingScore || conversion) return;
+    if (isReadingScore || conversion || waitsForService) return;
     switch (currentTab) {
       case 0:
         handleNextFromFileSelection();
@@ -1217,6 +1326,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     currentTab,
     isReadingScore,
     conversion,
+    waitsForService,
     handleNextFromFileSelection,
     handleNextFromLineClassification,
     handleNextFromChordNormalization,
@@ -1234,27 +1344,65 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     return key ? t(key) : job.stage;
   };
 
+  /**
+   * A running task in fixed rows, none of which breaks in the middle: title and Cancel, the bar
+   * with its percentage (none: still running, amount unknown), what happens, the times, the last
+   * output line.
+   */
+  const renderProgress = (panel: { title: string; percent: number | null; activity: string; times: string; log?: string; onCancel: () => void }) => (
+    <div className="song-importer-conversion" role="status">
+      <div className="song-importer-conversion-head">
+        <span className="song-importer-conversion-title" title={panel.title}>
+          {panel.title}
+        </span>
+        <button type="button" onClick={panel.onCancel}>
+          {t("Cancel")}
+        </button>
+      </div>
+      <div className="song-importer-conversion-bar">
+        {panel.percent === null ? <progress /> : <progress max={100} value={panel.percent} />}
+        {panel.percent !== null && <span className="song-importer-conversion-percent">{Math.floor(panel.percent)}%</span>}
+      </div>
+      <div className="song-importer-conversion-line">{panel.activity}</div>
+      <div className="song-importer-conversion-line song-importer-conversion-times">{panel.times}</div>
+      {panel.log && <div className="song-importer-service-log">{panel.log}</div>}
+    </div>
+  );
+
   const renderConversion = (current: PictureConversion) => {
     const job = current.job;
     const percent = job?.percent ?? 0;
     const detected = job?.detected ? (job.route === "score" ? t("SongImportDetectedScore") : t("SongImportDetectedChords")) : "";
-    return (
-      <div className="song-importer-conversion" role="status">
-        <label>
-          {format("SongImportConversionRunning", current.fileName)}
-          <progress max={100} value={percent} />
-        </label>
-        <div className="song-importer-conversion-details">
-          <span>{Math.floor(percent)}%</span>
-          <span>{conversionStageText(job)}</span>
-          {detected && <span>{detected}</span>}
-          <span>{format("SongImportConversionElapsed", formatDuration((conversionNow - current.started) / 1000))}</span>
-          <button type="button" onClick={() => beginImport()}>
-            {t("Cancel")}
-          </button>
-        </div>
-      </div>
-    );
+    const remaining =
+      job?.state === "running" && current.runningSince !== null ? estimateRemainingSeconds(current.runningSince, conversionNow, percent) : null;
+    return renderProgress({
+      title: format("SongImportConversionRunning", current.fileName),
+      percent,
+      activity: [conversionStageText(job), detected].filter(Boolean).join(" · "),
+      times: [
+        format("SongImportConversionElapsed", formatDuration((conversionNow - current.started) / 1000)),
+        remaining !== null ? format("SongImportConversionRemaining", formatDuration(remaining)) : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      onCancel: () => beginImport(),
+    });
+  };
+
+  /** The service being started or updated (or, for a waiting picture, checked). */
+  const renderServiceTask = () => {
+    const task = serviceFlow.task;
+    if (!task) {
+      return waitsForService && ppConvStatus.state !== "checking" && !servicePrompt ? <p role="status">{t("SongImportServiceChecking")}</p> : null;
+    }
+    return renderProgress({
+      title: t(task.kind === "start" ? "SongImportServiceStarting" : "SongImportServiceUpdating"),
+      percent: null,
+      activity: serviceFlow.phase ? t(PP_CONV_PHASE_KEYS[serviceFlow.phase]) : t("PpConvInstallDetecting"),
+      times: format("SongImportConversionElapsed", formatInstallerDuration(serviceFlow.elapsedMs)),
+      log: serviceFlow.log[serviceFlow.log.length - 1],
+      onCancel: serviceFlow.cancel,
+    });
   };
 
   /** How the song in the editor was made: method, what the automatic recognition found, which song of the page. */
@@ -1275,8 +1423,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     );
 
   const renderTab0 = () => (
-    <div className="wizard-tab file-selection-tab">
-      <h2>{t("SongImportSelectInputFileTitle")}</h2>
+    <div className="wizard-tab file-selection-tab" aria-label={t("SongImportSelectInputFileTitle")}>
       <div className="file-input-container">
         <input
           type="file"
@@ -1321,6 +1468,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
           </div>
         )}
         {conversion && renderConversion(conversion)}
+        {renderServiceTask()}
       </div>
       <div className="supported-formats">
         {isReadingScore && !conversion && <p role="status">{t("SongImportConvertingScore")}</p>}
@@ -1389,8 +1537,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     };
 
     return (
-      <div className="wizard-tab line-classification-tab">
-        <h2>{t("SongImportClassifyLinesTitle")}</h2>
+      <div className="wizard-tab line-classification-tab" aria-label={t("SongImportClassifyLinesTitle")}>
         <div className="line-controls">
           <button onClick={handleSelectAll}>{t("SongImportSelectAll")}</button>
           <button onClick={handleSelectNone}>{t("SongImportSelectNone")}</button>
@@ -1442,8 +1589,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
   };
 
   const renderTab2 = () => (
-    <div className="wizard-tab chord-normalization-tab">
-      <h2>{t("SongImportNormalizeChordsTitle")}</h2>
+    <div className="wizard-tab chord-normalization-tab" aria-label={t("SongImportNormalizeChordsTitle")}>
       {renderConvertedNote()}
       <div className="chord-options">
         <label>
@@ -1572,49 +1718,96 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     </div>
   );
 
-  const renderTab3 = () => (
-    <div className="wizard-tab chordpro-editor-tab">
-      <h2>{t("SongImportEditChordProTitle")}</h2>
-      {renderConvertedNote()}
-      <div className="chordpro-editor-wrapper">
-        <ChordProEditorComponent
-          ref={chordProEditorRef}
-          song={editorSong}
-          onTextChange={handleChordProChange}
-          initialEditMode={true}
-          onSongLanguageChange={(language) => {
-            setImportLanguage(language);
-            setEditorSong((previous) => (previous ? new Song(generatedChordPro, previous.System, undefined, language) : previous));
-          }}
-        />
+  const renderTab3 = () => {
+    const showSource = sourceVisible && !!sourceFile && !!sourceKind;
+    return (
+      <div className={`wizard-tab chordpro-editor-tab${showSource ? " with-source" : ""}`} aria-label={t("SongImportEditChordProTitle")}>
+        {renderConvertedNote()}
+        <div className="chordpro-editor-split" ref={sourceSplitRef}>
+          <div className="chordpro-editor-wrapper">
+            <ChordProEditorComponent
+              ref={chordProEditorRef}
+              song={editorSong}
+              onTextChange={handleChordProChange}
+              initialEditMode={true}
+              onSongLanguageChange={(language) => {
+                setImportLanguage(language);
+                setEditorSong((previous) => (previous ? new Song(generatedChordPro, previous.System, undefined, language) : previous));
+              }}
+            />
+          </div>
+          {showSource && sourceFile && sourceKind && (
+            <ImportSourcePreview
+              key={`${sourceFile.name}:${sourceFile.size}:${sourceFile.lastModified}`}
+              file={sourceFile}
+              kind={sourceKind}
+              widthPercent={sourceView.width}
+              onWidthChange={(width) => updateSourceView({ width }, false)}
+              onWidthCommit={keepSourceView}
+              containerRef={sourceSplitRef}
+              onClose={() => updateSourceView({ visible: false })}
+            />
+          )}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <>
       <div className="song-importer-backdrop" onClick={onClose}></div>
       <div className="song-importer-wizard">
+        {/* One compact bar: title, steps, the step's own toggle, navigation and close; the rest of the height is the step's. */}
         <div className="wizard-header">
-          <h1>{t("SongImportWizardTitle")}</h1>
-          <button onClick={onClose} className="close-button" aria-label={t("Close")}>
-            ×
-          </button>
-        </div>
-
-        <div className="wizard-tabs">
-          <button className={currentTab === 0 ? "active" : ""} onClick={() => setCurrentTab(0)}>
-            {t("SongImportTabFileSelection")}
-          </button>
-          <button className={currentTab === 1 ? "active" : ""} onClick={() => setCurrentTab(1)} disabled={isChordProDirectFlow || currentTab < 1}>
-            {t("SongImportTabLineClassification")}
-          </button>
-          <button className={currentTab === 2 ? "active" : ""} onClick={() => setCurrentTab(2)} disabled={currentTab < 2}>
-            {t("SongImportTabChordNormalization")}
-          </button>
-          <button className={currentTab === 3 ? "active" : ""} onClick={() => setCurrentTab(3)} disabled={currentTab < 3}>
-            {t("SongImportTabChordProEditor")}
-          </button>
+          <h1 className="wizard-title">{t("SongImportWizardTitle")}</h1>
+          <div className="wizard-tabs" role="tablist" aria-label={t("SongImportWizardTitle")}>
+            {WIZARD_STEPS.map((key, index) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={currentTab === index}
+                className={currentTab === index ? "active" : ""}
+                title={t(key)}
+                onClick={() => setCurrentTab(index)}
+                disabled={index === 0 ? false : index === 1 ? isChordProDirectFlow || currentTab < 1 : currentTab < index}
+              >
+                <span className="wizard-step-number">{index + 1}</span>
+                <span className="wizard-step-label">{t(key).replace(/^\s*\d+\.\s*/, "")}</span>
+              </button>
+            ))}
+          </div>
+          <div className="wizard-actions">
+            {currentTab === 3 && sourceFile && sourceKind && (
+              <button
+                type="button"
+                className={`import-source-toggle${sourceVisible ? " active" : ""}`}
+                aria-pressed={sourceVisible}
+                title={t("SongImportSourceToggleTitle")}
+                onClick={() => updateSourceView({ visible: !sourceView.visible })}
+              >
+                <i className="fa fa-columns" aria-hidden="true" /> <span className="wizard-action-label">{t("SongImportSourceToggle")}</span>
+              </button>
+            )}
+            <button type="button" onClick={handlePrevious} disabled={currentTab <= minTabIndex} className="prev-button">
+              {t("SongImportPrevious")}
+            </button>
+            <button
+              type="button"
+              onClick={handleNext}
+              className="next-button"
+              disabled={importBusy || waitsForService || (currentTab === 2 && !chordModesResolved)}
+            >
+              {currentTab === 3
+                ? t("SongImportSaveClose")
+                : currentTab === 0 && conversionError
+                  ? t("SongImportConversionRetry")
+                  : t("SongImportNext")}
+            </button>
+            <button type="button" onClick={onClose} className="close-button" aria-label={t("Close")} title={t("Close")}>
+              ×
+            </button>
+          </div>
         </div>
 
         <div className="wizard-content">
@@ -1622,15 +1815,6 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
           {currentTab === 1 && renderTab1()}
           {currentTab === 2 && renderTab2()}
           {currentTab === 3 && renderTab3()}
-        </div>
-
-        <div className="wizard-footer">
-          <button onClick={handlePrevious} disabled={currentTab <= minTabIndex} className="prev-button">
-            {t("SongImportPrevious")}
-          </button>
-          <button onClick={handleNext} className="next-button" disabled={importBusy || (currentTab === 2 && !chordModesResolved)}>
-            {currentTab === 3 ? t("SongImportSaveClose") : currentTab === 0 && conversionError ? t("SongImportConversionRetry") : t("SongImportNext")}
-          </button>
         </div>
 
         {messageBox && (
@@ -1641,6 +1825,20 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
             onCancel={messageBox.onCancel}
             confirmText={messageBox.confirmText}
             showCancel={messageBox.showCancel}
+          />
+        )}
+
+        {servicePrompt && (
+          <MessageBox
+            title={servicePrompt.title}
+            message={servicePrompt.message}
+            confirmText={servicePrompt.confirmText}
+            noText={servicePrompt.noText}
+            cancelText={servicePrompt.cancelText}
+            showCancel={!!servicePrompt.cancelText}
+            onConfirm={() => answerService("confirm")}
+            onNo={servicePrompt.noText ? () => answerService("no") : undefined}
+            onCancel={() => answerService("cancel")}
           />
         )}
 
@@ -1665,6 +1863,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
               originalSong={compareDialogState.song}
               songsToCompare={compareDialogState.similarSongs}
               mode="Import"
+              allowSkip
               onClose={(_mergedSong, importDecision) => {
                 if (importDecision) {
                   compareDialogState.onDecision(importDecision);

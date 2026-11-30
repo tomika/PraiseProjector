@@ -34,6 +34,17 @@ export function ppConvImportMethods(fileName: string, operations: readonly PpCon
   return [...(auto ? ["auto"] : []), ...(isPdf ? [PDF_TEXT_METHOD] : []), ...concrete];
 }
 
+/**
+ * The seconds a running conversion still needs, extrapolated from its progress since it
+ * started running (the time it waited in the queue does not count); null while there is
+ * too little progress to tell.
+ */
+export function estimateRemainingSeconds(runningSince: number, now: number, percent: number): number | null {
+  const elapsed = (now - runningSince) / 1000;
+  if (elapsed < 2 || percent < 1 || percent >= 100) return null;
+  return Math.ceil((elapsed * (100 - percent)) / percent);
+}
+
 /** Every suffix some operation accepts, sorted, for the file chooser. */
 export function ppConvInputSuffixes(operations: readonly PpConvOperation[]): string[] {
   return [...new Set(operations.flatMap((operation) => operation.input))].sort();

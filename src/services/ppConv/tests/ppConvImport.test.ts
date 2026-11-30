@@ -2,7 +2,23 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { zipSync } from "fflate";
 import type { PpConvJob, PpConvOperation, PpConvResult } from "../ppConvClient";
-import { PDF_TEXT_METHOD, ppConvImportMethods, ppConvInputSuffixes, ppConvResultFiles, readConvertedChordProBatch } from "../ppConvImport";
+import {
+  estimateRemainingSeconds,
+  PDF_TEXT_METHOD,
+  ppConvImportMethods,
+  ppConvInputSuffixes,
+  ppConvResultFiles,
+  readConvertedChordProBatch,
+} from "../ppConvImport";
+
+test("the remaining time follows the progress since the job started running", () => {
+  assert.equal(estimateRemainingSeconds(0, 30_000, 25), 90);
+  assert.equal(estimateRemainingSeconds(10_000, 70_000, 75), 20);
+  // Too early, no progress yet, or finished: nothing to tell.
+  assert.equal(estimateRemainingSeconds(0, 1_000, 50), null);
+  assert.equal(estimateRemainingSeconds(0, 30_000, 0), null);
+  assert.equal(estimateRemainingSeconds(0, 30_000, 100), null);
+});
 
 const encoder = new TextEncoder();
 const IMAGES = [".bmp", ".gif", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"];

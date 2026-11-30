@@ -11,7 +11,8 @@ import "./CompareDialog.css";
 
 // Result type for Import mode decisions
 export interface ImportDecision {
-  action: "import" | "import-and-group";
+  /** `skip`: not imported at all (the importer goes on with its next song or file). */
+  action: "import" | "import-and-group" | "skip";
   groupWithSong?: Song; // the song to group with (for "import-and-group")
 }
 
@@ -42,6 +43,8 @@ interface CompareDialogProps {
   onNavigatePrev?: () => void;
   /** Optional external next navigation (shows >> button when provided) */
   onNavigateNext?: () => void;
+  /** Import mode: offer Skip, which leaves the song out (a duplicate of the song importer). */
+  allowSkip?: boolean;
 }
 
 // Helper to get version display text from song's Change property
@@ -79,6 +82,7 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
   requesterName,
   onNavigatePrev,
   onNavigateNext,
+  allowSkip = false,
 }) => {
   const { t } = useLocalization();
   const [currentIndex, setCurrentIndex] = useState(initialPairIndex);
@@ -491,6 +495,11 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
                   <button type="button" className="btn btn-success" onClick={handleImportAndGroup} disabled={songsToCompare.length === 0}>
                     {t("ImportAndGroup")}
                   </button>
+                  {allowSkip && (
+                    <button type="button" className="btn btn-outline-secondary" onClick={() => onClose(undefined, { action: "skip" })}>
+                      {t("SongImportSkip")}
+                    </button>
+                  )}
                 </>
               )}
               {isSongCheckMode && onSongCheckDecision && songCheckState === "PENDING" && (

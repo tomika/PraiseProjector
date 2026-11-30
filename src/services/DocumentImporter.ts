@@ -6,6 +6,13 @@ function checkCancelled(signal?: AbortSignal): void {
   if (signal?.aborted) throw new DOMException("Import cancelled", "AbortError");
 }
 
+/** PDF.js with its local worker, loaded only when a request needs them. */
+export async function loadPdfJs() {
+  const pdfjsLib = await import("pdfjs-dist");
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+  return pdfjsLib;
+}
+
 /**
  * Service for importing documents and extracting text
  * Replaces WordForm.cs Word Interop functionality with web-based parsing
@@ -59,10 +66,8 @@ export class DocumentImporter {
   private async parsePdf(file: File, signal?: AbortSignal): Promise<ImportLines> {
     const arrayBuffer = await file.arrayBuffer();
     checkCancelled(signal);
-    const pdfjsLib = await import("pdfjs-dist");
+    const pdfjsLib = await loadPdfJs();
     checkCancelled(signal);
-    // Load PDF.js and its local worker only when this request needs them.
-    pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
     const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
     let destruction: Promise<void> | undefined;
     const destroy = () => (destruction ??= loadingTask.destroy());
@@ -161,6 +166,16 @@ export class DocumentImporter {
     if (extension !== ".html" && extension !== ".htm") return text;
     const doc = new DOMParser().parseFromString(text, "text/html");
     return extractDocumentText(doc.body);
+  }
+
+  /** The text of a text document (plain text, HTML, Word) as it reads, for showing the original. */
+  async readDocumentText(file: File, signal?: AbortSignal): Promise<string> {
+    if (this.getFileExtension(file.name).toLowerCase() !== ".docx") return this.readPlainText(file, signal);
+    const arrayBuffer = await file.arrayBuffer();
+    checkCancelled(signal);
+    const result = await mammoth.extractRawText({ arrayBuffer });
+    checkCancelled(signal);
+    return result.value;
   }
 
   /**
