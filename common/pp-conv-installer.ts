@@ -7,6 +7,8 @@
  * Shared by the renderer and the Electron main process: no DOM or Node imports.
  */
 
+import { isLoopbackHost } from "./pp-conv";
+
 /** The GitHub repository the service is built from. */
 export const PP_CONV_REPOSITORY = "tomika/pp-conv";
 export const PP_CONV_REPOSITORY_URL = `https://github.com/${PP_CONV_REPOSITORY}`;
@@ -18,6 +20,16 @@ export const PP_CONV_PORT = 8787;
 export const PP_CONV_LOCAL_URL = `http://127.0.0.1:${PP_CONV_PORT}`;
 /** llama.cpp's CPU-only server image: much smaller than the CUDA default when there is no NVIDIA card. */
 export const PP_CONV_CPU_BASE = "ghcr.io/ggml-org/llama.cpp:server";
+
+/** Whether an address is the service this computer runs (where the installer publishes it). */
+export function isLocalPpConvService(baseUrl: string): boolean {
+  try {
+    const url = new URL(baseUrl);
+    return isLoopbackHost(url.hostname) && url.port === String(PP_CONV_PORT);
+  } catch {
+    return false;
+  }
+}
 
 /** In the order `engine.cmd` tries them. */
 export const PP_CONV_ENGINES = ["podman", "docker", "wslc"] as const;
@@ -48,11 +60,34 @@ export interface PpConvLocalState {
 
 export interface PpConvInstallRecord {
   engine: PpConvEngineId;
-  /** Release tag or commit the image was built from. */
+  /** Release tag or commit the image was built from ({@link PP_CONV_LOCAL_REF} for a local folder). */
   ref: string;
+  /** The release tag built; null: the default branch (older records have only `ref`). */
+  tag?: string | null;
+  /** The commit built, as the GitHub archive names it (7 or more hex digits). */
+  commit?: string;
   gpu: boolean;
   installedAt: string;
+  /** The commit of an update the user declined: it is not offered again by itself. */
+  declinedUpdate?: string;
 }
+
+/** The `ref` of an image built from PP_CONV_SOURCE_DIR: it has no version to compare. */
+export const PP_CONV_LOCAL_REF = "local source";
+
+/** A version of pp-conv on GitHub: its release tag (null: the default branch) and commit. */
+export interface PpConvVersion {
+  tag: string | null;
+  commit: string;
+}
+
+export type PpConvUpdateCheck =
+  | { state: "not-installed" }
+  /** Built from a local folder: nothing to compare. */
+  | { state: "local" }
+  | { state: "current"; installed: PpConvVersion; latest: PpConvVersion }
+  | { state: "available"; installed: PpConvVersion | null; latest: PpConvVersion; declined: boolean }
+  | { state: "error"; error: string };
 
 export interface PpConvDetection {
   platform: string;
@@ -70,7 +105,8 @@ export interface PpConvInstallOptions {
   gpu: boolean;
 }
 
-export type PpConvInstallPhase = "source" | "build" | "run" | "wait" | "done";
+/** `machine`: the Podman machine is started first; `run`: the container is started (or created again). */
+export type PpConvInstallPhase = "source" | "build" | "machine" | "run" | "wait" | "done";
 
 export interface PpConvInstallProgress {
   phase: PpConvInstallPhase;
@@ -81,6 +117,51 @@ export interface PpConvInstallProgress {
 export type PpConvInstallResult =
   | { ok: true; url: string; ref: string; gpu: boolean; note?: string }
   | { ok: false; error: string; cancelled?: boolean };
+
+/** Whether pp-conv was installed on this computer (a record, an image or a container). */
+export function isPpConvInstalledHere(detection: PpConvDetection): boolean {
+  const local = detection.local;
+  return !!detection.installed || (!!local && (local.image || local.container !== "absent"));
+}
+
+/** The installed version from the record; null when it is not known, "local" for a local folder. */
+export function installedPpConvVersion(record: PpConvInstallRecord): PpConvVersion | null | "local" {
+  if (record.ref === PP_CONV_LOCAL_REF) return "local";
+  if (record.commit) return { tag: record.tag ?? null, commit: record.commit };
+  // Older records: the ref is the release tag, or the commit of the default branch.
+  if (/^[0-9a-f]{7,40}$/.test(record.ref)) return { tag: null, commit: record.ref };
+  if (record.ref && record.ref !== "default branch") return { tag: record.ref, commit: "" };
+  return null;
+}
+
+/** The same commit, also when one of them is abbreviated (as GitHub's archive names it). */
+export function isSamePpConvCommit(a: string, b: string): boolean {
+  if (a.length < 7 || b.length < 7) return false;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return long.toLowerCase().startsWith(short.toLowerCase());
+}
+
+/** Compares the installed version with the latest one on GitHub. */
+export function ppConvUpdateCheck(record: PpConvInstallRecord | null, latest: PpConvVersion): PpConvUpdateCheck {
+  if (!record) return { state: "not-installed" };
+  const installed = installedPpConvVersion(record);
+  if (installed === "local") return { state: "local" };
+  const current =
+    !!installed &&
+    (installed.commit && latest.commit
+      ? isSamePpConvCommit(installed.commit, latest.commit)
+      : installed.tag !== null && installed.tag === latest.tag);
+  if (current) return { state: "current", installed, latest };
+  const declined = !!record.declinedUpdate && isSamePpConvCommit(record.declinedUpdate, latest.commit);
+  return { state: "available", installed, latest, declined };
+}
+
+/** "v1.2 (0a1b2c3)", or the short commit of the default branch. */
+export function formatPpConvVersion(version: PpConvVersion): string {
+  const commit = version.commit.substring(0, 7);
+  if (!version.tag) return commit || "?";
+  return commit ? `${version.tag} (${commit})` : version.tag;
+}
 
 /** `<engine> build` arguments for a source folder. */
 export function ppConvBuildArgs(contextDir: string, gpu: boolean): string[] {

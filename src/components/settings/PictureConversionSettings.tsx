@@ -105,6 +105,8 @@ const PictureConversionSettings: React.FC<PictureConversionSettingsProps> = ({ s
         <PictureConversionInstaller
           installer={installer}
           isActive={isActive}
+          autoStart={settings.ppConvAutoStart === true}
+          onAutoStartChange={(enabled) => updateSetting("ppConvAutoStart", enabled)}
           onServiceReady={(url) => {
             // A new address is checked by its own client; the same one is asked again.
             const same = normalizePpConvUrl(settings.ppConvUrl) === url;

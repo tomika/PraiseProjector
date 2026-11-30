@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  formatPpConvVersion,
+  installedPpConvVersion,
+  isLocalPpConvService,
   isPpConvEngineId,
+  isPpConvInstalledHere,
+  isSamePpConvCommit,
+  ppConvUpdateCheck,
+  type PpConvDetection,
+  type PpConvInstallRecord,
   parseNvidiaSmiList,
   parsePpConvContainerState,
   ppConvArchiveCommit,
@@ -76,4 +84,71 @@ test("archive entries lose their top folder and may not leave the source folder"
   assert.equal(ppConvArchivePath("top/C:/evil"), null);
   assert.equal(ppConvArchiveCommit("tomika-pp-conv-0a1b2c3/Dockerfile"), "0a1b2c3");
   assert.equal(ppConvArchiveCommit("something/Dockerfile"), "");
+});
+
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+const OTHER = "fedcba9876543210fedcba9876543210fedcba98";
+
+function record(fields: Partial<PpConvInstallRecord>): PpConvInstallRecord {
+  return { engine: "podman", ref: "", gpu: true, installedAt: "2026-12-01T00:00:00.000Z", ...fields };
+}
+
+test("the installed version comes from the record, older records included", () => {
+  assert.deepEqual(installedPpConvVersion(record({ ref: "v1.0", tag: "v1.0", commit: "0123456" })), { tag: "v1.0", commit: "0123456" });
+  assert.deepEqual(installedPpConvVersion(record({ ref: "0123456" })), { tag: null, commit: "0123456" });
+  assert.deepEqual(installedPpConvVersion(record({ ref: "v0.9" })), { tag: "v0.9", commit: "" });
+  assert.equal(installedPpConvVersion(record({ ref: "local source" })), "local");
+  assert.equal(installedPpConvVersion(record({ ref: "default branch" })), null);
+});
+
+test("commits match when one of them is abbreviated", () => {
+  assert.equal(isSamePpConvCommit("0123456", SHA), true);
+  assert.equal(isSamePpConvCommit(SHA.toUpperCase(), SHA), true);
+  assert.equal(isSamePpConvCommit("012345", SHA), false);
+  assert.equal(isSamePpConvCommit("0123456", OTHER), false);
+});
+
+test("an update is offered for another commit or tag, unless it was declined", () => {
+  const latest = { tag: "v1.1", commit: SHA };
+  assert.deepEqual(ppConvUpdateCheck(null, latest), { state: "not-installed" });
+  assert.deepEqual(ppConvUpdateCheck(record({ ref: "local source" }), latest), { state: "local" });
+  assert.equal(ppConvUpdateCheck(record({ ref: "v1.1", tag: "v1.1", commit: "0123456" }), latest).state, "current");
+  // An old record knows only the tag.
+  assert.equal(ppConvUpdateCheck(record({ ref: "v1.1" }), latest).state, "current");
+  const available = ppConvUpdateCheck(record({ ref: "v1.0", tag: "v1.0", commit: OTHER.substring(0, 7) }), latest);
+  assert.deepEqual(available, { state: "available", installed: { tag: "v1.0", commit: "fedcba9" }, latest, declined: false });
+  const declined = ppConvUpdateCheck(record({ ref: "v1.0", tag: "v1.0", commit: OTHER, declinedUpdate: "0123456" }), latest);
+  assert.equal(declined.state === "available" && declined.declined, true);
+  // A version unknown to the record is offered.
+  assert.equal(ppConvUpdateCheck(record({ ref: "default branch" }), latest).state, "available");
+});
+
+test("versions show the tag with the short commit", () => {
+  assert.equal(formatPpConvVersion({ tag: "v1.1", commit: SHA }), "v1.1 (0123456)");
+  assert.equal(formatPpConvVersion({ tag: null, commit: SHA }), "0123456");
+  assert.equal(formatPpConvVersion({ tag: "v1.0", commit: "" }), "v1.0");
+});
+
+test("only the loopback address on the installer's port is the local service", () => {
+  assert.equal(isLocalPpConvService("http://127.0.0.1:8787"), true);
+  assert.equal(isLocalPpConvService("http://localhost:8787"), true);
+  assert.equal(isLocalPpConvService("http://192.168.1.10:8787"), false);
+  assert.equal(isLocalPpConvService("http://127.0.0.1:9000"), false);
+  assert.equal(isLocalPpConvService("not a url"), false);
+});
+
+test("an installation is recognised by its record, image or container", () => {
+  const detection = (fields: Partial<PpConvDetection>): PpConvDetection => ({
+    platform: "win32",
+    engines: [],
+    gpus: [],
+    local: null,
+    installed: null,
+    ...fields,
+  });
+  assert.equal(isPpConvInstalledHere(detection({})), false);
+  assert.equal(isPpConvInstalledHere(detection({ installed: record({ ref: "v1.0" }) })), true);
+  assert.equal(isPpConvInstalledHere(detection({ local: { engine: "docker", image: true, container: "absent" } })), true);
+  assert.equal(isPpConvInstalledHere(detection({ local: { engine: "docker", image: false, container: "stopped" } })), true);
+  assert.equal(isPpConvInstalledHere(detection({ local: { engine: "docker", image: false, container: "absent" } })), false);
 });

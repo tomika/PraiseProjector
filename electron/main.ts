@@ -23,7 +23,7 @@ import os from "node:os";
 const execAsync = promisify(execCb);
 import { getProxyConfigValue, initializeProxy } from "./proxy";
 import { initializePpConvBridge } from "./pp-conv-bridge";
-import { initializePpConvInstaller } from "./pp-conv-installer";
+import { initializePpConvInstaller, setPpConvAutoStart, stopPpConvOnQuit } from "./pp-conv-installer";
 import { UdpServer, getUdpServerInstance } from "./udp";
 import { P2PTransport, getP2PTransportInstance, toP2PSessionId } from "./p2p-transport";
 import { initializeWebServer, getWebServerInstance, type WebServerSettings } from "./webserver";
@@ -1281,6 +1281,7 @@ app.on("window-all-closed", () => {
 
 app.on("will-quit", () => {
   shutdownMcpHost();
+  stopPpConvOnQuit();
 });
 
 const closeNeedsQuestion = () => !!mainWindow && closeGuardRegistered && !closeApproved && !rendererUnresponsive && !quittingForUpdate;
@@ -1604,6 +1605,7 @@ ipcMain.on("sync-settings", (_event, settings: Settings) => {
   }
 
   applyMcpSettings(settings);
+  setPpConvAutoStart(settings.ppConvAutoStart === true);
 
   const netDisplayEncodeChanged = updateNetDisplayEncodeSettings(settings);
   configuredPpdWatchTimeoutSeconds = settings.ppdWatchTimeoutSeconds;

@@ -1,131 +1,115 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  formatPpConvVersion,
+  installedPpConvVersion,
   PP_CONV_REPOSITORY_URL,
   type PpConvContainerState,
   type PpConvDetection,
   type PpConvEngineId,
-  type PpConvInstallPhase,
   type PpConvInstallResult,
+  type PpConvUpdateCheck,
 } from "../../../common/pp-conv-installer";
+import { usePpConvInstallerTask, type PpConvInstaller, type PpConvTaskKind } from "../../hooks/usePpConvInstallerTask";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
-
-type Installer = NonNullable<NonNullable<Window["electronAPI"]>["ppConvInstaller"]>;
+import { formatInstallerDuration, openPpConvModelsIfMissing, PP_CONV_PHASE_KEYS } from "../../services/ppConv/ppConvLocalService";
 
 interface PictureConversionInstallerProps {
-  installer: Installer;
+  installer: PpConvInstaller;
   isActive: boolean;
   /** The service answers at `url` after an installation or a start. */
   onServiceReady: (url: string) => void;
+  /** Start the installed service without asking when it is needed, stop it at exit. */
+  autoStart: boolean;
+  onAutoStartChange: (enabled: boolean) => void;
 }
 
 const ENGINE_NAMES: Record<PpConvEngineId, string> = { podman: "Podman", docker: "Docker", wslc: "wslc" };
-const PHASE_KEYS: Record<PpConvInstallPhase, StringKey> = {
-  source: "PpConvInstallPhaseSource",
-  build: "PpConvInstallPhaseBuild",
-  run: "PpConvInstallPhaseRun",
-  wait: "PpConvInstallPhaseWait",
-  done: "PpConvInstallPhaseDone",
-};
 const CONTAINER_KEYS: Record<PpConvContainerState, StringKey> = {
   running: "PpConvInstallContainerRunning",
   stopped: "PpConvInstallContainerStopped",
   absent: "PpConvInstallContainerAbsent",
   unknown: "PpConvInstallContainerUnknown",
 };
-const LOG_LINES = 12;
 
 function fill(text: string, ...args: string[]): string {
   return args.reduce((result, arg, index) => result.replace(`{${index}}`, arg), text);
 }
 
-function formatDuration(milliseconds: number): string {
-  const seconds = Math.max(0, Math.floor(milliseconds / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
 /**
  * Settings → Picture conversion, Electron only: finds Podman, Docker or wslc and installs
- * (builds and starts) pp-conv from its GitHub repository with the one the user picks.
+ * (builds and starts) pp-conv from its GitHub repository with the one the user picks; shows
+ * the installed version against the latest one and the automatic start and stop option.
  */
-const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({ installer, isActive, onServiceReady }) => {
+const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
+  installer,
+  isActive,
+  onServiceReady,
+  autoStart,
+  onAutoStartChange,
+}) => {
   const { t } = useLocalization();
   const [detection, setDetection] = useState<PpConvDetection | null>(null);
   const [detecting, setDetecting] = useState(false);
+  const [update, setUpdate] = useState<PpConvUpdateCheck | null>(null);
   const [engine, setEngine] = useState<PpConvEngineId | "">("");
   const [useGpu, setUseGpu] = useState(true);
-  const [busy, setBusy] = useState<{ kind: "install" | "start"; started: number } | null>(null);
-  const [phase, setPhase] = useState<PpConvInstallPhase | null>(null);
-  const [log, setLog] = useState<string[]>([]);
-  const [now, setNow] = useState(0);
+  const { task: busy, phase, log, elapsedMs, run: runTask } = usePpConvInstallerTask(installer);
   const [outcome, setOutcome] = useState<{ text: string; failed: boolean } | null>(null);
   const detectedOnce = useRef(false);
 
-  const load = useCallback(() => {
-    void installer
-      .detect()
-      .then((found) => {
-        setDetection(found);
-        const running = found.engines.filter((candidate) => candidate.running).map((candidate) => candidate.id);
-        setEngine((current) =>
-          current && running.includes(current) ? current : (running.find((id) => id === found.installed?.engine) ?? running[0] ?? "")
-        );
-        setUseGpu(found.installed ? found.installed.gpu && found.gpus.length > 0 : found.gpus.length > 0);
-      })
-      .catch((error) => setOutcome({ text: fill(t("PpConvInstallFailed"), error instanceof Error ? error.message : String(error)), failed: true }))
-      .finally(() => setDetecting(false));
-  }, [installer, t]);
+  /** Looks for the engines and the installation; GitHub is asked again only when forced (it limits anonymous requests). */
+  const load = useCallback(
+    (forceUpdateCheck: boolean) => {
+      void installer.checkUpdate(forceUpdateCheck).then(setUpdate, () => setUpdate(null));
+      void installer
+        .detect()
+        .then((found) => {
+          setDetection(found);
+          const running = found.engines.filter((candidate) => candidate.running).map((candidate) => candidate.id);
+          setEngine((current) =>
+            current && running.includes(current) ? current : (running.find((id) => id === found.installed?.engine) ?? running[0] ?? "")
+          );
+          setUseGpu(found.installed ? found.installed.gpu && found.gpus.length > 0 : found.gpus.length > 0);
+        })
+        .catch((error) => setOutcome({ text: fill(t("PpConvInstallFailed"), error instanceof Error ? error.message : String(error)), failed: true }))
+        .finally(() => setDetecting(false));
+    },
+    [installer, t]
+  );
 
-  const refresh = useCallback(() => {
-    setDetecting(true);
-    load();
-  }, [load]);
+  const refresh = useCallback(
+    (forceUpdateCheck: boolean) => {
+      setDetecting(true);
+      load(forceUpdateCheck);
+    },
+    [load]
+  );
 
   // The first search runs when the page is first shown (until it answers, "looking for engines" shows).
   useEffect(() => {
     if (!isActive || detectedOnce.current) return;
     detectedOnce.current = true;
-    load();
+    load(false);
   }, [isActive, load]);
 
-  useEffect(
-    () =>
-      installer.onProgress((progress) => {
-        setPhase(progress.phase);
-        if (progress.line) setLog((lines) => [...lines, progress.line as string].slice(-LOG_LINES));
-      }),
-    [installer]
-  );
-
-  useEffect(() => {
-    if (!busy) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [busy]);
-
-  const finish = (result: PpConvInstallResult, kind: "install" | "start") => {
-    setBusy(null);
+  const finish = async (result: PpConvInstallResult, kind: PpConvTaskKind) => {
     if (result.ok) {
-      const done = kind === "install" ? fill(t("PpConvInstallDone"), result.ref, result.url) : fill(t("PpConvInstallStarted"), result.url);
-      setOutcome({ text: result.note ? `${done} ${fill(t("PpConvInstallNoGpuNote"), result.note)}` : done, failed: false });
+      let done = kind === "install" ? fill(t("PpConvInstallDone"), result.ref, result.url) : fill(t("PpConvInstallStarted"), result.url);
+      if (result.note) done += ` ${fill(t("PpConvInstallNoGpuNote"), result.note)}`;
       onServiceReady(result.url);
+      if (kind === "install" && (await openPpConvModelsIfMissing(result.url))) done += ` ${t("PpConvInstallModelsOpened")}`;
+      setOutcome({ text: done, failed: false });
     } else {
       setOutcome({ text: result.cancelled ? t("PpConvInstallCancelled") : fill(t("PpConvInstallFailed"), result.error), failed: !result.cancelled });
     }
-    refresh();
+    refresh(false);
   };
 
-  const run = (kind: "install" | "start") => {
-    if (!engine) return;
-    const started = Date.now();
-    setBusy({ kind, started });
-    setNow(started);
-    setPhase(null);
-    setLog([]);
+  const run = (kind: PpConvTaskKind, target: PpConvEngineId | "" = engine) => {
+    if (!target) return;
     setOutcome(null);
-    const task = kind === "install" ? installer.install({ engine, gpu: useGpu }) : installer.start(engine);
-    void task.then(
-      (result) => finish(result, kind),
-      (error) => finish({ ok: false, error: error instanceof Error ? error.message : String(error) }, kind)
+    void runTask(kind, () => (kind === "install" ? installer.install({ engine: target, gpu: useGpu }) : installer.start(target))).then((result) =>
+      finish(result, kind)
     );
   };
 
@@ -133,7 +117,30 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
   const runningEngines = engines.filter((candidate) => candidate.running);
   const local = detection?.local;
   const installedHere = !!local && (local.image || local.container !== "absent");
-  const canStart = !!local && local.engine === engine && (local.container === "stopped" || local.container === "unknown");
+  // A stopped container on the chosen engine; or, after a restart of the computer, the installation's
+  // stopped Podman machine (starting the service starts the machine first).
+  const installedEngine = engines.find((candidate) => candidate.id === detection?.installed?.engine);
+  const startEngine: PpConvEngineId | null =
+    !!local && local.engine === engine && (local.container === "stopped" || local.container === "unknown")
+      ? local.engine
+      : installedEngine?.id === "podman" && installedEngine.command && !installedEngine.running
+        ? installedEngine.id
+        : null;
+  const installedVersion = detection?.installed ? installedPpConvVersion(detection.installed) : null;
+  const installedLabel =
+    installedVersion === "local"
+      ? t("PpConvInstallLocalSource")
+      : installedVersion
+        ? formatPpConvVersion(installedVersion)
+        : detection?.installed?.ref || "?";
+  const updateText =
+    update?.state === "available"
+      ? fill(t("PpConvInstallUpdateAvailable"), formatPpConvVersion(update.latest))
+      : update?.state === "current"
+        ? t("PpConvInstallUpToDate")
+        : update?.state === "error"
+          ? fill(t("PpConvInstallUpdateCheckFailed"), update.error)
+          : "";
 
   return (
     <div className="mt-4">
@@ -162,15 +169,18 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
             <li>
               {fill(
                 t("PpConvInstallState"),
-                detection.installed?.ref || "?",
+                installedLabel,
                 ENGINE_NAMES[local.engine],
                 local.image ? t(CONTAINER_KEYS[local.container]) : t("PpConvInstallNoImage")
               )}
             </li>
           )}
+          {(installedHere || detection.installed) && updateText && (
+            <li className={update?.state === "available" ? "fw-semibold" : update?.state === "error" ? "text-muted" : ""}>{updateText}</li>
+          )}
         </ul>
       )}
-      {detection && !runningEngines.length && <div className="small text-danger mb-2">{t("PpConvInstallNoEngine")}</div>}
+      {detection && !runningEngines.length && !startEngine && <div className="small text-danger mb-2">{t("PpConvInstallNoEngine")}</div>}
 
       <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
         {runningEngines.length > 0 && (
@@ -212,12 +222,12 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
         <button type="button" className="btn btn-outline-secondary btn-sm" disabled={!!busy || !engine} onClick={() => run("install")}>
           {installedHere ? t("PpConvInstallUpdateButton") : t("PpConvInstallButton")}
         </button>
-        {canStart && (
-          <button type="button" className="btn btn-outline-secondary btn-sm" disabled={!!busy} onClick={() => run("start")}>
+        {startEngine && (
+          <button type="button" className="btn btn-outline-secondary btn-sm" disabled={!!busy} onClick={() => run("start", startEngine)}>
             {t("PpConvInstallStartButton")}
           </button>
         )}
-        <button type="button" className="btn btn-outline-secondary btn-sm" disabled={!!busy || detecting} onClick={refresh}>
+        <button type="button" className="btn btn-outline-secondary btn-sm" disabled={!!busy || detecting} onClick={() => refresh(true)}>
           {t("PpConvInstallRefresh")}
         </button>
         {busy && (
@@ -229,7 +239,7 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
 
       {busy && (
         <div className="small mb-1" role="status">
-          {phase ? t(PHASE_KEYS[phase]) : t("PpConvInstallDetecting")} · {formatDuration(now - busy.started)}
+          {phase ? t(PP_CONV_PHASE_KEYS[phase]) : t("PpConvInstallDetecting")} · {formatInstallerDuration(elapsedMs)}
         </div>
       )}
       {log.length > 0 && (
@@ -240,6 +250,24 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
       {outcome && (
         <div role={outcome.failed ? "alert" : "status"} className={`small mb-2 ${outcome.failed ? "text-danger" : "text-success"}`}>
           {outcome.text}
+        </div>
+      )}
+
+      {(installedHere || !!detection?.installed) && (
+        <div className="mt-3">
+          <div className="form-check mb-1">
+            <input
+              type="checkbox"
+              className="form-check-input"
+              id="ppConvAutoStart"
+              checked={autoStart}
+              onChange={(event) => onAutoStartChange(event.target.checked)}
+            />
+            <label className="form-check-label" htmlFor="ppConvAutoStart">
+              {t("PpConvAutoStart")}
+            </label>
+          </div>
+          <div className="text-muted small">{t("PpConvAutoStartHint")}</div>
         </div>
       )}
     </div>

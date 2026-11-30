@@ -2,18 +2,22 @@ import { app, ipcMain, type WebContents } from "electron";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { unzipSync } from "fflate";
 import {
   isPpConvEngineId,
+  isSamePpConvCommit,
   parseNvidiaSmiList,
   parsePpConvContainerState,
   ppConvArchiveCommit,
   ppConvArchivePath,
   ppConvBuildArgs,
   ppConvRunArgs,
+  ppConvUpdateCheck,
   PP_CONV_CONTAINER,
   PP_CONV_ENGINES,
   PP_CONV_IMAGE,
+  PP_CONV_LOCAL_REF,
   PP_CONV_LOCAL_URL,
   PP_CONV_REPOSITORY,
   type PpConvDetection,
@@ -23,6 +27,8 @@ import {
   type PpConvInstallRecord,
   type PpConvInstallResult,
   type PpConvLocalState,
+  type PpConvUpdateCheck,
+  type PpConvVersion,
 } from "../common/pp-conv-installer";
 
 /**
@@ -38,6 +44,12 @@ const GITHUB_HOSTS = new Set(["api.github.com", "codeload.github.com", "github.c
 const MAX_SOURCE_BYTES = 50 * 1024 * 1024;
 const PROBE_TIMEOUT_MS = 30_000;
 const HEALTH_TIMEOUT_MS = 120_000;
+const MACHINE_START_TIMEOUT_MS = 5 * 60_000;
+/** GitHub answers 60 anonymous requests an hour: the latest version is asked at most this often. */
+const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60_000;
+/** After a failed check (offline, rate limited) GitHub is asked again only after this. */
+const UPDATE_RETRY_INTERVAL_MS = 30 * 60_000;
+const UPDATE_CHECK_TIMEOUT_MS = 10_000;
 
 class Cancelled extends Error {}
 
@@ -57,6 +69,8 @@ interface RunOptions {
 }
 
 function runCommand(command: string, args: string[], options: RunOptions = {}): Promise<RunResult> {
+  // A cancelled task starts nothing more (an aborted signal fires no further abort event).
+  if (options.signal?.aborted) return Promise.resolve({ code: null, stdout: "", stderr: "Cancelled", missing: false });
   return new Promise((resolve) => {
     let stdout = "";
     let stderr = "";
@@ -79,8 +93,10 @@ function runCommand(command: string, args: string[], options: RunOptions = {}): 
     const kill = () => child.kill();
     const timer = options.timeoutMs ? setTimeout(kill, options.timeoutMs) : undefined;
     options.signal?.addEventListener("abort", kill, { once: true });
+    // A character split between two chunks is decoded whole.
+    const decoders = { stdout: new StringDecoder("utf8"), stderr: new StringDecoder("utf8") };
     const collect = (chunk: Buffer, toStdout: boolean) => {
-      const text = chunk.toString("utf8");
+      const text = (toStdout ? decoders.stdout : decoders.stderr).write(chunk);
       if (toStdout) stdout += text;
       else stderr += text;
       if (stdout.length > 1_000_000) stdout = stdout.slice(-500_000);
@@ -108,6 +124,9 @@ function lastLine(text: string): string {
   return lines[lines.length - 1] ?? "";
 }
 
+/** The commands found for the engines in this session (stopping the service at exit needs no search). */
+const engineCommands = new Map<PpConvEngineId, string>();
+
 /** The command of an engine: on its PATH, or wslc at its standard place (as engine.cmd looks for it). */
 async function findEngine(id: PpConvEngineId): Promise<{ command: string; version: string } | null> {
   const candidates: string[] = [id];
@@ -115,7 +134,10 @@ async function findEngine(id: PpConvEngineId): Promise<{ command: string; versio
   if (id === "wslc" && process.platform !== "win32") return null;
   for (const command of candidates) {
     const result = await runCommand(command, ["--version"], { timeoutMs: PROBE_TIMEOUT_MS });
-    if (!result.missing && result.code !== null) return { command, version: lastLine(result.stdout || result.stderr) };
+    if (!result.missing && result.code !== null) {
+      engineCommands.set(id, command);
+      return { command, version: lastLine(result.stdout || result.stderr) };
+    }
   }
   return null;
 }
@@ -189,12 +211,12 @@ function localSourceDir(): string {
   return dir ? path.resolve(dir) : "";
 }
 
-async function githubFetch(url: string, signal: AbortSignal): Promise<Response> {
+async function githubFetch(url: string, signal: AbortSignal, accept = "application/vnd.github+json"): Promise<Response> {
   const token = githubToken();
   // The token goes to the API only; fetch drops it on the redirect to codeload.github.com, whose URL carries its own.
   const response = await fetch(url, {
     headers: {
-      Accept: "application/vnd.github+json",
+      Accept: accept,
       "User-Agent": "PraiseProjector",
       "X-GitHub-Api-Version": "2022-11-28",
       ...(token && url.startsWith(GITHUB_API) ? { Authorization: `Bearer ${token}` } : {}),
@@ -211,8 +233,11 @@ function githubError(response: Response): Error {
   return new Error(`GitHub: ${response.status} ${response.statusText}`);
 }
 
-/** A private (or missing) repository answers 404 to everything: say so before asking for its release. */
-async function checkRepository(signal: AbortSignal): Promise<void> {
+/**
+ * A private (or missing) repository answers 404 to everything: say so before asking for its
+ * release. Returns the default branch.
+ */
+async function checkRepository(signal: AbortSignal): Promise<string> {
   const response = await githubFetch(GITHUB_API, signal);
   if (response.status === 404) {
     throw new Error(
@@ -222,6 +247,24 @@ async function checkRepository(signal: AbortSignal): Promise<void> {
     );
   }
   if (!response.ok) throw githubError(response);
+  const repository = (await response.json()) as { default_branch?: unknown };
+  return typeof repository.default_branch === "string" && repository.default_branch ? repository.default_branch : "master";
+}
+
+/** The commit a tag or branch names now. */
+async function commitOf(ref: string, signal: AbortSignal): Promise<string> {
+  const response = await githubFetch(`${GITHUB_API}/commits/${encodeURIComponent(ref)}`, signal, "application/vnd.github.sha");
+  if (!response.ok) throw githubError(response);
+  const sha = (await response.text()).trim();
+  if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error(`GitHub: no commit for ${ref}`);
+  return sha;
+}
+
+/** The version the installer would build now: the latest release, or the head of the default branch. */
+async function latestVersion(signal: AbortSignal): Promise<PpConvVersion> {
+  const branch = await checkRepository(signal);
+  const tag = await latestRelease(signal);
+  return { tag, commit: await commitOf(tag ?? branch, signal) };
 }
 
 /** The release tag to build, or null when the repository has no release yet (the default branch is built then). */
@@ -257,8 +300,16 @@ async function readBody(response: Response, limit: number): Promise<Uint8Array> 
   return body;
 }
 
-/** Downloads and unpacks the source into a fresh folder; returns the release tag or the commit. */
-async function downloadSource(target: string, signal: AbortSignal, report: (line: string) => void): Promise<string> {
+interface PreparedSource {
+  dir: string;
+  /** Release tag or commit (what older records keep). */
+  ref: string;
+  tag: string | null;
+  commit: string;
+}
+
+/** Downloads and unpacks the source into a fresh folder. */
+async function downloadSource(target: string, signal: AbortSignal, report: (line: string) => void): Promise<PreparedSource> {
   report(`Downloading the source from GitHub (${PP_CONV_REPOSITORY}${githubToken() ? ", with PP_CONV_GITHUB_TOKEN" : ""})`);
   await checkRepository(signal);
   const tag = await latestRelease(signal);
@@ -282,19 +333,18 @@ async function downloadSource(target: string, signal: AbortSignal, report: (line
   }
   if (!fs.existsSync(path.join(target, "Dockerfile"))) throw new Error("The downloaded source has no Dockerfile");
   report(`${files} files unpacked${commit ? ` (commit ${commit})` : ""}`);
-  return tag ?? (commit || "default branch");
+  return { dir: target, ref: tag ?? (commit || "default branch"), tag, commit };
 }
 
 /** The folder to build: PP_CONV_SOURCE_DIR as it is, or the downloaded source. */
-async function prepareSource(signal: AbortSignal, report: (line: string) => void): Promise<{ dir: string; ref: string }> {
+async function prepareSource(signal: AbortSignal, report: (line: string) => void): Promise<PreparedSource> {
   const local = localSourceDir();
   if (local) {
     if (!fs.existsSync(path.join(local, "Dockerfile"))) throw new Error(`PP_CONV_SOURCE_DIR has no Dockerfile: ${local}`);
     report(`Building the local source of PP_CONV_SOURCE_DIR: ${local}`);
-    return { dir: local, ref: "local source" };
+    return { dir: local, ref: PP_CONV_LOCAL_REF, tag: null, commit: "" };
   }
-  const dir = path.join(installDir(), "source");
-  return { dir, ref: await downloadSource(dir, signal, report) };
+  return downloadSource(path.join(installDir(), "source"), signal, report);
 }
 
 // ------------------------------------------------------------------------------ install
@@ -314,10 +364,43 @@ async function waitForHealth(signal: AbortSignal): Promise<boolean> {
   return false;
 }
 
-async function install(sender: WebContents, engineId: PpConvEngineId, wantGpu: boolean, signal: AbortSignal): Promise<PpConvInstallResult> {
-  const progress = (update: PpConvInstallProgress) => {
+type Progress = (update: PpConvInstallProgress) => void;
+
+function progressTo(sender: WebContents): Progress {
+  return (update) => {
     if (!sender.isDestroyed()) sender.send("pp-conv-installer:progress", update);
   };
+}
+
+/** Creates and starts the container like run.cmd; without a usable GPU hand-over, on the processor. */
+async function runContainer(
+  command: string,
+  engineId: PpConvEngineId,
+  wantGpu: boolean,
+  signal: AbortSignal,
+  progress: Progress
+): Promise<{ ok: true; gpu: boolean; note?: string } | { ok: false; error: string }> {
+  progress({ phase: "run", line: `Starting the ${PP_CONV_CONTAINER} container` });
+  await runCommand(command, ["rm", "-f", PP_CONV_CONTAINER], { timeoutMs: PROBE_TIMEOUT_MS });
+  let gpu = wantGpu;
+  let note: string | undefined;
+  let run = await runCommand(command, ppConvRunArgs(engineId, process.platform, gpu), { signal, onLine: (line) => progress({ phase: "run", line }) });
+  if (signal.aborted) throw new Cancelled();
+  if (run.code !== 0 && gpu) {
+    // Like run.cmd's advice: without a usable GPU hand-over, start it on the processor.
+    note = lastLine(run.stderr || run.stdout);
+    progress({ phase: "run", line: `The graphics card could not be handed over (${note}); starting without it` });
+    await runCommand(command, ["rm", "-f", PP_CONV_CONTAINER], { timeoutMs: PROBE_TIMEOUT_MS });
+    gpu = false;
+    run = await runCommand(command, ppConvRunArgs(engineId, process.platform, false), { signal, onLine: (line) => progress({ phase: "run", line }) });
+  }
+  if (signal.aborted) throw new Cancelled();
+  if (run.code !== 0) return { ok: false, error: `The container did not start: ${lastLine(run.stderr || run.stdout) || `exit code ${run.code}`}` };
+  return { ok: true, gpu, note };
+}
+
+async function install(sender: WebContents, engineId: PpConvEngineId, wantGpu: boolean, signal: AbortSignal): Promise<PpConvInstallResult> {
+  const progress = progressTo(sender);
   const engine = await probeEngine(engineId);
   if (!engine.command) return { ok: false, error: `${engineId} is not installed` };
   if (!engine.running) return { ok: false, error: `${engineId} does not answer${engine.error ? `: ${engine.error}` : ""}` };
@@ -326,7 +409,7 @@ async function install(sender: WebContents, engineId: PpConvEngineId, wantGpu: b
     if (signal.aborted) throw new Cancelled();
   };
 
-  const { dir: source, ref } = await prepareSource(signal, (line) => progress({ phase: "source", line }));
+  const { dir: source, ref, tag, commit } = await prepareSource(signal, (line) => progress({ phase: "source", line }));
   check();
 
   progress({ phase: "build", line: `${engineId} ${ppConvBuildArgs(source, wantGpu).join(" ")}` });
@@ -340,37 +423,128 @@ async function install(sender: WebContents, engineId: PpConvEngineId, wantGpu: b
   if (build.code !== 0)
     return { ok: false, error: `The image was not built: ${lastLine(build.stderr || build.stdout) || `exit code ${build.code}`}` };
 
-  progress({ phase: "run", line: `Starting the ${PP_CONV_CONTAINER} container` });
-  await runCommand(command, ["rm", "-f", PP_CONV_CONTAINER], { timeoutMs: PROBE_TIMEOUT_MS });
-  let gpu = wantGpu;
-  let note: string | undefined;
-  let run = await runCommand(command, ppConvRunArgs(engineId, process.platform, gpu), { signal, onLine: (line) => progress({ phase: "run", line }) });
-  if (run.code !== 0 && gpu) {
-    // Like run.cmd's advice: without a usable GPU hand-over, start it on the processor.
-    note = lastLine(run.stderr || run.stdout);
-    progress({ phase: "run", line: `The graphics card could not be handed over (${note}); starting without it` });
-    await runCommand(command, ["rm", "-f", PP_CONV_CONTAINER], { timeoutMs: PROBE_TIMEOUT_MS });
-    gpu = false;
-    run = await runCommand(command, ppConvRunArgs(engineId, process.platform, false), { signal, onLine: (line) => progress({ phase: "run", line }) });
-  }
+  const run = await runContainer(command, engineId, wantGpu, signal, progress);
   check();
-  if (run.code !== 0) return { ok: false, error: `The container did not start: ${lastLine(run.stderr || run.stdout) || `exit code ${run.code}`}` };
+  if (!run.ok) return run;
+  const { gpu, note } = run;
 
   progress({ phase: "wait", line: `Waiting for ${PP_CONV_LOCAL_URL}` });
   if (!(await waitForHealth(signal))) return { ok: false, error: `The container runs, but ${PP_CONV_LOCAL_URL} does not answer` };
-  writeInstallRecord({ engine: engineId, ref, gpu, installedAt: new Date().toISOString() });
+  writeInstallRecord({ engine: engineId, ref, tag, commit, gpu, installedAt: new Date().toISOString() });
+  updateCache = null;
   progress({ phase: "done", line: `pp-conv ${ref} runs with ${engineId}: ${PP_CONV_LOCAL_URL}` });
   return { ok: true, url: PP_CONV_LOCAL_URL, ref, gpu, note: wantGpu && !gpu ? note : undefined };
 }
 
-async function start(engineId: PpConvEngineId, signal: AbortSignal): Promise<PpConvInstallResult> {
-  const engine = await probeEngine(engineId);
+/**
+ * Starts the installed service: the Podman machine first when it is stopped (after a restart
+ * of the computer), the container again from the image when it was removed.
+ */
+async function start(sender: WebContents, engineId: PpConvEngineId, signal: AbortSignal): Promise<PpConvInstallResult> {
+  const progress = progressTo(sender);
+  let engine = await probeEngine(engineId);
+  if (engine.command && !engine.running && engineId === "podman") {
+    progress({ phase: "machine", line: "podman machine start" });
+    const machine = await runCommand(engine.command, ["machine", "start"], {
+      timeoutMs: MACHINE_START_TIMEOUT_MS,
+      signal,
+      onLine: (line) => progress({ phase: "machine", line }),
+    });
+    if (signal.aborted) throw new Cancelled();
+    engine = await probeEngine(engineId);
+    if (!engine.running && machine.code !== 0)
+      return { ok: false, error: `The Podman machine did not start: ${lastLine(machine.stderr || machine.stdout) || `exit code ${machine.code}`}` };
+  }
   if (!engine.command || !engine.running) return { ok: false, error: `${engineId} does not answer${engine.error ? `: ${engine.error}` : ""}` };
-  const result = await runCommand(engine.command, ["start", PP_CONV_CONTAINER], { timeoutMs: 60_000, signal });
-  if (result.code !== 0) return { ok: false, error: lastLine(result.stderr || result.stdout) || `exit code ${result.code}` };
-  if (!(await waitForHealth(signal))) return { ok: false, error: `The container runs, but ${PP_CONV_LOCAL_URL} does not answer` };
+  const command = engine.command;
   const record = readInstallRecord();
+  const local = await localState(engine);
+  if (local?.container === "absent") {
+    if (!local.image) return { ok: false, error: `pp-conv is not installed with ${engineId}` };
+    const run = await runContainer(command, engineId, record?.gpu ?? false, signal, progress);
+    if (!run.ok) return run;
+  } else {
+    progress({ phase: "run", line: `${engineId} start ${PP_CONV_CONTAINER}` });
+    const result = await runCommand(command, ["start", PP_CONV_CONTAINER], { timeoutMs: 60_000, signal });
+    if (signal.aborted) throw new Cancelled();
+    if (result.code !== 0) return { ok: false, error: lastLine(result.stderr || result.stdout) || `exit code ${result.code}` };
+  }
+  progress({ phase: "wait", line: `Waiting for ${PP_CONV_LOCAL_URL}` });
+  if (!(await waitForHealth(signal))) return { ok: false, error: `The container runs, but ${PP_CONV_LOCAL_URL} does not answer` };
+  progress({ phase: "done" });
   return { ok: true, url: PP_CONV_LOCAL_URL, ref: record?.ref ?? "", gpu: record?.gpu ?? false };
+}
+
+// ------------------------------------------------------------------------------ updates
+
+/** The last answer of GitHub, a failure too: the importer must not wait for GitHub every time it opens. */
+let updateCache: { at: number; latest: PpConvVersion } | { at: number; error: string } | null = null;
+let updateQuestion: Promise<void> | null = null;
+
+/** The installed version against the latest on GitHub (asked at most every few hours unless forced). */
+async function checkUpdate(force: boolean): Promise<PpConvUpdateCheck> {
+  const record = readInstallRecord();
+  if (!record) return { state: "not-installed" };
+  if (record.ref === PP_CONV_LOCAL_REF) return { state: "local" };
+  const maxAge = updateCache && "error" in updateCache ? UPDATE_RETRY_INTERVAL_MS : UPDATE_CHECK_INTERVAL_MS;
+  if (force || !updateCache || Date.now() - updateCache.at > maxAge) {
+    // Settings and the importer may ask at the same time: one question to GitHub.
+    updateQuestion ??= latestVersion(AbortSignal.timeout(UPDATE_CHECK_TIMEOUT_MS))
+      .then(
+        (latest) => {
+          updateCache = { at: Date.now(), latest };
+        },
+        (error: unknown) => {
+          updateCache = { at: Date.now(), error: error instanceof Error ? error.message : String(error) };
+        }
+      )
+      .finally(() => {
+        updateQuestion = null;
+      });
+    await updateQuestion;
+  }
+  const answer = updateCache;
+  if (!answer) return { state: "error", error: "GitHub did not answer" };
+  return "error" in answer ? { state: "error", error: answer.error } : ppConvUpdateCheck(record, answer.latest);
+}
+
+/** The user does not want this version: it is not offered again by itself. */
+function declineUpdate(commit: unknown): void {
+  const record = readInstallRecord();
+  if (!record || typeof commit !== "string" || !/^[0-9a-f]{7,40}$/i.test(commit)) return;
+  if (record.declinedUpdate && isSamePpConvCommit(record.declinedUpdate, commit)) return;
+  writeInstallRecord({ ...record, declinedUpdate: commit });
+}
+
+// ------------------------------------------------------------------------------ stop at exit
+
+let stopOnQuit = false;
+
+/** Settings → Picture conversion: the app starts the service when it needs it and stops it at exit. */
+export function setPpConvAutoStart(enabled: boolean): void {
+  stopOnQuit = enabled;
+}
+
+/**
+ * Stops the installed service when the app quits (automatic start and stop is on). The
+ * engine's stop runs on its own, so quitting does not wait for it.
+ */
+export function stopPpConvOnQuit(): void {
+  if (!stopOnQuit) return;
+  const record = readInstallRecord();
+  if (!record) return;
+  const command =
+    engineCommands.get(record.engine) ??
+    (record.engine === "wslc" && process.platform === "win32"
+      ? path.join(process.env.ProgramFiles || "C:\\Program Files", "WSL", "wslc.exe")
+      : record.engine);
+  try {
+    const child = spawn(command, ["stop", PP_CONV_CONTAINER], { detached: true, stdio: "ignore", windowsHide: true });
+    child.on("error", () => undefined);
+    child.unref();
+  } catch {
+    // The engine is gone: nothing to stop.
+  }
 }
 
 export function initializePpConvInstaller(): void {
@@ -396,9 +570,11 @@ export function initializePpConvInstaller(): void {
     if (!isPpConvEngineId(engine)) return { ok: false, error: "Unknown container engine" };
     return exclusive((signal) => install(event.sender, engine, gpu === true, signal));
   });
-  ipcMain.handle("pp-conv-installer:start", (_event, engine: unknown) => {
+  ipcMain.handle("pp-conv-installer:start", (event, engine: unknown) => {
     if (!isPpConvEngineId(engine)) return { ok: false, error: "Unknown container engine" };
-    return exclusive((signal) => start(engine, signal));
+    return exclusive((signal) => start(event.sender, engine, signal));
   });
+  ipcMain.handle("pp-conv-installer:check-update", (_event, force: unknown) => checkUpdate(force === true));
+  ipcMain.on("pp-conv-installer:decline-update", (_event, commit: unknown) => declineUpdate(commit));
   ipcMain.on("pp-conv-installer:cancel", () => running?.abort());
 }

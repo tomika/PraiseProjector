@@ -208,6 +208,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       mcpConfirmChanges: true,
       ppConvUrl: "",
       ppConvToken: "",
+      ppConvAutoStart: false,
       chordProStyles: createDefaultChordProStylesSettings((key) => t(key as never)),
       stylesToClients: false,
     };

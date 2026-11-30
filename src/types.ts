@@ -223,6 +223,8 @@ export interface Settings {
   ppConvUrl: string;
   /** Only when the service runs with PPCONV_TOKEN. */
   ppConvToken: string;
+  /** Desktop app: start the installed service without asking when it is needed, stop it at exit. */
+  ppConvAutoStart?: boolean;
 
   // Update channel: "stable" uses latest.yml, "testing" uses the testing subfolder
   updateChannel: "stable" | "testing";

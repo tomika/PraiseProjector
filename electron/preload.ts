@@ -4,7 +4,14 @@ import { Settings } from "../src/types";
 import { ApiResponse } from "../common/ipc-types";
 import type { McpBridgeRequest, McpBridgeResponse } from "../common/mcp-bridge";
 import type { PpConvBridgeResult, PpConvHttpRequest } from "../common/pp-conv";
-import type { PpConvDetection, PpConvEngineId, PpConvInstallOptions, PpConvInstallProgress, PpConvInstallResult } from "../common/pp-conv-installer";
+import type {
+  PpConvDetection,
+  PpConvEngineId,
+  PpConvInstallOptions,
+  PpConvInstallProgress,
+  PpConvInstallResult,
+  PpConvUpdateCheck,
+} from "../common/pp-conv-installer";
 import type {
   WebServerApiRequest,
   WebServerEvent,
@@ -233,6 +240,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
     detect: (): Promise<PpConvDetection> => ipcRenderer.invoke("pp-conv-installer:detect"),
     install: (options: PpConvInstallOptions): Promise<PpConvInstallResult> => ipcRenderer.invoke("pp-conv-installer:install", options),
     start: (engine: PpConvEngineId): Promise<PpConvInstallResult> => ipcRenderer.invoke("pp-conv-installer:start", engine),
+    checkUpdate: (force?: boolean): Promise<PpConvUpdateCheck> => ipcRenderer.invoke("pp-conv-installer:check-update", force === true),
+    declineUpdate: (commit: string) => ipcRenderer.send("pp-conv-installer:decline-update", commit),
     cancel: () => ipcRenderer.send("pp-conv-installer:cancel"),
     onProgress: (callback: (progress: PpConvInstallProgress) => void) => {
       const subscription = (_event: IpcRendererEvent, progress: PpConvInstallProgress) => callback(progress);
