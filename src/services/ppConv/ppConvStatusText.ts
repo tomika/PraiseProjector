@@ -35,6 +35,8 @@ export function ppConvErrorText(error: unknown, t: Translate, baseUrl: string): 
       return t("PpConvErrorTimeout");
     case "too-large":
       return t("PpConvErrorTooLarge");
+    case "rejected":
+      return fill(t("PpConvErrorRejected"), error.message);
     default:
       return fill(t("PpConvErrorHttp"), error.message);
   }

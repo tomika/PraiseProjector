@@ -36,6 +36,8 @@ test("an https page reaches plain http only on this device", () => {
 test("only the routes of the importer are allowed", () => {
   assert.equal(isAllowedPpConvRoute("GET", "/api/health"), true);
   assert.equal(isAllowedPpConvRoute("GET", "/api/capabilities"), true);
+  // Read only: whether a vision model is downloaded.
+  assert.equal(isAllowedPpConvRoute("GET", "/api/models"), true);
   assert.equal(isAllowedPpConvRoute("POST", "/api/jobs"), true);
   assert.equal(isAllowedPpConvRoute("GET", "/api/jobs/0123abcd"), true);
   assert.equal(isAllowedPpConvRoute("GET", "/api/jobs/0123abcd/result"), true);
@@ -44,6 +46,8 @@ test("only the routes of the importer are allowed", () => {
     ["GET", "/api/settings"],
     ["POST", "/api/settings"],
     ["POST", "/api/models/download"],
+    ["POST", "/api/models"],
+    ["GET", "/api/models/qwen/q4"],
     ["GET", "/api/jobs/../settings"],
     ["GET", "/api/jobs/XYZ"],
     ["GET", "/api/jobs/0123abcd/files/x"],

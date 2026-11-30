@@ -25,7 +25,8 @@ export function initializePpConvBridge(): void {
 
   ipcMain.handle("pp-conv:request", async (_event, requestId: unknown, baseUrl: unknown, request: unknown): Promise<PpConvBridgeResult> => {
     const checked = checkPpConvRequest(baseUrl, request);
-    if (typeof checked === "string") return { ok: false, failure: "unreachable", message: `Request refused: ${checked}` };
+    // Not "unreachable": the service may well run, the request itself is not one the app sends.
+    if (typeof checked === "string") return { ok: false, failure: "rejected", message: checked };
     const id = typeof requestId === "string" && requestId ? requestId : "";
     const controller = new AbortController();
     let timedOut = false;

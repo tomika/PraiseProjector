@@ -1383,6 +1383,7 @@
   "PpConvErrorInvalid": "Ezen a címen nem pp-conv szolgáltatás válaszol.",
   "PpConvErrorTimeout": "A szolgáltatás nem válaszolt időben.",
   "PpConvErrorTooLarge": "A kép vagy az eredmény túl nagy.",
+  "PpConvErrorRejected": "Az alkalmazás nem küldte el a kérést: {0}",
   "PpConvErrorHttp": "A szolgáltatás hibával válaszolt: {0}",
   "PpConvInstallTitle": "Telepítés ezen a számítógépen",
   "PpConvInstallIntro": "A PraiseProjector a pp-conv GitHub-tárolójából a gépen futó Podmannel, Dockerrel vagy wslc-vel megépíti és elindítja a szolgáltatást. Az építés több gigabájtot tölt le, és néhány perctől fél óráig tart; a látásmodell később, az első konvertáláskor vagy a szolgáltatás oldalán töltődik le. Forrás:",

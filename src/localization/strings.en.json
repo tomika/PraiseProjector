@@ -1382,6 +1382,7 @@
   "PpConvErrorInvalid": "No pp-conv service answers at this address.",
   "PpConvErrorTimeout": "The service did not answer in time.",
   "PpConvErrorTooLarge": "The picture or the result is too large.",
+  "PpConvErrorRejected": "The app did not send the request: {0}",
   "PpConvErrorHttp": "The service answered with an error: {0}",
   "PpConvInstallTitle": "Install on this computer",
   "PpConvInstallIntro": "PraiseProjector can build and start pp-conv from its GitHub repository with Podman, Docker or wslc, whichever runs on this computer. Building downloads several gigabytes and takes from a few minutes to half an hour; the vision model is downloaded later, by the first conversion or on the service page. Source:",

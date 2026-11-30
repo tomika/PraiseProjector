@@ -199,3 +199,16 @@ test("the fetch transport tells a page the service refuses from one that is not 
   assert.equal(response.status, 200);
   assert.deepEqual(response.headers, { "content-type": "application/json", "x-pp-job": "abc" });
 });
+
+test("the model list tells whether a vision model is downloaded or downloading", async () => {
+  const quant = (installed: boolean, state?: string) => ({ quant: "Q4_K_M", installed, task: state ? { state } : null });
+  let models: unknown[] = [{ id: "qwen", kind: "vlm", quants: [quant(false), quant(false, "done")] }];
+  const { requests, transport } = recordingTransport(() => json(200, { models }));
+  const client = new PpConvClient("http://127.0.0.1:8787", "", transport);
+  assert.deepEqual(await client.models(), { installed: 0, downloading: false });
+  assert.equal(requests[0].path, "/api/models");
+  models = [{ id: "qwen", quants: [quant(false, "running"), quant(true)] }];
+  assert.deepEqual(await client.models(), { installed: 1, downloading: true });
+  models = [{ id: "qwen" }];
+  await assert.rejects(client.models(), (error: unknown) => error instanceof PpConvError && error.kind === "invalid");
+});

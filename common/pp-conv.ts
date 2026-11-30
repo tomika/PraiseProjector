@@ -38,8 +38,8 @@ export interface PpConvHttpResponse {
   body: ArrayBuffer;
 }
 
-/** Why a request did not get an HTTP answer. */
-export type PpConvNetworkFailure = "unreachable" | "cors" | "aborted" | "timeout" | "too-large";
+/** Why a request did not get an HTTP answer (`rejected`: the Electron bridge did not send it). */
+export type PpConvNetworkFailure = "unreachable" | "cors" | "aborted" | "timeout" | "too-large" | "rejected";
 
 /** What the Electron bridge answers. */
 export type PpConvBridgeResult = { ok: true; response: PpConvHttpResponse } | { ok: false; failure: PpConvNetworkFailure; message: string };
@@ -50,6 +50,7 @@ const JOB_ID = "[0-9a-f]{1,32}";
 const ROUTES: Array<{ method: PpConvMethod; pattern: RegExp; body?: boolean }> = [
   { method: "GET", pattern: /^\/api\/health$/ },
   { method: "GET", pattern: /^\/api\/capabilities$/ },
+  { method: "GET", pattern: /^\/api\/models$/ },
   { method: "POST", pattern: /^\/api\/jobs$/, body: true },
   { method: "GET", pattern: new RegExp(`^/api/jobs/${JOB_ID}$`) },
   { method: "GET", pattern: new RegExp(`^/api/jobs/${JOB_ID}/result$`) },
@@ -101,6 +102,11 @@ export function isAllowedPpConvRoute(method: string, path: string): boolean {
 
 function routeTakesBody(method: string, path: string): boolean {
   return ROUTES.some((route) => route.method === method && route.pattern.test(path) && route.body);
+}
+
+/** A tab of the service's own web page (`#models`: the vision models to download). */
+export function ppConvPageUrl(baseUrl: string, tab: "jobs" | "models" | "settings" = "jobs"): string {
+  return `${baseUrl}/#${tab}`;
 }
 
 export function buildPpConvUrl(baseUrl: string, path: string, query?: Record<string, string>): string {

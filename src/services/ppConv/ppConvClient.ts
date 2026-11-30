@@ -58,6 +58,27 @@ const JobCodec = t.intersection([
   }),
 ]);
 
+const ModelQuant = t.intersection([t.type({ installed: t.boolean }), t.partial({ task: t.union([t.partial({ state: t.string }), t.null]) })]);
+const ModelsCodec = t.type({ models: t.array(t.type({ quants: t.array(ModelQuant) })) });
+
+/** What the service has of its vision models (chord reading needs one; score reading does not). */
+export interface PpConvModels {
+  /** Downloaded quantizations of any model. */
+  installed: number;
+  /** A download is running or waiting. */
+  downloading: boolean;
+}
+
+export function parsePpConvModels(data: unknown): PpConvModels {
+  const decoded = ModelsCodec.decode(data);
+  if (!isRight(decoded)) throw new PpConvError("invalid", "The service answered with an unknown model list");
+  const quants = decoded.right.models.flatMap((model) => model.quants);
+  return {
+    installed: quants.filter((quant) => quant.installed).length,
+    downloading: quants.some((quant) => !quant.installed && (quant.task?.state === "queued" || quant.task?.state === "running")),
+  };
+}
+
 export interface PpConvOperation {
   id: string;
   /** Accepted picture suffixes, lower case with the dot. */
@@ -211,6 +232,11 @@ export class PpConvClient {
   /** Checks the address and the token; the operations tell which pictures are accepted. */
   async capabilities(signal?: AbortSignal): Promise<PpConvService> {
     return parsePpConvCapabilities(await this.json({ method: "GET", path: "/api/capabilities", timeoutMs: 15_000 }, signal));
+  }
+
+  /** Whether a vision model is downloaded (the service's own page downloads them). */
+  async models(signal?: AbortSignal): Promise<PpConvModels> {
+    return parsePpConvModels(await this.json({ method: "GET", path: "/api/models", timeoutMs: 15_000 }, signal));
   }
 
   async submit(picture: PpConvPicture, signal?: AbortSignal): Promise<PpConvJob> {
