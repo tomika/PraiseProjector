@@ -188,13 +188,21 @@ interface SongImporterWizardProps {
   onClose: () => void;
   onSongImported?: (song: Song) => void;
   initialFiles?: File[];
+  /** Closes the importer and opens Settings → Picture conversion; without it that page is only named. */
+  onOpenPictureConversionSettings?: () => void;
 }
 
 /**
  * Complete port of C# SongImporterForm to React/TypeScript
  * 4-step wizard for importing songs from documents
  */
-export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database, onClose, onSongImported, initialFiles }) => {
+export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
+  database,
+  onClose,
+  onSongImported,
+  initialFiles,
+  onOpenPictureConversionSettings,
+}) => {
   useUnsavedChanges(true);
   const { t } = useLocalization();
   const normalizedChordSystem = getChordSystem("G");
@@ -315,7 +323,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
   // MessageBox state
   const [messageBox, setMessageBox] = useState<{
     title?: string;
-    message: string;
+    message: React.ReactNode;
     onConfirm: () => void;
     onCancel: () => void;
     confirmText?: string;
@@ -528,12 +536,31 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
     [format, startAbcImportFlow, startChordProNormalizationFlow, t]
   );
 
+  /** A text naming Settings → Picture conversion ({0}): a link to that page when the host can open it. */
+  const withPictureSettingsLink = useCallback(
+    (key: StringKey): React.ReactNode => {
+      const page = `${t("Settings")} → ${t("SettingsPagePictureConversion")}`;
+      const [before, after = ""] = t(key).split("{0}");
+      if (!onOpenPictureConversionSettings) return `${before}${page}${after}`;
+      return (
+        <>
+          {before}
+          <button type="button" className="btn btn-link song-importer-settings-link" onClick={onOpenPictureConversionSettings}>
+            {page}
+          </button>
+          {after}
+        </>
+      );
+    },
+    [onOpenPictureConversionSettings, t]
+  );
+
   /** A picture was chosen, but the service cannot read it now. */
   const showPictureUnavailable = useCallback(
     (fileName: string, status: PpConvStatus) => {
       const message =
         status.state === "off" || status.state === "invalid-url"
-          ? t("SongImportPictureNotConfigured")
+          ? withPictureSettingsLink("SongImportPictureNotConfigured")
           : status.state === "ready"
             ? format("SongImportUnsupportedFormatMessage", fileName)
             : format("SongImportPictureUnavailableMessage", ppConvStatusText(status, t, ppConvClient?.baseUrl ?? ppConvUrl).text);
@@ -544,7 +571,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
         onCancel: () => setMessageBox(null),
       });
     },
-    [format, ppConvClient, ppConvUrl, t]
+    [format, ppConvClient, ppConvUrl, t, withPictureSettingsLink]
   );
 
   /** The service reads the picture; its ChordPro or MusicXML result continues as an imported file. */
@@ -1488,7 +1515,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
           ) : (
             <li className="supported-formats-note">
               {ppConvStatus.state === "off" || ppConvStatus.state === "invalid-url"
-                ? t("SongImportFormatPicturesOff")
+                ? withPictureSettingsLink("SongImportFormatPicturesOff")
                 : format("SongImportFormatPicturesUnavailable", ppConvStatusText(ppConvStatus, t, ppConvClient?.baseUrl ?? ppConvUrl).text)}
             </li>
           )}

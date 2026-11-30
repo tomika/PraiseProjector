@@ -3642,6 +3642,11 @@ const AppContent: React.FC = () => {
                   setEditedSong(song);
                   updateCurrentSongText(song.Text);
                 }}
+                onOpenPictureConversionSettings={() => {
+                  setShowImportWizard(false);
+                  setImportWizardInitialFiles(null);
+                  openSettings("picture-conversion");
+                }}
               />
             </Suspense>
           )}

@@ -5,7 +5,7 @@ import "./MessageBox.css";
 
 interface MessageBoxProps {
   title?: string;
-  message: string;
+  message: React.ReactNode;
   onConfirm: () => void;
   onNo?: () => void;
   onCancel?: () => void;
