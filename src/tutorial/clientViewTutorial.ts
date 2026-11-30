@@ -328,9 +328,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "#mainToolbar",
             tx(
               "Billentyűzet és MIDI",
-              "A fontos műveletek billentyűzettel és támogatott környezetben MIDI-vel is vezérelhetők. Saját kiosztás a teljes nézet Beállítások → Hardveres vezérlés lapján készíthető. A teljes és a kliensnézet külön profilt használ; a gyári profil másolata szerkeszthető és bemenetek taníthatók hozzá.",
+              "A fontos műveletek billentyűzettel és támogatott környezetben MIDI-vel is vezérelhetők. Saját kiosztás a teljes nézet Beállítások → Hardveres vezérlés lapján készíthető. A teljes és a kliensnézet külön profilt használ; a gyári profil másolata szerkeszthető és bemenetek taníthatók hozzá. Fekvő elrendezésben az opciópanel megnyitása/bezárása parancs (Home) a kijelölt dalt jeleníti meg, a panel pedig nyitva marad; a Beállítások → Kliens nézet lapon az „Az opciópanel maradjon nyitva fekvő elrendezésben” kikapcsolásával bezárja a panelt, mint álló elrendezésben.",
               "Keyboard and MIDI",
-              "Use keyboard controls and, where supported, MIDI. Create custom mappings in full view under Settings → Hardware control. Full and client view have separate profiles; copy the factory profile to edit it and learn inputs."
+              "Use keyboard controls and, where supported, MIDI. Create custom mappings in full view under Settings → Hardware control. Full and client view have separate profiles; copy the factory profile to edit it and learn inputs. In landscape layout the open/close options command (Home) shows the selected song and leaves the panel open; turn off “Keep the options panel open in landscape layout” under Settings → Client view to make it close the panel as in portrait layout."
             )
           ),
         ],

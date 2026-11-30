@@ -2308,8 +2308,9 @@ export class ClientViewStore {
   }
 
   /** Open/close options from the configurable input layer. Closing commits the
-   * keyboard-selected song just like the legacy Home action did. Pointer clicks
-   * keep their immediate projection behaviour through {@link toggleOptions}. */
+   * keyboard-selected song just like the legacy Home action did; on a wide pane the
+   * panel stays open unless `clientViewKeepOptionsOpenInLandscape` is off. Pointer
+   * clicks keep their immediate projection behaviour through {@link toggleOptions}. */
   async hotkeyToggleOptions(isCurrent: () => boolean = () => true): Promise<void> {
     if (!this.state.optionsOpen) {
       this.set({ optionsOpen: true, hotkeySongId: this.state.display.songId || null, hotkeyActiveControl: null });
@@ -2319,7 +2320,9 @@ export class ClientViewStore {
     const row = visibleListRows(this.state).find((entry) => entry.songId === songId);
     const listMode = this.state.listMode;
     const filteredDatabase = !!this.state.searchText.trim();
-    this.set({ optionsOpen: isWidePaneViewport(), hotkeyActiveControl: null, hotkeySongId: null });
+    // The side-by-side (wide) layout may keep the panel open: the user can switch it off in the client view settings.
+    const keepOpen = isWidePaneViewport() && readPersistedSettings().clientViewKeepOptionsOpenInLandscape !== false;
+    this.set({ optionsOpen: keepOpen, hotkeyActiveControl: null, hotkeySongId: null });
     if (!songId || !row || songId === this.state.display.songId) return;
     const lifecycle = this.lifecycleToken;
     await this.showListRow(row, listMode, filteredDatabase, () => this.lifecycleToken === lifecycle && isCurrent());

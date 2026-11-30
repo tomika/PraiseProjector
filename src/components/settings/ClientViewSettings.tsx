@@ -39,6 +39,18 @@ export default function ClientViewSettings({ settings, updateSetting }: Props) {
         </select>
         <small className="form-text text-muted">{t("SettingsAutomaticViewSwitchDescription")}</small>
       </div>
+      <div className="form-group mt-2">
+        <label className="d-flex align-items-center gap-2 mb-0" htmlFor="clientViewKeepOptionsOpenInLandscape">
+          <input
+            id="clientViewKeepOptionsOpenInLandscape"
+            type="checkbox"
+            checked={settings.clientViewKeepOptionsOpenInLandscape}
+            onChange={(event) => updateSetting("clientViewKeepOptionsOpenInLandscape", event.target.checked)}
+          />
+          {t("SettingsClientViewKeepOptionsOpenInLandscape")}
+        </label>
+        <small className="form-text text-muted">{t("SettingsClientViewKeepOptionsOpenInLandscapeDescription")}</small>
+      </div>
 
       <hr />
       <h6>{t("ClientViewSessionSettings")}</h6>

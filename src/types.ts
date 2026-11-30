@@ -84,6 +84,10 @@ export interface Settings {
   clientViewAutoScanSessions: ClientViewAutoScanMode;
   clientViewChordTransitions: ChordTransitionSettings;
   clientViewSessionsFoundPopup: ClientViewAutoScanMode;
+  /** Landscape (side-by-side) layout: the hardware open/close command only applies the
+   *  selected song and leaves the options panel open. Off closes it as in portrait
+   *  layout. Absent means on. */
+  clientViewKeepOptionsOpenInLandscape: boolean;
   /** Leader pickers (full-view load dialog, client view) arrange the other
    *  leaders by their group tree instead of a flat list. Toggled in the pickers
    *  themselves; absent means off. */

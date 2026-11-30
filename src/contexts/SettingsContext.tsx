@@ -138,6 +138,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       clientViewAutoScanSessions: "both",
       clientViewChordTransitions: normalizeChordTransitionSettings(),
       clientViewSessionsFoundPopup: "local",
+      clientViewKeepOptionsOpenInLandscape: true,
       ppdWatchTimeoutSeconds: PPD_DEFAULT_WATCH_TIMEOUT_SECONDS,
       clientViewActiveInputProfileId: "factory",
       clientViewInputProfiles: [],

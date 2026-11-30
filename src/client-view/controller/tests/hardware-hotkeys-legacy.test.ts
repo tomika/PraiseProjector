@@ -216,8 +216,8 @@ test("instructions, fullscreen and network controls reach their store actions", 
   assert.equal(f.fake.callsTo("session.reconnect").length, 1);
 });
 
-test("hotkey options toggle: opening preselects the current song, closing applies the moved selection", async () => {
-  const f = await setup();
+/** Opens the options by hotkey, moves the selection to s2 and closes by hotkey. */
+async function closeByHotkeyOnSecondSong(f: Fixture) {
   f.store.toggleOptions(false);
   f.store.setListMode("database");
   await f.store.hotkeyToggleOptions();
@@ -230,9 +230,26 @@ test("hotkey options toggle: opening preselects the current song, closing applie
   f.store.hotkeyMoveSongSelection(false);
   assert.equal(f.state().hotkeySongId, "s2");
   await f.store.hotkeyToggleOptions();
-  assert.equal(f.state().optionsOpen, false);
   assert.equal(f.state().hotkeySongId, null);
   assert.deepEqual(f.fake.callsTo("song.getSongData").at(-1), ["s2"]);
+}
+
+test("hotkey options toggle: opening preselects the current song, closing applies the moved selection", async () => {
+  const f = await setup({ settings: { clientViewKeepOptionsOpenInLandscape: false } });
+  await closeByHotkeyOnSecondSong(f);
+  assert.equal(f.state().optionsOpen, false);
+});
+
+test("hotkey close keeps the options open on a wide pane unless the setting is off", async () => {
+  const f = await setup();
+  await closeByHotkeyOnSecondSong(f);
+  assert.equal(f.state().optionsOpen, true, "the side-by-side panel stays by default");
+});
+
+test("hotkey close always closes the options on a narrow or portrait layout", async () => {
+  const f = await setup({ window: { width: 600, height: 900 } });
+  await closeByHotkeyOnSecondSong(f);
+  assert.equal(f.state().optionsOpen, false);
 });
 
 test("closing via hotkey without moving the selection does not reload the song", async () => {

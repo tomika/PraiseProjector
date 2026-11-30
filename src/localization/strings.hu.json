@@ -438,6 +438,8 @@
   "SettingsAutomaticViewSwitchPortraitToClient": "Kliens módba váltás álló elrendezésnél",
   "SettingsAutomaticViewSwitchOrientation": "Kliens mód ki-be kapcsolása tájolás szerint",
   "SettingsAutomaticViewSwitchDescription": "Meghatározza, hogy az alkalmazás tájolásváltáskor automatikusan átváltson-e kliens nézetre.",
+  "SettingsClientViewKeepOptionsOpenInLandscape": "Az opciópanel maradjon nyitva fekvő elrendezésben",
+  "SettingsClientViewKeepOptionsOpenInLandscapeDescription": "Fekvő elrendezésben az opciópanel a dal mellett áll. Bekapcsolva a hardveres megnyitás/bezárás parancs (Home) csak a kijelölt dalt jeleníti meg, a panel nyitva marad. Kikapcsolva a panelt bezárja, ahogy álló elrendezésben is.",
   "SettingsClientViewAutoScanSessions": "Munkamenetek keresése a kliens nézet megnyitásakor",
   "ChordTransitionsEnabled": "Átvezető akkordmenetek ajánlása hangnemváltáskor",
   "ChordTransitionsTitle": "Átvezetés",

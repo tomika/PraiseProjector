@@ -438,6 +438,8 @@
   "SettingsAutomaticViewSwitchPortraitToClient": "Switch to client mode in portrait layout",
   "SettingsAutomaticViewSwitchOrientation": "Toggle client mode by orientation",
   "SettingsAutomaticViewSwitchDescription": "Controls whether the app automatically switches to client view when the screen orientation changes.",
+  "SettingsClientViewKeepOptionsOpenInLandscape": "Keep the options panel open in landscape layout",
+  "SettingsClientViewKeepOptionsOpenInLandscapeDescription": "In landscape layout the options panel sits beside the song. When on, the hardware open/close command (Home) only applies the selected song and leaves the panel open. When off, it closes the panel as it does in portrait layout.",
   "SettingsClientViewAutoScanSessions": "Scan for sessions when client view opens",
   "ChordTransitionsEnabled": "Suggest chord transitions when the key changes",
   "ChordTransitionsTitle": "Transition",

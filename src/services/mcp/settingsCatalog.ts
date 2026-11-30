@@ -107,6 +107,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   bool("showCloudNetworkErrorToasts", "general", "SettingsShowCloudNetworkErrorToasts"),
 
   choice("automaticViewSwitch", "client-view", "SettingsAutomaticViewSwitch", ["none", "portraitToClient", "orientation"]),
+  bool("clientViewKeepOptionsOpenInLandscape", "client-view", "SettingsClientViewKeepOptionsOpenInLandscape"),
   choice("clientViewAutoScanSessions", "client-view", "SettingsClientViewAutoScanSessions", SCAN),
   choice("clientViewSessionsFoundPopup", "client-view", "SettingsClientViewSessionsFoundPopup", SCAN),
   int("ppdWatchTimeoutSeconds", "client-view", "SettingsPpdWatchTimeout", 2, 600),
