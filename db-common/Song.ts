@@ -99,6 +99,7 @@ export class Song {
   private _capo: number = 0;
   private _sectionsMap: Map<string, InstanceType<typeof Song.Section>[]> = new Map();
   public _sectionSignatures: number[][] | null = null; // cached MinHash signatures per section (computed by Database)
+  public _wordPairs: Set<number> | null = null; // cached adjacent word pairs of the whole song (computed by Database)
 
   private static rxMeta = /^[ \t]*{([^:]+):([^}]*)}[ \t\r]*$/gm;
   private static rxLyricsPart = /(?:\[[^]]*\])*([^[]*)/g;
@@ -513,6 +514,7 @@ export class Song {
       }
     }
     this._sectionSignatures = null;
+    this._wordPairs = null;
 
     // Key sections by their canonical (multiplier-stripped) form so that an
     // instruction line like "Chorus 3x" matches an authored section tagged

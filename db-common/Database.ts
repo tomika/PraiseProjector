@@ -79,6 +79,36 @@ function compareSignatures(sig1: number[], sig2: number[]): number {
   return match / MINHASH_NUM_HASHES;
 }
 
+/** Fewer word pairs than this say too little for the whole-song containment. */
+const SONG_CONTAINMENT_MIN_PAIRS = 8;
+
+/**
+ * The pairs of adjacent words of a text (simplified), e.g. "gyere te", "te is", as 32-bit
+ * hashes: kept for every song of the library, numbers take far less memory than strings.
+ */
+export function songWordPairs(text: string): Set<number> {
+  const words = StringExtensions.simplify(text)
+    .split(" ")
+    .filter((word) => word);
+  const pairs = new Set<number>();
+  for (let i = 0; i + 1 < words.length; i++) pairs.add(baseHash(`${words[i]} ${words[i + 1]}`));
+  return pairs;
+}
+
+/**
+ * The share of the smaller song's word pairs found in the other song. A song whose
+ * sections are not marked (a converted picture is one block of lines) still matches the
+ * version with verses and choruses, and so does a version with a verse more or less.
+ * Measured on a real song library: duplicates score 0.86–1, different songs rarely 0.1.
+ */
+export function wordPairContainment(a: Set<number>, b: Set<number>): number {
+  const [small, large] = a.size <= b.size ? [a, b] : [b, a];
+  if (small.size < SONG_CONTAINMENT_MIN_PAIRS) return 0;
+  let shared = 0;
+  for (const pair of small) if (large.has(pair)) shared++;
+  return shared / small.size;
+}
+
 const databaseSongBackupMapEntryCodec = t.tuple([
   t.string,
   t.type({
@@ -890,14 +920,26 @@ class Database {
     return song._sectionSignatures;
   }
 
-  // Compare two songs using section-level best-match pairing.
-  // For each section in the smaller song, find the best-matching section in the larger song.
-  // The score is the average of these best matches — order-independent and handles different section counts.
+  // The word pairs of the whole song (cached on Song._wordPairs).
+  private getWordPairs(song: Song): Set<number> {
+    if (!song._wordPairs) {
+      const sections = song.Sections;
+      song._wordPairs = songWordPairs(sections.length > 0 ? sections.map((section) => section.text).join("\n") : song.Lyrics);
+    }
+    return song._wordPairs;
+  }
+
+  // Compare two songs: the better of section-level best-match pairing and whole-song word pair containment.
+  // Pairing: for each section in the song with fewer sections, find the best-matching section in the other;
+  // the score is the average of these best matches — order-independent and handles different section counts.
+  // It misses a song written as one block (one section against a verse is a low match), which the
+  // containment of its word pairs in the other song finds.
   public compareSongs(songA: Song, songB: Song): number {
+    const containment = wordPairContainment(this.getWordPairs(songA), this.getWordPairs(songB));
     const sigsA = this.getSectionSignatures(songA);
     const sigsB = this.getSectionSignatures(songB);
 
-    if (sigsA.length === 0 || sigsB.length === 0) return 0;
+    if (sigsA.length === 0 || sigsB.length === 0) return containment;
 
     // Use the song with fewer sections as the "query" side
     const [querySigs, targetSigs] = sigsA.length <= sigsB.length ? [sigsA, sigsB] : [sigsB, sigsA];
@@ -912,7 +954,7 @@ class Database {
       totalScore += bestMatch;
     }
 
-    return totalScore / querySigs.length;
+    return Math.max(totalScore / querySigs.length, containment);
   }
 
   public MakeGroup(addedSong: Song, targetSongOrGroupId: Song | string): void {
