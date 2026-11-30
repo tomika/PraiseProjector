@@ -148,6 +148,59 @@ test("aborting a conversion cancels the job on the service", async () => {
   assert.ok(requests.some((request) => request.method === "POST" && request.path === "/api/jobs/abc123/cancel"));
 });
 
+test("aborting while the picture is submitted answers at once and cancels the job the upload created", async () => {
+  const controller = new AbortController();
+  let answerSubmit: (() => void) | undefined;
+  const requests: PpConvHttpRequest[] = [];
+  // Unlike recordingTransport, the upload ignores the signal: the client must not pass one to it.
+  const transport: PpConvTransport = (_baseUrl, request, signal) => {
+    requests.push(request);
+    if (request.method === "POST" && request.path === "/api/jobs") {
+      assert.equal(signal, undefined);
+      return new Promise<PpConvHttpResponse>((resolve) => {
+        answerSubmit = () => resolve(json(202, job(2, "queued")));
+      });
+    }
+    if (request.path === "/api/jobs/abc123/cancel") return Promise.resolve(json(200, job(3, "cancelled")));
+    return Promise.reject(new Error(`unexpected ${request.method} ${request.path}`));
+  };
+  const running = new PpConvClient("http://h:1", "", transport).convert(
+    { data: new ArrayBuffer(1), name: "a.png", operation: "auto" },
+    { signal: controller.signal }
+  );
+  controller.abort();
+  // The caller hears of the abort before the service has answered the upload.
+  await assert.rejects(running, (error: unknown) => error instanceof DOMException && error.name === "AbortError");
+  assert.equal(requests.length, 1);
+  answerSubmit?.();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(
+    requests.map((request) => `${request.method} ${request.path}`),
+    ["POST /api/jobs", "POST /api/jobs/abc123/cancel"]
+  );
+});
+
+test("a failed upload after an abort leaves nothing to cancel", async () => {
+  const controller = new AbortController();
+  let failSubmit: (() => void) | undefined;
+  const requests: PpConvHttpRequest[] = [];
+  const transport: PpConvTransport = (_baseUrl, request) => {
+    requests.push(request);
+    return new Promise<PpConvHttpResponse>((_resolve, reject) => {
+      failSubmit = () => reject(new PpConvError("unreachable", "connection reset"));
+    });
+  };
+  const running = new PpConvClient("http://h:1", "", transport).convert(
+    { data: new ArrayBuffer(1), name: "a.png", operation: "auto" },
+    { signal: controller.signal }
+  );
+  controller.abort();
+  await assert.rejects(running, (error: unknown) => error instanceof DOMException && error.name === "AbortError");
+  failSubmit?.();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(requests.length, 1);
+});
+
 test("empty and oversized pictures are not sent", async () => {
   const { requests, transport } = recordingTransport(() => json(202, job(2, "queued")));
   const client = new PpConvClient("http://h:1", "", transport);

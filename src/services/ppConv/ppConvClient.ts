@@ -199,6 +199,26 @@ function abortError(): DOMException {
   return new DOMException("The operation was aborted", "AbortError");
 }
 
+/** The promise's outcome, or an AbortError as soon as the signal aborts (the promise itself runs on). */
+function untilAborted<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  return new Promise<T>((resolve, reject) => {
+    const aborted = () => reject(abortError());
+    if (signal.aborted) return aborted();
+    signal.addEventListener("abort", aborted, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", aborted);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", aborted);
+        reject(error);
+      }
+    );
+  });
+}
+
 export function isAbortError(error: unknown): boolean {
   return (error instanceof DOMException && error.name === "AbortError") || (error instanceof PpConvError && error.kind === "aborted");
 }
@@ -295,7 +315,17 @@ export class PpConvClient {
   async convert(picture: PpConvPicture, options: { signal?: AbortSignal; onUpdate?: (job: PpConvJob) => void } = {}): Promise<PpConvResult> {
     const { signal, onUpdate } = options;
     if (signal?.aborted) throw abortError();
-    let job = await this.submit(picture, signal);
+    // The upload itself is not interrupted: an abort just as the service creates the job would
+    // drop the answer with the job's id, and the job would run on unseen. The caller hears of the
+    // abort at once; the upload finishes on its own, and the job it created is cancelled.
+    const submitted = this.submit(picture);
+    let job: PpConvJob;
+    try {
+      job = await untilAborted(submitted, signal);
+    } catch (error) {
+      if (signal?.aborted) void submitted.then((created) => this.cancel(created.id)).catch(() => undefined);
+      throw error;
+    }
     const cancel = () => void this.cancel(job.id).catch(() => undefined);
     if (signal?.aborted) {
       cancel();
