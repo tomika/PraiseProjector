@@ -1679,7 +1679,11 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
     const CHORDPRO_TYPES = ["web text/chordpro", "text/chordpro", "text/html", "text/plain"];
     try {
       const items = await navigator.clipboard.read();
-      const available = items.some((item) => CHORDPRO_TYPES.some((t) => item.types.includes(t)));
+      // A picture alone (e.g. a screenshot) can be imported when the pp-conv service is set.
+      const pictures = !!normalizePpConvUrl(this.props.settings.ppConvUrl ?? "");
+      const available = items.some(
+        (item) => CHORDPRO_TYPES.some((t) => item.types.includes(t)) || (pictures && item.types.some((type) => CLIPBOARD_PICTURE_SUFFIXES[type]))
+      );
       this.setState({ clipboardImportAvailable: available });
     } catch {
       // Fallback: try readText for browsers that don't support read()
