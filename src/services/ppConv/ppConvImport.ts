@@ -45,6 +45,115 @@ export function estimateRemainingSeconds(runningSince: number, now: number, perc
   return Math.ceil((elapsed * (100 - percent)) / percent);
 }
 
+/** How fast (in seconds) the shown time follows a new estimate, at the start of a job. */
+const ETA_FOLLOW_SECONDS = 12;
+/** Below this many seconds per remaining 100 % of progress the countdown slows down. */
+const ETA_SLOWDOWN_SECONDS = 30;
+/** The recent pace is measured over about this long (but not before this much progress history). */
+const ETA_RECENT_WINDOW_MS = 30_000;
+const ETA_RECENT_MIN_WINDOW_MS = 15_000;
+const ETA_RECENT_MIN_PERCENT = 2;
+const ETA_MIN_SECONDS = 0.01;
+
+/**
+ * The remaining time as the importer shows it. The service reports progress only now and
+ * then, but the work goes on in between, so the value counts down every second instead of
+ * waiting for the next report (extrapolating from a stale percentage would make it grow).
+ * A new report only moves the target the shown value follows, with a bounded speed, so
+ * the display never jumps. Near zero the countdown slows down in proportion to the progress
+ * still missing: it approaches zero but does not reach it while the job is far from done.
+ *
+ * The longer the job has run the more the target trusts the recent pace over the average
+ * since the start (a slow start would otherwise keep the estimate high to the end), and
+ * the faster the shown value follows a lower target.
+ */
+export class RemainingTimeEstimator {
+  private since: number | null = null;
+  private percent = 0;
+  /** The progress reports of the last while, oldest first; the first is at least the window old when there is one that old. */
+  private reports: { time: number; percent: number }[] = [];
+  /** The latest estimate, counted down like the shown value. */
+  private target = 0;
+  private shown: number | null = null;
+  private at = 0;
+
+  /** The service reported `percent` at `now` (call it for a running job). */
+  observe(now: number, percent: number): number | null {
+    if (this.since === null) {
+      this.since = now;
+      this.reports.push({ time: now, percent });
+    }
+    this.advance(now);
+    if (percent !== this.percent) {
+      this.percent = percent;
+      this.reports.push({ time: now, percent });
+      while (this.reports.length > 1 && this.reports[1].time <= now - ETA_RECENT_WINDOW_MS) this.reports.shift();
+      this.retarget(now);
+    }
+    return this.read();
+  }
+
+  /** The shown seconds at `now`; null while there is too little progress to tell. */
+  advance(now: number): number | null {
+    if (this.since === null) return null;
+    if (this.shown === null) {
+      this.retarget(now);
+      return this.read();
+    }
+    let left = (now - this.at) / 1000;
+    if (left > 0) this.at = now;
+    while (left > 0) {
+      const dt = Math.min(left, 0.5);
+      left -= dt;
+      this.step(dt);
+    }
+    return this.read();
+  }
+
+  private read(): number | null {
+    return this.shown === null ? null : Math.max(1, Math.ceil(this.shown - 1e-6));
+  }
+
+  /** The average-pace estimate, moved towards the one from the recent pace as the job progresses. */
+  private estimate(now: number): number | null {
+    const average = this.since === null ? null : estimateRemainingSeconds(this.since, now, this.percent);
+    if (average === null) return null;
+    const first = this.reports[0];
+    const seconds = (now - first.time) / 1000;
+    const progressed = this.percent - first.percent;
+    if (now - first.time < ETA_RECENT_MIN_WINDOW_MS || progressed < ETA_RECENT_MIN_PERCENT) return average;
+    const recent = ((100 - this.percent) * seconds) / progressed;
+    const weight = Math.min(1, Math.max(0, this.percent / 100));
+    return Math.ceil(average * (1 - weight) + recent * weight);
+  }
+
+  private retarget(now: number): void {
+    const estimate = this.estimate(now);
+    if (estimate === null) {
+      if (this.percent >= 100) this.shown = null;
+      return;
+    }
+    this.target = estimate;
+    if (this.shown === null) {
+      this.shown = estimate;
+      this.at = now;
+    }
+  }
+
+  private step(dt: number): void {
+    const shown = this.shown ?? 0;
+    const horizon = Math.max(0.5, (ETA_SLOWDOWN_SECONDS * (100 - this.percent)) / 100);
+    const slowdown = (seconds: number) => Math.min(1, Math.max(0.02, seconds / horizon));
+    // A lower target is followed more boldly as the job nears its end, a higher one always gently.
+    const bold = this.target < shown ? Math.min(1, Math.max(0, this.percent / 100)) : 0;
+    const followSeconds = Math.max(2, ETA_FOLLOW_SECONDS * (1 - bold));
+    const maxFollow = Math.max(1, (0.05 + 0.15 * bold) * Math.max(shown, this.target));
+    const follow = Math.max(-maxFollow, Math.min(maxFollow, (this.target - shown) / followSeconds));
+    this.shown = Math.max(ETA_MIN_SECONDS, shown + dt * (follow - slowdown(shown)));
+    this.target = Math.max(ETA_MIN_SECONDS, this.target - dt * slowdown(this.target));
+  }
+}
+
 /** Every suffix some operation accepts, sorted, for the file chooser. */
 export function ppConvInputSuffixes(operations: readonly PpConvOperation[]): string[] {
   return [...new Set(operations.flatMap((operation) => operation.input))].sort();

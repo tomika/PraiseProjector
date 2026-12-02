@@ -9,6 +9,7 @@ import {
   ppConvInputSuffixes,
   ppConvResultFiles,
   readConvertedChordProBatch,
+  RemainingTimeEstimator,
 } from "../ppConvImport";
 
 test("the remaining time follows the progress since the job started running", () => {
@@ -18,6 +19,114 @@ test("the remaining time follows the progress since the job started running", ()
   assert.equal(estimateRemainingSeconds(0, 1_000, 50), null);
   assert.equal(estimateRemainingSeconds(0, 30_000, 0), null);
   assert.equal(estimateRemainingSeconds(0, 30_000, 100), null);
+});
+
+test("the shown remaining time counts down every second between progress reports", () => {
+  const estimator = new RemainingTimeEstimator();
+  assert.equal(estimator.observe(0, 0), null);
+  assert.equal(estimator.advance(1_000), null);
+  assert.equal(estimator.observe(30_000, 25), 90);
+  // No new report: the work went on, so the estimate shrinks instead of growing with the elapsed time.
+  assert.equal(estimator.advance(31_000), 89);
+  assert.equal(estimator.advance(40_000), 80);
+  assert.equal(estimator.advance(40_000), 80);
+  assert.equal(estimator.advance(39_000), 80);
+  // The first estimate also appears without a new report once there is enough elapsed time.
+  const late = new RemainingTimeEstimator();
+  late.observe(0, 10);
+  assert.equal(late.advance(1_000), null);
+  assert.equal(late.advance(2_000), 18);
+  // A finished job has nothing left to tell.
+  assert.equal(late.observe(3_000, 100), null);
+  assert.equal(late.advance(4_000), null);
+});
+
+test("a new progress report moves the shown remaining time gradually", () => {
+  const estimator = new RemainingTimeEstimator();
+  estimator.observe(0, 0);
+  estimator.observe(30_000, 25);
+  assert.equal(estimator.advance(40_000), 80);
+  // The report says the job is slower than thought (raw estimate 93 s): no jump at the report ...
+  assert.equal(estimator.observe(40_000, 30), 80);
+  // ... the value drifts towards it by a second or two at a time, then counts down again.
+  let previous = 80;
+  const shown = [1, 2, 3, 4, 5, 10, 20].map((second) => estimator.advance(40_000 + second * 1_000) ?? 0);
+  for (const [index, value] of shown.entries()) {
+    const seconds = index < 5 ? 1 : index === 5 ? 5 : 10;
+    assert.ok(Math.abs(value - previous) <= 2 * seconds, `${shown}`);
+    previous = value;
+  }
+  assert.ok(Math.max(...shown) > 80 && Math.max(...shown) < 93 && shown[6] < shown[5], `${shown}`);
+  // A much shorter estimate is followed within a fifth of the shown value per second, and soon reached.
+  const fast = new RemainingTimeEstimator();
+  fast.observe(0, 0);
+  fast.observe(50_000, 10);
+  const before = fast.advance(51_000) ?? 0;
+  fast.observe(51_000, 80);
+  const after = fast.advance(52_000) ?? 0;
+  assert.ok(after < before && before - after <= before * 0.2, `${before} -> ${after}`);
+  assert.ok((fast.advance(75_000) ?? 99) <= 12, `${fast.advance(75_000)}`);
+});
+
+test("a job that starts slowly and finishes fast does not keep a high estimate to the end", () => {
+  const estimator = new RemainingTimeEstimator();
+  estimator.observe(0, 0);
+  // 50 % in the first 200 s, then the other half in 50 s; progress is reported every 5 s.
+  const percentAt = (second: number) => Math.floor(second < 200 ? (second / 200) * 50 : 50 + ((second - 200) / 50) * 50);
+  let reported = 0;
+  const shown = new Map<number, number | null>();
+  for (let second = 1; second < 250; second++) {
+    const percent = percentAt(second);
+    shown.set(
+      second,
+      second % 5 === 0 && percent !== reported ? estimator.observe(second * 1_000, (reported = percent)) : estimator.advance(second * 1_000)
+    );
+  }
+  // Counting from the average pace alone it would still show 27 s at 90 % (240 s) and 11 s at 99 %.
+  assert.ok((shown.get(240) ?? 99) <= 17 && (shown.get(240) ?? 0) >= 10, `${shown.get(240)}`);
+  assert.ok((shown.get(245) ?? 99) <= 9, `${shown.get(245)}`);
+  assert.ok((shown.get(249) ?? 99) <= 4, `${shown.get(249)}`);
+  // It still never grows between two reports on the way.
+  for (let second = 231; second < 249; second++) {
+    if (second % 5 !== 0) assert.ok((shown.get(second + 1) ?? 0) <= (shown.get(second) ?? 0), `${second}`);
+  }
+});
+
+test("the countdown slows near zero while the progress is still far from complete", () => {
+  const stalled = new RemainingTimeEstimator();
+  stalled.observe(0, 0);
+  assert.equal(stalled.observe(60_000, 50), 60);
+  // 50 % at 60 s: no report for two more minutes. It never reaches zero meanwhile.
+  const shown: number[] = [];
+  for (let second = 61; second <= 180; second++) shown.push(stalled.advance(second * 1_000) ?? 0);
+  assert.equal(Math.min(...shown), 1);
+  // Away from zero it counts down by one a second, close to zero it is much slower.
+  assert.equal(shown[0], 59);
+  assert.equal(shown[29], 30);
+  assert.ok(shown[99] > shown[119] - 1 && shown[59] - shown[119] <= 10, `${shown.slice(40)}`);
+  // Near the end of the job the same countdown reaches zero at the pace of the clock.
+  const nearEnd = new RemainingTimeEstimator();
+  nearEnd.observe(0, 0);
+  nearEnd.observe(60_000, 95);
+  assert.equal(nearEnd.advance(63_000), 1);
+});
+
+test("the shown remaining time stays steady while progress arrives in steps", () => {
+  const estimator = new RemainingTimeEstimator();
+  estimator.observe(0, 0);
+  // A job of 200 s whose progress is reported every 7 s as a whole percentage.
+  let reported = 0;
+  let last: number | null = null;
+  let biggestMove = 0;
+  for (let second = 1; second <= 190; second++) {
+    const percent = Math.floor((second / 200) * 100);
+    const shown =
+      second % 7 === 0 && percent !== reported ? estimator.observe(second * 1_000, (reported = percent)) : estimator.advance(second * 1_000);
+    if (shown !== null && last !== null) biggestMove = Math.max(biggestMove, Math.abs(shown - last));
+    if (shown !== null) last = shown;
+  }
+  assert.ok(biggestMove <= 4, `moved ${biggestMove} s in one second`);
+  assert.ok(last !== null && last >= 1 && last <= 20, `${last}`);
 });
 
 const encoder = new TextEncoder();

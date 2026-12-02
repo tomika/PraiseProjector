@@ -29,12 +29,12 @@ import { useSettings } from "../../contexts/SettingsContext";
 import { usePpConvService, type PpConvStatus } from "../../hooks/usePpConvService";
 import { isAbortError, PpConvError, type PpConvJob } from "../../services/ppConv/ppConvClient";
 import {
-  estimateRemainingSeconds,
   isPictureFile,
   PDF_TEXT_METHOD,
   ppConvImportMethods,
   ppConvInputSuffixes,
   ppConvResultFiles,
+  RemainingTimeEstimator,
 } from "../../services/ppConv/ppConvImport";
 import { ppConvErrorText, ppConvStatusText } from "../../services/ppConv/ppConvStatusText";
 import { formatInstallerDuration, PP_CONV_PHASE_KEYS } from "../../services/ppConv/ppConvLocalService";
@@ -131,8 +131,8 @@ interface PictureConversion {
   fileName: string;
   job: PpConvJob | null;
   started: number;
-  /** When the job left the queue: the remaining time is estimated from the progress since then. */
-  runningSince: number | null;
+  /** The estimated seconds still needed, counted down every second; null while there is too little progress to tell. */
+  remaining: number | null;
 }
 
 /** The songs a conversion made of a picture or PDF, imported one after the other. */
@@ -582,9 +582,16 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
       const signal = beginImport();
       const started = Date.now();
       setConverted(null);
-      setConversion({ fileName: file.name, job: null, started, runningSince: null });
+      setConversion({ fileName: file.name, job: null, started, remaining: null });
       setConversionNow(started);
-      const timer = window.setInterval(() => setConversionNow(Date.now()), 1000);
+      // Progress reports come now and then, the estimate counts down every second in between.
+      const estimator = new RemainingTimeEstimator();
+      const timer = window.setInterval(() => {
+        const now = Date.now();
+        const remaining = estimator.advance(now);
+        setConversionNow(now);
+        setConversion((current) => (current && current.remaining !== remaining ? { ...current, remaining } : current));
+      }, 1000);
       try {
         const data = await file.arrayBuffer();
         if (signal.aborted) return;
@@ -595,9 +602,8 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
             onUpdate: (job) => {
               if (signal.aborted) return;
               const now = Date.now();
-              setConversion(
-                (current) => current && { ...current, job, runningSince: current.runningSince ?? (job.state === "running" ? now : null) }
-              );
+              const remaining = job.state === "running" ? estimator.observe(now, job.percent) : estimator.advance(now);
+              setConversion((current) => current && { ...current, job, remaining });
             },
           }
         );
@@ -1400,8 +1406,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
     const job = current.job;
     const percent = job?.percent ?? 0;
     const detected = job?.detected ? (job.route === "score" ? t("SongImportDetectedScore") : t("SongImportDetectedChords")) : "";
-    const remaining =
-      job?.state === "running" && current.runningSince !== null ? estimateRemainingSeconds(current.runningSince, conversionNow, percent) : null;
+    const remaining = job?.state === "running" ? current.remaining : null;
     return renderProgress({
       title: format("SongImportConversionRunning", current.fileName),
       percent,
