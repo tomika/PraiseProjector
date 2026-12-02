@@ -24,6 +24,20 @@ export function clampTagLyricsGap(value: number): number {
   return Math.max(0, Math.min(MAX_TAG_LYRICS_GAP, Math.round(value)));
 }
 
+export const MAX_WORD_STRETCH = 100;
+export const DEFAULT_WORD_STRETCH = 50;
+
+export function clampWordStretch(value: number): number {
+  return Math.max(0, Math.min(MAX_WORD_STRETCH, Math.round(value)));
+}
+
+export const MAX_CHORD_ALIGN = 100;
+export const DEFAULT_CHORD_ALIGN = 0;
+
+export function clampChordAlign(value: number): number {
+  return Math.max(0, Math.min(MAX_CHORD_ALIGN, Math.round(value)));
+}
+
 export function defaultDisplayProperties(darkMode?: boolean): ChordProDisplayProperties {
   // Read the current UI font size set by ResponsiveFontSizeManager (default is 16px).
   // Prefer computed style so this still works even when font size comes from CSS, not inline style.
@@ -70,6 +84,9 @@ export function defaultDisplayProperties(darkMode?: boolean): ChordProDisplayPro
       height: 40,
     },
     markUnderscoreColor: "red",
+    wordStretch: DEFAULT_WORD_STRETCH,
+    chordAlign: DEFAULT_CHORD_ALIGN,
+    avoidWordOverhang: false,
   };
 
   if (darkMode) {
@@ -271,7 +288,16 @@ function normalizeDisplayProperties(value: unknown, fallback: ChordProDisplayPro
   for (const [key, defaultValue] of Object.entries(fallback)) {
     if (key === "guitarChordSize" || key === "pianoChordSize") continue;
     const fieldValue = validValue(source[key], defaultValue) ? source[key] : defaultValue;
-    normalized[key] = key === "tagLyricsGap" && typeof fieldValue === "number" ? clampTagLyricsGap(fieldValue) : fieldValue;
+    normalized[key] =
+      typeof fieldValue !== "number"
+        ? fieldValue
+        : key === "tagLyricsGap"
+          ? clampTagLyricsGap(fieldValue)
+          : key === "wordStretch"
+            ? clampWordStretch(fieldValue)
+            : key === "chordAlign"
+              ? clampChordAlign(fieldValue)
+              : fieldValue;
   }
 
   for (const key of ["guitarChordSize", "pianoChordSize"] as const) {

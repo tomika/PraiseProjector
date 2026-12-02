@@ -46,6 +46,23 @@ export type ChordProDisplayProperties = {
     height: number;
   };
   markUnderscoreColor: string;
+  /**
+   * How readily a word is stretched (gaps opened inside it) so that its chords
+   * stay exactly above their letters, instead of moving the chords: 0 never
+   * stretches, 100 stretches whenever it helps. See `wordStretchWeight`.
+   */
+  wordStretch: number;
+  /**
+   * How a chord meets its letter, 0–100: 0 puts the chord's left edge at the
+   * letter's left edge, 100 the centre of the chord's first character above
+   * the letter's centre.
+   */
+  chordAlign: number;
+  /**
+   * Whether a chord reaching over the letters of a neighbouring word costs
+   * extra (so space opens between the words instead).
+   */
+  avoidWordOverhang: boolean;
 };
 
 export type ChordProDirectiveStyle = {

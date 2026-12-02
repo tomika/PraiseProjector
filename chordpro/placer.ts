@@ -65,7 +65,12 @@ export function optimizePlacement(pos_array: number[], width_array: number[], fo
       factors.addConstraintFactor(c, px, -1);
       factors.addConstraintFactor(c, py, 1);
       constraints[c] = { min: p };
-    } else constraints[y] = { min: 0, max: pos_array[i] - min_value };
+    } else {
+      // The first chord may move back to the row's left edge, not beyond. The
+      // bound needs the variable's own coefficient in it to take effect.
+      factors.addConstraintFactor(y, y, 1);
+      constraints[y] = { min: 0, max: Math.max(0, pos_array[i] - min_value) };
+    }
   }
 
   factors.flushVariables(model);
@@ -79,170 +84,149 @@ export function optimizePlacement(pos_array: number[], width_array: number[], fo
   return npa;
 }
 
-export type ItemToPosition = { pos: number; width: number; expandCost?: number; inplaceSize?: number };
-type OverLayItemInfo = { index: number; pidx: number; nidx: number; a: string };
+export type ItemToPosition = {
+  pos: number;
+  width: number;
+  /**
+   * Lyric items: >0 a gap may open after it inside its word (vowel-like),
+   * 0 a word boundary (whitespace, punctuation; a gap may open after it),
+   * <0 rigid. Undefined marks a chord item (an overlay placed above the lyric
+   * item that follows it).
+   */
+  expandCost?: number;
+  /** Chord items: the point of the item that belongs exactly above its letter's `targetOffset`. */
+  anchorOffset?: number;
+  /**
+   * Chord items: where the last chord of a merged run starts. The letter is
+   * still under that chord while it lies between this offset and the item's
+   * right edge.
+   */
+  coverStart?: number;
+  /** Chord items: offset of the aligned point within the lyric item after the chord. */
+  targetOffset?: number;
+};
 
-export function calcBestPositions(
-  left: number,
-  items: ItemToPosition[],
-  options: { overlayRevMoveCost: number; overlayFwdMoveCost: number; moveChordsOnly?: boolean }
-) {
-  if (items.length <= 1) return;
+export interface PlacementOptions {
+  /** Costs of the chord-only fallback (`moveChordsOnly`). */
+  overlayRevMoveCost: number;
+  overlayFwdMoveCost: number;
+  /** Keep every lyric item at its natural position; only chords move. */
+  moveChordsOnly?: boolean;
+  /**
+   * Weight of opening a gap inside a word (a quadratic cost), relative to
+   * moving a chord. Infinity never opens one; small values prefer stretching.
+   */
+  stretchWeight?: number;
+  /** Length unit of the quadratic costs, e.g. the lyric line height. Defaults to 16. */
+  scale?: number;
+  /** Whether reaching over a neighbouring word's letters costs `PLACEMENT_COSTS.overhang`. Defaults to false. */
+  avoidWordOverhang?: boolean;
+}
 
-  if (!options.moveChordsOnly) {
-    let constraintIndex = 0;
+/**
+ * Costs per pixel, relative to moving a chord right while its letter is still
+ * under it. Beyond that (the letter left the chord) the cost jumps and grows
+ * quadratically: `outsideGrowth` is added to the marginal cost per `scale`.
+ */
+export const PLACEMENT_COSTS = {
+  rightInside: 1,
+  leftInside: 2,
+  rightOutside: 6,
+  leftOutside: 12,
+  outsideGrowth: 6,
+  /** Space opened between two words. */
+  wordGap: 0.1,
+  /** A chord reaching over the letters of a neighbouring word. */
+  overhang: 0.5,
+};
+/** Stretch weight when the caller sets none: `wordStretchWeight(DEFAULT_WORD_STRETCH)`, kept in step by hand. */
+const DEFAULT_STRETCH_WEIGHT = 4.45;
 
-    const overlayItems = new Map<number, OverLayItemInfo>();
-    const objectiveName = "_obj";
-    const variables: LPVariables = {};
-    const constraints: LPConstraints = {};
-    const lp: Model = {
-      direction: "minimize",
-      objective: objectiveName,
-      variables,
-      constraints,
-    };
-    constraints[objectiveName] = {};
-    const objConstraint = constraints[objectiveName] as LPCoefficients;
-    let pp = "",
-      pw = 0,
-      prevExpandCost = -1;
-    let lastp = 0;
-    let cn = "";
-    for (let i = 0; i < items.length; ++i) {
-      const item = items[i];
-      if (item.expandCost !== undefined) {
-        const p = "p" + i;
-        const pv: LPCoefficients = (variables[p] = {});
+/**
+ * Breakpoints (in `scale` units) of the piecewise-linear approximation of a
+ * quadratic cost. A convex cost is what makes a conflict split continuously
+ * between stretching and moving as the preference changes; with linear costs
+ * on both sides every conflict was solved entirely one way or the other.
+ */
+const COST_BREAKPOINTS = [0.1, 0.2, 0.35, 0.5, 0.7, 1, 1.4, 2, 3, 5];
 
-        if (prevExpandCost < 0) {
-          pv[(cn = "__" + ++constraintIndex)] = 1;
-          if (pp) (variables[pp] as LPCoefficients)[cn] = -1;
-          constraints[cn] = { max: pw };
-        }
+type Bound = { min?: number; max?: number; equal?: number };
 
-        if (!pp || prevExpandCost <= 0) {
-          pv[(cn = "__" + ++constraintIndex)] = 1;
-          if (pp) (variables[pp] as LPCoefficients)[cn] = -1;
-          constraints[cn] = { min: pw };
-        } else {
-          const intvar = "i" + i;
-          objConstraint[intvar] = prevExpandCost;
-          const iv: LPCoefficients = (variables[intvar] = { _obj: prevExpandCost });
-          pv[(cn = "__" + ++constraintIndex)] = 1;
-          (variables[pp] as LPCoefficients)[cn] = -1;
-          iv[cn] = -pw;
-          constraints[cn] = { equal: 0 };
+class LpBuilder {
+  readonly variables: Record<string, Record<string, number>> = {};
+  readonly constraints: Record<string, Bound> = {};
+  private counter = 0;
 
-          iv[(cn = "__" + ++constraintIndex)] = 1;
-          constraints[cn] = { min: 1 };
+  variable(name: string, cost = 0) {
+    this.variables[name] ??= {};
+    if (cost) this.variables[name]._obj = cost;
+    return name;
+  }
 
-          ++constraintIndex; // only for comparing string version
-        }
-        pp = p;
-        pw = item.width;
-        prevExpandCost = item.expandCost;
-        lastp = i;
-      } else overlayItems.set(i, { index: i, pidx: 0, nidx: 0, a: "" });
+  constraint(terms: ReadonlyArray<readonly [string, number]>, bound: Bound) {
+    const name = `k${this.counter++}`;
+    for (const [variable, coefficient] of terms) {
+      const row = (this.variables[variable] ??= {});
+      row[name] = (row[name] ?? 0) + coefficient;
     }
+    this.constraints[name] = bound;
+  }
 
-    overlayItems.forEach((ol) => {
-      let i = ol.index + 1;
-      while (i < items.length && items[i].expandCost === undefined) ++i;
-      if (i < items.length) {
-        ol.pidx = i++;
-        while (i < items.length && items[i].expandCost === undefined) ++i;
-        if (i < items.length) ol.nidx = i;
-      } else ol.pidx = lastp;
+  /** A variable that costs `cost` per unit up to `limit`; none when the limit is 0. */
+  bounded(name: string, cost: number, limit: number): string[] {
+    if (!(limit > 1e-9)) return [];
+    this.variable(name, cost);
+    this.constraint([[name, 1]], { max: limit });
+    return [name];
+  }
+
+  /**
+   * An amount whose marginal cost starts at `base` and grows by `growth` per
+   * `scale` (a quadratic cost), as segment variables; their sum is the amount.
+   */
+  convex(prefix: string, base: number, growth: number, scale: number): string[] {
+    const names: string[] = [];
+    let from = 0;
+    COST_BREAKPOINTS.forEach((point, index) => {
+      const to = point * scale;
+      names.push(...this.bounded(`${prefix}_${index}`, base + (growth * (from + to)) / scale, to - from));
+      from = to;
     });
+    // Beyond the last breakpoint: unbounded, at twice the last marginal growth.
+    names.push(this.variable(`${prefix}_${COST_BREAKPOINTS.length}`, base + (growth * 4 * from) / scale));
+    return names;
+  }
+}
 
-    let pol: OverLayItemInfo | undefined = undefined;
-    overlayItems.forEach((ol) => {
-      const x = "x" + ol.index;
-      const y = "y" + ol.index;
-      const xv: LPCoefficients = (variables[x] = {});
-      xv[(cn = "__" + ++constraintIndex)] = 1;
-      constraints[cn] = { min: 0 };
-
-      const yv: LPCoefficients = (variables[y] = {});
-
-      if (ol.pidx < ol.nidx) {
-        ol.a = "a" + ol.index;
-        const ips = items[ol.index].inplaceSize ?? 0;
-        yv[(cn = "__" + ++constraintIndex)] = 1;
-        constraints[cn] = { min: 0 };
-
-        let av = variables[ol.a] as LPCoefficients | undefined;
-        if (av === undefined) av = variables[ol.a] = {};
-        av[(cn = "__" + ++constraintIndex)] = 1;
-        constraints[cn] = { min: -Math.min(pw / 2, items[ol.index].width / 4) };
-
-        av[(cn = "__" + ++constraintIndex)] = 1;
-
-        const pnv = variables["p" + ol.nidx] as LPCoefficients;
-        pnv[cn] = -0.5;
-        const ppv = variables["p" + ol.pidx] as LPCoefficients;
-        ppv[cn] = 0.5;
-        constraints[cn] = { max: 0 };
-        if (ips > 0) {
-          av[(cn = "__" + ++constraintIndex)] = 1;
-          xv[cn] = 1;
-          yv[cn] = -1;
-          ppv[cn] = 0;
-          pnv[cn] = -1;
-          constraints[cn] = { max: -ips };
-        }
-        objConstraint[x] = options.overlayFwdMoveCost;
-        objConstraint[y] = options.overlayRevMoveCost;
-      } else {
-        objConstraint[x] = options.overlayFwdMoveCost / 1000;
-        yv[(cn = "__" + ++constraintIndex)] = 1;
-        constraints[cn] = { equal: 0 };
-      }
-      if (pol) {
-        xv[(cn = "__" + ++constraintIndex)] = 1;
-        yv[cn] = -1;
-        (variables["x" + pol.index] as LPCoefficients)[cn] = -1;
-        (variables["y" + pol.index] as LPCoefficients)[cn] = 1;
-        if (ol.a) {
-          let av = variables[ol.a] as LPCoefficients | undefined;
-          if (av === undefined) av = variables[ol.a] = {};
-          av[cn] = 1;
-        }
-        if (pol.a) {
-          let pav = variables[pol.a] as LPCoefficients | undefined;
-          if (pav === undefined) pav = variables[pol.a] = {};
-          pav[cn] = 1;
-        }
-        if (pol.pidx !== ol.pidx) {
-          (variables["p" + ol.pidx] as LPCoefficients)[cn] = 1;
-          (variables["p" + pol.pidx] as LPCoefficients)[cn] = -1;
-        }
-        constraints[cn] = { min: items[pol.index].width };
-      }
-      pol = ol;
-    });
-
-    if (debug_lp_solver) console.log(lp);
-
-    const res = solve(lp);
-
-    if (res.status === "optimal") {
-      if (debug_lp_solver) console.log(res);
-      const variables = new Map(res.variables);
-      for (let i = 0; i < items.length; ++i) {
-        let calced = 0;
-        if (items[i].expandCost === undefined) {
-          const ol = overlayItems.get(i);
-          if (ol) calced = variables.get("p" + ol.pidx) ?? 0;
-          calced += (variables.get("a" + i) ?? 0) + (variables.get("x" + i) ?? 0) - (variables.get("y" + i) ?? 0);
-        } else calced = variables.get("p" + i) ?? 0;
-        items[i].pos = left + calced;
-      }
+/**
+ * Places chords above a row of lyrics. Every chord belongs at its letter
+ * (`anchorOffset` above the letter's `targetOffset`). Moving it costs little
+ * while the letter is still under it (left twice as much as right) and then
+ * steeply more. Lyric items keep their order and widths; space opens cheaply
+ * between words (so chords need not reach over a neighbouring word, which
+ * also costs), and inside words after stretchable items at the preference
+ * cost. Chords keep their order, never overlap and never start left of the row.
+ */
+export function calcBestPositions(left: number, items: ItemToPosition[], options: PlacementOptions) {
+  if (items.length <= 1) return;
+  if (!options.moveChordsOnly) {
+    // A layout runs again on every edit or resize while most rows stay the same.
+    const key = placementKey(left, items, options);
+    const cached = placementCache.get(key);
+    if (cached) {
+      placementCache.delete(key);
+      placementCache.set(key, cached);
+      items.forEach((item, index) => (item.pos = cached[index]));
       return;
     }
-
-    console.log("Unfeasable model", lp);
+    if (solveRow(left, items, options)) {
+      placementCache.set(
+        key,
+        items.map((item) => item.pos)
+      );
+      if (placementCache.size > PLACEMENT_CACHE_SIZE) placementCache.delete(placementCache.keys().next().value!);
+      return;
+    }
   }
 
   const posArray: number[] = [];
@@ -258,4 +242,195 @@ export function calcBestPositions(
     let i = 0;
     for (const item of items) if (item.expandCost === undefined) item.pos = opted[i++];
   }
+}
+
+/** Solved rows kept for reuse, least recently used first. */
+const placementCache = new Map<string, number[]>();
+const PLACEMENT_CACHE_SIZE = 500;
+
+function placementKey(left: number, items: readonly ItemToPosition[], options: PlacementOptions) {
+  const parts: Array<number | string> = [left, `${options.stretchWeight}`, `${options.scale}`, options.avoidWordOverhang ? 1 : 0];
+  for (const item of items)
+    parts.push(item.pos, item.width, `${item.expandCost}`, `${item.anchorOffset}`, `${item.coverStart}`, `${item.targetOffset}`);
+  return parts.join(",");
+}
+
+function solveRow(left: number, items: ItemToPosition[], options: PlacementOptions): boolean {
+  const lyrics: number[] = [];
+  const chords: number[] = [];
+  items.forEach((item, index) => (item.expandCost === undefined ? chords : lyrics).push(index));
+  if (!chords.length) return true;
+
+  // Words: runs of lyric items between word boundary items (expandCost 0).
+  const wordOf = new Map<number, number>();
+  const wordFirst: number[] = [];
+  const wordLast: number[] = [];
+  lyrics.forEach((index, order) => {
+    if (items[index].expandCost === 0) return;
+    if (order > 0 && wordOf.has(lyrics[order - 1])) wordLast[wordLast.length - 1] = index;
+    else {
+      wordFirst.push(index);
+      wordLast.push(index);
+    }
+    wordOf.set(index, wordFirst.length - 1);
+  });
+  const lastLyric = lyrics.length ? lyrics[lyrics.length - 1] : undefined;
+
+  type ChordInfo = {
+    index: number;
+    anchor?: number;
+    /** Neighbouring words the chord should not reach over. */
+    leftWord?: number;
+    rightWord?: number;
+  };
+  const avoidOverhang = options.avoidWordOverhang === true;
+  const infos: ChordInfo[] = chords.map((index) => {
+    const anchor = lyrics.find((lyric) => lyric > index);
+    const own = anchor != null ? wordOf.get(anchor) : undefined;
+    let leftWord: number | undefined;
+    let rightWord: number | undefined;
+    if (own != null) {
+      leftWord = own > 0 ? own - 1 : undefined;
+      rightWord = own + 1 < wordFirst.length ? own + 1 : undefined;
+    } else {
+      for (let word = 0; word < wordFirst.length; ++word) {
+        if (wordLast[word] < index) leftWord = word;
+        else if (rightWord == null && wordFirst[word] > index) rightWord = word;
+      }
+    }
+    // Switched off, no neighbouring word is kept clear.
+    return avoidOverhang ? { index, anchor, leftWord, rightWord } : { index, anchor };
+  });
+
+  // Nothing to resolve when every chord fits above its own letter.
+  const target = (info: ChordInfo, posOf: (index: number) => number) =>
+    info.anchor != null
+      ? posOf(info.anchor) + (items[info.index].targetOffset ?? 0)
+      : lastLyric != null
+        ? posOf(lastLyric) + items[lastLyric].width
+        : items[info.index].pos;
+  const natural = (index: number) => items[index].pos;
+  const desired = infos.map((info) => target(info, natural) - (items[info.index].anchorOffset ?? 0));
+  const fits = infos.every((info, order) => {
+    const pos = desired[order];
+    const width = items[info.index].width;
+    if (pos < left - 1e-9) return false;
+    if (order > 0 && pos < desired[order - 1] + items[chords[order - 1]].width - 1e-9) return false;
+    if (info.rightWord != null && pos + width > natural(wordFirst[info.rightWord]) + 1e-9) return false;
+    const leftEnd = info.leftWord != null ? natural(wordLast[info.leftWord]) + items[wordLast[info.leftWord]].width : undefined;
+    return leftEnd == null || pos >= leftEnd - 1e-9;
+  });
+  if (fits) {
+    infos.forEach((info, order) => (items[info.index].pos = desired[order]));
+    return true;
+  }
+
+  const scale = options.scale && options.scale > 0 ? options.scale : 16;
+  const stretchWeight = options.stretchWeight ?? DEFAULT_STRETCH_WEIGHT;
+  const costs = PLACEMENT_COSTS;
+  const p = (index: number) => `p${index}`;
+  const c = (index: number) => `c${index}`;
+  const lp = new LpBuilder();
+
+  // Lyrics: the first starts the row, each next one follows the previous plus its gap.
+  lyrics.forEach((index, order) => {
+    lp.variable(p(index));
+    if (order === 0) {
+      lp.constraint([[p(index), 1]], { equal: 0 });
+      return;
+    }
+    const prev = lyrics[order - 1];
+    const terms: Array<[string, number]> = [
+      [p(index), 1],
+      [p(prev), -1],
+    ];
+    const kind = items[prev].expandCost ?? -1;
+    if (kind === 0) {
+      terms.push([lp.variable(`g${prev}`, costs.wordGap), -1]);
+    } else if (kind > 0 && Number.isFinite(stretchWeight)) {
+      // Only where a chord of the same word follows: stretching elsewhere spares nothing.
+      const word = wordOf.get(prev);
+      const sameWordChordAfter = infos.some((info) => info.anchor != null && info.anchor > prev && wordOf.get(info.anchor) === word);
+      if (sameWordChordAfter) for (const segment of lp.convex(`s${prev}`, 0, stretchWeight * kind, scale)) terms.push([segment, -1]);
+    }
+    lp.constraint(terms, { equal: items[prev].width });
+  });
+
+  infos.forEach((info, order) => {
+    const { index } = info;
+    const item = items[index];
+    lp.variable(c(index));
+
+    // In order, never overlapping.
+    if (order > 0) {
+      const prev = chords[order - 1];
+      lp.constraint(
+        [
+          [c(index), 1],
+          [c(prev), -1],
+        ],
+        { min: items[prev].width }
+      );
+    }
+
+    // c + anchorOffset - target = right - left, both split into "letter still
+    // under the chord" and the steep remainder.
+    const anchorOffset = item.anchorOffset ?? 0;
+    const terms: Array<[string, number]> = [[c(index), 1]];
+    let constant = -anchorOffset;
+    if (info.anchor != null) {
+      terms.push([p(info.anchor), -1]);
+      constant += item.targetOffset ?? 0;
+    } else if (lastLyric != null) {
+      terms.push([p(lastLyric), -1]);
+      constant += items[lastLyric].width;
+    } else constant += item.pos - left;
+    const right = [
+      ...lp.bounded(`ri${index}`, costs.rightInside, anchorOffset - (item.coverStart ?? 0)),
+      ...lp.convex(`ro${index}`, costs.rightOutside, costs.outsideGrowth, scale),
+    ];
+    const leftward = [
+      ...lp.bounded(`li${index}`, costs.leftInside, item.width - anchorOffset),
+      ...lp.convex(`lo${index}`, costs.leftOutside, 2 * costs.outsideGrowth, scale),
+    ];
+    for (const segment of right) terms.push([segment, -1]);
+    for (const segment of leftward) terms.push([segment, 1]);
+    lp.constraint(terms, { equal: constant });
+
+    // Reaching over a neighbouring word's letters.
+    if (info.rightWord != null) {
+      const overhang = lp.variable(`or${index}`, costs.overhang);
+      lp.constraint(
+        [
+          [overhang, 1],
+          [c(index), -1],
+          [p(wordFirst[info.rightWord]), 1],
+        ],
+        { min: item.width }
+      );
+    }
+    if (info.leftWord != null) {
+      const last = wordLast[info.leftWord];
+      const overhang = lp.variable(`ol${index}`, costs.overhang);
+      lp.constraint(
+        [
+          [overhang, 1],
+          [c(index), 1],
+          [p(last), -1],
+        ],
+        { min: items[last].width }
+      );
+    }
+  });
+
+  const result = solve({ direction: "minimize", objective: "_obj", variables: lp.variables, constraints: lp.constraints });
+  if (debug_lp_solver) console.log(lp, result);
+  if (result.status !== "optimal") {
+    console.log("Unfeasable placement model");
+    return false;
+  }
+  const values = new Map(result.variables);
+  for (const index of lyrics) items[index].pos = left + (values.get(p(index)) ?? 0);
+  for (const index of chords) items[index].pos = left + (values.get(c(index)) ?? 0);
+  return true;
 }

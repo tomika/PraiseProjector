@@ -85,6 +85,17 @@
   box-sizing: content-box;
 }
 
+/* A display-only hyphen centred in a gap that chords opened inside a word. */
+.chp-dom-hyphen {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: visible;
+  text-align: center;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+}
+
 .chp-dom-chord {
   display: inline-flex;
   align-items: center;

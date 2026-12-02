@@ -2016,6 +2016,22 @@ export class DomSongRenderer {
       node.style.lineHeight = `${plan.display.lyricsLineHeight}px`;
       lyricsLayer.appendChild(node);
     }
+    // Hyphens in the gaps that wide chords opened inside words. Not lyric text:
+    // no source attributes, so hit testing and selection never see them.
+    for (const hyphen of rowLayout.hyphens) {
+      const node = this.doc.createElement("span");
+      node.className = "chp-dom-hyphen";
+      node.style.font = occurrence.style.font;
+      if (occurrence.style.color) node.style.color = occurrence.style.color;
+      if (this.input.differential && hyphen.change !== "equal") node.classList.add(`chp-dom-diff-${hyphen.change}`);
+      node.textContent = "-";
+      node.style.left = `${hyphen.x}px`;
+      node.style.width = `${hyphen.width}px`;
+      node.style.top = `${rowLayout.lyricsY}px`;
+      node.style.height = `${plan.display.lyricsLineHeight}px`;
+      node.style.lineHeight = `${plan.display.lyricsLineHeight}px`;
+      lyricsLayer.appendChild(node);
+    }
     row.appendChild(lyricsLayer);
     parent.appendChild(row);
   }

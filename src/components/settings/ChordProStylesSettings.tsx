@@ -4,8 +4,14 @@ import {
   ChordProDirectiveStyle,
   ChordProDisplayProperties,
   ChordProThemeStyles,
+  DEFAULT_CHORD_ALIGN,
+  DEFAULT_WORD_STRETCH,
   MAX_TAG_LYRICS_GAP,
+  MAX_CHORD_ALIGN,
+  MAX_WORD_STRETCH,
   clampTagLyricsGap,
+  clampChordAlign,
+  clampWordStretch,
   cloneDirectiveStyles,
   cloneDisplayProperties,
   createDefaultChordProStylesSettings,
@@ -78,7 +84,7 @@ D F G Am
 {end_of_grid}
 {start_of_verse: Verse}
 [D]Tag preview [A]and regular 
-[Bm]chords are [G]visible
+[Bm]chords are [G]vi[A7sus4]si[D/F#]ble
 {end_of_verse}
 {comment:Preview updates immediately}
 {start_of_chorus: Chorus}
@@ -335,6 +341,29 @@ const SliderField: React.FC<{
         <span className="chordpro-styles-slider-value">{Math.round(clamped * 100) / 100}</span>
       </div>
       <SafeSlider className="form-range" min={min} max={max} step={step} value={clamped} onChange={(e) => onChange(Number(e.target.value))} />
+    </label>
+  );
+};
+
+/** A preference slider: captions at both ends instead of a number. */
+const PreferenceSliderField: React.FC<{
+  label: string;
+  title?: string;
+  value: number;
+  max: number;
+  minCaption: string;
+  maxCaption: string;
+  onChange: (next: number) => void;
+}> = ({ label, title, value, max, minCaption, maxCaption, onChange }) => {
+  const clamped = Number.isFinite(value) ? Math.max(0, Math.min(max, value)) : 0;
+  return (
+    <label className="form-label chordpro-styles-field" title={title}>
+      <span>{label}</span>
+      <SafeSlider className="form-range" min={0} max={max} step={1} value={clamped} onChange={(e) => onChange(Number(e.target.value))} />
+      <div className="chordpro-styles-slider-captions">
+        <span>{minCaption}</span>
+        <span>{maxCaption}</span>
+      </div>
     </label>
   );
 };
@@ -600,6 +629,12 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
       dark.display.lyricsLineHeight = defaultDisplay.lyricsLineHeight;
       light.display.chordLyricSep = defaultDisplay.chordLyricSep;
       dark.display.chordLyricSep = defaultDisplay.chordLyricSep;
+      light.display.wordStretch = defaultDisplay.wordStretch;
+      dark.display.wordStretch = defaultDisplay.wordStretch;
+      light.display.chordAlign = defaultDisplay.chordAlign;
+      dark.display.chordAlign = defaultDisplay.chordAlign;
+      light.display.avoidWordOverhang = defaultDisplay.avoidWordOverhang;
+      dark.display.avoidWordOverhang = defaultDisplay.avoidWordOverhang;
 
       const directiveDefaults = fallback.directives;
       for (const directiveKey of directiveKeys) {
@@ -638,6 +673,9 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
         theme.display.lyricsLineHeight = defaultDisplay.lyricsLineHeight;
         theme.display.chordLyricSep = defaultDisplay.chordLyricSep;
         theme.display.chordBorder = defaultDisplay.chordBorder;
+        theme.display.wordStretch = defaultDisplay.wordStretch;
+        theme.display.chordAlign = defaultDisplay.chordAlign;
+        theme.display.avoidWordOverhang = defaultDisplay.avoidWordOverhang;
       }
     });
   };
@@ -947,6 +985,42 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
     />
   );
 
+  const wordStretchField = (
+    <PreferenceSliderField
+      label={t("ChordProStylesWordStretch")}
+      title={t("ChordProStylesWordStretchHelp")}
+      value={selectedThemeStyles.display.wordStretch ?? DEFAULT_WORD_STRETCH}
+      max={MAX_WORD_STRETCH}
+      minCaption={t("ChordProStylesWordStretchNever")}
+      maxCaption={t("ChordProStylesWordStretchAlways")}
+      onChange={(value) => updateDisplayCommon("wordStretch", clampWordStretch(value))}
+    />
+  );
+
+  const avoidWordOverhangField = (
+    <label className="form-check chordpro-styles-field" title={t("ChordProStylesAvoidWordOverhangHelp")}>
+      <input
+        type="checkbox"
+        className="form-check-input"
+        checked={selectedThemeStyles.display.avoidWordOverhang ?? false}
+        onChange={(e) => updateDisplayCommon("avoidWordOverhang", e.target.checked)}
+      />
+      <span className="form-check-label">{t("ChordProStylesAvoidWordOverhang")}</span>
+    </label>
+  );
+
+  const chordAlignField = (
+    <PreferenceSliderField
+      label={t("ChordProStylesChordAlign")}
+      title={t("ChordProStylesChordAlignHelp")}
+      value={selectedThemeStyles.display.chordAlign ?? DEFAULT_CHORD_ALIGN}
+      max={MAX_CHORD_ALIGN}
+      minCaption={t("ChordProStylesChordAlignLeft")}
+      maxCaption={t("ChordProStylesChordAlignCentre")}
+      onChange={(value) => updateDisplayCommon("chordAlign", clampChordAlign(value))}
+    />
+  );
+
   return (
     <div ref={rootRef} className="chordpro-styles-settings general-settings-root">
       <div className="chordpro-styles-main">
@@ -1117,6 +1191,9 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
                       </select>
                     </label>
                     {tagLyricsGapField}
+                    {chordAlignField}
+                    {wordStretchField}
+                    {avoidWordOverhangField}
                     <SliderField
                       label={t("ChordProStylesHorizontalMargin")}
                       value={selectedThemeStyles.display.horizontalMargin}
@@ -1269,6 +1346,9 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
                       onChange={(value) => updateDisplayCommon("chordLyricSep", value)}
                     />
                     {tagLyricsGapField}
+                    {chordAlignField}
+                    {wordStretchField}
+                    {avoidWordOverhangField}
                     <SliderField
                       label={t("ChordProStylesChordBorder")}
                       value={selectedThemeStyles.display.chordBorder}

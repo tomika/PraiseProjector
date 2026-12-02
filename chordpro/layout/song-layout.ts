@@ -3,7 +3,8 @@ import type { DisplayOccurrence, DisplayPlan } from "../render/display-plan";
 import { CHORDFORMAT_NOCHORDS } from "../render/chord-visual";
 import type { TextMeasurer, MeasurementRequest } from "../render/text-measurer";
 import { breakLine } from "./line-break";
-import { layoutRow, type RowCaretStop, type RowGlyphRequest } from "./row-layout";
+import { DEFAULT_WORD_STRETCH, MAX_CHORD_ALIGN } from "../chordpro_styles";
+import { layoutRow, wordStretchWeight, type RowCaretStop, type RowGlyphRequest } from "./row-layout";
 import { segmentVisualUnits } from "./text-units";
 import { buildWordSources, computeWordMetrics, isWhitespaceText, type WordSource } from "./word-metrics";
 
@@ -68,12 +69,29 @@ export interface LayoutChord {
   readonly change: "equal" | "added" | "removed" | "moved";
 }
 
+/**
+ * A gap the chord placement opened inside a word (after a vowel). Display only:
+ * the hyphen drawn centred in it is not lyric text, so it has no source offsets
+ * and no caret stop.
+ */
+export interface LayoutHyphen {
+  /** Left edge of the gap (the right edge of the preceding glyph). */
+  readonly x: number;
+  readonly width: number;
+  /** Shared differential state of the glyphs on both sides, "equal" otherwise. */
+  readonly change: LayoutLyricRun["change"];
+}
+
+/** A word gap gets a hyphen once it is this many hyphen widths wide. */
+export const HYPHEN_MIN_GAP = 1.5;
+
 export interface LayoutRow {
   readonly id: string;
   readonly width: number;
   readonly height: number;
   readonly lyricsY: number;
   readonly lyricRuns: readonly LayoutLyricRun[];
+  readonly hyphens: readonly LayoutHyphen[];
   readonly chords: readonly LayoutChord[];
   readonly caretStops: readonly RowCaretStop[];
   readonly occupiedBounds: { readonly left: number; readonly right: number };
@@ -163,6 +181,10 @@ function runMeasurementRequests(
   }
 }
 
+const hyphenMeasureId = (occurrence: DisplayOccurrence) => `${occurrence.id}:hyphen`;
+const firstCharacterMeasureId = (chordId: string) => `${chordId}:first`;
+const WORD_LETTER = /[\p{L}\p{N}]/u;
+
 function measurementRequests(plan: DisplayPlan): MeasurementRequest[] {
   const requests: MeasurementRequest[] = [];
   for (const meta of plan.meta) requests.push({ id: `${meta.id}:text`, text: meta.text, role: "lyric", font: meta.font });
@@ -175,7 +197,9 @@ function measurementRequests(plan: DisplayPlan): MeasurementRequest[] {
           role: "lyric",
           font: occurrence.style.font,
         });
-      for (const chord of occurrence.chords)
+      // Only chords open gaps inside words.
+      if (occurrence.chords.length) requests.push({ id: hyphenMeasureId(occurrence), text: "-", role: "lyric", font: occurrence.style.font });
+      for (const chord of occurrence.chords) {
         chord.visual.tokens.forEach((token, index) =>
           requests.push({
             id: `${chord.id}:token:${index}`,
@@ -187,6 +211,20 @@ function measurementRequests(plan: DisplayPlan): MeasurementRequest[] {
             key: plan.key,
           })
         );
+        // The chord's first character, which the chord alignment can centre above its letter.
+        const first = chord.visual.tokens[0];
+        const firstCharacter = first ? segmentVisualUnits(first.text)[0]?.text : undefined;
+        if (first && firstCharacter && (plan.display.chordAlign ?? 0) > 0)
+          requests.push({
+            id: firstCharacterMeasureId(chord.id),
+            text: firstCharacter,
+            role: first.role,
+            font: plan.display.chordFont,
+            chordFormat: plan.chordFormat,
+            noteSystemCode: plan.noteSystemCode,
+            key: plan.key,
+          });
+      }
     } else if (occurrence.kind === "grid") {
       runMeasurementRequests(requests, plan, occurrence, occurrence.style.font, plan.display.chordFont);
     } else if (occurrence.kind === "comment") {
@@ -228,12 +266,16 @@ function layoutLyrics(
   measure: number
 ): { readonly pending: boolean; readonly rows: readonly LayoutRow[] } {
   const chordWidths = new Map<string, number>();
+  const alignPoints = new Map<string, number>();
   for (const chord of occurrence.chords) {
     let width = 2 * plan.display.chordBorder;
     chord.visual.tokens.forEach((token, tokenIndex) => {
       width += token.gapBefore + (measured.get(`${chord.id}:token:${tokenIndex}`)?.width ?? 0);
     });
     chordWidths.set(chord.id, width);
+    const first = chord.visual.tokens[0];
+    const firstWidth = measured.get(firstCharacterMeasureId(chord.id))?.width;
+    if (first && firstWidth != null) alignPoints.set(chord.id, plan.display.chordBorder + first.gapBefore + firstWidth / 2);
   }
 
   const sources = buildWordSources(
@@ -247,6 +289,7 @@ function layoutLyrics(
     occurrence.textUnits
   );
   const words = sources.map((source) => ({ source, metrics: computeWordMetrics(source) }));
+  const stretchWeight = wordStretchWeight(plan.display.wordStretch ?? DEFAULT_WORD_STRETCH);
   const broken = breakLine(words, measure);
   if (broken.pending) return { pending: true, rows: [] };
 
@@ -254,8 +297,10 @@ function layoutLyrics(
     const rowWords = span.lastWord < span.firstWord ? [] : sources.slice(span.firstWord, span.lastWord + 1);
     const glyphs: RowGlyphRequest<GlyphIdentity>[] = [];
     let naturalWordStart = occurrence.style.indent;
+    const wordOfUnit = new Map<string, number>();
 
-    for (const word of rowWords) {
+    for (const [wordIndex, word] of rowWords.entries()) {
+      for (const unit of word.units) wordOfUnit.set(unit.id, wordIndex);
       const pending: Array<{ readonly naturalOffset: number; readonly chordOrder: number; readonly glyph: RowGlyphRequest<GlyphIdentity> }> = [];
       let unitOffset = 0;
       word.units.forEach((unit, unitOrder) => {
@@ -295,6 +340,7 @@ function layoutLyrics(
             naturalPos: naturalWordStart + naturalOffset,
             sourceStart: bound.sourceOffset,
             sourceEnd: bound.sourceOffset,
+            alignPoint: alignPoints.get(bound.id),
           },
         });
       });
@@ -310,6 +356,10 @@ function layoutLyrics(
       overlayRevMoveCost: options.overlayRevMoveCost,
       overlayFwdMoveCost: options.overlayFwdMoveCost,
       moveChordsOnly: options.moveChordsOnly,
+      stretchWeight,
+      scale: plan.display.lyricsLineHeight,
+      chordAlign: (plan.display.chordAlign ?? 0) / MAX_CHORD_ALIGN,
+      avoidWordOverhang: plan.display.avoidWordOverhang ?? false,
     });
     const rowChordIds = new Set(rowWords.flatMap((word) => word.chords.map((chord) => chord.id)));
     const hasChords = rowChordIds.size > 0;
@@ -354,6 +404,20 @@ function layoutLyrics(
       }
     }
 
+    const hyphens: LayoutHyphen[] = [];
+    const hyphenWidth = measured.get(hyphenMeasureId(occurrence))?.width ?? 0;
+    if (hasChords && hyphenWidth > 0)
+      for (let i = 1; i < lyricRuns.length; ++i) {
+        const prev = lyricRuns[i - 1];
+        const next = lyricRuns[i];
+        const gap = next.x - (prev.x + prev.width);
+        if (gap < HYPHEN_MIN_GAP * hyphenWidth) continue;
+        const word = wordOfUnit.get(prev.id);
+        if (word == null || word !== wordOfUnit.get(next.id)) continue;
+        if (!WORD_LETTER.test(prev.text) || !WORD_LETTER.test(next.text)) continue;
+        hyphens.push({ x: prev.x + prev.width, width: gap, change: prev.change === next.change ? prev.change : "equal" });
+      }
+
     let rowRight = result.occupiedBounds.right;
     const lastWord = rowWords[rowWords.length - 1] as WordSource<string, string> | undefined;
     const hasVisibleLyric = lastWord?.units.some((unit) => !isWhitespaceText(unit.text));
@@ -369,6 +433,7 @@ function layoutLyrics(
       height,
       lyricsY: chordBandHeight,
       lyricRuns,
+      hyphens,
       chords,
       caretStops: result.caretStops,
       occupiedBounds: result.occupiedBounds,

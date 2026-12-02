@@ -276,6 +276,14 @@
   color: var(--pp-text-muted);
 }
 
+.chordpro-styles-slider-captions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--pp-text-muted);
+}
+
 .chordpro-styles-color-picker {
   width: 100%;
   min-height: 2.1rem;
