@@ -13,6 +13,8 @@ import { differentialCoordinateToSource, differentialTextUnits } from "./render/
 export type ChordSystemCode = NoteSystemCode;
 
 const systems = new Map<ChordSystemCode, ChordSystem>();
+const rxChordProDirective = /^[ \t]*{[ \t]*([^ \t:]+)[ \t]*:?[ \t]*(.*)[ \t]*}[ \t\u23ce]*$/;
+const rxSourceComment = /^[ \t]*#.*$/;
 
 export function getChordSystem(systeCode: ChordSystemCode) {
   let system = systems.get(systeCode);
@@ -509,6 +511,16 @@ export class ChordProLine {
     return this.lyricsData.toString();
   }
 
+  get isBlank(): boolean {
+    return (
+      !(this instanceof ChordProAbc) &&
+      !this.lyrics.trim() &&
+      !this.chords.length &&
+      !this.comments.toString() &&
+      Array.from(this.styles.keys()).every((name) => name.startsWith("start_of_") || (this.isComment && name === this.getCommentDirective()))
+    );
+  }
+
   getCommentType() {
     return this.commentDirectiveType || (this.commentDirectiveType == null ? undefined : "normal");
   }
@@ -524,6 +536,19 @@ export class ChordProLine {
 
   setLyrics(s: string | DifferentialText) {
     this.lyricsData = typeof s === "string" ? new DifferentialText(s) : s;
+  }
+
+  setTextWithChords(text: string) {
+    let lyrics = "";
+    let offset = 0;
+    this.chords = [];
+    for (const match of text.matchAll(/\[(.*?)\]/g)) {
+      lyrics += text.slice(offset, match.index);
+      if (match[1]) this.chords.push(new ChordProChord(this, match[1], lyrics.length));
+      offset = match.index + match[0].length;
+    }
+    this.setLyrics(lyrics + text.slice(offset));
+    this.text = text;
   }
 
   getTagInfo(differential = false) {
@@ -640,16 +665,83 @@ export class ChordProLine {
     }
   }
 
-  combineWithNext(backward?: boolean) {
-    const i = this.getLineIndex();
-    if (i >= 0 && i + 1 < this.doc.lines.length) {
-      const n = this.doc.lines[i + 1];
-      this.doc.lines.splice(i + 1, 1);
-      if (backward && !n.styles.empty) this.styles = n.styles.clone();
-      else if (this.styles.empty) this.styles = n.styles.clone();
-      this.append(n);
-      this.genText();
+  canJoinWith(next: ChordProLine, acrossSections = false) {
+    const joiningComment = acrossSections && (this.isComment || next.isComment);
+    if (this instanceof ChordProAbc || next instanceof ChordProAbc || (!joiningComment && next.comments.toString())) return false;
+    if (!acrossSections) {
+      if (
+        next.startsSection ||
+        this.isGrid !== next.isGrid ||
+        this.getCommentType() !== next.getCommentType() ||
+        this.getSectionInfo() !== next.getSectionInfo()
+      )
+        return false;
+      for (const name of this.styles.keys()) {
+        if (name.startsWith("start_of_") && !next.styles.has(name)) return false;
+      }
     }
+    for (const name of next.styles.keys()) {
+      if (name.startsWith("start_of_")) {
+        if (!acrossSections && (!this.styles.has(name) || this.styles.get(name) !== next.styles.get(name))) return false;
+      } else if (!joiningComment && (!next.isComment || name !== next.getCommentDirective())) return false;
+    }
+    return true;
+  }
+
+  combineWithNext(acrossSections = false) {
+    const next = this.getNextLine();
+    if (!next || !this.canJoinWith(next, acrossSections)) return;
+    if (this.isComment || next.isComment) this.comments.append(next.comments);
+    if (this.isComment !== next.isComment || (!this.isComment && this.isGrid !== next.isGrid)) {
+      const useNextSection = !next.isGrid && (this.isGrid || this.isComment);
+      if (this.isComment) {
+        for (const name of next.styles.keys()) if (!name.startsWith("start_of_")) this.styles.set(name, next.styles.get(name));
+      }
+      this.convertToLyrics();
+      next.convertToLyrics();
+      if (useNextSection) {
+        // Keep the lyric row in the section of the text that was already lyrics.
+        for (const name of this.styles.keys()) if (name.startsWith("start_of_")) this.styles.delete(name);
+        for (const name of next.styles.keys()) if (name.startsWith("start_of_")) this.styles.set(name, next.styles.get(name));
+        this.startsSection = next.startsSection;
+        next.startsSection = undefined;
+      }
+      this.styles.delete("start_of_grid");
+      if (this.startsSection === "start_of_grid") this.startsSection = undefined;
+    }
+
+    const column = this.lyrics.length;
+    this.doc.removeLines(this.getLineIndex() + 1, 1);
+    this.append(next);
+    this.genText();
+    return column;
+  }
+
+  private convertToLyrics() {
+    if (this.isComment) {
+      this.styles.delete(this.getCommentDirective());
+      this.setCommentDirectiveType(undefined);
+      this.setTextWithChords(this.lyrics);
+    } else if (this.isGrid) this.convertGridChords();
+  }
+
+  private convertGridChords() {
+    let lyrics = "";
+    let removedLength = 0;
+    const chords = this.chords.map((chord) => ({ chord, sourcePosition: chord.pos }));
+    this.doc.system.findAllChords(this.lyrics, (chord, prefix, suffix) => {
+      lyrics += prefix;
+      const position = lyrics.length;
+      for (const existing of this.chords) {
+        if (existing.pos > position) existing.pos -= Math.min(existing.pos - position, chord.length);
+      }
+      chords.push({ chord: new ChordProChord(this, chord, position), sourcePosition: position + removedLength });
+      removedLength += chord.length;
+      lyrics += suffix;
+    });
+    if (!removedLength) return;
+    this.setLyrics(lyrics);
+    this.chords = chords.sort((a, b) => a.sourcePosition - b.sourcePosition).map(({ chord }) => chord);
   }
 
   splitAt(pos: number) {
@@ -1448,6 +1540,26 @@ export class ChordProDocument {
     this.sectionInfoMap = null;
   }
 
+  removeLines(start: number, count: number) {
+    if (count <= 0) return;
+    const nextIndex = start + count;
+    const next = this.lines[nextIndex];
+    if (next && !next.startsSection) {
+      // The first surviving line of an explicitly opened section still opens it.
+      const section = next.getSectionInfo();
+      for (let i = nextIndex - 1; i >= start; --i) {
+        const line = this.lines[i];
+        if (line.getSectionInfo() !== section) break;
+        if (line.startsSection) {
+          next.startsSection = line.startsSection;
+          break;
+        }
+      }
+    }
+    this.lines.splice(start, count);
+    this.invalidateCache();
+  }
+
   get key() {
     return (this.metaData.get("key", true) ?? "").trim();
   }
@@ -1575,7 +1687,7 @@ export class ChordProDocument {
     let comment_directive_type: string | undefined;
     for (let current = true; ; current = false) {
       const actual = simple ? line : line.toString(current);
-      match = /^[ \t]*{[ \t]*([^ \t:]+)[ \t]*:?[ \t]*(.*)[ \t]*}[ \t\u23ce]*$/.exec(actual);
+      match = rxChordProDirective.exec(actual);
       if (match) {
         let name = match[1];
         const value = match.length > 2 ? match[2] || "" : "";
@@ -1624,7 +1736,7 @@ export class ChordProDocument {
           context.pending_abc.push(line);
           return null;
         }
-        match = /^[ \t]*#.*$/.exec(actual);
+        match = rxSourceComment.exec(actual);
         if (match) {
           context.comments.append(new DifferentialText(match[0] + "\n", current));
           processed = true;
@@ -1641,19 +1753,8 @@ export class ChordProDocument {
       line_obj.setCommentDirectiveType(comment_directive_type as ChordProCommentType);
       line_obj.setLyrics(simple ? context.format.get(line_obj.getCommentDirective()) : context.format.differential(line_obj.getCommentDirective()));
       line_obj.genText();
-    } else if (simple) {
-      const rx = /(.*?)\[(.*?)\]/g;
-      let pos = 0;
-      while ((match = rx.exec(line))) {
-        const text = match[1];
-        if (text) line_obj.lyricsData.append(text);
-        const chord = match[2];
-        if (chord) line_obj.chords.push(new ChordProChord(line_obj, chord, line_obj.lyrics.length));
-        pos = rx.lastIndex;
-      }
-      if (pos < line.length) line_obj.lyricsData.append(line.substring(pos));
-      line_obj.text = line;
-    } else {
+    } else if (simple) line_obj.setTextWithChords(line);
+    else {
       const parseChordLine = (input: string) => {
         const chords: { text: string; pos: number }[] = [];
         let lyrics = "";
@@ -1775,7 +1876,7 @@ export class ChordProDocument {
     return this.lines.length > 0 || !this.metaData.empty;
   }
 
-  generateDocument() {
+  generateDocument(includeEmptyComments = false) {
     const context = new Map<string, string>();
 
     let strlist: string[] = [];
@@ -1814,9 +1915,13 @@ export class ChordProDocument {
       });
       text += strlist.sort().join("");
       if (line_obj.isComment) {
-        if (line_obj.text) text += format_directive(line_obj.getCommentDirective(), line_obj.text);
+        if (line_obj.text || includeEmptyComments) text += format_directive(line_obj.getCommentDirective(), line_obj.text);
       } else if (line_obj instanceof ChordProAbc) text += line_obj.getAbc(true, false) + "\n";
-      else text += line_obj.text + "\n";
+      else {
+        // An empty chord marker keeps directive-like lyric text literal on reload.
+        if (rxChordProDirective.test(line_obj.text) || rxSourceComment.test(line_obj.text)) text += "[]";
+        text += line_obj.text + "\n";
+      }
     }
 
     strlist = [];

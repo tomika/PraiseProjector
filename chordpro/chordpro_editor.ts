@@ -2463,9 +2463,9 @@ export class ChordProEditor extends ChordDrawer {
 
     if (this.actionTarget) {
       if (this.actionTarget instanceof ChordProLine) target = this.actionTarget.getLineIndex();
-      else if (this.actionTarget instanceof ChordProChordHitBox) {
-        const line_obj = this.actionTarget.chord.line;
-        target = { line: line_obj.getLineIndex(), chord: line_obj.chords.indexOf(this.actionTarget.chord) };
+      else if (this.actionTarget instanceof ChordProChord || this.actionTarget instanceof ChordProChordHitBox) {
+        const chord = this.actionTarget instanceof ChordProChord ? this.actionTarget : this.actionTarget.chord;
+        target = { line: chord.line.getLineIndex(), chord: chord.line.chords.indexOf(chord) };
       }
     }
 
@@ -2479,8 +2479,10 @@ export class ChordProEditor extends ChordDrawer {
       }
     }
 
+    const data = this.chordPro?.generateDocument(true).replace(/\n$/, "") ?? "";
+    const marks = this.marks;
     return {
-      data: this.chordProCode,
+      data: marks ? data + "\n# notes: " + marks : data,
       cursorTarget: target || 0,
       cursorPos: this.cursorPos || 0,
     };
@@ -2501,8 +2503,8 @@ export class ChordProEditor extends ChordDrawer {
       const target = state.cursorTarget;
 
       this.clearActionState();
-      this.invalidateDisplaySequence();
       this.chordPro = new ChordProDocument(this.system, state.data);
+      this.completeDocumentMutation();
       this.cursorPos = state.cursorPos;
 
       if (typeof target === "string") {
@@ -2586,7 +2588,7 @@ export class ChordProEditor extends ChordDrawer {
     this.moveChord(chord, offset);
   }
 
-  eraseSelection(pos?: number | ChordProSelection) {
+  eraseSelection() {
     if (!this.chordPro) return;
 
     if (
@@ -2594,56 +2596,65 @@ export class ChordProEditor extends ChordDrawer {
       this.selectionEnd instanceof ChordProSelection &&
       this.comparePositions(this.selectionStart, this.selectionEnd)
     ) {
+      const { lines } = this.chordPro;
+      const start = this.selectionStart;
+      const end = this.selectionEnd;
+      const first = lines[start.line];
+      const last = lines[end.line];
+      let column = start.col;
+      let target = first;
+      if (last && end.line === start.line + 1 && start.col === first.lyrics.length && end.col === 0) {
+        // deleteLineBreak saves the undo state only when it really joins the lines.
+        this.deleteLineBreak(first, last);
+        this.selectionStart = this.selectionEnd = null;
+        return true;
+      }
       this.saveState();
-      if (this.selectionStart.line + 1 < this.selectionEnd.line) {
-        const start = this.selectionStart.line + 1,
-          count = this.selectionEnd.line - start;
-        this.chordPro.lines.splice(start, count);
-        if (pos instanceof ChordProSelection) pos.line -= Math.max(0, this.selectionEnd.line - pos.line);
-        this.selectionEnd.line -= count;
-      }
-
-      if (this.selectionStart.line < this.selectionEnd.line) {
-        const l1 = this.chordPro.lines[this.selectionEnd.line];
-        let i = 0;
-        while (i < l1.chords.length && l1.chords[i].pos < this.selectionEnd.col) ++i;
-        if (i > 0) l1.chords.splice(0, i);
-        l1.deleteString(0, this.selectionEnd.col);
-
-        if (pos instanceof ChordProSelection && pos.line === this.selectionEnd.line) pos.col -= Math.max(0, this.selectionEnd.col - pos.col);
-        const l2 = this.chordPro.lines[this.selectionStart.line];
-        i = l2.chords.length;
-        while (--i >= 0 && l2.chords[i].pos >= this.selectionStart.col);
-        if (l2.chords.length > i) l2.chords.splice(i, l2.chords.length - i);
-        l2.deleteString(this.selectionStart.col, l2.lyrics.length - this.selectionStart.col);
-
-        if (pos instanceof ChordProSelection && pos.line === this.selectionStart.line && pos.col > this.selectionStart.col)
-          pos.col = this.selectionStart.col;
-        l2.combineWithNext();
-        this.changeActionTarget(l2);
+      if (start.line === end.line) {
+        first.deleteString(start.col, end.col - start.col);
       } else {
-        const line_obj = this.chordPro.lines[this.selectionStart.line],
-          count = this.selectionEnd.col - this.selectionStart.col;
-        line_obj.deleteString(this.selectionStart.col, count);
-        if (pos instanceof ChordProSelection && pos.line === this.selectionStart.line) pos.col -= Math.max(0, this.selectionEnd.col - pos.col);
-        this.changeActionTarget(line_obj);
+        const keepFirst = start.col > 0;
+        let removeFrom = start.line;
+        if (keepFirst) {
+          if (start.col < first.lyrics.length) {
+            first.chords = first.chords.filter((chord) => chord.pos < start.col);
+            first.deleteString(start.col, first.lyrics.length - start.col);
+          }
+          ++removeFrom;
+        }
+
+        let removeTo = end.line;
+        if (last && end.col > 0) {
+          last.chords = last.chords.filter((chord) => chord.pos >= end.col);
+          last.deleteString(0, end.col);
+          if (!last.lyrics && !last.chords.length) ++removeTo;
+        }
+        this.chordPro.removeLines(removeFrom, removeTo - removeFrom);
+
+        if (keepFirst) {
+          if (last && removeTo === end.line) {
+            if (last.isBlank) this.chordPro.removeLines(removeFrom, 1);
+            else first.combineWithNext();
+          }
+        } else {
+          if (lines.length === 0) lines.push(new ChordProLine(this.chordPro));
+          target = lines[removeFrom] ?? lines[removeFrom - 1];
+          column = lines[removeFrom] ? 0 : target.lyrics.length;
+        }
+        this.completeDocumentMutation();
       }
 
-      if (this.chordPro.lines.length === 0) this.chordPro.lines.push(new ChordProLine(this.chordPro));
-      this.cursorPos = this.selectionStart.col;
+      this.changeActionTarget(target);
+      this.cursorPos = column;
       this.selectionStart = null;
       this.selectionEnd = null;
-
-      for (const line_obj of this.chordPro.lines) line_obj.genText();
-
       return true;
     }
 
-    if (typeof this.selectionStart === "number" && typeof this.selectionEnd === "number") {
+    if (typeof this.selectionStart === "number" && typeof this.selectionEnd === "number" && this.selectionStart !== this.selectionEnd) {
       let text = "";
 
       if (this.actionTarget instanceof ChordProChord) text = this.actionTarget.text;
-      else if (this.actionTarget instanceof ChordProLineHitBox) text = this.actionTarget.target.lyrics;
       else if (this.actionTarget instanceof ChordProTagHitBox) text = this.actionTarget.target.styles.get(this.actionTarget.parameter);
       else return false;
 
@@ -3386,6 +3397,57 @@ export class ChordProEditor extends ChordDrawer {
     return ch;
   }
 
+  private deleteAtLyricCaret(line: ChordProLine, column: number, backward: boolean) {
+    if (line instanceof ChordProAbc) return false;
+    if (backward ? column > 0 : column < line.lyrics.length) {
+      this.saveState();
+      this.cursorPos = backward ? column - 1 : column;
+      line.deleteString(this.cursorPos, 1);
+      return true;
+    }
+
+    const left = backward ? line.getPrevLine() : line;
+    const right = backward ? line : line.getNextLine();
+    if (left && right && this.deleteLineBreak(left, right)) return true;
+
+    // At a document edge an empty comment or grid still needs to be removable.
+    if (!line.isBlank || (!line.isComment && !line.isGrid)) return false;
+    const other = backward ? line.getNextLine() : line.getPrevLine();
+    if (other && (backward ? this.deleteLineBreak(line, other) : this.deleteLineBreak(other, line))) return true;
+
+    this.saveState();
+    const index = line.getLineIndex();
+    line.doc.removeLines(index, 1);
+    const replacement = new ChordProLine(line.doc);
+    line.doc.lines.splice(index, 0, replacement);
+    this.changeActionTarget(replacement);
+    this.cursorPos = 0;
+    this.completeDocumentMutation();
+    return true;
+  }
+
+  private deleteLineBreak(left: ChordProLine, right: ChordProLine) {
+    const blankLeft = left.isBlank && !(right instanceof ChordProAbc);
+    const blankRight = right.isBlank && !(left instanceof ChordProAbc);
+    if (!blankLeft && !blankRight && !left.canJoinWith(right, true)) return false;
+
+    this.saveState();
+    if (blankLeft && (!blankRight || left.isComment || left.isGrid || (!right.isComment && !right.isGrid))) {
+      left.doc.removeLines(left.getLineIndex(), 1);
+      this.changeActionTarget(right);
+      this.cursorPos = 0;
+    } else if (blankRight) {
+      right.doc.removeLines(right.getLineIndex(), 1);
+      this.changeActionTarget(left);
+      this.cursorPos = left.lyrics.length;
+    } else {
+      this.cursorPos = left.combineWithNext(true) ?? left.lyrics.length;
+      this.changeActionTarget(left);
+    }
+    this.completeDocumentMutation();
+    return true;
+  }
+
   handleLyricsKeyDown(e: KeyboardEvent) {
     if (!this.chordPro || !(this.actionTarget instanceof ChordProLine) || this.cursorPos === null) return false;
 
@@ -3443,64 +3505,43 @@ export class ChordProEditor extends ChordDrawer {
         }
         e.preventDefault();
         return false;
-      case "ENTER":
-        if (!this.eraseSelection(startPos)) this.saveState();
-        this.changeActionTarget(line_obj.splitAt(this.cursorPos));
-        this.cursorPos = 0;
-        drawForCaret();
+      case "ENTER": {
+        const erased = this.eraseSelection();
+        if (this.actionTarget instanceof ChordProLine && !(this.actionTarget instanceof ChordProAbc)) {
+          if (!erased) this.saveState();
+          this.changeActionTarget(this.actionTarget.splitAt(this.cursorPos));
+          this.cursorPos = 0;
+          this.completeDocumentMutation();
+          drawForCaret();
+        } else if (erased) drawForCaret();
         modify_selection = false;
         break;
+      }
       case "BACKSPACE":
-        if (this.eraseSelection(startPos)) drawForCaret();
-        else if (this.cursorPos === 0) {
-          prevLine = line_obj.getPrevLine();
-          if (prevLine) {
-            this.saveState();
-            this.cursorPos = prevLine.lyrics.length;
-            prevLine.combineWithNext();
-            this.changeActionTarget(prevLine);
-            drawForCaret();
-          }
-        } else {
-          this.saveState();
-          line_obj.deleteString(--this.cursorPos, 1);
-          drawForCaret();
-        }
-        modify_selection = false;
-        break;
       case "DELETE":
-        if (this.eraseSelection(startPos)) drawForCaret();
-        else if (this.cursorPos >= line_obj.lyrics.length) {
-          nextLine = line_obj.getNextLine();
-          if (nextLine) {
-            this.saveState();
-            line_obj.combineWithNext();
-            drawForCaret();
-          }
-        } else {
-          this.saveState();
-          line_obj.deleteString(this.cursorPos, 1);
-          drawForCaret();
-        }
+        if (this.eraseSelection() || this.deleteAtLyricCaret(line_obj, this.cursorPos, code_string === "BACKSPACE")) drawForCaret();
         modify_selection = false;
         break;
       case "UP":
-        for (const ch of line_obj.chords)
-          if (this.cursorPos === ch.pos) {
-            this.changeActionTarget(ch);
-            this.cursorPos = 0;
-            drawForCaret();
-            modify_selection = false;
-            this.dragData = null;
-            break;
-          }
+        if (!e.shiftKey)
+          for (const ch of line_obj.chords)
+            if (this.cursorPos === ch.pos) {
+              this.changeActionTarget(ch);
+              this.cursorPos = 0;
+              drawForCaret();
+              modify_selection = false;
+              this.dragData = null;
+              break;
+            }
         if (this.actionTarget instanceof ChordProChord) break;
         prevLine = line_obj.getPrevLine();
         if (prevLine) {
           this.changeActionTarget(prevLine);
           this.cursorPos = Math.min(prevLine.lyrics.length, this.cursorPos);
           line_obj = prevLine;
-        } else if (this.selectionStart === null && this.selectionEnd === null) {
+        } else if (e.shiftKey) {
+          this.cursorPos = 0;
+        } else {
           this.clearActionState();
           if (!this.selectMetaData("", -1)) {
             this.changeActionTarget(this.chordPro.lines[0]);
@@ -3508,9 +3549,6 @@ export class ChordProEditor extends ChordDrawer {
           }
           drawForCaret();
           modify_selection = false;
-        } else if (this.selectionStart instanceof ChordProSelection && this.cursorPos > 0) {
-          this.cursorPos = 0;
-          modify_selection = true;
         }
         break;
       case "DOWN":
@@ -3519,10 +3557,8 @@ export class ChordProEditor extends ChordDrawer {
           this.changeActionTarget(nextLine);
           this.cursorPos = Math.min(nextLine.lyrics.length, this.cursorPos);
           line_obj = nextLine;
-        } else if (this.selectionStart instanceof ChordProSelection && this.cursorPos < line_obj.lyrics.length) {
-          this.cursorPos = line_obj.lyrics.length;
-          modify_selection = true;
-        } else modify_selection = false;
+        } else if (e.shiftKey) this.cursorPos = line_obj.lyrics.length;
+        else modify_selection = false;
         break;
       case "LEFT":
         if (this.cursorPos <= 0) {
@@ -3530,6 +3566,7 @@ export class ChordProEditor extends ChordDrawer {
           if (prevLine) {
             this.changeActionTarget(prevLine);
             this.cursorPos = prevLine.lyrics.length;
+            line_obj = prevLine;
           } else modify_selection = false;
         } else
           do --this.cursorPos;
@@ -3544,6 +3581,7 @@ export class ChordProEditor extends ChordDrawer {
           if (nextLine) {
             this.changeActionTarget(nextLine);
             this.cursorPos = 0;
+            line_obj = nextLine;
           } else modify_selection = false;
         }
         break;
@@ -3586,8 +3624,11 @@ export class ChordProEditor extends ChordDrawer {
 
     if ((e.ctrlKey || e.metaKey) && code_string === "DELETE") {
       this.saveState();
-      chord.line.removeChord(chord);
-      chord.line.genText();
+      const { line, pos } = chord;
+      line.removeChord(chord);
+      this.changeActionTarget(line);
+      this.cursorPos = Math.min(pos, line.lyrics.length);
+      this.selectionStart = this.selectionEnd = null;
       this.draw();
       return true;
     }
@@ -3601,17 +3642,28 @@ export class ChordProEditor extends ChordDrawer {
         this.changeActionTarget(chord.line);
         break;
       case "BACKSPACE":
-        if (this.cursorPos === 0 && this.selectionStart === null && this.selectionEnd === null) this.moveChord(chord, -1);
-        else if ((startPos === null || !this.eraseSelection(startPos)) && this.cursorPos !== null && this.cursorPos > 0) {
-          this.saveState();
-          chord.deleteString(--this.cursorPos, 1);
+        if (!this.eraseSelection()) {
+          if (this.cursorPos === 0) {
+            const previousChord = chord.line.chords[chord.line.chords.indexOf(chord) - 1];
+            if (chord.pos > (previousChord ? previousChord.pos + 1 : 0)) {
+              this.saveState();
+              this.moveChord(chord, -1);
+            }
+          } else if (this.cursorPos !== null) {
+            this.saveState();
+            chord.deleteString(--this.cursorPos, 1);
+          }
         }
+        modify_selection = false;
+        this.draw();
         break;
       case "DELETE":
-        if ((startPos === null || !this.eraseSelection(startPos)) && this.cursorPos !== null && this.cursorPos < chord.text.length) {
+        if (!this.eraseSelection() && this.cursorPos !== null && this.cursorPos < chord.text.length) {
           this.saveState();
           chord.deleteString(this.cursorPos, 1);
         }
+        modify_selection = false;
+        this.draw();
         break;
       case "UP": {
         const l = chord.line.getPrevLine();
@@ -3715,17 +3767,21 @@ export class ChordProEditor extends ChordDrawer {
         break;
       }
       case "BACKSPACE":
-        if ((startPos === null || !this.eraseSelection(startPos)) && this.cursorPos !== null && this.cursorPos > 0) {
+        if (!this.eraseSelection() && this.cursorPos !== null && this.cursorPos > 0) {
           this.saveState();
           --this.cursorPos;
           this.setTagName(this.actionTarget.target, name, value.substr(0, this.cursorPos) + value.substr(this.cursorPos + 1));
         }
+        modify_selection = false;
+        this.draw();
         break;
       case "DELETE":
-        if ((startPos === null || !this.eraseSelection(startPos)) && this.cursorPos !== null && this.cursorPos < value.length) {
+        if (!this.eraseSelection() && this.cursorPos !== null && this.cursorPos < value.length) {
           this.saveState();
           this.setTagName(this.actionTarget.target, name, value.substr(0, this.cursorPos) + value.substr(this.cursorPos + 1));
         }
+        modify_selection = false;
+        this.draw();
         break;
       case "LEFT":
         if (this.cursorPos !== null && this.cursorPos > 0)
@@ -3876,7 +3932,6 @@ export class ChordProEditor extends ChordDrawer {
           this.draw();
           break;
         case "X":
-          this.saveState();
           this.copySelected();
           this.eraseSelection();
           this.draw();
@@ -3954,7 +4009,7 @@ export class ChordProEditor extends ChordDrawer {
       line_obj.styles.set(name, value);
       line_obj.genText();
       const lo = line_obj.getNextLine();
-      if (!lo || !lo.styles.has(name)) break;
+      if (!lo || lo.startsSection === name || !lo.styles.has(name)) break;
       line_obj = lo;
     }
     for (const lo of this.chordPro.lines) lo.invalidateCache();
@@ -3962,12 +4017,15 @@ export class ChordProEditor extends ChordDrawer {
 
   selectAll() {
     if (!this.chordPro) return;
-    if (this.actionTarget instanceof ChordProLine) {
+    if (this.actionTarget instanceof ChordProLine && this.chordPro.lines.length) {
       this.selectionStart = new ChordProSelection(0, 0);
-      this.selectionEnd = new ChordProSelection(this.chordPro.lines.length, this.chordPro.lines[this.chordPro.lines.length - 1].text.length);
+      this.selectionEnd = new ChordProSelection(this.chordPro.lines.length, 0);
     } else if (this.actionTarget instanceof ChordProChord) {
       this.selectionStart = 0;
       this.selectionEnd = this.actionTarget.text.length;
+    } else if (this.actionTarget instanceof ChordProTagHitBox) {
+      this.selectionStart = 0;
+      this.selectionEnd = this.actionTarget.target.styles.get(this.actionTarget.parameter).length;
     }
   }
 
@@ -4142,7 +4200,7 @@ export class ChordProEditor extends ChordDrawer {
           const docText = this.getSelectedChordProTextWithDirectives();
           if (docText) return docText;
         }
-        for (let l = this.selectionStart.line; l <= this.selectionEnd.line; ++l) {
+        for (let l = this.selectionStart.line; l <= this.selectionEnd.line && l < this.chordPro.lines.length; ++l) {
           const line_obj = this.chordPro.lines[l];
           if (this.selectionStart.line < l && l < this.selectionEnd.line) {
             str += mode === "lyrics" ? line_obj.lyrics + "\n" : this.getLineChordProText(line_obj, 0, line_obj.lyrics.length) + "\n";
@@ -4154,8 +4212,9 @@ export class ChordProEditor extends ChordDrawer {
           if (this.selectionEnd.line !== l) str += "\n";
         }
       } else if (typeof this.selectionStart === "number" && typeof this.selectionEnd === "number") {
-        if (this.actionTarget instanceof ChordProChordHitBox)
-          str = this.actionTarget.chord.text.substr(this.selectionStart, this.selectionEnd - this.selectionStart);
+        if (this.actionTarget instanceof ChordProChord) str = this.actionTarget.text.substring(this.selectionStart, this.selectionEnd);
+        else if (this.actionTarget instanceof ChordProTagHitBox)
+          str = this.actionTarget.target.styles.get(this.actionTarget.parameter).substring(this.selectionStart, this.selectionEnd);
       }
     }
     return str;
@@ -4170,7 +4229,7 @@ export class ChordProEditor extends ChordDrawer {
 
     const startLine = Math.max(0, Math.min(this.selectionStart.line, lineCount - 1));
     let endLine = Math.max(0, Math.min(this.selectionEnd.line, lineCount - 1));
-    if (this.selectionEnd.col === 0 && this.selectionEnd.line > this.selectionStart.line) {
+    if (this.selectionEnd.col === 0 && this.selectionEnd.line > this.selectionStart.line && this.selectionEnd.line < lineCount) {
       endLine = Math.max(startLine, endLine - 1);
     }
 
@@ -4378,7 +4437,6 @@ export class ChordProEditor extends ChordDrawer {
         this.localize("Cut"),
         `${ctrlCmd}+X`,
         () => {
-          this.saveState();
           this.copySelected();
           this.eraseSelection();
           this.draw();

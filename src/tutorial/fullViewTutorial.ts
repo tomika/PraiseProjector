@@ -648,9 +648,9 @@ export const fullViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='full-editor-tab-wysiwyg']",
             tx(
               "Dal szerkesztő",
-              "A vizuális nézetben a dalszöveg és az akkordok a kész megjelenéshez hasonló formában szerkeszthetők.",
+              "A vizuális nézetben a dalszöveg és az akkordok a kész megjelenéshez hasonló formában szerkeszthetők. A sor elején a Backspace az előző sorral, a sor végén a Delete a következő sorral fűzi össze a dalszöveget, szakaszhatáron is. Az egyesített sor az első sor szakaszába kerül. Ha a második szakasznak van további sora, a szakasz a következő sorával kezdődik. Ha a két sor között üres sor van, először az törlődik.",
               "Song editor",
-              "Edit lyrics and chords in a visual layout that resembles the finished song."
+              "Edit lyrics and chords in a visual layout that resembles the finished song. Backspace at the start of a line joins it to the previous line, and Delete at the end joins it to the next line, including across section boundaries. The joined line belongs to the first line's section. If the second section has more lines, it starts at its next line. If there is a blank line between the two lines, the first press removes it."
             ),
             { helpIcons: ["fa fa-music"] }
           ),
@@ -683,9 +683,9 @@ export const fullViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='full-editor-grid']",
             tx(
               "Akkordrács",
-              "A kijelölt sorokat csak hangszeres akkordmenetként jelöli.",
+              "A kijelölt sorokat csak hangszeres akkordmenetként jelöli. Ha Backspace-szel vagy Delete-tel egy akkordrácssort dalszövegsorhoz fűzöl, a rácssor akkordjai az egyesített sorban szerkeszthető akkordokká alakulnak. A többi rácssor megmarad a rácsban.",
               "Chord grid",
-              "Mark the selected lines as an instrumental chord grid."
+              "Mark the selected lines as an instrumental chord grid. If you join a grid row to a lyric line with Backspace or Delete, the grid chords become editable chords in the joined line. The other grid rows stay in the grid."
             ),
             { helpIcons: [IconType.GRID] }
           ),
@@ -694,9 +694,9 @@ export const fullViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='full-editor-comment']",
             tx(
               "Megjegyzés",
-              "A kijelölt, akkordot nem tartalmazó sorokat megjegyzéssé alakítja, illetve visszaalakítja normál dalszöveggé. Akkordos kijelölésnél a gomb le van tiltva. A szakaszok közé írt, szakaszt megnevező megjegyzés (például „Refrén 2x”) annak ismétlését jelzi: olvasási módban a szakasz első sora jelenik meg „...” végződéssel, szürke címkével. Egy másik szakaszon belül ez nem számít instrukciónak, ezért piros hullámvonal jelöli.",
+              "A kijelölt, akkordot nem tartalmazó sorokat megjegyzéssé alakítja, illetve visszaalakítja normál dalszöveggé. Akkordos kijelölésnél a gomb le van tiltva. Üres megjegyzéssort a Backspace vagy a Delete töröl. Ha a két billentyű valamelyikével törlöd a megjegyzés és egy dalszövegsor közti sortörést, a megjegyzés szövege az egyesített dalszövegsor része lesz. A szakaszok közé írt, szakaszt megnevező megjegyzés (például „Refrén 2x”) annak ismétlését jelzi: olvasási módban a szakasz első sora jelenik meg „...” végződéssel, szürke címkével. Egy másik szakaszon belül ez nem számít instrukciónak, ezért piros hullámvonal jelöli.",
               "Comment",
-              "Toggle selected chord-free lines between comments and normal lyrics. The button is disabled when the selection contains chords. A comment naming a section between sections (for example “Chorus 2x”) repeats it: read mode shows that section's first line ending in “...” under a grey label. Inside another section it is not an instruction, so a red wavy line marks it."
+              "Toggle selected chord-free lines between comments and normal lyrics. The button is disabled when the selection contains chords. Backspace or Delete removes an empty comment line. Deleting the line break between a comment and a lyric line makes the comment text part of the joined lyric line. A comment naming a section between sections (for example “Chorus 2x”) repeats it: read mode shows that section's first line ending in “...” under a grey label. Inside another section it is not an instruction, so a red wavy line marks it."
             ),
             { helpIcons: [IconType.COMMENT] }
           ),
