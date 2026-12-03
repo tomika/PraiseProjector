@@ -492,7 +492,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
                 <i className={`fa ${isMaximized ? "fa-window-restore" : "fa-window-maximize"}`}></i>
               </button>
             )}
-            <button type="button" className="btn-close" onClick={onClose} aria-label="Close"></button>
+            <button type="button" className="btn-close" onClick={handleCancel} aria-label="Close"></button>
           </div>
         </div>
         <div className="settings-modal-body">
