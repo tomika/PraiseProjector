@@ -40,7 +40,7 @@ const InstructionsEditorForm: React.FC<InstructionsEditorFormProps> = ({ song, i
   return (
     <InstructionsEditor
       variant="desktop"
-      songData={{ text: song.Text, system: (song.System || "G") as ChordSystemCode }}
+      songData={{ text: song.Text, system: (song.System || "G") as ChordSystemCode, language: song.Language }}
       initialInstructions={initialInstructions}
       isDark={isDark}
       localeHandler={(s) => t(s.replace(/ /g, "") as StringKey)}

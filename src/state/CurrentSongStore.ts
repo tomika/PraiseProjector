@@ -143,6 +143,8 @@ export function getCurrentDisplay() {
 export function updateCurrentDisplay(display: Partial<Display>, options?: { forceEmit?: boolean }) {
   if (!("abcRange" in display) && ("from" in display || "to" in display || (display.songId != null && display.songId !== currentDisplay.songId)))
     display = { ...display, abcRange: undefined };
+  // Another song's language must not carry over to a song that names none.
+  if (!("language" in display) && display.songId != null && display.songId !== currentDisplay.songId) display = { ...display, language: undefined };
   currentDisplay = { ...currentDisplay, ...display };
   if (options?.forceEmit) {
     for (const listener of displayListeners.keys()) {

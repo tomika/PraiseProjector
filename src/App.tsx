@@ -1508,6 +1508,7 @@ const AppContent: React.FC = () => {
               songId: song.Id,
               song: song.Text,
               system: song.System,
+              language: song.Language,
               from: data.from ?? 0,
               to: data.to ?? 0,
               section: -1,

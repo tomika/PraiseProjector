@@ -11,6 +11,7 @@ import {
   normalizeChordProStyles,
 } from "./chordpro_styles";
 import { getKeyCodeString } from "./keycodes";
+import { subscribeHyphenation } from "../common/hyphenation/syllables";
 import { ChordSelector } from "./chord_selector";
 import { Instrument, playChord } from "./midi";
 import { parseTransitionInstruction } from "./transition-instruction";
@@ -589,6 +590,8 @@ export interface ChordProEditorOptions {
    * client view switches it at runtime with `setCommentDisplay`.
    */
   readonly commentDisplay?: CommentDisplayMode;
+  /** The song's language (`common/song-language.ts`): where its words may be split into syllables. */
+  readonly language?: string;
 }
 
 /**
@@ -949,6 +952,14 @@ export class ChordProEditor extends ChordDrawer {
     this.invalidateDisplaySemantics();
     this.draw();
   };
+  /** An installed or removed hyphenation module changes where words may split. */
+  private handleHyphenationChanged = () => {
+    if (this.disposed) return;
+    this.invalidateDisplaySemantics();
+    this.draw();
+  };
+  private hyphenationUnsubscribe: (() => void) | null = null;
+  private songLanguage: string | undefined;
   private readonly rxStartsWithChord: RegExp;
 
   private midiPlayer?: MidiPlaybackState;
@@ -985,6 +996,8 @@ export class ChordProEditor extends ChordDrawer {
   ) {
     super(system, chordSelector, !editable);
     window.addEventListener("pp-settings-changed", this.handleScoreDefaultsChanged);
+    this.hyphenationUnsubscribe = subscribeHyphenation(this.handleHyphenationChanged);
+    this.songLanguage = options?.language || undefined;
     this.printSurface = !!this.parent_div.closest(".print-editor-area");
     this.viewportAlignedTitle = !!options?.viewportAlignedTitle && !this.printSurface;
     this.commentDisplay = options?.commentDisplay ?? "SHOW";
@@ -1185,6 +1198,15 @@ export class ChordProEditor extends ChordDrawer {
 
   installTooltipHandler(handler: (key: string) => string | undefined) {
     this.tooltipHandler = handler;
+  }
+
+  /** The song's language, which decides where its words may be split into syllables. */
+  setSongLanguage(language: string | undefined, draw = true) {
+    const next = language || undefined;
+    if (next === this.songLanguage) return;
+    this.songLanguage = next;
+    this.invalidateDisplaySemantics();
+    if (draw) this.draw();
   }
 
   setAbcLocale(locale: "en" | "hu") {
@@ -1461,6 +1483,8 @@ export class ChordProEditor extends ChordDrawer {
     if (this.disposed) return;
     this.disposed = true;
     window.removeEventListener("pp-settings-changed", this.handleScoreDefaultsChanged);
+    this.hyphenationUnsubscribe?.();
+    this.hyphenationUnsubscribe = null;
     this.instructionsCoordinatorCleanup?.();
     this.instructionsCoordinatorCleanup = null;
     this.instructionsPaneCleanup?.();
@@ -1913,6 +1937,7 @@ export class ChordProEditor extends ChordDrawer {
       chordStrip: this.createDomChordStripInput(),
       keyAnalysis: this.displayKeyAnalysis(),
       localize: (key) => this.localize(key),
+      language: this.songLanguage,
       overlayRevMoveCost: Settings.current.chordRevMoveCost,
       overlayFwdMoveCost: Settings.current.chordFwdMoveCost,
       moveChordsOnly: Settings.current.moveChordsOnly,
@@ -6135,6 +6160,7 @@ export class ChordProEditor extends ChordDrawer {
       diagrams: null,
       keyAnalysis: this.displayKeyAnalysis(),
       localize: (key) => this.localize(key),
+      language: this.songLanguage,
       overlayRevMoveCost: Settings.current.chordRevMoveCost,
       overlayFwdMoveCost: Settings.current.chordFwdMoveCost,
       moveChordsOnly: Settings.current.moveChordsOnly,

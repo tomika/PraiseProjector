@@ -382,6 +382,10 @@ function bindEditor(editorDiv: HTMLDivElement) {
       const instance = getBoundEditor();
       if (instance) instance.installTooltipHandler(handler);
     },
+    /** The song's language: where its words may be split into syllables. */
+    setSongLanguage: (language: string | undefined, draw = true) => {
+      getBoundEditor()?.setSongLanguage(language, draw);
+    },
     setAbcLocale: (locale: "en" | "hu") => {
       currentAbcLocale = locale;
       const instance = getBoundEditor();

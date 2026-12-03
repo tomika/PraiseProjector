@@ -175,6 +175,8 @@ export interface DisplayPlan {
   /** Present only for an instructed projection. */
   readonly sectionGroups?: readonly number[];
   readonly sectionLabels?: readonly string[];
+  /** The song's language (`common/song-language.ts`): where its words may be split into syllables. */
+  readonly language?: string;
 }
 
 interface IndexedChord {
@@ -742,6 +744,7 @@ export interface BuildDisplayPlanOptions {
   readonly sequence?: DisplaySequence;
   readonly keyAnalysis?: DocumentKeyAnalysis;
   readonly localize?: (key: string) => string;
+  readonly language?: string;
 }
 
 function safeNumber(value: unknown) {
@@ -1101,5 +1104,6 @@ export function buildDisplayPlan(options: BuildDisplayPlanOptions): DisplayPlan 
     instructionsPane: options.instructionsPane ?? null,
     sectionGroups: sequence.groups,
     sectionLabels: sequence.labels,
+    ...(options.language ? { language: options.language } : {}),
   };
 }

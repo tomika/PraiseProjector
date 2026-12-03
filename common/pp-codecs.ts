@@ -289,6 +289,8 @@ export const displayCodec = uniType(
     sectionRepeatCounts: t.array(sectionRepeatCountCodec),
     chordProStylesRev: t.string,
     chordProStyles: t.UnknownRecord,
+    /** The song's language: where the client may split its words into syllables. */
+    language: t.string,
   }
 );
 

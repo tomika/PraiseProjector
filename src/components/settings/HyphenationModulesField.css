@@ -1,0 +1,113 @@
+/* Installed hyphenation modules: one line of chips plus the Add button. */
+.hyphenation-modules-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.hyphenation-modules-none {
+  font-size: 0.85rem;
+  color: var(--pp-text-muted);
+}
+
+.hyphenation-module-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.1rem 0.2rem 0.1rem 0.45rem;
+  border: 1px solid var(--pp-border-color);
+  border-radius: 1rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.hyphenation-module-variant {
+  font-size: 0.75rem;
+  color: var(--pp-text-muted);
+}
+
+.hyphenation-module-remove {
+  border: none;
+  background: none;
+  padding: 0 0.3rem;
+  line-height: 1;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* The download dialog, portaled above the settings dialog. */
+.hyphenation-dialog-backdrop.modal-backdrop.show {
+  background-color: rgba(0, 0, 0, 0.5) !important;
+  opacity: 1 !important;
+  z-index: 1060;
+}
+
+.hyphenation-dialog-backdrop .modal {
+  z-index: 1061;
+}
+
+.hyphenation-dialog {
+  max-width: 40rem;
+}
+
+.hyphenation-dialog-notice {
+  font-size: 0.85rem;
+  color: var(--pp-text-muted);
+}
+
+.hyphenation-dialog-list {
+  margin-top: 0.5rem;
+  /* Fixed height: the dialog must not jump while the filter narrows the list. */
+  height: min(50vh, 22rem);
+  overflow-y: auto;
+  border: 1px solid var(--pp-border-color);
+  border-radius: 0.375rem;
+}
+
+/* One module per line: name, size · licence · authors (cut off), action. */
+.hyphenation-dialog-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.88rem;
+}
+
+.hyphenation-dialog-row + .hyphenation-dialog-row {
+  border-top: 1px solid var(--pp-border-color);
+}
+
+.hyphenation-dialog-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: none;
+  white-space: nowrap;
+}
+
+.hyphenation-dialog-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+  color: var(--pp-text-muted);
+}
+
+.hyphenation-dialog-installed {
+  flex: none;
+  font-size: 0.82rem;
+  color: var(--pp-text-muted);
+}
+
+.hyphenation-dialog-row .btn {
+  flex: none;
+}
+
+.hyphenation-dialog-empty {
+  padding: 0.6rem;
+  font-size: 0.85rem;
+  color: var(--pp-text-muted);
+}

@@ -20,6 +20,7 @@ import { reportUnsavedChanges } from "../../services/unsavedChangesReport";
 import { setMidiSoundfontUrl } from "../../../chordpro/midi";
 import { WebAppUpdateActivityBar } from "../../components/WebAppUpdateActivityBar";
 import { getHardwareInputRuntime } from "../../hardware-input/hardwareInputRuntime";
+import { startHyphenationModules } from "../../services/hyphenation/hyphenationModules";
 
 function readLaunchConfigFromUrl(): Pick<
   ClientConfig,
@@ -84,6 +85,7 @@ export async function mountClientView(rootEl: HTMLElement, config: ClientConfig 
   const runtime = getHardwareInputRuntime();
   runtime.start();
   runtime.setActiveView("client-view");
+  startHyphenationModules();
 
   createRoot(rootEl).render(
     <LocalizationProvider>

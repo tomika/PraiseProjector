@@ -188,6 +188,7 @@ type ChordProAPIBound = {
   installLocaleHandler: (handler: (s: string) => string) => void;
   installTooltipHandler: (handler: (key: string) => string | undefined) => void;
   setAbcLocale: (locale: Language) => void;
+  setSongLanguage: (language: string | undefined, draw?: boolean) => void;
   darkMode: (dark: boolean) => void;
   refreshDisplayProps: () => void;
   setStyles: (styles: Settings["chordProStyles"] | null, draw?: boolean) => void;
@@ -409,6 +410,13 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
 
     if (controlledEditModeChanged) {
       this.applyControlledEditMode(this.props.editMode!);
+    }
+
+    // The song's language decides where its words split; the Song object may change it in place.
+    const songLanguage = this.props.song?.Language;
+    if (songLanguage !== this.appliedSongLanguage) {
+      this.appliedSongLanguage = songLanguage;
+      this.getBoundChordProAPI()?.setSongLanguage?.(songLanguage);
     }
 
     // Check if hideChordsInReadonlyEditor setting changed
@@ -794,7 +802,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
 
   private loadNeighborPage(which: "prev" | "next", host: HTMLDivElement | null, song: Song | null) {
     if (!host) return;
-    const key = song ? `${song.Id} ${song.Text}` : null;
+    const key = song ? `${song.Id} ${song.Language} ${song.Text}` : null;
     const loadedKey = which === "prev" ? this.loadedPrevKey : this.loadedNextKey;
     if (key === loadedKey) return;
     if (which === "prev") this.loadedPrevKey = key;
@@ -806,7 +814,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
       api.load("", false, undefined, undefined, undefined, this.editorOptions);
       return;
     }
-    api.load(song.Text, false, undefined, undefined, undefined, this.editorOptions);
+    api.load(song.Text, false, undefined, undefined, undefined, { ...this.editorOptions, language: song.Language });
     const shouldHideChords = this.props.settings?.hideChordsInReadonlyEditor ?? false;
     api.setDisplay(true, true, false, false, "Am", "Full", 1.0, shouldHideChords);
     api.setStyles?.(this.props.settings?.chordProStyles ?? null);
@@ -901,9 +909,11 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     this.skipNextWysiwygSync = false;
   };
 
+  private appliedSongLanguage: string | undefined = undefined;
+
   /** The full view's song surface; the client view has its own options. */
   private get editorOptions(): ChordProEditorOptions {
-    return { viewportAlignedTitle: true, commentDisplay: this.props.commentDisplay ?? "PREVIEW" };
+    return { viewportAlignedTitle: true, commentDisplay: this.props.commentDisplay ?? "PREVIEW", language: this.props.song?.Language };
   }
 
   private getEditorEventHandlers(): ChordProEditorEventHandlers {

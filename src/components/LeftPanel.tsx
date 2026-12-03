@@ -300,6 +300,7 @@ const LeftPanel = forwardRef<LeftPanelMethods, LeftPanelProps>(
           songId: song.Id,
           song: song.Text,
           system: song.System,
+          language: song.Language,
           from: 0,
           to: 0,
           transpose: item.transpose ?? 0,

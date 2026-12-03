@@ -157,7 +157,9 @@ export function InstructionsEditor({
       false, // drawing not suppressed
       undefined, // no reference chp
       undefined, // no touch routing
-      false // no parent scroll correction
+      false, // no parent scroll correction
+      undefined, // no event handlers
+      { language: songData.language }
     );
     editor.darkMode(isDark);
     if (localeHandlerRef.current) editor.installLocaleHandler(localeHandlerRef.current);
@@ -179,6 +181,11 @@ export function InstructionsEditor({
     // intentionally (initial load value; live updates handled by other effects).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [songData?.text, songData?.system]);
+
+  // A language change alone moves the syllable breaks; no need to re-create the editor.
+  useEffect(() => {
+    editorRef.current?.setSongLanguage(songData?.language);
+  }, [songData?.language]);
 
   useEffect(() => {
     editorRef.current?.darkMode(isDark);

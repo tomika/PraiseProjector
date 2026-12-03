@@ -532,6 +532,7 @@ export function createDisplayApi(core: RestCore): DisplayApi {
         songId: request.songId,
         song: data.text,
         system: data.system,
+        language: data.language,
         from: request.from ?? 0,
         to: request.to ?? 0,
         section: request.section,

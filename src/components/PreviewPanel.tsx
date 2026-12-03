@@ -1053,6 +1053,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
           sectionRepeatCounts: options && "sectionRepeatCounts" in options ? options.sectionRepeatCounts : sectionRepeatCounts,
           song: projectionSourceRef.current?.songId === song.Id ? projectionSourceRef.current.text : song.Text,
           system: song.System,
+          language: song.Language,
         };
         if (selectedPlaylistItem?.transpose) updateData.transpose = selectedPlaylistItem.transpose;
         if (selectedPlaylistItem?.capo) updateData.capo = selectedPlaylistItem.capo;

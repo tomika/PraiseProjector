@@ -31,7 +31,11 @@ export function InstructionsEditorDialog() {
       // Syncing already-projected song text (external store data) into local
       // state when the dialog opens — a legitimate external-system sync.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSongData({ text: state.display.song, system: state.display.system });
+      setSongData({
+        text: state.display.song,
+        system: state.display.system,
+        ...(state.display.language ? { language: state.display.language } : {}),
+      });
       setLoading(false);
       setError(null);
       return () => {
@@ -62,7 +66,7 @@ export function InstructionsEditorDialog() {
     return () => {
       active = false;
     };
-  }, [state.display.song, state.display.system, state.display.songId, store]);
+  }, [state.display.song, state.display.system, state.display.language, state.display.songId, store]);
 
   return (
     <InstructionsEditor

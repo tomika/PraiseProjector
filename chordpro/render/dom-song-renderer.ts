@@ -37,6 +37,7 @@ import {
   type SongGeometryIndex,
 } from "./dom-interaction";
 import { DomTextMeasurer } from "./dom-text-measurer";
+import { hyphenationRevision } from "../../common/hyphenation/syllables";
 
 export type InvalidationCategory = "structure" | "metrics" | "layout" | "decoration" | "interaction";
 
@@ -406,6 +407,8 @@ export interface DomSongRendererInput extends SemanticRevisions {
   readonly chordStrip?: DomChordStripInput | null;
   readonly keyAnalysis?: DocumentKeyAnalysis;
   readonly localize?: (key: string) => string;
+  /** The song's language: where its words may be split into syllables. */
+  readonly language?: string;
   readonly overlayRevMoveCost: number;
   readonly overlayFwdMoveCost: number;
   readonly moveChordsOnly?: boolean;
@@ -486,7 +489,7 @@ function fitAbcSvgBounds(node: HTMLElement) {
 }
 
 function revisionsKey(input: DomSongRendererInput) {
-  return `${input.documentRevision}:${input.displayRevision}:${input.styleRevision}`;
+  return `${input.documentRevision}:${input.displayRevision}:${input.styleRevision}:${input.language ?? ""}:${hyphenationRevision()}`;
 }
 
 /** A run of contiguous same-styled glyphs emitted as ONE `.chp-dom-run` span. */
@@ -934,6 +937,7 @@ export class DomSongRenderer {
       sequence: input.sequence ?? undefined,
       keyAnalysis: input.keyAnalysis,
       localize: input.localize,
+      language: input.language,
     });
     const plan = this.applyInstructionCollapse(fullPlan);
 
@@ -2018,19 +2022,29 @@ export class DomSongRenderer {
     }
     // Hyphens in the gaps that wide chords opened inside words. Not lyric text:
     // no source attributes, so hit testing and selection never see them.
+    // A split long digraph's doubled letter sits at the gap's left edge, the hyphen in the rest.
     for (const hyphen of rowLayout.hyphens) {
-      const node = this.doc.createElement("span");
-      node.className = "chp-dom-hyphen";
-      node.style.font = occurrence.style.font;
-      if (occurrence.style.color) node.style.color = occurrence.style.color;
-      if (this.input.differential && hyphen.change !== "equal") node.classList.add(`chp-dom-diff-${hyphen.change}`);
-      node.textContent = "-";
-      node.style.left = `${hyphen.x}px`;
-      node.style.width = `${hyphen.width}px`;
-      node.style.top = `${rowLayout.lyricsY}px`;
-      node.style.height = `${plan.display.lyricsLineHeight}px`;
-      node.style.lineHeight = `${plan.display.lyricsLineHeight}px`;
-      lyricsLayer.appendChild(node);
+      const insertWidth = hyphen.insert?.width ?? 0;
+      const parts = hyphen.insert
+        ? [
+            { text: hyphen.insert.text, x: hyphen.x, width: insertWidth, className: "chp-dom-hyphen chp-dom-hyphen-insert" },
+            { text: "-", x: hyphen.x + insertWidth, width: hyphen.width - insertWidth, className: "chp-dom-hyphen" },
+          ]
+        : [{ text: "-", x: hyphen.x, width: hyphen.width, className: "chp-dom-hyphen" }];
+      for (const part of parts) {
+        const node = this.doc.createElement("span");
+        node.className = part.className;
+        node.style.font = occurrence.style.font;
+        if (occurrence.style.color) node.style.color = occurrence.style.color;
+        if (this.input.differential && hyphen.change !== "equal") node.classList.add(`chp-dom-diff-${hyphen.change}`);
+        node.textContent = part.text;
+        node.style.left = `${part.x}px`;
+        node.style.width = `${part.width}px`;
+        node.style.top = `${rowLayout.lyricsY}px`;
+        node.style.height = `${plan.display.lyricsLineHeight}px`;
+        node.style.lineHeight = `${plan.display.lyricsLineHeight}px`;
+        lyricsLayer.appendChild(node);
+      }
     }
     row.appendChild(lyricsLayer);
     parent.appendChild(row);

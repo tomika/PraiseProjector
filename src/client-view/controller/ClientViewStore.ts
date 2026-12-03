@@ -1378,6 +1378,7 @@ export class ClientViewStore {
         songId: entry.songId,
         song: data.text,
         system: data.system,
+        language: data.language,
         from: 0,
         to: 0,
         section: -1,

@@ -23,6 +23,7 @@ import { useMessageBox } from "../../contexts/MessageBoxContext";
 import { useTheme } from "../../contexts/ThemeContext";
 import ChordProEditor from "../ChordProEditor/ChordProEditor";
 import SafeSlider from "../SafeSlider";
+import { HyphenationModulesField } from "./HyphenationModulesField";
 import "./ChordProStylesSettings.css";
 
 interface ChordProStylesSettingsProps {
@@ -1193,6 +1194,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
                     {tagLyricsGapField}
                     {chordAlignField}
                     {wordStretchField}
+                    <HyphenationModulesField />
                     {avoidWordOverhangField}
                     <SliderField
                       label={t("ChordProStylesHorizontalMargin")}
@@ -1348,6 +1350,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
                     {tagLyricsGapField}
                     {chordAlignField}
                     {wordStretchField}
+                    <HyphenationModulesField />
                     {avoidWordOverhangField}
                     <SliderField
                       label={t("ChordProStylesChordBorder")}

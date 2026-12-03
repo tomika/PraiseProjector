@@ -18,6 +18,7 @@
  */
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { subscribeHyphenation } from "../../../common/hyphenation/syllables";
 import { createPortal } from "react-dom";
 import {
   useClientPerformancePreferences,
@@ -495,11 +496,12 @@ function renderSong(
   sizingMode: ZoomSizingMode,
   commentDisplay: CommentDisplayMode,
   instructions: NeighbourInstructions,
+  language: string | undefined,
   fitViewport?: HTMLElement | null
 ): void {
   // suppressDraw: apply settings + transpose before the first paint; fitAndZoom()
   // below issues the single draw. Keeps preloaded neighbour pages flash-free too.
-  api.load(text, false, undefined, undefined, true, CLIENT_VIEW_EDITOR_OPTIONS);
+  api.load(text, false, undefined, undefined, true, { ...CLIENT_VIEW_EDITOR_OPTIONS, language });
   api.setStyles(chordProStyles, false);
   api.setCommentDisplay(commentDisplay, false);
   const maxText = settings.maxText;
@@ -1188,8 +1190,12 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       scheduleFit();
     });
     observer.observe(pane);
+    // A hyphenation module arriving after the first fit re-lays out the song
+    // (other syllable breaks, other line wraps): fit the new layout.
+    const unsubscribeHyphenation = subscribeHyphenation(scheduleFit);
     return () => {
       observer.disconnect();
+      unsubscribeHyphenation();
       cancelAnimationFrame(raf);
       apiRef.current?.dispose();
       apiRef.current = null;
@@ -1259,10 +1265,13 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       // display settings are applied before the first draw — the closing
       // fitAndZoom() below draws once. Without this the editor briefly paints the
       // untransposed song (a one-frame flash on every song switch).
-      api.load(text, false, undefined, undefined, true, CLIENT_VIEW_EDITOR_OPTIONS);
+      api.load(text, false, undefined, undefined, true, { ...CLIENT_VIEW_EDITOR_OPTIONS, language: display.language });
       // A freshly loaded document starts at shift 0.
       appliedTransposeRef.current = 0;
       documentReloaded = true;
+    } else {
+      // The song's language decides where its words split; fitAndZoom() below paints.
+      api.setSongLanguage(display.language, false);
     }
     // load() rebuilds the editor document, so styles must be restored after it.
     // On display-only ticks preserve the layout caches unless the shared style
@@ -1383,6 +1392,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   }, [
     display.capo,
     display.instructions,
+    display.language,
     display.song,
     display.songId,
     display.transpose,
@@ -1459,6 +1469,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
           sizingMode,
           commentDisplay,
           { text: instructions, shown: showInstructions, transitionVisible: (transition) => store.neighbourTransitionVisible(entry, transition) },
+          data.language,
           prevPageRef.current ?? nextPageRef.current ?? swipeRef.current
         );
       } catch {

@@ -109,7 +109,8 @@ export function compareDisplays(display1: Display, display2: Display): boolean {
   );
 }
 
-async function getSHA256Hash(data: string): Promise<string> {
+/** Hex SHA-256 of the UTF-8 bytes of `data`; Web Crypto when available, a software fallback otherwise. */
+export async function getSHA256Hash(data: string): Promise<string> {
   const getUtf8Bytes = (value: string): Uint8Array => {
     if (typeof TextEncoder !== "undefined") {
       return new TextEncoder().encode(value);

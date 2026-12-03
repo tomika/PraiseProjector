@@ -1,4 +1,5 @@
-import { isVowel, simplifyString } from "../../common/stringTools";
+import { isVowel } from "../../common/stringTools";
+import { syllableBreaks } from "../../common/hyphenation/syllables";
 import type { DisplayOccurrence, DisplayPlan } from "../render/display-plan";
 import { CHORDFORMAT_NOCHORDS } from "../render/chord-visual";
 import type { TextMeasurer, MeasurementRequest } from "../render/text-measurer";
@@ -70,9 +71,9 @@ export interface LayoutChord {
 }
 
 /**
- * A gap the chord placement opened inside a word (after a vowel). Display only:
- * the hyphen drawn centred in it is not lyric text, so it has no source offsets
- * and no caret stop.
+ * A gap the chord placement opened inside a word (at a syllable break). Display
+ * only: the hyphen drawn centred in it is not lyric text, so it has no source
+ * offsets and no caret stop.
  */
 export interface LayoutHyphen {
   /** Left edge of the gap (the right edge of the preceding glyph). */
@@ -80,6 +81,11 @@ export interface LayoutHyphen {
   readonly width: number;
   /** Shared differential state of the glyphs on both sides, "equal" otherwise. */
   readonly change: LayoutLyricRun["change"];
+  /**
+   * Display-only letters at the gap's left edge, before the hyphen: the doubled
+   * half of a split long digraph ("as|szony" → "asz-szony").
+   */
+  readonly insert?: { readonly text: string; readonly width: number };
 }
 
 /** A word gap gets a hyphen once it is this many hyphen widths wide. */
@@ -182,8 +188,54 @@ function runMeasurementRequests(
 }
 
 const hyphenMeasureId = (occurrence: DisplayOccurrence) => `${occurrence.id}:hyphen`;
+const insertMeasureId = (occurrence: DisplayOccurrence, insert: string) => `${occurrence.id}:hyphen:${insert}`;
 const firstCharacterMeasureId = (chordId: string) => `${chordId}:first`;
 const WORD_LETTER = /[\p{L}\p{N}]/u;
+
+interface SyllableUnit {
+  /** See `RowGlyphRequest.expandCost`: >0 ends a syllable inside its word. */
+  readonly expandCost: number;
+  /** Display-only letters the syllable gains when its word is split after it. */
+  readonly insert?: string;
+}
+
+const unitKey = (unit: { readonly sourceStart: number; readonly sourceEnd: number }) => `${unit.sourceStart}:${unit.sourceEnd}`;
+
+/**
+ * Where each lyric unit of a line ends a syllable, by `unitKey`. Word
+ * boundaries (spaces, punctuation) are 0. A language with a syllabifier breaks
+ * at its syllable boundaries only; any other language after every vowel.
+ */
+function syllableUnits(
+  language: string | undefined,
+  units: readonly { readonly text: string; readonly sourceStart: number; readonly sourceEnd: number }[]
+) {
+  const result = new Map<string, SyllableUnit>();
+  let index = 0;
+  while (index < units.length) {
+    if (!WORD_LETTER.test(units[index].text)) {
+      result.set(unitKey(units[index]), { expandCost: 0 });
+      ++index;
+      continue;
+    }
+    let end = index;
+    while (end < units.length && WORD_LETTER.test(units[end].text)) ++end;
+    const word = units.slice(index, end);
+    const breaks = syllableBreaks(language, word.map((unit) => unit.text).join(""));
+    if (!breaks) for (const unit of word) result.set(unitKey(unit), { expandCost: isVowel(unit.text) ? 1 : -1 });
+    else {
+      const byOffset = new Map(breaks.map((entry) => [entry.offset, entry] as const));
+      let offset = 0;
+      for (const unit of word) {
+        offset += unit.text.length;
+        const entry = byOffset.get(offset);
+        result.set(unitKey(unit), entry ? { expandCost: 1, ...(entry.insert ? { insert: entry.insert } : {}) } : { expandCost: -1 });
+      }
+    }
+    index = end;
+  }
+  return result;
+}
 
 function measurementRequests(plan: DisplayPlan): MeasurementRequest[] {
   const requests: MeasurementRequest[] = [];
@@ -198,7 +250,13 @@ function measurementRequests(plan: DisplayPlan): MeasurementRequest[] {
           font: occurrence.style.font,
         });
       // Only chords open gaps inside words.
-      if (occurrence.chords.length) requests.push({ id: hyphenMeasureId(occurrence), text: "-", role: "lyric", font: occurrence.style.font });
+      if (occurrence.chords.length) {
+        requests.push({ id: hyphenMeasureId(occurrence), text: "-", role: "lyric", font: occurrence.style.font });
+        const inserts = new Set<string>();
+        for (const unit of syllableUnits(plan.language, occurrence.textUnits).values()) if (unit.insert) inserts.add(unit.insert);
+        for (const insert of inserts)
+          requests.push({ id: insertMeasureId(occurrence, insert), text: insert, role: "lyric", font: occurrence.style.font });
+      }
       for (const chord of occurrence.chords) {
         chord.visual.tokens.forEach((token, index) =>
           requests.push({
@@ -289,6 +347,7 @@ function layoutLyrics(
     occurrence.textUnits
   );
   const words = sources.map((source) => ({ source, metrics: computeWordMetrics(source) }));
+  const syllables = syllableUnits(plan.language, occurrence.textUnits);
   const stretchWeight = wordStretchWeight(plan.display.wordStretch ?? DEFAULT_WORD_STRETCH);
   const broken = breakLine(words, measure);
   if (broken.pending) return { pending: true, rows: [] };
@@ -304,7 +363,7 @@ function layoutLyrics(
       const pending: Array<{ readonly naturalOffset: number; readonly chordOrder: number; readonly glyph: RowGlyphRequest<GlyphIdentity> }> = [];
       let unitOffset = 0;
       word.units.forEach((unit, unitOrder) => {
-        const simple = simplifyString(unit.text);
+        const expandCost = syllables.get(unitKey(unit))?.expandCost ?? (!WORD_LETTER.test(unit.text) ? 0 : isVowel(unit.text) ? 1 : -1);
         pending.push({
           naturalOffset: unitOffset,
           chordOrder: occurrence.chords.length + unitOrder,
@@ -316,7 +375,7 @@ function layoutLyrics(
             naturalPos: naturalWordStart + unitOffset,
             sourceStart: unit.sourceStart,
             sourceEnd: unit.sourceEnd,
-            expandCost: !simple ? 0 : isVowel(unit.text) ? 1 : -1,
+            expandCost,
           },
         });
         unitOffset += unit.width;
@@ -415,7 +474,17 @@ function layoutLyrics(
         const word = wordOfUnit.get(prev.id);
         if (word == null || word !== wordOfUnit.get(next.id)) continue;
         if (!WORD_LETTER.test(prev.text) || !WORD_LETTER.test(next.text)) continue;
-        hyphens.push({ x: prev.x + prev.width, width: gap, change: prev.change === next.change ? prev.change : "equal" });
+        // A split long digraph shows its doubled letter with the hyphen, or no hyphen
+        // at all while the gap is too narrow for both ("as-szony" would be wrong).
+        const insert = syllables.get(unitKey(prev))?.insert;
+        const insertWidth = insert ? (measured.get(insertMeasureId(occurrence, insert))?.width ?? 0) : 0;
+        if (insert && (insertWidth <= 0 || gap < insertWidth + HYPHEN_MIN_GAP * hyphenWidth)) continue;
+        hyphens.push({
+          x: prev.x + prev.width,
+          width: gap,
+          change: prev.change === next.change ? prev.change : "equal",
+          ...(insert ? { insert: { text: insert, width: insertWidth } } : {}),
+        });
       }
 
     let rowRight = result.occupiedBounds.right;

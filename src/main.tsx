@@ -25,6 +25,7 @@ import { OnlineSessionProvider } from "./contexts/OnlineSessionContext";
 import { readPersistedSettings } from "./services/settingsStore";
 import type { Settings } from "./types";
 import { disableDefaultZoom } from "./utils/disableDefaultZoom";
+import { startHyphenationModules } from "./services/hyphenation/hyphenationModules";
 import { shouldUsePagingLayout, shouldUsePagingLayoutForOrientation } from "./utils/viewLayout";
 import { useOrientation } from "./hooks/useOrientation";
 import { useWindowWidth } from "./hooks/useWindowWidth";
@@ -341,6 +342,9 @@ function PrintWindowShell() {
 // Check if this is the log viewer window (opened with #/logs hash)
 const isLogViewer = window.location.hash === "#/logs";
 const isPrintWindow = window.location.hash === "#/print";
+
+// Installed hyphenation modules load when a song of their language is laid out.
+startHyphenationModules();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

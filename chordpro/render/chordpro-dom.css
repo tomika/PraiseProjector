@@ -96,6 +96,11 @@
   user-select: none;
 }
 
+/* The doubled letter of a split long digraph ("asz-szony"), joined to its syllable. */
+.chp-dom-hyphen.chp-dom-hyphen-insert {
+  text-align: left;
+}
+
 .chp-dom-chord {
   display: inline-flex;
   align-items: center;

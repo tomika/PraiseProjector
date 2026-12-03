@@ -6,6 +6,8 @@ import { layoutRow, wordStretchWeight, type RowGlyphRequest } from "../layout/ro
 import { HYPHEN_MIN_GAP, layoutSong } from "../layout/song-layout";
 import { buildDisplayPlan, DisplayIdentityRegistry, projectDisplaySequence } from "../render/display-plan";
 import type { TextMeasurer } from "../render/text-measurer";
+import { parseLiangPatterns } from "../../common/hyphenation/liang";
+import { setHyphenationPatterns } from "../../common/hyphenation/syllables";
 
 const lyric = (text: string, width: number, naturalPos: number, source: number): RowGlyphRequest<string> => ({
   id: `l${source}`,
@@ -80,7 +82,7 @@ const measurer: TextMeasurer = {
   measure: (requests) => requests.map((request) => ({ id: request.id, size: { width: request.text.length * 10, height: 10 } })),
 };
 
-function songRows(text: string, wordStretch?: number, chordAlign?: number, textMeasurer = measurer, avoidWordOverhang?: boolean) {
+function songRows(text: string, wordStretch?: number, chordAlign?: number, textMeasurer = measurer, avoidWordOverhang?: boolean, language?: string) {
   const system = getChordSystem("G");
   const document = new ChordProDocument(system, text);
   const display = {
@@ -104,10 +106,62 @@ function songRows(text: string, wordStretch?: number, chordAlign?: number, textM
     instructionsMode: "FULL",
     instructions: null,
     sequence: projectDisplaySequence({ document, readOnly: true, instructionsMode: "FULL", instructions: null }),
+    language,
   });
   const layout = layoutSong(plan, textMeasurer, { tagWidths: new Map(), overlayRevMoveCost: 5, overlayFwdMoveCost: 10 });
   return layout.occurrences.flatMap((occurrence) => occurrence.rows ?? []);
 }
+
+/** Lyric text with its displayed gaps: a hyphen (and its inserted letters) where one is drawn, "_" for a bare gap. */
+function displayedWord(row: ReturnType<typeof songRows>[number]) {
+  let out = row.lyricRuns[0]?.text ?? "";
+  for (let i = 1; i < row.lyricRuns.length; ++i) {
+    const prev = row.lyricRuns[i - 1];
+    const run = row.lyricRuns[i];
+    const gapStart = prev.x + prev.width;
+    if (run.x - gapStart > 1e-6) {
+      const hyphen = row.hyphens.find((candidate) => Math.abs(candidate.x - gapStart) < 1e-6);
+      out += hyphen ? `${hyphen.insert?.text ?? ""}-` : "_";
+    }
+    out += run.text;
+  }
+  return out;
+}
+
+test("with a syllabifier for the song's language, a word opens only at its syllable breaks", () => {
+  // Without one (no language), "minden" opens after its vowel: "mi-nden".
+  assert.equal(displayedWord(songRows("[E]m[F#m]i[Em/G]nd[E/G#]en", 80)[0]), "mi-nden");
+  assert.equal(displayedWord(songRows("[E]m[F#m]i[Em/G]nd[E/G#]en", 80, undefined, measurer, undefined, "hu")[0]), "min-den");
+  // A language that has no syllabifier keeps the vowel rule.
+  assert.equal(displayedWord(songRows("[E]m[F#m]i[Em/G]nd[E/G#]en", 80, undefined, measurer, undefined, "xx")[0]), "mi-nden");
+});
+
+test("a split long digraph shows its doubled letter before the hyphen", () => {
+  const [row] = songRows("[Cmaj7]as[Dsus4]szony", 100, undefined, measurer, undefined, "hu");
+  assert.equal(displayedWord(row), "asz-szony");
+  const hyphen = row.hyphens[0];
+  assert.ok(hyphen.insert && hyphen.width >= hyphen.insert.width + HYPHEN_MIN_GAP * 10);
+  // Display only: the lyric text and its caret stops are the source's.
+  assert.equal(row.lyricRuns.map((run) => run.text).join(""), "asszony");
+  assert.equal(row.caretStops.length, 8);
+});
+
+test("a split long digraph never shows a bare hyphen: too narrow for its letter, the gap stays bare", () => {
+  for (let stretch = 0; stretch <= 100; stretch += 5) {
+    const shown = displayedWord(songRows("[Cmaj7]as[Dsus4]szony", stretch, undefined, measurer, undefined, "hu")[0]);
+    assert.doesNotMatch(shown, /as-/, `stretch ${stretch}: ${shown}`);
+  }
+});
+
+test("letters outside ASCII belong to their word: the syllabifier sees it whole", () => {
+  // "ł" does not decompose to a Latin letter; "małe" must reach the patterns in one piece.
+  setHyphenationPatterns("pl", parseLiangPatterns("a1ł"));
+  try {
+    assert.equal(displayedWord(songRows("[Cmaj7]ma[Dsus4]łe", 100, undefined, measurer, undefined, "pl")[0]), "ma-łe");
+  } finally {
+    setHyphenationPatterns("pl", null);
+  }
+});
 
 test("a gap opened inside a word carries a display-only hyphen", () => {
   const [row] = songRows("[E]m[F#m]i[Em/G]nd[E/G#]en");
