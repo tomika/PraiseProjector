@@ -42,10 +42,9 @@
 }
 
 /* One compact bar: title, steps, the step's own toggle, navigation and close.
-   It wraps onto a second row only when the screen is too narrow for it. */
+   useFitWizardHeader compacts it as needed; it wraps onto a second row only when nothing else helps. */
 .wizard-header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.75rem;
   padding: 0.35rem 0.5rem 0.35rem 0.75rem;
@@ -60,9 +59,10 @@
   white-space: nowrap;
 }
 
+/* No shrinking while one row is the goal, so that a lack of room shows as overflow. */
 .wizard-tabs {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   gap: 0.25rem;
   min-width: 0;
 }
@@ -181,26 +181,27 @@
   cursor: not-allowed;
 }
 
-/* Narrower screens: only the current step keeps its name, then the title goes. */
-@media (max-width: 1100px) {
-  .wizard-tabs button:not(.active) .wizard-step-label {
-    display: none;
-  }
-
-  .wizard-tabs button:not(.active) {
-    padding-inline-end: 0.3rem;
-  }
+/* Not enough room: only the current step keeps its name, then the title goes, then the toggle's label. */
+.wizard-header[data-fit~="steps"] .wizard-tabs button:not(.active) .wizard-step-label,
+.wizard-header[data-fit~="title"] .wizard-title,
+.wizard-header[data-fit~="action"] .wizard-action-label {
+  display: none;
 }
 
-@media (max-width: 700px) {
-  .wizard-title,
-  .wizard-action-label {
-    display: none;
-  }
+.wizard-header[data-fit~="steps"] .wizard-tabs button:not(.active) {
+  padding-inline-end: 0.3rem;
+}
 
-  .wizard-actions button {
-    padding: 0.3rem 0.6rem;
-  }
+.wizard-header[data-fit~="action"] .wizard-actions button {
+  padding-inline: 0.6rem;
+}
+
+.wizard-header[data-fit~="wrap"] {
+  flex-wrap: wrap;
+}
+
+.wizard-header[data-fit~="wrap"] .wizard-tabs {
+  flex-shrink: 1;
 }
 
 /* Tab 0: File Selection */

@@ -39,6 +39,7 @@ import {
 import { ppConvErrorText, ppConvStatusText } from "../../services/ppConv/ppConvStatusText";
 import { formatInstallerDuration, PP_CONV_PHASE_KEYS } from "../../services/ppConv/ppConvLocalService";
 import { usePpConvServiceFlow, type ServicePrompt, type ServicePromptAnswer } from "./usePpConvServiceFlow";
+import { useFitWizardHeader } from "./useFitWizardHeader";
 
 const CompareDialog = lazy(() => import("../CompareDialog"));
 
@@ -306,6 +307,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
   // The original file beside the editor: shown or not, and its width, kept for the next import.
   const [sourceView, setSourceView] = useState(readSourceViewPreference);
   const sourceSplitRef = useRef<HTMLDivElement>(null);
+  const headerRef = useFitWizardHeader();
   // The original: the picture or PDF a conversion read, or the imported document.
   const sourceFile = converted?.source ?? selectedFile;
   const sourceKind = sourceFile ? importSourceKind(sourceFile.name) : null;
@@ -1790,7 +1792,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
       <div className="song-importer-backdrop" onClick={onClose}></div>
       <div className="song-importer-wizard">
         {/* One compact bar: title, steps, the step's own toggle, navigation and close; the rest of the height is the step's. */}
-        <div className="wizard-header">
+        <div className="wizard-header" ref={headerRef}>
           <h1 className="wizard-title">{t("SongImportWizardTitle")}</h1>
           <div className="wizard-tabs" role="tablist" aria-label={t("SongImportWizardTitle")}>
             {WIZARD_STEPS.map((key, index) => (
