@@ -84,7 +84,7 @@
   },
   "dependencies": {
     "@xmldom/xmldom": "0.8.15",
-    "abc-gui": "github:tomika/abc-gui#2304a2a",
+    "abc-gui": "github:tomika/abc-gui#5443a2a",
     "abcjs": "^6.4.5",
     "axios": "^1.13.2",
     "bootstrap": "^5.3.0",

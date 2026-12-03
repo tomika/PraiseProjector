@@ -716,11 +716,11 @@ export const fullViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='full-editor-abc']",
             tx(
               "A kottaszerkesztő használata",
-              "A kottaszerkesztő Súgó gombja saját részletes bemutatót nyit. Az Alkalmazás a dal szerkesztési állapotába veszi át a kottát, a Mégse elveti a kottaszerkesztő módosításait. Alkalmazás után a teljes dalt is mentsd el a daladatbázisba.",
+              "A kottaszerkesztő Súgó gombja saját részletes bemutatót nyit. A ▶ gomb elindítja a MIDI-lejátszást, és a kotta kiemeli az aktuális hangokat. A ■ gomb leállítja a lejátszást. A nyers ABC mezőben a színes keret jelzi a függőben lévő módosításokat. A zöld ✓ frissíti a kottát, a piros ✕ elveti a piszkozatot. A felső Alkalmaz gomb a kottát a nyers ABC piszkozattal együtt veszi át a dal szerkesztési állapotába. A felső Mégse a kottaszerkesztő összes módosítását elveti. Alkalmazás után a teljes dalt is mentsd el a daladatbázisba.",
               "Using the score editor",
-              "The score editor's Help button opens its own detailed tutorial. Apply transfers the notation into the song's editing state; Cancel discards the score editor's changes. After applying, also save the song to the song database."
+              "The score editor's Help button opens its own detailed tutorial. Press ▶ to start MIDI playback and see the current notes highlighted in the score. Press ■ to stop playback. A colored border marks pending changes in the raw ABC pane. The green ✓ updates the score and the red ✕ discards the draft. The Apply button at the top transfers the score and any pending raw draft into the song's editing state. Cancel at the top discards all changes in the score editor. After applying, also save the song to the song database."
             ),
-            { helpIcons: [IconType.NOTATION] }
+            { helpIcons: [IconType.NOTATION, { label: "▶" }, { label: "■" }, { label: "✓" }, { label: "✕" }] }
           ),
           s(
             "editor-context-menu",

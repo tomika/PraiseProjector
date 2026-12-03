@@ -361,6 +361,38 @@
   border-color: #1873cc;
 }
 
+.pp-abc-raw-draft {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pp-abc-raw-draft.editing > .abc-gui-raw-view-textarea {
+  border-color: #b56b06;
+  box-shadow: inset 0 0 0 1px #b56b06;
+  padding-bottom: 38px;
+}
+
+.abc-gui-dark .pp-abc-raw-draft.editing > .abc-gui-raw-view-textarea {
+  border-color: #fbbf60;
+  box-shadow: inset 0 0 0 1px #fbbf60;
+}
+
+.pp-abc-raw-actions:not([hidden]) {
+  position: absolute;
+  inset-inline-end: 16px;
+  bottom: 6px;
+  display: flex;
+  gap: 5px;
+}
+
+.pp-abc-raw-actions .abc-toolbar-btn {
+  min-width: 32px;
+  height: 32px;
+}
+
 .abc-toolbar-sep {
   display: inline-block;
   width: 1px;

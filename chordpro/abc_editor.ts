@@ -10,6 +10,7 @@
 
 import { mount, type AbcEditor, type HeaderOptionDefaults, type LocaleId } from "abc-gui";
 import "abc-gui/style.css";
+import { AbcRawDraft } from "./abc-raw-draft";
 import { chordMap } from "./allchords";
 import { getChordSystem, type ChordSystemCode } from "./chordpro_base";
 
@@ -64,6 +65,7 @@ export class AbcWysiwygEditor {
   private splashOverlay: HTMLDivElement | null = null;
 
   private editor: AbcEditor | null = null;
+  private rawDraft: AbcRawDraft | null = null;
   private originalAbc = "";
   private currentAbc = "";
   private isDark = false;
@@ -153,6 +155,14 @@ export class AbcWysiwygEditor {
     this.host.style.flex = "1 1 auto";
     this.host.style.minHeight = "0";
     this.host.style.overflow = "hidden";
+    this.host.addEventListener(
+      "keydown",
+      (event) => {
+        // Keep native textarea and button actions while blocking score shortcuts on the host.
+        if (this.rawDraft?.value !== undefined) event.stopPropagation();
+      },
+      true
+    );
     this.container.appendChild(this.host);
 
     // Attach to document.body so the editor covers the full client area
@@ -183,12 +193,15 @@ export class AbcWysiwygEditor {
       chordVerifier: (chordName, useGermanAlphabet) => this.verifyChord(chordName, useGermanAlphabet),
       headerOptionDefaults,
     });
+    const textarea = this.host.querySelector<HTMLTextAreaElement>(".abc-gui-raw-view-textarea");
+    this.rawDraft = textarea ? new AbcRawDraft(this.host, textarea, this.editor) : null;
+    this.updateRawDraftLabels();
   }
 
   close(apply: boolean) {
     if (!this.isOpen) return;
     // onChange is debounced by abc-gui; read synchronously before destroying it.
-    const newText = this.editor?.getValue() ?? this.currentAbc;
+    const newText = this.rawDraft?.value ?? this.editor?.getValue() ?? this.currentAbc;
     this.backdrop.style.display = "none";
     this.closeSplash();
 
@@ -196,6 +209,7 @@ export class AbcWysiwygEditor {
       this.editor.destroy();
       this.editor = null;
     }
+    this.rawDraft = null;
     this.host.innerHTML = "";
 
     if (apply && newText !== this.originalAbc) {
@@ -213,6 +227,7 @@ export class AbcWysiwygEditor {
   setLocale(locale: LocaleId) {
     this.locale = locale;
     this.editor?.setLocale(locale);
+    this.updateRawDraftLabels();
   }
 
   setHeaderOptionDefaults(defaults: HeaderOptionDefaults) {
@@ -227,6 +242,7 @@ export class AbcWysiwygEditor {
       this.editor.destroy();
       this.editor = null;
     }
+    this.rawDraft = null;
     this.backdrop.remove();
   }
 
@@ -253,6 +269,10 @@ export class AbcWysiwygEditor {
     return this.localizeFn?.(s) ?? s;
   }
 
+  private updateRawDraftLabels() {
+    this.rawDraft?.setLabels(this.L("Apply raw ABC changes"), this.L("Discard raw ABC changes"));
+  }
+
   private showSplash() {
     if (!this.editor) return;
     this.closeSplash();
@@ -271,6 +291,9 @@ export class AbcWysiwygEditor {
     const tutorial = document.createElement("div");
     tutorial.className = "abc-splash-tutorial";
     tutorial.innerHTML = this.editor.getTutorialHtml();
+    const rawDraftHelp = document.createElement("p");
+    rawDraftHelp.textContent = this.L("RawDraftTutorial");
+    tutorial.appendChild(rawDraftHelp);
     card.appendChild(tutorial);
 
     const btnRow = document.createElement("div");
