@@ -85,7 +85,7 @@ test("moving an existing chord keeps the target row's caret stops stable until r
     assert.equal(doc.generateDocument(), original);
     assert.equal(undoBuffer.length, 0);
     const drag = preview();
-    assert.ok(drag);
+    assert.ok(drag?.kind === "chord");
     assert.equal(drag.marker?.x, targetRow.left + targetRow.caretStops[column].pos);
   }
 
@@ -127,4 +127,68 @@ test("the chord drop marker and anchor use the visual row of a wrapped lyric", (
 
   editor.onMouseUp(target);
   assert.equal(doc.lines[0].chords[0].pos, stop.sourceOffset);
+});
+
+test("section labels drop in the tag column at a section boundary and preserve both sections", () => {
+  const { editor, doc, geometry, undoBuffer, event, preview } = editingSong(
+    "{start_of_verse:Verse}\nFirst\nSecond\n{end_of_verse}\n{start_of_chorus:Chorus}\nThird\nFourth\nFifth\n{end_of_chorus}"
+  );
+  const [verse, , chorus, chorusMiddle] = geometry().occurrences;
+  assert.ok(verse.tag && chorus.tag);
+  const grab = event({ x: verse.tag.left + 1, y: verse.tag.top + 1 });
+  const labelX = chorus.tag.left + 1;
+  const boundary = event({ x: labelX, y: chorus.tag.top + 1 });
+  const interior = event({ x: labelX, y: (chorusMiddle.top + chorusMiddle.bottom) / 2 });
+
+  editor.onMouseDown(grab);
+  editor.onMouseMove(boundary);
+  assert.equal(preview()?.marker?.y, chorus.top);
+  assert.equal(doc.lines.length, 5);
+  editor.onMouseMove(interior);
+  assert.equal(preview()?.marker, null);
+  editor.onMouseMove(boundary);
+  editor.onMouseUp(interior);
+  assert.equal(doc.lines.length, 5);
+  assert.equal(undoBuffer.length, 0);
+
+  Reflect.set(editor, "suppressNextClickTs", true);
+  editor.onMouseDown(grab);
+  editor.onMouseMove(boundary);
+  editor.onMouseUp(boundary);
+  assert.deepEqual(
+    doc.lines.map((line) => line.text),
+    ["First", "Second", "Verse", "Third", "Fourth", "Fifth"]
+  );
+  assert.equal(doc.lines[2].isComment, true);
+  assert.match(doc.generateDocument(), /Second\n\{end_of_verse\}\n\{comment:Verse\}\n\{start_of_chorus:Chorus\}\nThird/);
+  assert.equal(undoBuffer.length, 1);
+});
+
+test("section labels can be dropped before the first section and after the last", () => {
+  const section = "{start_of_verse:Verse}\nFirst\nLast\n{end_of_verse}";
+  for (const withComments of [false, true]) {
+    const source = withComments ? "{comment:Opening}\n" + section + "\n{comment:Closing}" : section;
+    for (const placement of ["before", "after"] as const) {
+      const { editor, doc, geometry, event, preview } = editingSong(source);
+      const original = doc.generateDocument();
+      const firstIndex = withComments ? 1 : 0;
+      const [first, last] = geometry().occurrences.slice(firstIndex);
+      assert.ok(first.tag);
+      const x = first.tag.left + 1;
+      const markerY = placement === "before" ? first.top : last.bottom;
+      const drop = event({ x, y: markerY + (placement === "before" ? -1 : 1) });
+
+      editor.onMouseDown(event({ x, y: first.tag.top + 1 }));
+      editor.onMouseMove(drop);
+      assert.equal(preview()?.marker?.y, markerY);
+      assert.equal(doc.generateDocument(), original);
+
+      editor.onMouseUp(drop);
+      const expected =
+        placement === "before"
+          ? original.replace("{start_of_verse:Verse}", "{comment:Verse}\n{start_of_verse:Verse}")
+          : original.replace("{end_of_verse}\n", "{end_of_verse}\n{comment:Verse}\n");
+      assert.equal(doc.generateDocument(), expected);
+    }
+  }
 });

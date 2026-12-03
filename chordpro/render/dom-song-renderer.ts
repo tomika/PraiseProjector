@@ -310,14 +310,19 @@ export interface DomEditingTagText extends DomEditingTextTarget {
 /**
  * The drag ghost follows the pointer while its marker previews the insertion point.
  */
-export interface DomEditingDrag {
-  /** The body chord is hidden while its ghost renders. A template has no body chord. */
-  readonly chord: ChordProChord | null;
+export type DomEditingDrag = {
   readonly text: string;
   readonly left: number;
   readonly top: number;
-  readonly marker: { readonly x: number; readonly y: number } | null;
-}
+} & (
+  | {
+      readonly kind: "chord";
+      /** The body chord is hidden while its ghost renders. A template has no body chord. */
+      readonly chord: ChordProChord | null;
+      readonly marker: { readonly x: number; readonly y: number } | null;
+    }
+  | { readonly kind: "section"; readonly marker: { readonly y: number } | null }
+);
 
 export interface DomEditingInput {
   readonly caret: DomEditingCaret | null;
@@ -327,7 +332,7 @@ export interface DomEditingInput {
   readonly chordText?: DomEditingChordText | null;
   /** Raw-text editing inside a section label. */
   readonly tagText?: DomEditingTagText | null;
-  /** Chord/template drag decoration. */
+  /** Chord, template or section-label drag decoration. */
   readonly drag?: DomEditingDrag | null;
 }
 
@@ -614,7 +619,9 @@ function editingKey(input: DomSongRendererInput) {
   // The ghost tracks the pointer, so its position is the term that makes a drag
   // repaint every frame rather than only on drop-column changes.
   const drag = editing.drag
-    ? [editing.drag.text, editing.drag.left, editing.drag.top, editing.drag.marker?.x ?? "-", editing.drag.marker?.y ?? "-"].join(".")
+    ? `${editing.drag.kind}.${editing.drag.text}.${editing.drag.left}.${editing.drag.top}.${
+        editing.drag.kind === "chord" ? (editing.drag.marker?.x ?? "-") : "-"
+      }.${editing.drag.marker?.y ?? "-"}`
     : "-";
   return `edit:${caret}:${selection}:${chordText}:${tagText}:${drag}`;
 }
@@ -1713,7 +1720,7 @@ export class DomSongRenderer {
 
     const drag = editing.drag;
     if (drag) {
-      if (drag.marker) {
+      if (drag.kind === "chord" && drag.marker) {
         // With `w = 2 * chordBorder` the
         // triangle spans `hPos - w`..`hPos + w` and drops from `vPos` to
         // `vPos + 2w` — apex DOWN, at the boundary. A 1px rule then runs along
@@ -1736,17 +1743,24 @@ export class DomSongRenderer {
         bar.style.top = `${drag.marker.y - 1}px`;
         bar.style.width = `${Math.max(0, barRight - barLeft)}px`;
         this.decorationRoot.appendChild(bar);
+      } else if (drag.kind === "section" && drag.marker) {
+        addBox("chp-dom-drop-marker-bar", {
+          x: geometry.stripWidth,
+          top: drag.marker.y - 1,
+          width: geometry.songMaxRight - geometry.stripWidth,
+          height: 2,
+        });
       }
       const ghost = this.doc.createElement("div");
       ghost.className = "chp-dom-drag-ghost";
       ghost.classList.toggle("chp-dom-drag-nodrop", !drag.marker);
       ghost.style.left = `${drag.left}px`;
       ghost.style.top = `${drag.top}px`;
-      const height = plan.display.chordLineHeight;
-      ghost.style.font = plan.display.chordFont;
+      const height = drag.kind === "chord" ? plan.display.chordLineHeight : plan.display.lyricsLineHeight;
+      ghost.style.font = drag.kind === "chord" ? plan.display.chordFont : plan.display.tagFont;
       ghost.style.height = `${height}px`;
       ghost.style.lineHeight = `${height}px`;
-      ghost.style.color = plan.display.chordTextColor;
+      ghost.style.color = drag.kind === "chord" ? plan.display.chordTextColor : plan.display.tagColor;
       ghost.textContent = drag.text;
       this.decorationRoot.appendChild(ghost);
     }
@@ -1943,7 +1957,7 @@ export class DomSongRenderer {
       // The dragged chord keeps its layout slot (only its drawing is hidden,
       // its layout influence stays intact) while the ghost renders under the
       // pointer instead.
-      if (editing?.drag?.chord === chord.source) node.classList.add("chp-dom-chord-dragging");
+      if (editing?.drag?.kind === "chord" && editing.drag.chord === chord.source) node.classList.add("chp-dom-chord-dragging");
       // A marked chord carries a wavy underline. This is NOT gated on marking
       // mode — the wave shows whenever `marked` is truthy, read-only included
       // (a `# notes:` comment loads marks as -1), and marking mode only decides

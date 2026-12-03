@@ -54,6 +54,7 @@ import {
   normalizeClientPoint,
   resolveChordDropTarget,
   resolveLineCaretHit,
+  resolveSectionReferenceDrop,
   type ChordDropTarget,
   type GridChordGeometry,
 } from "./render/dom-interaction";
@@ -493,7 +494,8 @@ class ChordProTagHitBox extends ChordProHitBox {
     width: number,
     height: number,
     public readonly target: ChordProLine,
-    public readonly parameter: string
+    public readonly parameter: string,
+    public readonly label: string
   ) {
     super(left, top, width, height);
   }
@@ -548,7 +550,7 @@ class AbcHitBox extends ChordProHitBox {
   }
 }
 
-type ActionTarget = ChordProChord | ChordProLine | ChordProChordHitBox | ChordProTagHitBox | ChordProLineHitBox | ChordTemplateHitBox | null;
+type ActionTarget = ChordProChord | ChordProLine | ChordProChordHitBox | ChordProTagHitBox | ChordTemplateHitBox | null;
 
 export { Instructions } from "./chordpro_instructions";
 export type { InstructionItem } from "./chordpro_instructions";
@@ -703,6 +705,7 @@ export class ChordProEditor extends ChordDrawer {
     });
   };
   private chordDropTarget: ChordDropTarget | null = null;
+  private sectionReferenceDrag: { point: Point; target: ReturnType<typeof resolveSectionReferenceDrop> } | null = null;
   private contextMenuElement: HTMLDivElement | null = null;
   private readonly handleContextMenu = (e: MouseEvent) => {
     const now = Date.now();
@@ -1980,7 +1983,8 @@ export class ChordProEditor extends ChordDrawer {
       selectionEnd: typeof this.selectionEnd === "number" ? this.selectionEnd : null,
     };
     const chordText = this.actionTarget instanceof ChordProChord ? { chord: this.actionTarget, ...textRange } : null;
-    const tagText = this.actionTarget instanceof ChordProTagHitBox ? { line: this.actionTarget.target, ...textRange } : null;
+    const tagText =
+      this.actionTarget instanceof ChordProTagHitBox && !this.sectionReferenceDrag ? { line: this.actionTarget.target, ...textRange } : null;
 
     let drag: DomEditingInput["drag"] = null;
     if (
@@ -1990,6 +1994,7 @@ export class ChordProEditor extends ChordDrawer {
       const box = this.actionTarget;
       const target = this.chordDropTarget;
       drag = {
+        kind: "chord",
         chord: box instanceof ChordProChordHitBox ? box.chord : null,
         text: box instanceof ChordProChordHitBox ? box.chord.text : box.chord,
         left: box.left,
@@ -2000,6 +2005,15 @@ export class ChordProEditor extends ChordDrawer {
               y: target.lyricsTop + this.displayProps.lyricsLineHeight / 2 - 2 * this.displayProps.chordBorder - this.displayProps.chordLyricSep,
             }
           : null,
+      };
+    } else if (this.actionTarget instanceof ChordProTagHitBox && this.sectionReferenceDrag) {
+      const { point, target } = this.sectionReferenceDrag;
+      drag = {
+        kind: "section",
+        text: this.actionTarget.label,
+        left: point.x,
+        top: point.y,
+        marker: target ? { y: target.y } : null,
       };
     }
 
@@ -2070,30 +2084,6 @@ export class ChordProEditor extends ChordDrawer {
     this.selectionEnd = null;
     this.lastMouseDown = { x: startPos.x, y: startPos.y };
     this.draw();
-  }
-
-  /**
-   * Right edge of the tag lane INCLUDING its separation gap — where a dragged
-   * section label counts as being back in the tag column. The DOM renderer's
-   * `contentLeft` is that boundary by construction.
-   */
-  private get activeTagsStripWidth() {
-    return this.domRenderer?.getGeometryIndex()?.occurrences[0]?.contentLeft ?? 0;
-  }
-
-  /**
-   * The section label's hit box for `line`, from the renderer's geometry index.
-   * Returns null when the label is not currently displayed.
-   */
-  private findTagHitBox(line: ChordProLine): ChordProTagHitBox | null {
-    const geometry = this.domRenderer?.getGeometryIndex();
-    if (!geometry) return null;
-    for (const entry of geometry.occurrences) {
-      if (!entry.tag) continue;
-      if (entry.occurrence.source !== line && entry.occurrence.origin !== line) continue;
-      return new ChordProTagHitBox(entry.tag.left, entry.tag.top, entry.tag.hitWidth, entry.tag.height, line, entry.tag.name);
-    }
-    return null;
   }
 
   /**
@@ -2451,11 +2441,12 @@ export class ChordProEditor extends ChordDrawer {
     this.selectionEnd = null;
     this.dragData = null;
     this.chordDropTarget = null;
+    this.sectionReferenceDrag = null;
   }
 
   private cancelDrag() {
     const draggingChord = this.actionTarget instanceof ChordProChordHitBox && this.dragData instanceof ChordProDragStart;
-    if (!(this.actionTarget instanceof ChordTemplateHitBox) && !draggingChord) return;
+    if (!(this.actionTarget instanceof ChordTemplateHitBox) && !draggingChord && !this.sectionReferenceDrag) return;
     this.clearActionState();
     this.lastMouseDown = null;
     this.setSurfaceCursor("");
@@ -2779,6 +2770,7 @@ export class ChordProEditor extends ChordDrawer {
       } else if (box instanceof ChordProTagHitBox) {
         this.changeActionTarget(box);
         this.dragData = this.calcCursorPos(box, e);
+        this.sectionReferenceDrag = null;
         this.cursorPos = null;
       } else if (box instanceof ChordProLineHitBox) {
         this.dragData = new ChordProSelection(box.target.getLineIndex(), box.column);
@@ -2910,6 +2902,19 @@ export class ChordProEditor extends ChordDrawer {
       this.chordDropTarget = null;
       this.setSurfaceCursor("");
       this.draw();
+    } else if (this.actionTarget instanceof ChordProTagHitBox && this.sectionReferenceDrag) {
+      const target = this.sectionReferenceDropAt(this.normalizeMousePos(e));
+      if (target && this.chordPro) {
+        this.saveState();
+        const comment = new ChordProLine(this.chordPro);
+        comment.setCommentDirectiveType("normal");
+        comment.setLyrics(this.actionTarget.label);
+        comment.genText();
+        this.chordPro.lines.splice(target.lineIndex, 0, comment);
+      }
+      this.clearActionState();
+      this.setSurfaceCursor("");
+      this.draw();
     } else if (this.dragData instanceof ChordProSelection) {
       let box = this.HitTest(e);
       if (!(box instanceof ChordProLineHitBox) && fromMetaHandoff && this.lastMouseDown) {
@@ -2930,7 +2935,7 @@ export class ChordProEditor extends ChordDrawer {
       }
       this.dragData = null;
       this.draw();
-    } else if (this.actionTarget instanceof ChordProTagHitBox || this.actionTarget instanceof ChordProLineHitBox) {
+    } else if (this.actionTarget instanceof ChordProTagHitBox) {
       this.clearActionState();
       this.draw();
     }
@@ -3126,38 +3131,6 @@ export class ChordProEditor extends ChordDrawer {
       return false;
     }
 
-    if (this.actionTarget instanceof ChordProTagHitBox && this.dragData) {
-      const mp = this.normalizeMousePos(e);
-      this.actionTarget.left = mp.x;
-      this.actionTarget.top = mp.y;
-      if (mp.x <= this.activeTagsStripWidth) {
-        this.draw();
-        return;
-      }
-
-      const line_obj = this.HitTestLine(e);
-      if (line_obj) {
-        const tag = this.actionTarget.target.getTagInfo().tag;
-        if (line_obj.getTagInfo().tag === tag) {
-          this.draw();
-          return;
-        }
-        const commentLine = new ChordProLine(this.chordPro);
-        commentLine.setCommentDirectiveType("normal");
-        commentLine.setLyrics(tag);
-        commentLine.genText();
-        this.chordPro.lines.splice(line_obj.getLineIndex(), 0, commentLine);
-        this.clearActionState();
-        this.draw();
-        // The label has become a real comment line, so the drag continues as a
-        // LINE drag. Built here rather than looked up, for the same reason as the
-        // template handoff above; the line-drag branch repositions it at once.
-        this.saveState();
-        this.dragData = new ChordProDragStart(mp.x, mp.y, mp.x, mp.y);
-        this.changeActionTarget(new ChordProLineHitBox(mp.x, mp.y, 0, this.displayProps.lyricsLineHeight, commentLine, 0));
-      }
-    }
-
     if (this.actionTarget instanceof ChordTemplateHitBox || this.actionTarget instanceof ChordProChordHitBox) {
       const point = this.normalizeMousePos(e);
       const box = this.actionTarget;
@@ -3168,47 +3141,13 @@ export class ChordProEditor extends ChordDrawer {
       this.previewChordDrop(box, point);
       this.setSurfaceCursor(this.chordDropTarget ? "grabbing" : "not-allowed");
       this.draw();
-    } else if (this.actionTarget instanceof ChordProLineHitBox) {
-      const mp = this.normalizeMousePos(e),
-        x = mp.x,
-        y = mp.y;
-
-      this.saveState();
-      const line_obj = this.actionTarget.target;
-      const tag = this.actionTarget.target.text;
-      const current_line_index = line_obj.getLineIndex();
-
-      if (mp.x <= this.activeTagsStripWidth) {
-        if (current_line_index >= 0) this.chordPro.lines.splice(current_line_index, 1);
-        // Deliberately resolved against the geometry from BEFORE the removal —
-        // the line is gone now, so a fresh layout would have no label for it.
-        // Both backends are equally stale here: neither has repainted yet.
-        const tagBox = this.findTagHitBox(line_obj);
-        if (tagBox) this.changeActionTarget(tagBox);
-        this.draw();
-        return;
-      }
-
-      if (!(this.dragData instanceof ChordProDragStart)) {
-        this.saveState();
-        this.dragData = new ChordProDragStart(this.actionTarget.left, this.actionTarget.top, x, y);
-      }
-
-      this.actionTarget.left = this.dragData.startX + x - this.dragData.dragStartX;
-      this.actionTarget.top = this.dragData.startY + y - this.dragData.dragStartY;
-
-      const ol = this.HitTestLine(e);
-      const range = this.displayedLineRange(line_obj);
-      if (ol && range && ol.getTagInfo().tag !== tag) {
-        const i = ol.getLineIndex();
-        const line_mid = (range.top + range.bottom) / 2;
-        const line_height = range.bottom - range.top;
-        if (i >= 0 && Math.abs(y - line_mid) >= line_height) {
-          if (current_line_index >= 0) this.chordPro.lines.splice(current_line_index, 1);
-          this.chordPro.lines.splice(i, 0, line_obj);
-          this.draw();
-        }
-      }
+    } else if (this.actionTarget instanceof ChordProTagHitBox && typeof this.dragData === "number" && this.lastMouseDown) {
+      const point = this.normalizeMousePos(e);
+      if (!this.sectionReferenceDrag && Math.hypot(point.x - this.lastMouseDown.x, point.y - this.lastMouseDown.y) < 4) return;
+      const target = this.isMetaInputTarget(e.target) ? null : this.sectionReferenceDropAt(point);
+      this.sectionReferenceDrag = { point, target };
+      this.setSurfaceCursor(target ? "grabbing" : "not-allowed");
+      this.draw();
     } else if (this.dragData instanceof ChordProSelection) {
       const box = this.HitTest(e);
       if (box instanceof ChordProLineHitBox) {
@@ -4732,7 +4671,8 @@ export class ChordProEditor extends ChordDrawer {
       const tag = hitTestTag(geometry, mp);
       if (tag) {
         const line = tag.occurrence.occurrence.origin ?? tag.occurrence.occurrence.source;
-        return new ChordProTagHitBox(tag.left, tag.top, tag.hitWidth, tag.height, line, tag.name);
+        const label = line.getTagInfo().tag.toString() || tag.text;
+        return new ChordProTagHitBox(tag.left, tag.top, tag.hitWidth, tag.height, line, tag.name, label);
       }
 
       // Lyric caret placement resolves from the renderer's row geometry/caret
@@ -4777,6 +4717,13 @@ export class ChordProEditor extends ChordDrawer {
 
   HitTest(e: MouseEvent) {
     return this.HitTestCoords(this.normalizeMousePos(e));
+  }
+
+  private sectionReferenceDropAt(point: Point) {
+    const geometry = this.domRenderer?.getGeometryIndex();
+    return geometry && this.chordPro
+      ? resolveSectionReferenceDrop(geometry, this.chordPro.lines, point, this.displayProps.lyricsLineHeight / 2)
+      : null;
   }
 
   private previewChordDrop(box: ChordProChordHitBox | ChordTemplateHitBox, point: Point) {

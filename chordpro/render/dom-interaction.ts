@@ -394,6 +394,44 @@ export function hitTestOccurrence(index: SongGeometryIndex, point: Point): Occur
   return null;
 }
 
+/** A section boundary that can hold a standalone section-reference comment. */
+export function resolveSectionReferenceDrop(index: SongGeometryIndex, lines: readonly ChordProLine[], point: Point, radius: number) {
+  if (point.x < index.stripWidth || point.x >= index.width) return null;
+
+  for (let i = 0; i <= index.occurrences.length; ++i) {
+    const previous = index.occurrences[i - 1];
+    const next = index.occurrences[i];
+    const y = next?.top ?? previous?.bottom;
+    if (y === undefined) continue;
+    const lastRow = previous?.rows?.at(-1);
+    const firstRow = next?.rows?.[0];
+    const top = lastRow ? lastRow.lyricsTop + lastRow.lyricsHeight / 2 : Math.max(previous?.top ?? 0, y - radius);
+    const bottom = firstRow ? firstRow.lyricsTop + firstRow.lyricsHeight / 2 : Math.min(next?.bottom ?? index.height, y + radius);
+    if (point.y < top || point.y >= bottom) continue;
+
+    const nextLine = next?.occurrence.origin ?? next?.occurrence.source;
+    const lineIndex = nextLine ? lines.indexOf(nextLine) : lines.length;
+    if (lineIndex < 0) continue;
+    const previousLine = lines[lineIndex - 1];
+    if (!previousLine || !nextLine) return { lineIndex, y };
+
+    const previousSection = previousLine.getSectionInfo();
+    const nextSection = nextLine.getSectionInfo();
+    if (previousSection.key === nextSection.key && nextLine.startsSection !== nextSection.name) continue;
+    // A nested directive can change while an enclosing section continues.
+    const splitsSection = [...previousLine.styles.keys()].some(
+      (key) =>
+        key.startsWith("start_of_") &&
+        nextLine.startsSection !== key &&
+        nextLine.styles.has(key) &&
+        nextLine.styles.get(key) === previousLine.styles.get(key)
+    );
+    if (splitsSection) continue;
+    return { lineIndex, y };
+  }
+  return null;
+}
+
 /** True when a readonly pointer completion lands in the tag column. */
 export function isTagColumnPoint(index: SongGeometryIndex, point: Point) {
   return point.x < index.tagBoundary;
