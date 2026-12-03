@@ -119,6 +119,7 @@ async function pushDisplay(core: RestCore, display: Display): Promise<void> {
       sectionRepeatNonce: display.sectionRepeatNonce,
       transpose: display.transpose,
       song: display.song,
+      language: display.language,
       message: display.message,
       instructions: display.instructions,
     },
@@ -280,7 +281,11 @@ async function sessionTakesPartialUpdate(core: RestCore, songId: string): Promis
   if (session.inFlight() || session.isReleased() || !core.canControlDisplay()) return false;
   const leaderId = displayUpdateLeaderId(core);
   try {
-    await sendDisplayAndSettle(core, { songId, from: 0, to: 0, song: display.song, message: display.message }, leaderId ? { leaderId } : undefined);
+    await sendDisplayAndSettle(
+      core,
+      { songId, from: 0, to: 0, song: display.song, language: display.language, message: display.message },
+      leaderId ? { leaderId } : undefined
+    );
   } catch (error) {
     console.warn("restPorts", "Could not send this client's song to the session", error);
   }
@@ -367,6 +372,7 @@ async function pushPlaylist(core: RestCore, playlist: PlaylistEntry[], instructi
       transpose: display.transpose,
       playlist,
       song: "",
+      language: display.language,
       instructions,
     },
     leaderId ? { leaderId } : undefined,
@@ -415,6 +421,7 @@ async function publishPendingState(core: RestCore): Promise<PlaylistEntry[] | nu
             capo: display.capo ?? -1,
             playlist,
             song: display.song,
+            language: display.language,
             message: display.message,
             instructions: display.instructions ?? "",
           },
@@ -590,7 +597,8 @@ export function createDisplayApi(core: RestCore): DisplayApi {
       // not resolve the account from the browser's cookie then answers NOPE, and
       // a display update carries the highlight to that account instead.
       if (!leader && result === "NOPE" && songId && core.canControlDisplay()) {
-        await sendDisplayAndSettle(core, { songId, from, to, song: "" }, undefined);
+        const shown = core.getDisplay();
+        await sendDisplayAndSettle(core, { songId, from, to, song: "", language: shown.songId === songId ? shown.language : undefined }, undefined);
       }
     },
     setTranspose: async (value, commit) => {

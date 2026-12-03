@@ -1039,6 +1039,8 @@ export class CloudApiService {
       capo?: number;
       playlist?: PlaylistEntry[];
       song: string;
+      /** The song's language: where its words split on the followers. */
+      language?: string;
       message?: string;
       instructions?: string;
     },
@@ -1081,6 +1083,9 @@ export class CloudApiService {
     }
     if (data.message) {
       values.message = data.message;
+    }
+    if (data.language) {
+      values.language = data.language;
     }
     if (data.instructions || (complete && data.instructions !== undefined)) {
       values.instructions = data.instructions;

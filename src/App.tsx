@@ -992,6 +992,9 @@ const AppContent: React.FC = () => {
   );
 
   const sendCloudDisplay = useCallback((display: Display, target: DisplaySessionTarget, force = false) => {
+    // A language only guessed for a followed song that came without one is not
+    // sent: the server then keeps the song's stored language.
+    const guessedLanguage = watchedDisplayRef.current !== null && display.songId === guessedLanguageSongRef.current;
     return cloudApi.sendDisplayUpdate(
       {
         songId: display.songId,
@@ -1004,6 +1007,7 @@ const AppContent: React.FC = () => {
         transpose: display.transpose,
         playlist: display.playlist,
         song: display.song,
+        language: guessedLanguage ? undefined : display.language,
         message: display.message,
         instructions: display.instructions,
       },
@@ -2603,6 +2607,8 @@ const AppContent: React.FC = () => {
 
   // Watched display state for tracking changes (matching C# watchedDisplay field)
   const watchedDisplayRef = useRef<(Display & { message?: string }) | null>(null);
+  /** The followed song whose language the leader did not send (the watched display defaults it). */
+  const guessedLanguageSongRef = useRef<string | null>(null);
   const remoteStylesRevRef = useRef<string>("");
 
   const syncRemoteStyles = useCallback(
@@ -2630,10 +2636,12 @@ const AppContent: React.FC = () => {
 
       const currentDisplay = watchedDisplayRef.current;
 
-      // Only update song if songId changed (matching C# if (watchedDisplay.songId != display.songId))
-      if (display.songId && currentDisplay.songId !== display.songId) {
+      // Only update song if songId changed (matching C# if (watchedDisplay.songId != display.songId)),
+      // or its language did (a later update may carry the corrected language).
+      const language = normalizeSongLanguage(display.language);
+      if (display.songId && (currentDisplay.songId !== display.songId || currentDisplay.language !== language)) {
         if (display.song) {
-          const remoteSong = new Song(display.song, display.system || "G", undefined, normalizeSongLanguage(display.language));
+          const remoteSong = new Song(display.song, display.system || "G", undefined, language);
           remoteSong.Id = display.songId;
           setEditedSong(remoteSong);
           setProjectedSong(remoteSong);
@@ -2650,15 +2658,17 @@ const AppContent: React.FC = () => {
         }
       }
 
+      guessedLanguageSongRef.current = display.language ? null : (display.songId ?? null);
+
       // Update tracked display state for future comparisons
       const emtyDisplay = getEmptyDisplay();
       watchedDisplayRef.current = {
         songId: display.songId ?? emtyDisplay.songId,
         song: display.song ?? emtyDisplay.song,
         system: display.system ?? emtyDisplay.system,
-        // The song's language decides where its words split. An older leader (and the
-        // cloud) sends none: the same default as the Song above, so both views agree.
-        language: normalizeSongLanguage(display.language),
+        // The song's language decides where its words split. An older leader or cloud
+        // server sends none: the same default as the Song above, so both views agree.
+        language,
         from: display.from ?? emtyDisplay.from,
         to: display.to ?? emtyDisplay.to,
         transpose: display.transpose ?? emtyDisplay.transpose,
