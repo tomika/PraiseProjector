@@ -452,133 +452,55 @@ export function resolveLineCaretHit(index: SongGeometryIndex, point: Point): Lin
   return { occurrence, row, column: chosen.sourceOffset, caretX: cellLeft, cellLeft, cellWidth };
 }
 
-/**
- * One legal drop stop for a dragged chord: a caret boundary of the candidate
- * line, in root-local coordinates.
- *
- * `width` is the per-character hit box width; the LAST stop of a line is its
- * end-of-line box spanning to the surface edge — hence `width` reaching
- * `SongGeometryIndex.width` there.
- */
-export interface ChordDropStop {
-  readonly left: number;
-  readonly width: number;
-  readonly column: number;
-}
-
-/** One candidate line for a chord drop, with its root-local vertical band. */
-export interface ChordDropLine {
-  readonly line: ChordProLine;
-  readonly top: number;
-  readonly bottom: number;
-  /** Root-local top of the line's lyric band — the drop marker's vertical anchor. */
-  readonly lyricsTop: number;
-  readonly isInstrumental: boolean;
-  readonly stops: readonly ChordDropStop[];
-}
-
 export interface ChordDropTarget {
   readonly line: ChordProLine;
   /** UTF-16 column the dragged chord anchors to. */
   readonly column: number;
-  /** Root-local x of the chosen stop — where the drop marker points. */
+  /** Root-local x of the chosen stop, where the drop marker points. */
   readonly markerX: number;
-  /** Root-local top of the target line's lyric band. */
   readonly lyricsTop: number;
 }
 
 /**
- * Resolves where a dragged chord would land, from geometry alone. The
- * controller calls this from explicit pointer handling and applies the
- * mutation itself; rendering only draws the ghost and the marker.
- *
- * - the drag stays on the chord's current line until the ghost's TOP passes the
- *   midpoint between the previous and current line tops (moving up) or the
- *   current line's bottom (moving down); only then is another line searched;
- * - within the target line the nearest stop by |stop.left - ghostLeft| wins;
- * - the end-of-line stop's RIGHT edge is considered last and, when nearer,
- *   yields `column + 1` (the trailing hit box);
- * - stops are scoped to the TARGET line only, so dropping a chord onto an
- *   empty line never takes a column from an unrelated earlier line.
+ * Resolves the chord's destination against the lyric row under the ghost.
+ * Keep the existing vertical threshold when moving between source lines.
  */
-export function resolveChordDropTarget(
-  lines: readonly ChordDropLine[],
-  currentLine: ChordProLine,
-  ghost: Point,
-  farLimit: number
-): ChordDropTarget | null {
-  const current = lines.findIndex((candidate) => candidate.line === currentLine);
-  if (current < 0 || lines[current].isInstrumental) return null;
+export function resolveChordDropTarget(index: SongGeometryIndex, currentLine: ChordProLine, ghost: Point): ChordDropTarget | null {
+  const currentIndex = index.occurrences.findIndex(({ occurrence }) => (occurrence.origin ?? occurrence.source) === currentLine);
+  if (currentIndex < 0) return null;
+  const current = index.occurrences[currentIndex];
+  const previous = index.occurrences[currentIndex - 1];
+  const leftUpwards = previous && ghost.y < (previous.top + current.top) / 2;
+  const leftDownwards = ghost.y >= current.bottom;
+  const target = leftUpwards || leftDownwards ? (hitTestOccurrence(index, ghost) ?? current) : current;
+  const line = target.occurrence.origin ?? target.occurrence.source;
+  if (line.isInstrumental || line.isComment) return null;
 
-  let targetIndex = current;
-  const leftUpwards = current > 0 && ghost.y < (lines[current - 1].top + lines[current].top) / 2;
-  const leftDownwards = ghost.y > lines[current].bottom;
-  if (leftUpwards || leftDownwards) {
-    for (let i = 0; i < lines.length; ++i) {
-      if (i === current) continue;
-      if (lines[i].top < ghost.y && ghost.y <= lines[i].bottom) {
-        targetIndex = i;
-        break;
-      }
-    }
-  }
+  const lastRow = target.rows?.at(-1);
+  const row = target.rows?.find((candidate) => ghost.y < candidate.bottom) ?? lastRow;
+  const lastStop = row?.caretStops.at(-1);
+  if (!row || !lastStop) return null;
 
-  const target = lines[targetIndex];
-  if (target.isInstrumental || target.stops.length === 0) return null;
-
-  let minDiff = farLimit;
+  let minDiff = 2 * index.width;
   let column = -1;
   let markerX = 0;
-  for (const stop of target.stops) {
-    const diff = Math.abs(stop.left - ghost.x);
+  for (const stop of row.caretStops) {
+    const x = row.left + stop.pos;
+    const diff = Math.abs(x - ghost.x);
     if (diff < minDiff) {
       minDiff = diff;
-      column = stop.column;
-      markerX = stop.left;
+      column = stop.sourceOffset;
+      markerX = x;
     }
   }
-  const last = target.stops[target.stops.length - 1];
-  if (Math.abs(last.left + last.width - ghost.x) < minDiff) {
-    column = last.column + 1;
-    markerX = last.left + last.width;
-  }
-  if (column < 0) return null;
-  return { line: target.line, column, markerX, lyricsTop: target.lyricsTop };
-}
 
-/**
- * Builds the drop candidates for the DOM backend from the renderer's geometry.
- *
- * A wrapped line contributes every row's stops. Row-local stop positions
- * become root-local here.
- */
-export function buildChordDropLines(index: SongGeometryIndex): ChordDropLine[] {
-  const lines: ChordDropLine[] = [];
-  for (const entry of index.occurrences) {
-    const line = entry.occurrence.origin ?? entry.occurrence.source;
-    const stops: ChordDropStop[] = [];
-    for (const row of entry.rows ?? []) {
-      for (let i = 0; i < row.caretStops.length; ++i) {
-        const left = row.left + row.caretStops[i].pos;
-        const next = row.caretStops[i + 1];
-        stops.push({
-          left,
-          // The end-of-line stop spans to the surface edge.
-          width: next ? row.left + next.pos - left : Math.max(1, index.width - left),
-          column: row.caretStops[i].sourceOffset,
-        });
-      }
-    }
-    lines.push({
-      line,
-      top: entry.top,
-      bottom: entry.bottom,
-      lyricsTop: entry.rows?.[0]?.lyricsTop ?? entry.top,
-      isInstrumental: entry.occurrence.source.isInstrumental || entry.occurrence.source.isComment,
-      stops,
-    });
+  // Only the final visual row has the extra drop position past the end of the line.
+  const end = Math.max(row.left + lastStop.pos + 1, index.width);
+  if (row === lastRow && Math.abs(end - ghost.x) < minDiff) {
+    column = lastStop.sourceOffset + 1;
+    markerX = end;
   }
-  return lines;
+  return column >= 0 ? { line, column, markerX, lyricsTop: row.lyricsTop } : null;
 }
 
 export interface CaretGeometry {

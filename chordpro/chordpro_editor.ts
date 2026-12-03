@@ -45,7 +45,6 @@ import { buildChordVisualModel } from "./render/chord-visual";
 import { collectChordDiagramLabels } from "./render/diagram-chords";
 import { safeMetaAlignment } from "./layout/meta-alignment";
 import {
-  buildChordDropLines,
   hitTestChord,
   hitTestDiagram,
   hitTestGridChord,
@@ -55,7 +54,7 @@ import {
   normalizeClientPoint,
   resolveChordDropTarget,
   resolveLineCaretHit,
-  type ChordDropLine,
+  type ChordDropTarget,
   type GridChordGeometry,
 } from "./render/dom-interaction";
 import {
@@ -439,8 +438,7 @@ class ChordProDragStart {
     public readonly startX: number,
     public readonly startY: number,
     public readonly dragStartX: number,
-    public readonly dragStartY: number,
-    public readonly chordOrigin?: { line: ChordProLine; pos: number }
+    public readonly dragStartY: number
   ) {}
 }
 
@@ -704,11 +702,7 @@ export class ChordProEditor extends ChordDrawer {
       this.scrollDomCaretIntoView();
     });
   };
-  /**
-   * Root-local drop marker for an in-flight chord drag, resolved by
-   * `applyChordDrag`. It is decoration state, never document state.
-   */
-  private chordDropMarker: { x: number; y: number } | null = null;
+  private chordDropTarget: ChordDropTarget | null = null;
   private contextMenuElement: HTMLDivElement | null = null;
   private readonly handleContextMenu = (e: MouseEvent) => {
     const now = Date.now();
@@ -1462,6 +1456,7 @@ export class ChordProEditor extends ChordDrawer {
       this.suppressNextClickTs = false;
       this.lastTouchTapTime = 0;
       this.lastTouchTapPos = null;
+      this.cancelDrag();
     };
 
     this.parent_div.addEventListener("touchstart", onTouchStart, listenerOpts);
@@ -1988,18 +1983,24 @@ export class ChordProEditor extends ChordDrawer {
     const tagText = this.actionTarget instanceof ChordProTagHitBox ? { line: this.actionTarget.target, ...textRange } : null;
 
     let drag: DomEditingInput["drag"] = null;
-    if (this.actionTarget instanceof ChordProChordHitBox && this.dragData) {
+    if (
+      this.actionTarget instanceof ChordTemplateHitBox ||
+      (this.actionTarget instanceof ChordProChordHitBox && this.dragData instanceof ChordProDragStart)
+    ) {
+      const box = this.actionTarget;
+      const target = this.chordDropTarget;
       drag = {
-        chord: this.actionTarget.chord,
-        text: this.actionTarget.chord.text,
-        left: this.actionTarget.left,
-        top: this.actionTarget.top,
-        marker: this.chordDropMarker,
-        noDrop: false,
+        chord: box instanceof ChordProChordHitBox ? box.chord : null,
+        text: box instanceof ChordProChordHitBox ? box.chord.text : box.chord,
+        left: box.left,
+        top: box.top,
+        marker: target
+          ? {
+              x: target.markerX,
+              y: target.lyricsTop + this.displayProps.lyricsLineHeight / 2 - 2 * this.displayProps.chordBorder - this.displayProps.chordLyricSep,
+            }
+          : null,
       };
-    } else if (this.actionTarget instanceof ChordTemplateHitBox) {
-      // A template dragged out of the strip, before it becomes a real chord.
-      drag = { chord: null, text: this.actionTarget.chord, left: this.actionTarget.left, top: this.actionTarget.top, marker: null, noDrop: true };
     }
 
     return { caret, selection, chordText, tagText, drag };
@@ -2063,19 +2064,12 @@ export class ChordProEditor extends ChordDrawer {
     const width = this.measureChordWidth(chord);
     this.changeActionTarget(new ChordTemplateHitBox(startPos.x, startPos.y, width, this.displayProps.chordLineHeight, chord));
     this.dragData = null;
+    this.chordDropTarget = null;
     this.cursorPos = null;
     this.selectionStart = null;
     this.selectionEnd = null;
     this.lastMouseDown = { x: startPos.x, y: startPos.y };
     this.draw();
-  }
-
-  /**
-   * Chord-template gutter width, owned by the DOM renderer and reported through
-   * its geometry index.
-   */
-  private get activeChordStripWidth() {
-    return this.domRenderer?.getGeometryIndex()?.stripWidth ?? 0;
   }
 
   /**
@@ -2456,6 +2450,16 @@ export class ChordProEditor extends ChordDrawer {
     this.selectionStart = null;
     this.selectionEnd = null;
     this.dragData = null;
+    this.chordDropTarget = null;
+  }
+
+  private cancelDrag() {
+    const draggingChord = this.actionTarget instanceof ChordProChordHitBox && this.dragData instanceof ChordProDragStart;
+    if (!(this.actionTarget instanceof ChordTemplateHitBox) && !draggingChord) return;
+    this.clearActionState();
+    this.lastMouseDown = null;
+    this.setSurfaceCursor("");
+    this.draw();
   }
 
   createState() {
@@ -2770,6 +2774,7 @@ export class ChordProEditor extends ChordDrawer {
       } else if (box instanceof ChordProChordHitBox) {
         this.changeActionTarget(box);
         this.dragData = null;
+        this.chordDropTarget = null;
         this.cursorPos = null;
       } else if (box instanceof ChordProTagHitBox) {
         this.changeActionTarget(box);
@@ -2890,46 +2895,20 @@ export class ChordProEditor extends ChordDrawer {
 
     // Let meta inputs keep native focus/interaction; the DOM chord strip and
     // diagram canvases stop propagation on their own listeners.
-    if (!fromMetaHandoff && this.isMetaInputTarget(e.target)) return;
+    if (!fromMetaHandoff && this.isMetaInputTarget(e.target)) {
+      this.cancelDrag();
+      return;
+    }
 
     this.pendingCanvasFocusAfterMetaBlur = false;
 
     this.focus();
 
-    if (this.actionTarget instanceof ChordTemplateHitBox) {
-      this.clearActionState();
-      this.draw();
-    } else if (this.actionTarget instanceof ChordProChordHitBox) {
-      const box = this.actionTarget;
-      const chord = this.actionTarget.chord;
-      if (this.dragData) {
-        const stayedAtOrigin =
-          this.dragData instanceof ChordProDragStart && this.dragData.chordOrigin?.line === chord.line && this.dragData.chordOrigin.pos === chord.pos;
-        const stripWidth = this.activeChordStripWidth;
-        let noDrop = stripWidth > 0 && this.normalizeMousePos(e).x <= stripWidth;
-        if (!noDrop) {
-          const line_obj = this.HitTestLine(e);
-          noDrop = !line_obj || line_obj.isInstrumental || line_obj.isComment;
-        }
-        if (noDrop) {
-          const line_obj = chord.line;
-          this.saveState();
-          line_obj.removeChord(chord);
-          line_obj.genText();
-          this.changeActionTarget(null);
-        } else if (stayedAtOrigin) {
-          this.changeActionTarget(chord);
-          this.cursorPos = this.calcCursorPos(box, e);
-        } else {
-          chord.line.genText();
-          this.changeActionTarget(chord.line);
-          this.cursorPos = chord.pos;
-        }
-      } else {
-        this.changeActionTarget(chord);
-        this.cursorPos = this.calcCursorPos(box, e);
-      }
+    if (this.actionTarget instanceof ChordTemplateHitBox || this.actionTarget instanceof ChordProChordHitBox) {
+      this.finishChordDrag(this.actionTarget, e);
       this.dragData = null;
+      this.chordDropTarget = null;
+      this.setSurfaceCursor("");
       this.draw();
     } else if (this.dragData instanceof ChordProSelection) {
       let box = this.HitTest(e);
@@ -3147,47 +3126,6 @@ export class ChordProEditor extends ChordDrawer {
       return false;
     }
 
-    if (this.actionTarget instanceof ChordTemplateHitBox) {
-      const mp = this.normalizeMousePos(e);
-      this.actionTarget.left = mp.x;
-      this.actionTarget.top = mp.y;
-      if (mp.x <= this.activeChordStripWidth) {
-        this.draw();
-        return;
-      }
-      const line_obj = this.HitTestLine(e);
-
-      if (!line_obj || line_obj.isInstrumental || line_obj.isComment) {
-        this.setSurfaceCursor("not-allowed");
-        this.draw();
-        return;
-      }
-      if (line_obj) {
-        const chord = new ChordProChord(line_obj, this.actionTarget.chord, 0);
-        line_obj.chords.splice(0, 0, chord);
-        line_obj.invalidateCache();
-        this.clearActionState();
-        this.draw();
-        // The template has become a real chord, so the drag continues as a CHORD
-        // drag. The canvas looked the new box up in the array its synchronous
-        // paint had just refilled; the DOM backend commits on a frame, so its
-        // index is not updated yet. Building the box here works for both and is
-        // equivalent either way: `dragData` anchors to the pointer, and the
-        // chord-drag branch below immediately overwrites left/top with it.
-        this.saveState();
-        this.dragData = new ChordProDragStart(mp.x, mp.y, mp.x, mp.y);
-        this.changeActionTarget(
-          new ChordProChordHitBox(
-            mp.x,
-            mp.y,
-            this.measureChordWidth(chord.text) + 2 * this.displayProps.chordBorder,
-            this.displayProps.chordLineHeight + 2 * this.displayProps.chordBorder,
-            chord
-          )
-        );
-      }
-    }
-
     if (this.actionTarget instanceof ChordProTagHitBox && this.dragData) {
       const mp = this.normalizeMousePos(e);
       this.actionTarget.left = mp.x;
@@ -3220,38 +3158,15 @@ export class ChordProEditor extends ChordDrawer {
       }
     }
 
-    if (this.actionTarget instanceof ChordProChordHitBox) {
-      const mp = this.normalizeMousePos(e),
-        x = mp.x,
-        y = mp.y,
-        box = this.actionTarget;
-
-      let noDrop = mp.x <= this.activeChordStripWidth;
-      if (!noDrop) {
-        const line_obj = this.HitTestLine(e);
-        noDrop = !line_obj || line_obj.isInstrumental || line_obj.isComment;
-      }
-      if (noDrop) {
-        const line_obj = box.chord.line;
-        this.saveState();
-        line_obj.removeChord(box.chord);
-        line_obj.genText();
-        this.changeActionTarget(new ChordTemplateHitBox(box.left, box.top, box.width, box.height, box.chord.text));
-        this.setSurfaceCursor("not-allowed");
-        this.draw();
-        return;
-      }
-
+    if (this.actionTarget instanceof ChordTemplateHitBox || this.actionTarget instanceof ChordProChordHitBox) {
+      const point = this.normalizeMousePos(e);
+      const box = this.actionTarget;
       if (!(this.dragData instanceof ChordProDragStart)) {
-        this.saveState();
-        this.dragData = new ChordProDragStart(box.left, box.top, x, y, { line: box.chord.line, pos: box.chord.pos });
+        const start = this.lastMouseDown ?? point;
+        this.dragData = new ChordProDragStart(box.left, box.top, start.x, start.y);
       }
-
-      box.left = this.dragData.startX + x - this.dragData.dragStartX;
-      box.top = this.dragData.startY + y - this.dragData.dragStartY;
-
-      // Explicit drop handling: the document moves HERE, not in the paint.
-      this.applyChordDrag(box);
+      this.previewChordDrop(box, point);
+      this.setSurfaceCursor(this.chordDropTarget ? "grabbing" : "not-allowed");
       this.draw();
     } else if (this.actionTarget instanceof ChordProLineHitBox) {
       const mp = this.normalizeMousePos(e),
@@ -3326,6 +3241,7 @@ export class ChordProEditor extends ChordDrawer {
     const activeMetaInput = this.getActiveMetaInput();
     if (activeMetaInput) return;
     // If no active drag/click sequence exists, ignore leave to avoid clearing cursor state.
+    this.cancelDrag();
     if (!this.lastMouseDown) return;
     return this.onMouseUp(e, true);
   }
@@ -4863,42 +4779,55 @@ export class ChordProEditor extends ChordDrawer {
     return this.HitTestCoords(this.normalizeMousePos(e));
   }
 
-  /**
-   * Drop candidates for a chord drag, read from the renderer's geometry index.
-   */
-  private chordDropLines(): ChordDropLine[] {
+  private previewChordDrop(box: ChordProChordHitBox | ChordTemplateHitBox, point: Point) {
+    if (!(this.dragData instanceof ChordProDragStart)) return false;
+    const drag = this.dragData;
+    box.left = drag.startX + point.x - drag.dragStartX;
+    box.top = drag.startY + point.y - drag.dragStartY;
+
     const geometry = this.domRenderer?.getGeometryIndex();
-    return geometry ? buildChordDropLines(geometry) : [];
+    const hovered = geometry && point.x > geometry.stripWidth ? hitTestOccurrence(geometry, point)?.occurrence.source : null;
+    const canDrop = !!hovered && !hovered.isInstrumental && !hovered.isComment;
+    const currentLine = this.chordDropTarget?.line ?? (box instanceof ChordProChordHitBox ? box.chord.line : hovered);
+    // Keep the model and its layout stable so the drop marker tracks the same caret stops throughout the drag.
+    this.chordDropTarget = geometry && canDrop && currentLine ? resolveChordDropTarget(geometry, currentLine, { x: box.left, y: box.top }) : null;
+    return canDrop;
   }
 
-  /**
-   * Applies a chord drag's document mutation. The drop target resolves here,
-   * in explicit pointer handling, before any paint; rendering only draws the
-   * ghost and the drop marker.
-   */
-  private applyChordDrag(box: ChordProChordHitBox) {
-    const chord = box.chord;
-    const surfaceWidth = this.domRenderer?.getLayoutSnapshot().width ?? 0;
-    const target = resolveChordDropTarget(this.chordDropLines(), chord.line, { x: box.left, y: box.top }, 2 * surfaceWidth);
-    if (!target) {
-      this.chordDropMarker = null;
-      return;
+  private finishChordDrag(box: ChordProChordHitBox | ChordTemplateHitBox, e: MouseEvent) {
+    const chord = box instanceof ChordProChordHitBox ? box.chord : null;
+    if (this.dragData instanceof ChordProDragStart) {
+      const canDrop = this.previewChordDrop(box, this.normalizeMousePos(e));
+      const target = this.chordDropTarget;
+      if (target && (target.line !== chord?.line || target.column !== chord.pos)) {
+        this.saveState();
+        if (chord) {
+          const origin = chord.line;
+          origin.removeChord(chord);
+          if (origin !== target.line) origin.genText();
+          chord.line = target.line;
+          chord.pos = target.column;
+          target.line.insertChord(chord);
+        } else if (box instanceof ChordTemplateHitBox) {
+          target.line.insertChord(new ChordProChord(target.line, box.chord, target.column));
+        }
+        target.line.genText();
+        this.changeActionTarget(target.line);
+        this.cursorPos = target.column;
+        return;
+      }
+      if (!canDrop && chord) {
+        this.saveState();
+        chord.line.removeChord(chord);
+        chord.line.genText();
+        this.clearActionState();
+        return;
+      }
     }
-    // Marker anchor: `chordPos + chordLineHeight`, where
-    // `chordPos = lyricsPos - chordLineHeight - 2 * chordBorder - chordLyricSep`
-    // and `lyricsPos` is the lyric band's vertical centre.
-    this.chordDropMarker = {
-      x: target.markerX,
-      y: target.lyricsTop + this.displayProps.lyricsLineHeight / 2 - 2 * this.displayProps.chordBorder - this.displayProps.chordLyricSep,
-    };
-    if (target.line === chord.line && target.column === chord.pos) return;
-    chord.pos = target.column;
-    chord.line.removeChord(chord);
-    chord.line.genText();
-    chord.line = target.line;
-    chord.line.insertChord(chord);
-    chord.line.genText();
-    this.completeDocumentMutation();
+    if (chord) {
+      this.changeActionTarget(chord);
+      this.cursorPos = this.calcCursorPos(box, e);
+    } else this.clearActionState();
   }
 
   normalizeSelection() {

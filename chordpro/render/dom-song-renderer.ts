@@ -308,20 +308,15 @@ export interface DomEditingTagText extends DomEditingTextTarget {
 }
 
 /**
- * An in-flight chord/template drag. The ghost follows the pointer
- * and the marker points at the resolved drop column — the controller has
- * ALREADY applied the document move, so this is pure decoration.
+ * The drag ghost follows the pointer while its marker previews the insertion point.
  */
 export interface DomEditingDrag {
-  /** The dragged chord, hidden in the body while its ghost renders. */
+  /** The body chord is hidden while its ghost renders. A template has no body chord. */
   readonly chord: ChordProChord | null;
-  /** Ghost label text (a template drag has no chord object yet). */
   readonly text: string;
   readonly left: number;
   readonly top: number;
-  /** Root-local drop marker, or null when the pointer is over a no-drop area. */
   readonly marker: { readonly x: number; readonly y: number } | null;
-  readonly noDrop: boolean;
 }
 
 export interface DomEditingInput {
@@ -619,9 +614,7 @@ function editingKey(input: DomSongRendererInput) {
   // The ghost tracks the pointer, so its position is the term that makes a drag
   // repaint every frame rather than only on drop-column changes.
   const drag = editing.drag
-    ? `${editing.drag.text}.${editing.drag.left}.${editing.drag.top}.${
-        editing.drag.marker ? `${editing.drag.marker.x}x${editing.drag.marker.y}` : "-"
-      }.${editing.drag.noDrop ? 1 : 0}`
+    ? [editing.drag.text, editing.drag.left, editing.drag.top, editing.drag.marker?.x ?? "-", editing.drag.marker?.y ?? "-"].join(".")
     : "-";
   return `edit:${caret}:${selection}:${chordText}:${tagText}:${drag}`;
 }
@@ -1746,12 +1739,13 @@ export class DomSongRenderer {
       }
       const ghost = this.doc.createElement("div");
       ghost.className = "chp-dom-drag-ghost";
-      ghost.classList.toggle("chp-dom-drag-nodrop", drag.noDrop);
+      ghost.classList.toggle("chp-dom-drag-nodrop", !drag.marker);
       ghost.style.left = `${drag.left}px`;
       ghost.style.top = `${drag.top}px`;
-      ghost.style.height = `${plan.display.chordLineHeight}px`;
-      ghost.style.lineHeight = `${plan.display.chordLineHeight}px`;
+      const height = plan.display.chordLineHeight;
       ghost.style.font = plan.display.chordFont;
+      ghost.style.height = `${height}px`;
+      ghost.style.lineHeight = `${height}px`;
       ghost.style.color = plan.display.chordTextColor;
       ghost.textContent = drag.text;
       this.decorationRoot.appendChild(ghost);
