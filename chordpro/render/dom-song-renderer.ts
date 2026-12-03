@@ -517,9 +517,9 @@ export interface LyricRunGroup {
  * task-2 finding that the renderer emitted one permanent element per character.
  *
  * A group extends only while every attribute that reaches the DOM stays constant
- * AND the next glyph is contiguous. It breaks at: an LP gap (`x` discontinuity —
- * word spacing or vowel stretch), a source-column gap, a selection edge (so the
- * selected foreground colour still covers exactly the selected glyphs), a
+ * AND the next glyph is contiguous. It breaks at a spacing gap, a
+ * source-column gap, a selection edge (so the selected foreground colour
+ * still covers exactly the selected glyphs), a
  * diff-change transition, and any before/after coordinate-space change. Marking
  * and font/colour are per-line constants and never split a group.
  */
@@ -536,6 +536,7 @@ export function coalesceLyricRuns(
       prev.change === run.change &&
       prev.selected === selected &&
       prev.sourceEnd === run.sourceStart &&
+      !run.spacedFromPrevious &&
       Math.abs(prev.x + prev.width - run.x) < 0.5 &&
       (prev.beforeStart == null) === (run.beforeStart == null) &&
       (prev.beforeStart == null || prev.beforeEnd === run.beforeStart) &&

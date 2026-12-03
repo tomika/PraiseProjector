@@ -5,6 +5,7 @@ export class AbcRawDraft {
   private readonly applyButton = document.createElement("button");
   private readonly discardButton = document.createElement("button");
   private readonly frame = document.createElement("div");
+  private readonly toolbar: HTMLElement | null;
   private readonly scoreControls: NodeListOf<HTMLElement>;
 
   constructor(
@@ -12,7 +13,8 @@ export class AbcRawDraft {
     private readonly textarea: HTMLTextAreaElement,
     private readonly editor: AbcEditor
   ) {
-    this.scoreControls = host.querySelectorAll(".abc-gui-toolbar-host, .abc-gui-body, .abc-gui-status-host");
+    this.toolbar = host.querySelector(".abc-gui-toolbar-host");
+    this.scoreControls = host.querySelectorAll(".abc-gui-body, .abc-gui-status-host");
     this.frame.className = "pp-abc-raw-draft";
     this.actions.className = "pp-abc-raw-actions";
     this.actions.hidden = true;
@@ -55,6 +57,8 @@ export class AbcRawDraft {
     this.applyButton.setAttribute("aria-label", apply);
     this.discardButton.title = discard;
     this.discardButton.setAttribute("aria-label", discard);
+    // abc-gui rebuilds the toolbar when the locale changes.
+    this.updateToolbar();
   }
 
   private committedText(): string {
@@ -82,5 +86,14 @@ export class AbcRawDraft {
     this.frame.classList.toggle("editing", editing);
     // Structured edits or selection changes would write back to the same field.
     for (const control of this.scoreControls) control.inert = editing;
+    this.updateToolbar();
+  }
+
+  private updateToolbar() {
+    if (!this.toolbar) return;
+    for (const button of this.toolbar.querySelectorAll("button")) {
+      // The pinned abc-gui toolbar identifies Stop by its locale-independent glyph.
+      button.inert = !this.actions.hidden && button.textContent !== "■";
+    }
   }
 }

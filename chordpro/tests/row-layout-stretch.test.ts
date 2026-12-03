@@ -5,6 +5,7 @@ import { defaultDisplayProperties, defaultStyles } from "../chordpro_styles";
 import { layoutRow, wordStretchWeight, type RowGlyphRequest } from "../layout/row-layout";
 import { HYPHEN_MIN_GAP, layoutSong } from "../layout/song-layout";
 import { buildDisplayPlan, DisplayIdentityRegistry, projectDisplaySequence } from "../render/display-plan";
+import { coalesceLyricRuns } from "../render/dom-song-renderer";
 import type { TextMeasurer } from "../render/text-measurer";
 import { parseLiangPatterns } from "../../common/hyphenation/liang";
 import { setHyphenationPatterns } from "../../common/hyphenation/syllables";
@@ -146,7 +147,7 @@ test("a split long digraph shows its doubled letter before the hyphen", () => {
   assert.equal(row.caretStops.length, 8);
 });
 
-test("a split long digraph never shows a bare hyphen: too narrow for its letter, the gap stays bare", () => {
+test("a split long digraph never shows a hyphen without its doubled letter", () => {
   for (let stretch = 0; stretch <= 100; stretch += 5) {
     const shown = displayedWord(songRows("[Cmaj7]as[Dsus4]szony", stretch, undefined, measurer, undefined, "hu")[0]);
     assert.doesNotMatch(shown, /as-/, `stretch ${stretch}: ${shown}`);
@@ -186,6 +187,63 @@ test("gaps between words and rows without chords get no hyphen", () => {
 
 const lyricGaps = (row: ReturnType<typeof songRows>[number]) =>
   row.lyricRuns.slice(1).map((run, index) => run.x - (row.lyricRuns[index].x + row.lyricRuns[index].width));
+
+test("a narrow syllable gap is distributed evenly and follows the rendered letters and caret", () => {
+  const withHyphenWidth = (hyphenWidth: number): TextMeasurer => ({
+    styleRevision: 0,
+    measure: (requests) =>
+      requests.map((request) => ({
+        id: request.id,
+        size: {
+          width: request.text === "-" ? hyphenWidth : request.role === "lyric" ? 10 : 27,
+          height: 10,
+        },
+      })),
+  });
+  const text = "[C]min[D]den utána";
+  const [row] = songRows(text, 100, undefined, withHyphenWidth(10), undefined, "hu");
+  const [withHyphen] = songRows(text, 100, undefined, withHyphenWidth(0.1), undefined, "hu");
+  assert.equal(withHyphen.hyphens.length, 1);
+  assert.deepEqual(row.hyphens, []);
+  const gaps = lyricGaps(row).slice(0, 5);
+  assert.ok(gaps[0] > 0 && gaps[0] < 0.5, `expected a subpixel letter gap, got ${gaps[0]}`);
+  for (const gap of gaps) assert.ok(Math.abs(gap - withHyphen.hyphens[0].width / 5) < 1e-6);
+  assert.deepEqual(row.chords, withHyphen.chords);
+  assert.equal(row.width, withHyphen.width);
+  assert.deepEqual(row.lyricRuns.slice(6), withHyphen.lyricRuns.slice(6));
+  assert.deepEqual(
+    coalesceLyricRuns(row.lyricRuns.slice(0, 6), null).map((run) => run.x),
+    row.lyricRuns.slice(0, 6).map((run) => run.x)
+  );
+  assert.deepEqual(
+    row.caretStops.slice(0, -1),
+    row.lyricRuns.map((run) => ({ pos: run.x, sourceOffset: run.sourceStart }))
+  );
+});
+
+test("successive narrow gaps spread across three syllables up to the next visible hyphen", () => {
+  const chordWidths = new Map([
+    ["C", 27],
+    ["D", 17],
+    ["E", 49],
+  ]);
+  const mixedGaps: TextMeasurer = {
+    styleRevision: 0,
+    measure: (requests) =>
+      requests.map((request) => ({
+        id: request.id,
+        size: { width: request.role === "lyric" ? 10 : (chordWidths.get(request.text) ?? 10), height: 10 },
+      })),
+  };
+  const [row] = songRows("[C]ter[D]mé[E]sze[F]tes", 100, undefined, mixedGaps, undefined, "hu");
+  assert.equal(row.hyphens.length, 1);
+  const gaps = lyricGaps(row);
+  for (const gap of gaps.slice(0, 7)) assert.ok(Math.abs(gap - gaps[0]) < 1e-6 && gap > 0);
+  const beforeHyphen = row.lyricRuns[7];
+  assert.equal(row.hyphens[0].x, beforeHyphen.x + beforeHyphen.width);
+  assert.equal(row.hyphens[0].width, gaps[7]);
+  assert.deepEqual(gaps.slice(8), [0, 0]);
+});
 
 test("the word stretch preference: never keeps words whole and moves the chords", () => {
   const [row] = songRows("[E]m[F#m]i[Em/G]nd[E/G#]en", 0);

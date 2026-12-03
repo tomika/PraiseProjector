@@ -46,6 +46,8 @@ export interface LayoutLyricRun {
   readonly x: number;
   readonly y: number;
   readonly width: number;
+  /** Preserve a distributed letter gap even when it is narrower than a pixel. */
+  readonly spacedFromPrevious?: boolean;
   readonly sourceStart: number;
   readonly sourceEnd: number;
   readonly beforeStart?: number;
@@ -237,6 +239,63 @@ function syllableUnits(
   return result;
 }
 
+function layoutLyricSpacing(
+  runs: LayoutLyricRun[],
+  caretStops: RowCaretStop[],
+  syllables: ReadonlyMap<string, SyllableUnit>,
+  occurrence: DisplayOccurrence,
+  measured: ReadonlyMap<string, { readonly width: number }>
+): LayoutHyphen[] {
+  const hyphens: LayoutHyphen[] = [];
+  const hyphenWidth = measured.get(hyphenMeasureId(occurrence))?.width ?? 0;
+  let first = 0;
+  let extraWidth = 0;
+  for (let i = 1; i <= runs.length; ++i) {
+    const prev = runs[i - 1];
+    const next = runs[i];
+    if (next && WORD_LETTER.test(prev.text) && WORD_LETTER.test(next.text)) {
+      const syllable = syllables.get(unitKey(prev));
+      if (syllable && syllable.expandCost < 0) continue;
+
+      const gapStart = prev.x + prev.width;
+      const gap = next.x - gapStart;
+      if (gap > 1e-6) {
+        const insert = syllable?.insert;
+        const insertWidth = insert ? (measured.get(insertMeasureId(occurrence, insert))?.width ?? 0) : 0;
+        // A Hungarian long digraph needs its doubled letter along with the hyphen.
+        if (hyphenWidth <= 0 || gap < insertWidth + HYPHEN_MIN_GAP * hyphenWidth || (insert && insertWidth <= 0)) {
+          extraWidth += gap;
+          continue;
+        }
+        hyphens.push({
+          x: gapStart,
+          width: gap,
+          change: prev.change === next.change ? prev.change : "equal",
+          ...(insert ? { insert: { text: insert, width: insertWidth } } : {}),
+        });
+      }
+    }
+
+    // Share the narrow gaps across the connected syllables, pinning their
+    // outer letters so the row bounds and any adjoining hyphens still fit.
+    const last = i - 1;
+    if (extraWidth > 0 && last - first > 1) {
+      const letterGap = extraWidth / (last - first);
+      let x = runs[first].x + runs[first].width;
+      for (let j = first + 1; j <= last; ++j) {
+        const run = runs[j];
+        const pos = j === last ? run.x : x + letterGap;
+        runs[j] = { ...run, x: pos, spacedFromPrevious: true };
+        caretStops[j] = { ...caretStops[j], pos };
+        x = pos + run.width;
+      }
+    }
+    first = i;
+    extraWidth = 0;
+  }
+  return hyphens;
+}
+
 function measurementRequests(plan: DisplayPlan): MeasurementRequest[] {
   const requests: MeasurementRequest[] = [];
   for (const meta of plan.meta) requests.push({ id: `${meta.id}:text`, text: meta.text, role: "lyric", font: meta.font });
@@ -356,10 +415,7 @@ function layoutLyrics(
     const rowWords = span.lastWord < span.firstWord ? [] : sources.slice(span.firstWord, span.lastWord + 1);
     const glyphs: RowGlyphRequest<GlyphIdentity>[] = [];
     let naturalWordStart = occurrence.style.indent;
-    const wordOfUnit = new Map<string, number>();
-
-    for (const [wordIndex, word] of rowWords.entries()) {
-      for (const unit of word.units) wordOfUnit.set(unit.id, wordIndex);
+    for (const word of rowWords) {
       const pending: Array<{ readonly naturalOffset: number; readonly chordOrder: number; readonly glyph: RowGlyphRequest<GlyphIdentity> }> = [];
       let unitOffset = 0;
       word.units.forEach((unit, unitOrder) => {
@@ -463,29 +519,7 @@ function layoutLyrics(
       }
     }
 
-    const hyphens: LayoutHyphen[] = [];
-    const hyphenWidth = measured.get(hyphenMeasureId(occurrence))?.width ?? 0;
-    if (hasChords && hyphenWidth > 0)
-      for (let i = 1; i < lyricRuns.length; ++i) {
-        const prev = lyricRuns[i - 1];
-        const next = lyricRuns[i];
-        const gap = next.x - (prev.x + prev.width);
-        if (gap < HYPHEN_MIN_GAP * hyphenWidth) continue;
-        const word = wordOfUnit.get(prev.id);
-        if (word == null || word !== wordOfUnit.get(next.id)) continue;
-        if (!WORD_LETTER.test(prev.text) || !WORD_LETTER.test(next.text)) continue;
-        // A split long digraph shows its doubled letter with the hyphen, or no hyphen
-        // at all while the gap is too narrow for both ("as-szony" would be wrong).
-        const insert = syllables.get(unitKey(prev))?.insert;
-        const insertWidth = insert ? (measured.get(insertMeasureId(occurrence, insert))?.width ?? 0) : 0;
-        if (insert && (insertWidth <= 0 || gap < insertWidth + HYPHEN_MIN_GAP * hyphenWidth)) continue;
-        hyphens.push({
-          x: prev.x + prev.width,
-          width: gap,
-          change: prev.change === next.change ? prev.change : "equal",
-          ...(insert ? { insert: { text: insert, width: insertWidth } } : {}),
-        });
-      }
+    const hyphens = hasChords ? layoutLyricSpacing(lyricRuns, result.caretStops, syllables, occurrence, measured) : [];
 
     let rowRight = result.occupiedBounds.right;
     const lastWord = rowWords[rowWords.length - 1] as WordSource<string, string> | undefined;
