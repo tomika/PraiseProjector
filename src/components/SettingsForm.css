@@ -8,63 +8,23 @@
   z-index: 1040;
 }
 
+/* The dialog always fills the window: no moving, resizing or maximizing. */
 .settings-modal-dialog {
-  position: absolute;
-  min-width: 31.875rem;
-  min-height: 23.375rem;
-  max-width: 90vw;
-  max-height: 90vh;
-  width: 50rem;
-  height: 37.5rem;
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   background: white;
-  border-radius: 0.3rem;
-  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.5);
   overflow: hidden;
 }
 
-/* Mobile responsive styles */
 @media (max-width: 768px) {
-  .settings-modal-dialog {
-    position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
-    width: 100vw !important;
-    height: 100vh !important;
-    height: 100dvh !important;
-    max-width: 100vw;
-    max-height: 100vh;
-    max-height: 100dvh;
-    min-width: unset;
-    min-height: unset;
-    border-radius: 0;
-  }
-
   .settings-modal-backdrop {
     height: 100vh;
     height: 100dvh;
-  }
-
-  .settings-modal-header {
-    cursor: default; /* Disable dragging on mobile */
-  }
-
-  .settings-modal-body .nav-tabs {
-    flex-wrap: wrap;
-    padding: 0.5rem;
-    padding-top: 0.5rem;
-  }
-
-  .settings-modal-body .nav-tabs .nav-item {
-    flex: 1 1 auto;
-    min-width: 5rem;
-  }
-
-  .settings-modal-body .nav-tabs .nav-link {
-    font-size: 0.875rem;
-    padding: 0.5rem 0.25rem;
-    text-align: center;
   }
 
   .settings-tab-content {
@@ -72,24 +32,15 @@
   }
 
   .settings-modal-footer {
-    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
-  }
-
-  .settings-exit-label {
-    display: none;
-  }
-
-  .settings-exit-icon {
-    margin-right: 0 !important;
+    padding-bottom: calc(0.4rem + env(safe-area-inset-bottom));
   }
 }
 
 .settings-modal-header {
   flex-shrink: 0;
-  padding: 1rem;
+  padding: 0.3rem 0.5rem 0.3rem 0.75rem;
   border-bottom: 0.0625rem solid #dee2e6;
   background-color: #f8f9fa;
-  cursor: move;
   -webkit-user-select: none;
   user-select: none;
   display: flex;
@@ -99,14 +50,19 @@
 
 .settings-modal-title {
   margin: 0;
-  font-size: 1.25rem;
-  font-weight: 500;
+  font-size: 1rem;
+  font-weight: 600;
 }
 
 .settings-header-buttons {
   display: flex;
-  gap: 0.5rem;
+  gap: 0.35rem;
   align-items: center;
+}
+
+.settings-header-buttons .btn-close {
+  padding: 0.35rem;
+  font-size: 0.8rem;
 }
 
 .btn-header-maximize {
@@ -114,10 +70,10 @@
   border: 0.0625rem solid var(--bs-border-color);
   border-radius: 0.25rem;
   cursor: pointer;
-  padding: 0.3125rem 0.5rem;
+  padding: 0.2rem 0.4rem;
   color: var(--bs-body-color);
   opacity: 0.9;
-  font-size: 1.05rem;
+  font-size: 0.85rem;
   line-height: 1;
   transition:
     color 0.2s ease,
@@ -145,41 +101,202 @@
   opacity: 1;
 }
 
-.settings-modal-dialog.maximized {
-  position: fixed !important;
-  top: 0 !important;
-  left: 0 !important;
-  width: 100vw !important;
-  height: 100vh !important;
-  height: 100dvh !important;
-  max-width: 100vw;
-  max-height: 100vh;
-  max-height: 100dvh;
-  min-width: unset;
-  min-height: unset;
-  border-radius: 0;
-}
-
 .settings-modal-body {
   flex: 1;
   padding: 0;
   overflow: hidden;
   display: flex;
+  flex-direction: row;
+  min-height: 0;
+}
+
+/* Narrow dialog: the tabs form one scrolling row above the content. */
+.settings-modal-dialog.narrow .settings-modal-body {
   flex-direction: column;
 }
 
-.settings-modal-body .nav-tabs {
+/* Tab navigation. Wide dialog: a grouped sidebar. */
+.settings-nav {
   flex-shrink: 0;
-  padding: 0 1rem;
-  padding-top: 1rem;
-  border-bottom: 0.0625rem solid #dee2e6;
 }
 
-.settings-tab-content {
+.settings-sidebar {
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.settings-modal-dialog:not(.narrow) .settings-sidebar {
+  display: flex;
+  flex-direction: column;
+  width: 12.5rem;
+  border-right: 0.0625rem solid #dee2e6;
+  background-color: #f8f9fa;
+  transition: width 0.15s ease;
+}
+
+.settings-nav.vertical {
   flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0.35rem 0;
+}
+
+.settings-nav-toggle {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0.35rem 0.75rem;
+  border: 0;
+  border-top: 0.0625rem solid #dee2e6;
+  background: transparent;
+  color: var(--bs-secondary-color);
+  cursor: pointer;
+}
+
+.settings-nav-toggle:hover {
+  background-color: var(--bs-secondary-bg);
+  color: var(--bs-body-color);
+}
+
+/* Collapsed sidebar: icons only, the group titles become thin separators. */
+.settings-modal-dialog:not(.narrow) .settings-sidebar.collapsed {
+  width: 2.75rem;
+}
+
+.settings-sidebar.collapsed .settings-nav-label {
+  display: none;
+}
+
+.settings-sidebar.collapsed .settings-nav-group-title {
+  height: 0;
+  margin: 0.3rem 0.5rem;
+  padding: 0;
+  overflow: hidden;
+  border-top: 0.0625rem solid #dee2e6;
+}
+
+.settings-sidebar.collapsed .settings-nav-item {
+  position: relative;
+  justify-content: center;
+  padding: 0.4rem 0;
+}
+
+.settings-sidebar.collapsed .settings-nav-item .update-dot {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.35rem;
+  margin: 0 !important;
+}
+
+.settings-sidebar.collapsed .settings-nav-toggle {
+  justify-content: center;
+  padding: 0.35rem 0;
+}
+
+.settings-nav-group + .settings-nav-group {
+  margin-top: 0.35rem;
+}
+
+.settings-nav-group-title {
+  padding: 0.3rem 0.75rem 0.1rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bs-secondary-color);
+}
+
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.28rem 0.75rem;
+  border: 0;
+  border-left: 0.1875rem solid transparent;
+  background: transparent;
+  color: var(--bs-body-color);
+  font-size: 0.875rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-nav-item:hover {
+  background-color: var(--bs-secondary-bg);
+}
+
+.settings-nav-item.active {
+  border-left-color: var(--bs-primary);
+  background-color: rgba(var(--bs-primary-rgb), 0.12);
+  font-weight: 600;
+}
+
+.settings-nav-item:focus-visible {
+  outline: 0.125rem solid rgba(var(--bs-primary-rgb), 0.45);
+  outline-offset: -0.125rem;
+}
+
+.settings-nav-item .fa {
+  flex: none;
+  width: 1.1em;
+  text-align: center;
+  color: var(--bs-secondary-color);
+}
+
+.settings-nav-item.active .fa {
+  color: var(--bs-primary);
+}
+
+.settings-nav-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Narrow dialog: one line, scrolled sideways instead of wrapping into rows. */
+.settings-nav.horizontal {
+  display: flex;
+  gap: 0.15rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0.5rem 0;
+  border-bottom: 0.0625rem solid #dee2e6;
+  scrollbar-width: thin;
+}
+
+.settings-nav.horizontal .settings-nav-group {
+  display: contents;
+}
+
+.settings-nav.horizontal .settings-nav-group-title {
+  display: none;
+}
+
+.settings-nav.horizontal .settings-nav-item {
+  flex: none;
+  width: auto;
+  padding: 0.3rem 0.55rem;
+  border-left: 0;
+  border-bottom: 0.125rem solid transparent;
+  border-radius: 0.25rem 0.25rem 0 0;
+}
+
+.settings-nav.horizontal .settings-nav-item.active {
+  border-bottom-color: var(--bs-primary);
+}
+
+.settings-modal-body > .settings-tab-content {
+  flex: 1;
+  /* Beside the sidebar: fill the body height (styles.css fixes a height). */
+  height: auto;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -197,12 +314,26 @@
 
 .settings-modal-footer {
   flex-shrink: 0;
-  padding: 1rem;
+  padding: 0.4rem 0.75rem;
   border-top: 0.0625rem solid #dee2e6;
   background-color: #f8f9fa;
   display: flex;
   justify-content: flex-end;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.settings-footer-label {
+  margin-left: 0.35rem;
+}
+
+/* Narrow dialog: the secondary footer buttons show only their icons. */
+.settings-modal-dialog.narrow .settings-footer-label {
+  display: none;
+}
+
+.settings-ok-button {
+  min-width: 4.5rem;
 }
 
 .settings-modal-footer .btn {
@@ -220,8 +351,8 @@
 }
 
 .settings-exit-icon {
-  width: 1rem;
-  height: 1rem;
+  width: 0.9rem;
+  height: 0.9rem;
 }
 
 .settings-exit-button {
@@ -273,8 +404,22 @@
   filter: invert(1);
 }
 
-[data-theme="dark"] .settings-modal-body .nav-tabs {
+[data-theme="dark"] .settings-modal-dialog:not(.narrow) .settings-sidebar {
+  background-color: var(--pp-bg-secondary);
+  border-right-color: var(--pp-border-color);
+}
+
+[data-theme="dark"] .settings-nav-toggle,
+[data-theme="dark"] .settings-sidebar.collapsed .settings-nav-group-title {
+  border-top-color: var(--pp-border-color);
+}
+
+[data-theme="dark"] .settings-nav.horizontal {
   border-bottom-color: var(--pp-border-color);
+}
+
+[data-theme="dark"] .settings-nav-item {
+  color: var(--pp-text-color);
 }
 
 [data-theme="dark"] .settings-modal-footer {

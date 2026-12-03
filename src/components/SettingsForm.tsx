@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useDialogResize } from "../hooks/useDialogResize";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import GeneralSettings from "./settings/GeneralSettings";
 import ProjectingSettings from "./settings/ProjectingSettings";
@@ -24,7 +23,7 @@ import "./SettingsForm.css";
 import { useSettings } from "../hooks/useSettings";
 import { useDatabase } from "../hooks/useDatabase";
 import { useTooltips } from "../localization/TooltipContext";
-import { useLocalization } from "../localization/LocalizationContext";
+import { useLocalization, type StringKey } from "../localization/LocalizationContext";
 import { useAuth } from "../contexts/AuthContext";
 import { useUpdate } from "../contexts/UpdateContext";
 import { useMessageBox } from "../contexts/MessageBoxContext";
@@ -65,6 +64,90 @@ function normalizeSettingsTab(tab: string | undefined, hasWebServerRuntime: bool
   return "general";
 }
 
+type SettingsTabId =
+  | "general"
+  | "searching"
+  | "performance"
+  | "hardware-control"
+  | "picture-conversion"
+  | "projecting"
+  | "chordpro-styles"
+  | "sections"
+  | "score"
+  | "images"
+  | "client-view"
+  | "leaders"
+  | "clients"
+  | "webserver"
+  | "netdisplay"
+  | "mcp"
+  | "about";
+
+interface SettingsTabGroup {
+  readonly id: string;
+  readonly label?: StringKey;
+  readonly tabs: readonly { readonly id: SettingsTabId; readonly label: StringKey; readonly icon: string }[];
+}
+
+/** The tabs, grouped: a sidebar in a wide dialog, one scrolling row in a narrow one. */
+const SETTINGS_TAB_GROUPS: readonly SettingsTabGroup[] = [
+  {
+    id: "application",
+    label: "SettingsGroupApplication",
+    tabs: [
+      { id: "general", label: "SettingsPageGeneral", icon: "fa-cog" },
+      { id: "performance", label: "SettingsPagePerformance", icon: "fa-tachometer" },
+      { id: "hardware-control", label: "SettingsPageHardwareControl", icon: "fa-keyboard-o" },
+    ],
+  },
+  {
+    id: "database",
+    label: "SettingsGroupDatabase",
+    tabs: [
+      { id: "searching", label: "SettingsPageSearching", icon: "fa-search" },
+      { id: "picture-conversion", label: "SettingsPagePictureConversion", icon: "fa-camera" },
+      { id: "leaders", label: "SettingsPageLeaders", icon: "fa-users" },
+    ],
+  },
+  {
+    id: "display",
+    label: "SettingsGroupDisplay",
+    tabs: [
+      { id: "projecting", label: "SettingsPageProjecting", icon: "fa-television" },
+      { id: "chordpro-styles", label: "SettingsPageChordProStyles", icon: "fa-paint-brush" },
+      { id: "sections", label: "SettingsPageSections", icon: "fa-list-ol" },
+      { id: "score", label: "SettingsPageScore", icon: "fa-music" },
+      { id: "images", label: "SettingsPageImages", icon: "fa-picture-o" },
+      { id: "client-view", label: "SettingsPageClientView", icon: "fa-mobile" },
+    ],
+  },
+  {
+    id: "network",
+    label: "SettingsGroupNetwork",
+    tabs: [
+      { id: "clients", label: "SettingsPageClients", icon: "fa-handshake-o" },
+      { id: "webserver", label: "SettingsPageWebServer", icon: "fa-globe" },
+      { id: "netdisplay", label: "SettingsPageNetDisplay", icon: "fa-desktop" },
+      { id: "mcp", label: "SettingsPageMcp", icon: "fa-magic" },
+    ],
+  },
+  { id: "about", tabs: [{ id: "about", label: "SettingsPageAbout", icon: "fa-info-circle" }] },
+];
+
+/** Below this dialog width the tabs form one scrolling row instead of a sidebar. */
+const HORIZONTAL_NAV_MAX_WIDTH = 640;
+
+/** The sidebar shows only its icons; remembered on this device. */
+const NAV_COLLAPSED_KEY = "pp-settings-nav-collapsed";
+
+function readNavCollapsed() {
+  try {
+    return localStorage.getItem(NAV_COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initialLeaderId, onOpenLogs }) => {
   useUnsavedChanges(true);
   const { settings, initialSettings, updateSetting, saveSettings, revertSettings, resetSettingsToDefaults } = useSettings();
@@ -78,25 +161,37 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
   const [activeTab, setActiveTab] = useState(() => normalizeSettingsTab(initialTab, hasWebServerRuntime));
   const [selectedLeaderId, setSelectedLeaderId] = useState<string | null>(initialLeaderId ?? null);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const [isMobile, setIsMobile] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [isMaximized, setIsMaximized] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+  const [horizontalNav, setHorizontalNav] = useState(false);
+  const [navCollapsed, setNavCollapsed] = useState(readNavCollapsed);
+  const toggleNavCollapsed = () => {
+    const collapsed = !navCollapsed;
+    setNavCollapsed(collapsed);
+    try {
+      localStorage.setItem(NAV_COLLAPSED_KEY, collapsed ? "1" : "0");
+    } catch {
+      // Not persisted: the toggle still works for this session.
+    }
+  };
+  const tabAvailable = (tab: SettingsTabId) =>
+    tab === "webserver" || tab === "netdisplay" ? hasWebServerRuntime : tab === "mcp" ? isMcpRuntimeAvailable() : true;
 
-  const { handleResizeMouseDown } = useDialogResize(dialogRef, { disabled: isMobile || isMaximized });
-
-  // Detect mobile viewport
+  // The dialog fills the window: a narrow window gets the scrolling row. The
+  // dialog element exists only once the settings have loaded.
+  const settingsLoaded = !!settings;
   useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth <= 768);
-    };
+    const dialog = dialogRef.current;
+    if (!dialog || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setHorizontalNav(dialog.clientWidth < HORIZONTAL_NAV_MAX_WIDTH));
+    observer.observe(dialog);
+    return () => observer.disconnect();
+  }, [settingsLoaded]);
 
-    checkMobile();
-    window.addEventListener("resize", checkMobile);
-
-    return () => window.removeEventListener("resize", checkMobile);
-  }, []);
+  // Keep the active tab visible in the scrolling row (and in a long sidebar).
+  useEffect(() => {
+    navRef.current?.querySelector(".settings-nav-item.active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeTab, horizontalNav]);
 
   // Auto-select first leader if none selected - using setTimeout to avoid synchronous setState warning
   useEffect(() => {
@@ -127,91 +222,6 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
       setSelectedLeaderId(initialLeaderId);
     }
   }, [initialLeaderId]);
-
-  // Center dialog on mount and handle window resize
-  useEffect(() => {
-    if (dialogRef.current && !isMobile) {
-      const centerDialog = () => {
-        const dialog = dialogRef.current;
-        if (!dialog) return;
-
-        const windowWidth = window.innerWidth;
-        const windowHeight = window.innerHeight;
-        const dialogWidth = dialog.offsetWidth;
-        const dialogHeight = dialog.offsetHeight;
-
-        dialog.style.left = `${Math.max(0, (windowWidth - dialogWidth) / 2)}px`;
-        dialog.style.top = `${Math.max(0, (windowHeight - dialogHeight) / 2)}px`;
-      };
-
-      centerDialog();
-      window.addEventListener("resize", centerDialog);
-
-      return () => window.removeEventListener("resize", centerDialog);
-    }
-  }, [isMobile]);
-
-  // Clamp dialog within viewport when its size changes (e.g. due to font-size change).
-  useEffect(() => {
-    if (!dialogRef.current || isMobile) return;
-
-    const dialog = dialogRef.current;
-    const observer = new ResizeObserver(() => {
-      if (!dialog.style.left && !dialog.style.top) return; // not yet positioned
-      const maxLeft = window.innerWidth - dialog.offsetWidth;
-      const maxTop = window.innerHeight - dialog.offsetHeight;
-      const currentLeft = parseFloat(dialog.style.left) || 0;
-      const currentTop = parseFloat(dialog.style.top) || 0;
-      const newLeft = Math.max(0, Math.min(maxLeft, currentLeft));
-      const newTop = Math.max(0, Math.min(maxTop, currentTop));
-      if (newLeft !== currentLeft) dialog.style.left = `${newLeft}px`;
-      if (newTop !== currentTop) dialog.style.top = `${newTop}px`;
-    });
-
-    observer.observe(dialog);
-    return () => observer.disconnect();
-  }, [isMobile]);
-
-  const handleMouseDown = (e: React.MouseEvent) => {
-    if (isMobile || !dialogRef.current) return;
-
-    const rect = dialogRef.current.getBoundingClientRect();
-    setDragOffset({
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-    });
-    setIsDragging(true);
-  };
-
-  useEffect(() => {
-    if (!isDragging) return;
-
-    const handleMouseMove = (e: MouseEvent) => {
-      if (!dialogRef.current) return;
-
-      const newLeft = e.clientX - dragOffset.x;
-      const newTop = e.clientY - dragOffset.y;
-
-      // Keep dialog within viewport
-      const maxLeft = window.innerWidth - dialogRef.current.offsetWidth;
-      const maxTop = window.innerHeight - dialogRef.current.offsetHeight;
-
-      dialogRef.current.style.left = `${Math.max(0, Math.min(maxLeft, newLeft))}px`;
-      dialogRef.current.style.top = `${Math.max(0, Math.min(maxTop, newTop))}px`;
-    };
-
-    const handleMouseUp = () => {
-      setIsDragging(false);
-    };
-
-    document.addEventListener("mousemove", handleMouseMove);
-    document.addEventListener("mouseup", handleMouseUp);
-
-    return () => {
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-    };
-  }, [isDragging, dragOffset]);
 
   if (!settings) {
     return <div>Loading...</div>;
@@ -352,130 +362,66 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
 
   return (
     <div className="settings-modal-backdrop">
-      <div ref={dialogRef} className={`settings-modal-dialog${isMaximized ? " maximized" : ""}`} onClick={(e) => e.stopPropagation()}>
-        <div className="settings-modal-header" onMouseDown={handleMouseDown}>
+      <div ref={dialogRef} className={`settings-modal-dialog${horizontalNav ? " narrow" : ""}`} onClick={(e) => e.stopPropagation()}>
+        <div className="settings-modal-header">
           <h5 className="settings-modal-title">{t("Settings")}</h5>
           <div className="settings-header-buttons">
-            {!isMobile && (
-              <button
-                type="button"
-                className={`btn-header-maximize${isMaximized ? " active" : ""}`}
-                onClick={() => setIsMaximized(!isMaximized)}
-                aria-label={isMaximized ? "Restore" : "Maximize"}
-                title={isMaximized ? "Restore" : "Maximize"}
-              >
-                <i className={`fa ${isMaximized ? "fa-window-restore" : "fa-window-maximize"}`}></i>
-              </button>
-            )}
             <button type="button" className="btn-close" onClick={onClose} aria-label="Close"></button>
           </div>
         </div>
         <div className="settings-modal-body">
-          <ul className="nav nav-tabs">
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "general" ? "active" : ""}`} href="#" onClick={() => setActiveTab("general")}>
-                {t("SettingsPageGeneral")}
-              </a>
-            </li>
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "searching" ? "active" : ""}`} href="#" onClick={() => setActiveTab("searching")}>
-                {t("SettingsPageSearching")}
-              </a>
-            </li>
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "projecting" ? "active" : ""}`} href="#" onClick={() => setActiveTab("projecting")}>
-                {t("SettingsPageProjecting")}
-              </a>
-            </li>
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "images" ? "active" : ""}`} href="#" onClick={() => setActiveTab("images")}>
-                {t("SettingsPageImages")}
-              </a>
-            </li>
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "leaders" ? "active" : ""}`} href="#" onClick={() => setActiveTab("leaders")}>
-                {t("SettingsPageLeaders")}
-              </a>
-            </li>
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "sections" ? "active" : ""}`} href="#" onClick={() => setActiveTab("sections")}>
-                {t("SettingsPageSections")}
-              </a>
-            </li>
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "chordpro-styles" ? "active" : ""}`} href="#" onClick={() => setActiveTab("chordpro-styles")}>
-                {t("SettingsPageChordProStyles")}
-              </a>
-            </li>
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "score" ? "active" : ""}`} href="#" onClick={() => setActiveTab("score")}>
-                {t("SettingsPageScore")}
-              </a>
-            </li>
-            <li className="nav-item">
-              <a
-                className={`nav-link ${activeTab === "picture-conversion" ? "active" : ""}`}
-                href="#"
-                onClick={() => setActiveTab("picture-conversion")}
+          <div className={`settings-sidebar${!horizontalNav && navCollapsed ? " collapsed" : ""}`}>
+            <nav
+              ref={navRef}
+              className={`settings-nav ${horizontalNav ? "horizontal" : "vertical"}`}
+              role="tablist"
+              aria-orientation={horizontalNav ? "horizontal" : "vertical"}
+            >
+              {SETTINGS_TAB_GROUPS.map((group) => {
+                const groupTabs = group.tabs.filter((tab) => tabAvailable(tab.id));
+                if (groupTabs.length === 0) return null;
+                return (
+                  <div className="settings-nav-group" key={group.id} role="presentation">
+                    {group.label && <div className="settings-nav-group-title">{t(group.label)}</div>}
+                    {groupTabs.map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === tab.id}
+                        className={`settings-nav-item${activeTab === tab.id ? " active" : ""}`}
+                        title={t(tab.label)}
+                        onClick={() => setActiveTab(tab.id)}
+                      >
+                        <i className={`fa ${tab.icon} fa-fw`} aria-hidden="true"></i>
+                        <span className="settings-nav-label">{t(tab.label)}</span>
+                        {tab.id === "about" && hasUpdate && <span className="update-dot update-dot-inline ms-1" />}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
+            </nav>
+            {!horizontalNav && (
+              <button
+                type="button"
+                className="settings-nav-toggle"
+                onClick={toggleNavCollapsed}
+                title={t(navCollapsed ? "SettingsNavExpand" : "SettingsNavCollapse")}
+                aria-label={t(navCollapsed ? "SettingsNavExpand" : "SettingsNavCollapse")}
+                aria-expanded={!navCollapsed}
               >
-                {t("SettingsPagePictureConversion")}
-              </a>
-            </li>
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "client-view" ? "active" : ""}`} href="#" onClick={() => setActiveTab("client-view")}>
-                {t("SettingsPageClientView")}
-              </a>
-            </li>
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "hardware-control" ? "active" : ""}`} href="#" onClick={() => setActiveTab("hardware-control")}>
-                {t("SettingsPageHardwareControl")}
-              </a>
-            </li>
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "performance" ? "active" : ""}`} href="#" onClick={() => setActiveTab("performance")}>
-                {t("SettingsPagePerformance")}
-              </a>
-            </li>
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "clients" ? "active" : ""}`} href="#" onClick={() => setActiveTab("clients")}>
-                {t("SettingsPageClients")}
-              </a>
-            </li>
-            {hasWebServerRuntime && (
-              <li className="nav-item">
-                <a className={`nav-link ${activeTab === "webserver" ? "active" : ""}`} href="#" onClick={() => setActiveTab("webserver")}>
-                  {t("SettingsPageWebServer")}
-                </a>
-              </li>
+                <i className={`fa ${navCollapsed ? "fa-angle-double-right" : "fa-angle-double-left"} fa-fw`} aria-hidden="true"></i>
+              </button>
             )}
-            {hasWebServerRuntime && (
-              <li className="nav-item">
-                <a className={`nav-link ${activeTab === "netdisplay" ? "active" : ""}`} href="#" onClick={() => setActiveTab("netdisplay")}>
-                  {t("SettingsPageNetDisplay")}
-                </a>
-              </li>
-            )}
-            {isMcpRuntimeAvailable() && (
-              <li className="nav-item">
-                <a className={`nav-link ${activeTab === "mcp" ? "active" : ""}`} href="#" onClick={() => setActiveTab("mcp")}>
-                  {t("SettingsPageMcp")}
-                </a>
-              </li>
-            )}
-            <li className="nav-item">
-              <a className={`nav-link ${activeTab === "about" ? "active" : ""}`} href="#" onClick={() => setActiveTab("about")}>
-                {t("SettingsPageAbout")}
-                {hasUpdate && <span className="update-dot update-dot-inline ms-1" />}
-              </a>
-            </li>
-          </ul>
+          </div>
           {renderTabContent()}
         </div>
         <div className="settings-modal-footer">
           {(!!window.electronAPI?.logs || onOpenLogs) && (
             <button
               type="button"
-              className="btn btn-outline-secondary settings-log-button"
+              className="btn btn-sm btn-outline-secondary settings-log-button"
               onClick={() => {
                 if (window.electronAPI?.logs) {
                   window.electronAPI.logs.openWindow();
@@ -485,31 +431,37 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
                 onClose();
               }}
               title={t("ViewBackendLogs")}
+              aria-label={t("Logs")}
             >
-              <i className="fa fa-terminal me-1"></i>
-              {t("Logs")}
+              <i className="fa fa-terminal" aria-hidden="true"></i>
+              <span className="settings-footer-label">{t("Logs")}</span>
             </button>
           )}
-          <button type="button" className="btn btn-outline-danger settings-reset-button" onClick={handleResetToDefaults} title={t("ResetToDefaults")}>
-            <i className="fa fa-undo me-1"></i>
-            {t("ResetToDefaults")}
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-danger settings-reset-button"
+            onClick={handleResetToDefaults}
+            title={t("ResetToDefaults")}
+            aria-label={t("ResetToDefaults")}
+          >
+            <i className="fa fa-undo" aria-hidden="true"></i>
+            <span className="settings-footer-label">{t("ResetToDefaults")}</span>
           </button>
           {!window.electronAPI && typeof window.hostDevice?.exit === "function" && (
-            <button type="button" className="btn settings-exit-button" onClick={handleExitApp} title={t("ExitApp")}>
-              <img src={getAssetPath("images/power.svg")} alt="" className="settings-exit-icon me-1" />
-              <span className="settings-exit-label">{t("ExitApp")}</span>
+            <button type="button" className="btn btn-sm settings-exit-button" onClick={handleExitApp} title={t("ExitApp")} aria-label={t("ExitApp")}>
+              <img src={getAssetPath("images/power.svg")} alt="" className="settings-exit-icon" />
+              <span className="settings-footer-label">{t("ExitApp")}</span>
             </button>
           )}
           <div className="settings-footer-spacer"></div>
-          <button type="button" className="btn btn-secondary" title={tt("settings_cancel")} onClick={handleCancel}>
+          <button type="button" className="btn btn-sm btn-secondary" title={tt("settings_cancel")} onClick={handleCancel}>
             {t("Cancel")}
           </button>
-          <button type="button" className="btn btn-primary" title={tt("settings_ok")} onClick={handleOk} disabled={saving}>
+          <button type="button" className="btn btn-sm btn-primary settings-ok-button" title={tt("settings_ok")} onClick={handleOk} disabled={saving}>
             {saving && <span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>}
             {t("OK")}
           </button>
         </div>
-        {!isMobile && !isMaximized && <div className="dialog-resize-handle" onMouseDown={handleResizeMouseDown} />}
       </div>
     </div>
   );
