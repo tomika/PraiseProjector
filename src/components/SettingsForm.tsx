@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useDialogResize } from "../hooks/useDialogResize";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import GeneralSettings from "./settings/GeneralSettings";
 import ProjectingSettings from "./settings/ProjectingSettings";
@@ -137,6 +138,28 @@ const SETTINGS_TAB_GROUPS: readonly SettingsTabGroup[] = [
 /** Below this dialog width the tabs form one scrolling row instead of a sidebar. */
 const HORIZONTAL_NAV_MAX_WIDTH = 640;
 
+/** Up to this window width the dialog always fills the window (see the CSS). */
+const MOBILE_MAX_WIDTH = 768;
+
+/**
+ * The dialog opens maximized when 50 x 37.5 rem does not fit 90% of the window.
+ * Its default height (see the CSS) is larger, but just gets capped on such windows.
+ */
+function isSmallScreen() {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return window.innerWidth * 0.9 < 50 * rem || window.innerHeight * 0.9 < 37.5 * rem;
+}
+
+/** Moves a positioned floating dialog back inside the window. */
+function clampDialog(dialog: HTMLElement) {
+  const left = parseFloat(dialog.style.left) || 0;
+  const top = parseFloat(dialog.style.top) || 0;
+  const newLeft = Math.max(0, Math.min(window.innerWidth - dialog.offsetWidth, left));
+  const newTop = Math.max(0, Math.min(window.innerHeight - dialog.offsetHeight, top));
+  if (newLeft !== left) dialog.style.left = `${newLeft}px`;
+  if (newTop !== top) dialog.style.top = `${newTop}px`;
+}
+
 /** The sidebar shows only its icons; remembered on this device. */
 const NAV_COLLAPSED_KEY = "pp-settings-nav-collapsed";
 
@@ -161,7 +184,13 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
   const [activeTab, setActiveTab] = useState(() => normalizeSettingsTab(initialTab, hasWebServerRuntime));
   const [selectedLeaderId, setSelectedLeaderId] = useState<string | null>(initialLeaderId ?? null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const draggedRef = useRef(false);
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth <= MOBILE_MAX_WIDTH);
   const [saving, setSaving] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(isSmallScreen);
+  const { handleResizeMouseDown } = useDialogResize(dialogRef, { disabled: isMobile || isMaximized });
   const navRef = useRef<HTMLElement>(null);
   const [horizontalNav, setHorizontalNav] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(readNavCollapsed);
@@ -177,8 +206,14 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
   const tabAvailable = (tab: SettingsTabId) =>
     tab === "webserver" || tab === "netdisplay" ? hasWebServerRuntime : tab === "mcp" ? isMcpRuntimeAvailable() : true;
 
-  // The dialog fills the window: a narrow window gets the scrolling row. The
-  // dialog element exists only once the settings have loaded.
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth <= MOBILE_MAX_WIDTH);
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+
+  // A narrow dialog gets the scrolling row. The dialog element exists only once
+  // the settings have loaded.
   const settingsLoaded = !!settings;
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -222,6 +257,82 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
       setSelectedLeaderId(initialLeaderId);
     }
   }, [initialLeaderId]);
+
+  // Place the floating dialog: centered until the user drags it, then where they
+  // left it. A maximized one is left alone, so restoring returns to that place.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || isMobile || isMaximized) return;
+
+    const placeDialog = () => {
+      // A size set by the resize handle must not outgrow a shrunken window.
+      if (parseFloat(dialog.style.width) > window.innerWidth) dialog.style.width = `${window.innerWidth}px`;
+      if (parseFloat(dialog.style.height) > window.innerHeight) dialog.style.height = `${window.innerHeight}px`;
+      if (draggedRef.current) {
+        clampDialog(dialog);
+        return;
+      }
+      dialog.style.left = `${Math.max(0, (window.innerWidth - dialog.offsetWidth) / 2)}px`;
+      dialog.style.top = `${Math.max(0, (window.innerHeight - dialog.offsetHeight) / 2)}px`;
+    };
+
+    placeDialog();
+    window.addEventListener("resize", placeDialog);
+    return () => window.removeEventListener("resize", placeDialog);
+  }, [isMobile, isMaximized, settingsLoaded]);
+
+  // Clamp the floating dialog within the viewport when its size changes (e.g. due to font-size change).
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || isMobile || isMaximized || typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver(() => {
+      if (!dialog.style.left && !dialog.style.top) return; // not yet positioned
+      clampDialog(dialog);
+    });
+
+    observer.observe(dialog);
+    return () => observer.disconnect();
+  }, [isMobile, isMaximized, settingsLoaded]);
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (isMobile || isMaximized || !dialogRef.current) return;
+    // Primary button only, and not on the header's own buttons.
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+
+    const rect = dialogRef.current.getBoundingClientRect();
+    setDragOffset({
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    });
+    setIsDragging(true);
+  };
+
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!dialogRef.current) return;
+      draggedRef.current = true;
+
+      // Keep dialog within viewport
+      const maxLeft = window.innerWidth - dialogRef.current.offsetWidth;
+      const maxTop = window.innerHeight - dialogRef.current.offsetHeight;
+
+      dialogRef.current.style.left = `${Math.max(0, Math.min(maxLeft, e.clientX - dragOffset.x))}px`;
+      dialogRef.current.style.top = `${Math.max(0, Math.min(maxTop, e.clientY - dragOffset.y))}px`;
+    };
+
+    const handleMouseUp = () => setIsDragging(false);
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+
+    return () => {
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, [isDragging, dragOffset]);
 
   if (!settings) {
     return <div>Loading...</div>;
@@ -362,10 +473,25 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
 
   return (
     <div className="settings-modal-backdrop">
-      <div ref={dialogRef} className={`settings-modal-dialog${horizontalNav ? " narrow" : ""}`} onClick={(e) => e.stopPropagation()}>
-        <div className="settings-modal-header">
+      <div
+        ref={dialogRef}
+        className={`settings-modal-dialog${isMaximized ? " maximized" : ""}${horizontalNav ? " narrow" : ""}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="settings-modal-header" onMouseDown={handleMouseDown}>
           <h5 className="settings-modal-title">{t("Settings")}</h5>
           <div className="settings-header-buttons">
+            {!isMobile && (
+              <button
+                type="button"
+                className={`btn-header-maximize${isMaximized ? " active" : ""}`}
+                onClick={() => setIsMaximized(!isMaximized)}
+                aria-label={t(isMaximized ? "RestoreWindow" : "MaximizeWindow")}
+                title={t(isMaximized ? "RestoreWindow" : "MaximizeWindow")}
+              >
+                <i className={`fa ${isMaximized ? "fa-window-restore" : "fa-window-maximize"}`}></i>
+              </button>
+            )}
             <button type="button" className="btn-close" onClick={onClose} aria-label="Close"></button>
           </div>
         </div>
@@ -462,6 +588,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
             {t("OK")}
           </button>
         </div>
+        {!isMobile && !isMaximized && <div className="dialog-resize-handle" onMouseDown={handleResizeMouseDown} />}
       </div>
     </div>
   );

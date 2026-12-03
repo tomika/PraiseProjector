@@ -60,6 +60,8 @@
   "SaveAs": "Mentés másként",
   "Search": "Keresés",
   "Settings": "Beállítások",
+  "MaximizeWindow": "Nagyítás",
+  "RestoreWindow": "Visszaállítás",
   "SettingsGroupApplication": "Alkalmazás",
   "SettingsGroupDatabase": "Adatbázis",
   "SettingsNavCollapse": "Oldalsáv összecsukása",

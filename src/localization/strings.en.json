@@ -60,6 +60,8 @@
   "SaveAs": "Save As",
   "Search": "Search",
   "Settings": "Settings",
+  "MaximizeWindow": "Maximize",
+  "RestoreWindow": "Restore",
   "SettingsGroupApplication": "Application",
   "SettingsGroupDatabase": "Database",
   "SettingsNavCollapse": "Collapse sidebar",
