@@ -95,6 +95,7 @@ export function compareDisplays(display1: Display, display2: Display): boolean {
     (display1.songId ?? "") === (display2.songId ?? "") &&
     (display1.song ?? "") === (display2.song ?? "") &&
     (display1.system ?? "") === (display2.system ?? "") &&
+    (display1.language ?? "") === (display2.language ?? "") &&
     (display1.from ?? 0) === (display2.from ?? 0) &&
     (display1.to ?? 0) === (display2.to ?? 0) &&
     sameAbcRange(display1.abcRange, display2.abcRange) &&

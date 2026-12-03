@@ -59,7 +59,7 @@ import { useWakeLock } from "./hooks/useWakeLock";
 import { useLocalization } from "./localization/LocalizationContext";
 import { cloudApi, type DisplaySessionTarget, type DisplayUpdateResult } from "./../common/cloudApi";
 import { useOnlineSession } from "./contexts/OnlineSessionContext";
-import { matchesSongLanguage, normalizeSongLanguageFilter, songLanguageCodesOf } from "../common/song-language";
+import { matchesSongLanguage, normalizeSongLanguage, normalizeSongLanguageFilter, songLanguageCodesOf } from "../common/song-language";
 import { readSongLanguageSettings } from "../common/song-language-settings";
 import { favoriteNameFromLabel, isFavoriteScheduleDate } from "../common/favorite-playlists";
 import { cloudApiHost } from "./config";
@@ -2633,7 +2633,7 @@ const AppContent: React.FC = () => {
       // Only update song if songId changed (matching C# if (watchedDisplay.songId != display.songId))
       if (display.songId && currentDisplay.songId !== display.songId) {
         if (display.song) {
-          const remoteSong = new Song(display.song, display.system || "G");
+          const remoteSong = new Song(display.song, display.system || "G", undefined, normalizeSongLanguage(display.language));
           remoteSong.Id = display.songId;
           setEditedSong(remoteSong);
           setProjectedSong(remoteSong);
@@ -2656,6 +2656,9 @@ const AppContent: React.FC = () => {
         songId: display.songId ?? emtyDisplay.songId,
         song: display.song ?? emtyDisplay.song,
         system: display.system ?? emtyDisplay.system,
+        // The song's language decides where its words split. An older leader (and the
+        // cloud) sends none: the same default as the Song above, so both views agree.
+        language: normalizeSongLanguage(display.language),
         from: display.from ?? emtyDisplay.from,
         to: display.to ?? emtyDisplay.to,
         transpose: display.transpose ?? emtyDisplay.transpose,

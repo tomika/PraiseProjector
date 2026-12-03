@@ -80,6 +80,7 @@ const displayCodec = t.partial({
   instructions: t.string,
   section: t.number,
   message: t.string,
+  language: t.string,
 });
 
 const bluetoothMessageCodec = t.intersection([

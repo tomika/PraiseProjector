@@ -664,6 +664,7 @@ export class WebServer {
           songId: (req.query.id as string) || currentDisplay.songId,
           song: currentDisplay.song,
           system: currentDisplay.system,
+          language: currentDisplay.language,
           from: req.query.from != null ? parseInt((req.query.from as string) || "0", 10) : currentDisplay.from,
           to: req.query.to != null ? parseInt((req.query.to as string) || "0", 10) : currentDisplay.to,
           transpose: (req.query.transpose ?? "") !== "" ? parseInt(req.query.transpose as string, 10) : currentDisplay.transpose,
