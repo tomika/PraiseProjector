@@ -438,6 +438,7 @@ export default function HardwareControlSettings({ settings, updateSetting, isAct
         {renaming === null ? (
           <select
             aria-label={t("ClientViewInputProfiles")}
+            data-settings-search-id="ClientViewInputProfiles"
             className="form-select form-select-sm hw-profile-select"
             value={profile.id}
             disabled={!supported}
@@ -543,7 +544,13 @@ export default function HardwareControlSettings({ settings, updateSetting, isAct
       </div>
       <div className="hw-subbar">
         {editable ? (
-          <button type="button" className="btn btn-sm btn-primary" data-testid="hardware-add-action" onClick={() => openActionDialog()}>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            data-testid="hardware-add-action"
+            data-settings-search-id="HardwareAddAction"
+            onClick={() => openActionDialog()}
+          >
             + {t("HardwareAddAction")}
           </button>
         ) : (

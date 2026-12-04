@@ -164,7 +164,14 @@ const McpSettings: React.FC<McpSettingsProps> = ({ settings, updateSetting }) =>
             {t("McpToken")}
           </label>
           <div className="input-group input-group-sm mb-1">
-            <input type={showToken ? "text" : "password"} className="form-control" id="mcpToken" readOnly value={status.token} />
+            <input
+              type={showToken ? "text" : "password"}
+              className="form-control"
+              id="mcpToken"
+              data-settings-search-private
+              readOnly
+              value={status.token}
+            />
             <button className="btn btn-outline-secondary" type="button" onClick={() => setShowToken((shown) => !shown)}>
               {showToken ? t("McpHide") : t("McpShow")}
             </button>
@@ -196,6 +203,7 @@ const McpSettings: React.FC<McpSettingsProps> = ({ settings, updateSetting }) =>
             </button>
           </div>
           <textarea
+            data-settings-search-private
             className="form-control form-control-sm font-monospace"
             readOnly
             rows={kind === "stdio" ? 9 : 3}

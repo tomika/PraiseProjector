@@ -212,6 +212,11 @@ export default function SongLanguageSelect(props: Props) {
           disabled={props.disabled}
           aria-label={props.label ?? t(props.multiple ? "SongLanguageFilter" : "SongLanguage")}
           aria-describedby={`${id}-summary`}
+          data-settings-search-song-languages={
+            props.multiple
+              ? (filter?.map((code) => songLanguageName(code, language)).join(", ") ?? t("SongLanguagesAll"))
+              : songLanguageName(props.value, language)
+          }
           aria-expanded={isOpen}
           aria-haspopup="dialog"
           aria-controls={isOpen ? `${id}-popup` : undefined}

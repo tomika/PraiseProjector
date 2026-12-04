@@ -70,6 +70,7 @@ const PictureConversionSettings: React.FC<PictureConversionSettingsProps> = ({ s
           type={showToken ? "text" : "password"}
           className="form-control"
           id="ppConvToken"
+          data-settings-search-private
           spellCheck={false}
           autoComplete="off"
           value={settings.ppConvToken}

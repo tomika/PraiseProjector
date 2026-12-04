@@ -103,7 +103,7 @@ export default function ClientViewSettings({ settings, updateSetting }: Props) {
       </div>
 
       <hr />
-      <label className="d-flex align-items-center gap-2 mb-2">
+      <label className="d-flex align-items-center gap-2 mb-2" data-settings-search-id="ChordTransitionsEnabled">
         <input type="checkbox" checked={transitions.enabled} onChange={(event) => updateTransitions({ enabled: event.target.checked })} />
         {t("ChordTransitionsEnabled")}
       </label>

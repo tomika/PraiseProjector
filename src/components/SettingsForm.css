@@ -332,6 +332,91 @@
   border-bottom-color: var(--bs-primary);
 }
 
+.settings-search {
+  display: flex;
+  flex: none;
+  flex-direction: column-reverse;
+  gap: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  border-top: 0.0625rem solid var(--bs-border-color);
+}
+
+.settings-modal-dialog.narrow .settings-search {
+  flex-direction: column;
+  border-top: 0;
+  border-bottom: 0.0625rem solid var(--bs-border-color);
+}
+
+.settings-search-field {
+  position: relative;
+}
+
+.settings-search-field > .fa {
+  position: absolute;
+  inset-inline-start: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--bs-secondary-color);
+}
+
+.settings-search-field input {
+  padding-inline-start: 1.75rem;
+}
+
+.settings-search-results {
+  max-height: min(12rem, 26dvh);
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  border: 0.0625rem solid var(--bs-border-color);
+  border-radius: 0.25rem;
+  background-color: var(--bs-body-bg);
+}
+
+.settings-search-results > button {
+  display: block;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--bs-body-color);
+  font-size: 0.8rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.settings-search-results small {
+  display: block;
+  color: var(--bs-secondary-color);
+}
+
+.settings-search-result-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-search-results > button:hover {
+  background-color: var(--bs-secondary-bg);
+}
+
+.settings-search-results > button[aria-selected="true"] {
+  background-color: rgba(var(--bs-primary-rgb), 0.18);
+}
+
+.settings-search-empty {
+  padding: 0.25rem 0.5rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.8rem;
+}
+
+.settings-search-highlight {
+  outline: 0.125rem solid var(--bs-primary);
+  outline-offset: -0.125rem;
+  border-radius: 0.25rem;
+}
+
 .settings-modal-body > .settings-tab-content {
   flex: 1;
   /* Beside the sidebar: fill the body height (styles.css fixes a height). */
@@ -453,15 +538,23 @@
 }
 
 [data-theme="dark"] .settings-nav-toggle,
+[data-theme="dark"] .settings-search,
 [data-theme="dark"] .settings-sidebar.collapsed .settings-nav-group-title {
   border-top-color: var(--pp-border-color);
 }
 
-[data-theme="dark"] .settings-nav.horizontal {
+[data-theme="dark"] .settings-nav.horizontal,
+[data-theme="dark"] .settings-modal-dialog.narrow .settings-search {
   border-bottom-color: var(--pp-border-color);
 }
 
-[data-theme="dark"] .settings-nav-item {
+[data-theme="dark"] .settings-search-results {
+  background-color: var(--pp-modal-bg);
+  border-color: var(--pp-border-color);
+}
+
+[data-theme="dark"] .settings-nav-item,
+[data-theme="dark"] .settings-search-results > button {
   color: var(--pp-text-color);
 }
 

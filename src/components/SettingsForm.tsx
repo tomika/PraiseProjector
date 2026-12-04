@@ -18,6 +18,7 @@ import ScoreSettings from "./settings/ScoreSettings";
 import PictureConversionSettings from "./settings/PictureConversionSettings";
 import ClientsSettings from "./settings/ClientsSettings";
 import McpSettings, { isMcpRuntimeAvailable } from "./settings/McpSettings";
+import SettingsSearch, { type SettingsSearchResult } from "./settings/SettingsSearch";
 import { Leader } from "../../db-common";
 import { v4 as uuidv4 } from "uuid";
 import "./SettingsForm.css";
@@ -135,6 +136,8 @@ const SETTINGS_TAB_GROUPS: readonly SettingsTabGroup[] = [
   { id: "about", tabs: [{ id: "about", label: "SettingsPageAbout", icon: "fa-info-circle" }] },
 ];
 
+const SETTINGS_TABS = SETTINGS_TAB_GROUPS.flatMap((group) => group.tabs);
+
 /** Below this dialog width the tabs form one scrolling row instead of a sidebar. */
 const HORIZONTAL_NAV_MAX_WIDTH = 640;
 
@@ -192,6 +195,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
   const [isMaximized, setIsMaximized] = useState(isSmallScreen);
   const { handleResizeMouseDown } = useDialogResize(dialogRef, { disabled: isMobile || isMaximized });
   const navRef = useRef<HTMLElement>(null);
+  const [searchResult, setSearchResult] = useState<SettingsSearchResult | null>(null);
   const [horizontalNav, setHorizontalNav] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(readNavCollapsed);
   const toggleNavCollapsed = () => {
@@ -250,6 +254,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
 
   useEffect(() => {
     setActiveTab(normalizeSettingsTab(initialTab, hasWebServerRuntime));
+    setSearchResult(null);
   }, [initialTab, hasWebServerRuntime]);
 
   useEffect(() => {
@@ -448,7 +453,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
       ),
       sections: <SectionsSettings settings={settings} updateSetting={updateSetting} />,
       "chordpro-styles": <ChordProStylesSettings settings={settings} updateSetting={updateSetting} />,
-      score: <ScoreSettings settings={settings} updateSetting={updateSetting} isActive={activeTab === "score"} />,
+      score: <ScoreSettings settings={settings} updateSetting={updateSetting} />,
       "picture-conversion": (
         <PictureConversionSettings settings={settings} updateSetting={updateSetting} isActive={activeTab === "picture-conversion"} />
       ),
@@ -462,9 +467,14 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
 
     return (
       <div className="settings-tab-content p-3">
-        {Object.entries(tabs).map(([key, value]) => (
-          <div key={key} className={`settings-tab-pane ${activeTab === key ? "active" : ""}`}>
-            {value}
+        {SETTINGS_TABS.map(({ id, label }) => (
+          <div
+            key={id}
+            className={`settings-tab-pane ${activeTab === id ? "active" : ""}`}
+            data-settings-tab={id}
+            data-settings-category={tabAvailable(id) ? t(label) : undefined}
+          >
+            {tabs[id]}
           </div>
         ))}
       </div>
@@ -517,7 +527,10 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
                         aria-selected={activeTab === tab.id}
                         className={`settings-nav-item${activeTab === tab.id ? " active" : ""}`}
                         title={t(tab.label)}
-                        onClick={() => setActiveTab(tab.id)}
+                        onClick={() => {
+                          setActiveTab(tab.id);
+                          setSearchResult(null);
+                        }}
                       >
                         <i className={`fa ${tab.icon} fa-fw`} aria-hidden="true"></i>
                         <span className="settings-nav-label">{t(tab.label)}</span>
@@ -540,10 +553,21 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
                 <i className={`fa ${navCollapsed ? "fa-angle-double-right" : "fa-angle-double-left"} fa-fw`} aria-hidden="true"></i>
               </button>
             )}
+            <SettingsSearch
+              dialogRef={dialogRef}
+              activeTab={activeTab}
+              collapsed={!horizontalNav && navCollapsed}
+              onExpand={toggleNavCollapsed}
+              selected={searchResult}
+              onSelect={(result) => {
+                setSearchResult(result);
+                if (result?.tab) setActiveTab(result.tab);
+              }}
+            />
           </div>
           {renderTabContent()}
         </div>
-        <div className="settings-modal-footer">
+        <div className="settings-modal-footer" data-settings-category={t("Settings")}>
           {(!!window.electronAPI?.logs || onOpenLogs) && (
             <button
               type="button"

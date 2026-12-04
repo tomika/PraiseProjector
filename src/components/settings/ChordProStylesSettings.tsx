@@ -328,15 +328,16 @@ const ColorPickerField: React.FC<{
 
 const SliderField: React.FC<{
   label: string;
+  searchId?: string;
   value: number;
   min: number;
   max: number;
   step?: number;
   onChange: (next: number) => void;
-}> = ({ label, value, min, max, step = 1, onChange }) => {
+}> = ({ label, searchId, value, min, max, step = 1, onChange }) => {
   const clamped = Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : min;
   return (
-    <label className="form-label chordpro-styles-field">
+    <label className="form-label chordpro-styles-field" data-settings-search-id={searchId}>
       <div className="chordpro-styles-slider-header">
         <span>{label}</span>
         <span className="chordpro-styles-slider-value">{Math.round(clamped * 100) / 100}</span>
@@ -349,16 +350,17 @@ const SliderField: React.FC<{
 /** A preference slider: captions at both ends instead of a number. */
 const PreferenceSliderField: React.FC<{
   label: string;
+  searchId?: string;
   title?: string;
   value: number;
   max: number;
   minCaption: string;
   maxCaption: string;
   onChange: (next: number) => void;
-}> = ({ label, title, value, max, minCaption, maxCaption, onChange }) => {
+}> = ({ label, searchId, title, value, max, minCaption, maxCaption, onChange }) => {
   const clamped = Number.isFinite(value) ? Math.max(0, Math.min(max, value)) : 0;
   return (
-    <label className="form-label chordpro-styles-field" title={title}>
+    <label className="form-label chordpro-styles-field" data-settings-search-id={searchId} title={title}>
       <span>{label}</span>
       <SafeSlider className="form-range" min={0} max={max} step={1} value={clamped} onChange={(e) => onChange(Number(e.target.value))} />
       <div className="chordpro-styles-slider-captions">
@@ -989,6 +991,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
   const wordStretchField = (
     <PreferenceSliderField
       label={t("ChordProStylesWordStretch")}
+      searchId="ChordProStylesWordStretch"
       title={t("ChordProStylesWordStretchHelp")}
       value={selectedThemeStyles.display.wordStretch ?? DEFAULT_WORD_STRETCH}
       max={MAX_WORD_STRETCH}
@@ -1182,7 +1185,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
                 <div className="card-body">
                   {layoutSectionHeader}
                   <div className="chordpro-styles-grid">
-                    <label className="form-label chordpro-styles-field">
+                    <label className="form-label chordpro-styles-field" data-settings-search-id="ChordProStylesLineSpacing">
                       <span>{t("ChordProStylesLineSpacing")}</span>
                       <select className="form-select" value={lineSpacing} onChange={(e) => applyLineSpacing(e.target.value)}>
                         {lineSpacing === "custom" && <option value="custom">{t("ChordProStylesLineSpacingCustom")}</option>}
@@ -1342,6 +1345,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
                     />
                     <SliderField
                       label={t("ChordProStylesChordLyricsGap")}
+                      searchId="ChordProStylesChordLyricsGap"
                       value={selectedThemeStyles.display.chordLyricSep}
                       min={0}
                       max={30}

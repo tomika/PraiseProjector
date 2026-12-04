@@ -1,3 +1,8 @@
+declare module "abcjs/src/synth/instrument-index-to-name.js" {
+  const instrumentIndexToName: readonly string[];
+  export default instrumentIndexToName;
+}
+
 declare module "abcjs" {
   export interface AbcVisualParams {
     add_classes?: boolean;

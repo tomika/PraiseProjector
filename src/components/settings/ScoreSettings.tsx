@@ -1,13 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
+import instrumentIndexToName from "abcjs/src/synth/instrument-index-to-name.js";
 import type { Settings } from "../../types";
 import { createDefaultScoreDefaults, normalizeScoreDefaults, type ScoreDefaults } from "../../../common/score-settings";
-import { loadAbcjs } from "../../../chordpro/abcjs-lazy";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 
 interface ScoreSettingsProps {
   settings: Settings;
   updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
-  isActive: boolean;
 }
 
 const ScoreNumberInput: React.FC<{ id: string; label: string; value: number; min: number; step: number; onChange: (value: number) => void }> = ({
@@ -43,23 +42,9 @@ const ScoreNumberInput: React.FC<{ id: string; label: string; value: number; min
   );
 };
 
-const ScoreSettings: React.FC<ScoreSettingsProps> = ({ settings, updateSetting, isActive }) => {
+const ScoreSettings: React.FC<ScoreSettingsProps> = ({ settings, updateSetting }) => {
   const { t } = useLocalization();
-  const [instruments, setInstruments] = useState<string[]>([]);
   const defaults = normalizeScoreDefaults(settings.scoreDefaults);
-
-  useEffect(() => {
-    if (!isActive) return;
-    let cancelled = false;
-    void loadAbcjs()
-      .then((abcjs) => {
-        if (!cancelled) setInstruments(abcjs.synth.instrumentIndexToName);
-      })
-      .catch((error) => console.error("Failed to load MIDI instrument names", error));
-    return () => {
-      cancelled = true;
-    };
-  }, [isActive]);
 
   const update = <K extends keyof ScoreDefaults>(key: K, value: ScoreDefaults[K]) => {
     updateSetting("scoreDefaults", normalizeScoreDefaults({ ...defaults, [key]: value }));
@@ -73,7 +58,7 @@ const ScoreSettings: React.FC<ScoreSettingsProps> = ({ settings, updateSetting, 
       <select className="form-select" id={`score-${key}`} value={defaults[key]} onChange={(event) => update(key, Number(event.target.value))}>
         {Array.from({ length: 128 }, (_, index) => (
           <option key={index} value={index}>
-            {index}: {instruments[index]?.replace(/_/g, " ") ?? t("ScoreMidiInstrument")}
+            {index}: {instrumentIndexToName[index]?.replace(/_/g, " ") ?? t("ScoreMidiInstrument")}
           </option>
         ))}
       </select>

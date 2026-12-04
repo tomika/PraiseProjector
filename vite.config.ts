@@ -273,6 +273,8 @@ export default defineConfig(({ command, mode }) => {
             // React core + the shared runtime (jsx-runtime, scheduler) every entry needs.
             if (inPkg("react", "react-dom", "react-is", "scheduler")) return "vendor-react";
             if (inPkg("pdfjs-dist")) return "vendor-pdf";
+            // Settings needs the MIDI name table independently of the lazy ABC runtime.
+            if (normalizedId.includes("/abcjs/src/synth/instrument-index-to-name.js")) return "abcjs-instrument-names";
             // Music - ABC notation (dynamically imported; see chordpro/abcjs-lazy.ts)
             if (inPkg("abcjs")) return "vendor-abcjs";
             // Music - MIDI (dynamically imported; see chordpro/midi.ts)

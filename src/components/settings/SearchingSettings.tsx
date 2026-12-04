@@ -159,6 +159,7 @@ const SearchingSettings: React.FC<SearchingSettingsProps> = ({ settings, updateS
                 type="text"
                 className="form-control"
                 id="typesenseApiKey"
+                data-settings-search-private
                 placeholder={t("TypesenseApiKeyPlaceholder")}
                 value={settings.typesenseApiKey ?? ""}
                 onChange={(e) => updateSetting("typesenseApiKey", e.target.value)}

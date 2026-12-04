@@ -41,7 +41,13 @@ export function HyphenationModulesField() {
   const moduleName = (module: HyphenationModule) => `${songLanguageName(module.language, language)}${module.variant ? ` ${module.variant}` : ""}`;
 
   return (
-    <div className="chordpro-styles-field hyphenation-modules-field" title={t("HyphenationModulesHelp")}>
+    <div
+      className="chordpro-styles-field hyphenation-modules-field"
+      role="group"
+      aria-label={t("HyphenationModules")}
+      data-settings-search-id="HyphenationModules"
+      title={t("HyphenationModulesHelp")}
+    >
       <span>{t("HyphenationModules")}</span>
       <div className="hyphenation-modules-row">
         {installed.length === 0 && <span className="hyphenation-modules-none">{t("HyphenationModulesNone")}</span>}

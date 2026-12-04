@@ -415,7 +415,7 @@ const ProjectingSettings: React.FC<ProjectingSettingsProps> = ({ settings, updat
         </div>
 
         <div className="col-md-6 general-settings-right-col">
-          <div className="border p-2 margin-fieldset">
+          <div className="border p-2 margin-fieldset" role="group" aria-label={t("SettingsLayout")}>
             <div className="margin-editor">
               <div className="margin-title">{t("SettingsLayout")}</div>
               <div className="margin-input-top margin-input">

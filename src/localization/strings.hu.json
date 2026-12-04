@@ -69,6 +69,8 @@
   "SettingsGroupDatabase": "Adatbázis",
   "SettingsNavCollapse": "Oldalsáv összecsukása",
   "SettingsNavExpand": "Oldalsáv kinyitása",
+  "SettingsSearch": "Beállítás keresése",
+  "SettingsSearchNoResults": "Nincs találat",
   "SettingsGroupDisplay": "Megjelenítés",
   "SettingsGroupNetwork": "Hálózat és megosztás",
   "Synchronize": "Szinkronizálás",

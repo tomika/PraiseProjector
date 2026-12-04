@@ -69,6 +69,8 @@
   "SettingsGroupDatabase": "Database",
   "SettingsNavCollapse": "Collapse sidebar",
   "SettingsNavExpand": "Expand sidebar",
+  "SettingsSearch": "Search settings",
+  "SettingsSearchNoResults": "No matching settings",
   "SettingsGroupDisplay": "Display",
   "SettingsGroupNetwork": "Network and sharing",
   "Synchronize": "Synchronize",
