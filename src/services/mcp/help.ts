@@ -35,8 +35,15 @@ const AREA: Record<string, string> = { full: "full-view", client: "client-view" 
 
 const TOOLTIP_GROUPS: Record<string, Record<HelpLanguage, string>> = {
   toolbar: { en: "Toolbar buttons", hu: "Eszköztár gombjai" },
-  playlist: { en: "Playlist buttons", hu: "Lejátszási lista gombjai" },
-  format: { en: "Format tab buttons", hu: "Formázás fül gombjai" },
+  playlist: { en: "Playlist buttons", hu: "A műsortár gombjai" },
+  format: { en: "Format tab buttons", hu: "A Formátum lap gombjai" },
+  display: { en: "Projection controls", hu: "Vetítési kapcsolók" },
+  editor: { en: "Song editor buttons", hu: "A dalszerkesztő gombjai" },
+  instructions: { en: "Performance instructions", hu: "Előadási instrukciók" },
+  section: { en: "Choosing song sections", hu: "Dalszakaszok kiválasztása" },
+  preview: { en: "Projection preview controls", hu: "A vetítési előnézet gombjai" },
+  settings: { en: "Saving settings", hu: "Beállítások mentése" },
+  imagelist: { en: "Choosing a background image", hu: "Háttérkép kiválasztása" },
   song: { en: "Song filters and preferences", hu: "Dalszűrés és kedveltség" },
   songtree: { en: "Using the song library", hu: "Dalkönyvtár használata" },
   sectionlist: { en: "Using the section list", hu: "Szakaszlista használata" },
@@ -44,11 +51,12 @@ const TOOLTIP_GROUPS: Record<string, Record<HelpLanguage, string>> = {
 };
 
 function stepLines(step: TutorialStep, language: HelpLanguage, depth: number): HelpLine[] {
-  const text = step.text[language];
+  const { title, body } = step.text[language];
+  const indent = "  ".repeat(depth);
   const lines: HelpLine[] = [
     {
       prefix: depth === 0 ? "" : `${"  ".repeat(depth - 1)}- `,
-      text: depth === 0 ? text.body : `${text.title}: ${text.body}`,
+      text: depth === 0 ? body : `${title}${title.endsWith("?") ? " " : ": "}${body.replace(/\n(?=[^\n])/g, `\n${indent}`)}`,
       icons: step.helpIcons,
     },
   ];
@@ -71,10 +79,12 @@ export function buildHelpTopics(sources: HelpSources, language: HelpLanguage, { 
         title: step.text[language].title,
         text: lines.map(({ prefix, text }) => prefix + text).join("\n"),
         ...(includeIcons ? { lines } : {}),
-        targets: [step, ...(step.details ?? [])].map((part, index) => ({
-          id: index ? `${tutorial.view}/${step.id}/${part.id}` : `${tutorial.view}/${step.id}`,
-          title: part.text[language].title,
-        })),
+        targets: [step, ...(step.details ?? [])]
+          .filter((part) => part.target)
+          .map((part) => ({
+            id: part === step ? `${tutorial.view}/${step.id}` : `${tutorial.view}/${step.id}/${part.id}`,
+            title: part.text[language].title,
+          })),
       });
     }
   }

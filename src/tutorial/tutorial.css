@@ -97,6 +97,7 @@
 
 .pp-tutorial-wizard p {
   margin: 0;
+  white-space: pre-line;
   font-size: 0.96rem;
   line-height: 1.48;
   color: #e2edf5;

@@ -1,8 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { IconType } from "../../IconService";
-import { buildHelpTopics, searchHelp } from "../help";
+import { buildHelpTopics, findTutorialSteps, searchHelp } from "../help";
 import { appHelpSources } from "../helpSources";
+import { initialTutorialCursor, nextTutorialCursor, resolveTutorialCursor } from "../../../tutorial/tutorialState";
+
+test("both tours start with the introduction before highlighting controls", () => {
+  for (const tutorial of appHelpSources.tutorials) {
+    const cursor = initialTutorialCursor(tutorial);
+    assert.ok(cursor);
+    assert.deepEqual(cursor, { primaryId: "getting-started" });
+    const intro = resolveTutorialCursor(tutorial, cursor);
+    assert.ok(intro);
+    assert.equal(intro.step.target, null);
+    const next = nextTutorialCursor(tutorial, intro);
+    assert.ok(next && resolveTutorialCursor(tutorial, next)?.step.target);
+    const topics = buildHelpTopics(appHelpSources, "hu");
+    const topic = topics.find((item) => item.id === `${tutorial.view}/getting-started`);
+    assert.deepEqual(topic?.targets, []);
+  }
+});
 
 test("help search distinguishes song preferences from saved favorite playlists", () => {
   const en = buildHelpTopics(appHelpSources, "en");
@@ -16,6 +33,16 @@ test("help search distinguishes song preferences from saved favorite playlists",
   }
   assert.equal(searchHelp(en, "favorite playlist", 4)[0]?.id, "full/playlist");
   assert.equal(searchHelp(hu, "kedvenc műsortár", 4)[0]?.id, "full/playlist");
+});
+
+test("multiline tutorial details keep their paragraphs inside the help list item", () => {
+  for (const language of ["en", "hu"] as const) {
+    const toolbar = buildHelpTopics(appHelpSources, language).find((topic) => topic.id === "full/song-toolbar");
+    const detail = findTutorialSteps(appHelpSources.tutorials, "full/song-toolbar/toolbar-import")?.steps[1];
+    const secondParagraph = detail?.text[language].body.split("\n\n")[1];
+    assert.ok(secondParagraph);
+    assert.ok(toolbar?.text.includes(`\n\n  ${secondParagraph}`));
+  }
 });
 
 test("web help can include control icons while preserving the searchable text", () => {

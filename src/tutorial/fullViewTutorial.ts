@@ -34,13 +34,77 @@ export const fullViewTutorial: TutorialDefinition = {
   cleanup: closeFullTutorialPopovers,
   steps: [
     s(
+      "getting-started",
+      null,
+      tx(
+        "A daltól a vetítésig",
+        "A teljes nézetben állítod össze, mi hangzik el egy alkalmon. A dalkönyvtárból kiválasztod a dalokat, a műsortárban pedig sorba rendezed őket. Vetítéskor kiválaszthatod például az első versszakot, majd a refrént. A közönség a kiválasztott részt látja. A zenészek közben a saját telefonjukon vagy táblagépükön is olvashatják a dalt, akár akkordokkal együtt. Erre szolgál a kliensnézet, amelyet az eszköztáron Mobil nézet néven találsz.",
+        "From song library to projection",
+        "Use full view to prepare a set. Choose songs from the song library and put them in order in the playlist. During the performance, select a verse or chorus to show the audience. Meanwhile, musicians can read the song with chords on their own phones or tablets. The screen they use is called client view. The toolbar calls it mobile view."
+      ),
+      {
+        details: [
+          s(
+            "playlist-basics",
+            null,
+            tx(
+              "Egy dal a műsortárban",
+              "A műsortárban minden sor egy műsortétel. Ha ugyanazt a dalt az alkalom elején és végén is eléneklitek, kétszer is felveheted, akár más címmel vagy hangnemben. Az aktuális műsortár az a lista, amellyel éppen dolgozol. Ha betöltesz egy mentett műsortárat, másolatot kapsz. A mentett lista akkor változik meg, amikor visszamented a módosításaidat.",
+              "A song in a playlist",
+              "A playlist entry is one appearance of a song in the set. You can add the same song twice, even with a different title or key each time. The current playlist is the one you are working on. Opening a saved playlist gives you a working copy. Save it back to update the saved list."
+            )
+          ),
+          s(
+            "section-basics",
+            null,
+            tx(
+              "Szakaszok és instrukciók",
+              "A program szakaszokra osztja a dalt. Egy versszak vagy refrén például egy szakasz. A vetítési előnézetben ellenőrizheted, hogyan látja majd a közönség. Az instrukció az előadáshoz írt útmutatás. Ha például az utolsó versszak után kétszer éneklitek a refrént, ezt az instrukcióban adhatod meg.",
+              "Sections and instructions",
+              "A section is a part of a song, such as a verse or chorus. The projection preview shows how it will look to the audience. Performance instructions describe how you want to play this song. For example, use them to repeat the chorus twice after the last verse."
+            )
+          ),
+          s(
+            "leader-basics",
+            null,
+            tx(
+              "Daladatbázis és dicsőítésvezetői profil",
+              "A program a daladatbázisban tárolja a dalokat. Ezeket a dalkönyvtárban böngészheted. Ha bejelentkezel a fiókodba, az eszközödön mentett változtatásokat feltöltheted, az időközben máshol mentett változtatásokat pedig letöltheted. Ezt nevezzük szinkronizálásnak. Egy dicsőítésvezetői profilban azt tarthatod számon, hogy az adott vezető mely dalokat kedveli, milyen hangnemben énekli őket, és melyeket válogatta össze vasárnapra.",
+              "Accounts and worship leader profiles",
+              "The song database is the collection of songs stored on your device. Browse it in the song library. Signing in to your account lets you exchange changes between your device and the copy stored online. This is called synchronization. A worship leader profile keeps one leader’s choices together, such as their preferred songs, the keys they sing in and the playlist they have prepared for Sunday."
+            )
+          ),
+          s(
+            "session-basics",
+            null,
+            tx(
+              "Közös vetítés több eszközön",
+              "Ha megosztod a vetítést, mások a saját eszközükkel csatlakozhatnak hozzá. Ezt a közös vetítést nevezi a program munkamenetnek. Követő módban a készüléked azt a dalt mutatja, amelyre a vetítést irányító személy lép. Ha engedélyt kapsz rá, vezető módban te is válthatsz dalt a többieknek.",
+              "Sharing a projection",
+              "When you share a projection, other people can join it on their own devices. The app calls this a session. In follower mode, your screen follows the song chosen by the person controlling the projection. With their permission, you can use leader mode to change songs for everyone."
+            )
+          ),
+          s(
+            "song-basics",
+            null,
+            tx(
+              "Mit látnak a zenészek?",
+              "Ha túl magas a dal, lejjebb viheted a hangnemét. Ezt hívjuk transzponálásnak. A gitáros azt is megadhatja, hová csípteti a húrszorítót (a capót), hogy a program a megfelelő akkordfogásokat mutassa. A dal hangnemét, címét, szerzőjét és más adatait a Metaadatok lapon találod.",
+              "What musicians see",
+              "If a song is too high to sing, you can lower its key. Changing key this way is called transposing. Guitarists can also specify where they clamp a capo across the strings so they see the right chord shapes. The Metadata tab holds the song’s key, title, author and other details."
+            )
+          ),
+        ],
+      }
+    ),
+    s(
       "profile-database",
       "[data-tutorial-id='full-profile-database']",
       tx(
-        "Profil és adatbázis",
-        "A felhasználói fiók választja ki a helyi és felhős daladatbázist; a vezetői profil az egyéni előadási beállításokat tárolja. Innen indítható a szinkronizálás és a munkamenetek kezelése is.",
-        "Profile and database",
-        "Your account selects the local and cloud song database, while the leader profile stores personal performance settings. Synchronization and sessions are also available here."
+        "Fiók, dalok és dicsőítésvezető",
+        "Itt jelentkezhetsz be a fiókodba. A szinkronizálás gombbal egyeztetheted az eszközödön tárolt dalokat az interneten tárolt példányukkal. Ha dicsőítésvezetőt választasz, az ő dalaihoz mentett beállításokat és műsortárakat használhatod.",
+        "Your account, songs and worship leader",
+        "Sign in here to sync the songs on your device with the copy stored online. Choose a worship leader to use that person’s song settings and saved playlists."
       ),
       {
         helpIcons: [IconType.USER, IconType.SYNC, IconType.LEADER, IconType.SESSIONS],
@@ -52,9 +116,9 @@ export const fullViewTutorial: TutorialDefinition = {
             ".user-login-input-wrapper",
             tx(
               "Felhasználói fiók",
-              "A fiók választja ki a helyi és felhős adatbázist. A felhasználói vezérlő bejelentkezésre, fiókváltásra és kijelentkezésre szolgál.",
+              "Itt jelentkezhetsz be, válthatsz másik fiókra, vagy jelentkezhetsz ki. A kiválasztott fiók határozza meg, melyik daladatbázissal dolgozol ezen az eszközön, és melyik online példánnyal egyeztet a program.",
               "User account",
-              "Your account selects the local and cloud database. Use the user control to sign in, switch account or sign out."
+              "Sign in, switch accounts or sign out here. Your choice determines which song database you use on this device and which online copy it syncs with."
             ),
             { helpIcons: [IconType.USER] }
           ),
@@ -63,7 +127,7 @@ export const fullViewTutorial: TutorialDefinition = {
             ".user-sync-group .user-sync-main-btn",
             tx(
               "Szinkronizálás indítása",
-              "A szinkronizálás főgombja elindítja az egyeztetést. Ha mentetlen dalszerkesztés van folyamatban, az Elvetés és szinkronizálás eldobja ezeket a módosításokat. Ha meg szeretnéd tartani őket, zárd be a kérdést, mentsd el a dalt, majd indítsd újra a szinkronizálást. Vendégmódban a Publikus dalok letöltése a letöltést indítja el.",
+              "Kattints a szinkronizálás gombjára. Ha még szerkesztesz egy dalt, és szeretnéd megtartani a változtatásaidat, zárd be a kérdést, mentsd el a dalt, majd indítsd újra a szinkronizálást. Az „Elvetés és szinkronizálás” választásakor a mentetlen módosításaid elvesznek. Bejelentkezés nélkül a „Publikus dalok letöltése” gombbal tölthetsz le dalokat.",
               "Start synchronization",
               "The main Sync button starts synchronization. If you have unsaved song edits, Discard & Sync drops those edits. To keep them, dismiss the prompt, save the song, and start Sync again. In guest mode, Download Public Songs starts the download."
             ),
@@ -73,9 +137,9 @@ export const fullViewTutorial: TutorialDefinition = {
             "sync-badges",
             ".user-sync-group",
             tx(
-              "Állapotjelvények",
-              "Az ↑ a helyi, feltöltésre váró, a ↓ a letöltendő változatokat jelzi. A piros szám ellenőrzendő dalokat mutat. A felhőhibajel internetkapcsolati hibát vagy újrabejelentkezést igénylő állapotot is jelenthet.",
-              "Status badges",
+              "Mit jelentenek a nyilak?",
+              "A ↑ azt mutatja, hogy az eszközödön vannak feltöltésre váró változtatások. A ↓ az innen még hiányzó, letölthető változtatásokat jelzi. A piros szám az ellenőrzésre váró dalok száma. Ha a felhő ikon hibát jelez, ellenőrizd az internetkapcsolatot. Lehet, hogy újra be kell jelentkezned.",
+              "What the arrows mean",
               "↑ marks local changes waiting to upload and ↓ marks downloads. A red count means songs need review. A cloud error can indicate either a lost connection or a session that needs a new sign-in."
             ),
             { helpIcons: [{ label: "↑" }, { label: "↓" }, IconType.CLOUD_ACCESS_FAILED] }
@@ -96,9 +160,9 @@ export const fullViewTutorial: TutorialDefinition = {
             [".sync-dropdown-menu", ".sync-menu-toggle"],
             tx(
               "Szinkronizálási menü",
-              "A szinkronizálás mellett a menüben az Adatbázis exportálása, az Adatbázis importálása és az Adatbázis cseréje online-ra művelet érhető el. Bejelentkezve itt nyithatod meg az Ellenőrizendő dalok ablakát. Egy dal vagy kotta importálásához használd a dalkezelő eszköztár importálásgombját.",
+              "A szinkronizálás gomb melletti nyíllal a teljes adatbázist fájlba mentheted (exportálás), fájlból betöltheted (importálás), vagy lecserélheted az online példányra. Bejelentkezés után itt találod az Ellenőrizendő dalok menüpontot is. Egyetlen dal vagy kotta beolvasásához a dalkezelő eszköztár importálás gombját használd.",
               "Synchronization menu",
-              "The Sync menu also offers Export database, Import database and Replace database with online. When signed in, open Songs to Review here. To import a song or score, use the import button on the song toolbar."
+              "Open the arrow beside Sync to save the whole database to a file (export), load it from a file (import) or replace it with the online copy. Once signed in, you can also open Songs to Review here. To bring in just one song or score, use Import on the song toolbar."
             ),
             { helpIcons: [{ label: "▾" }], prepare: () => clickVisible(".sync-menu-toggle") }
           ),
@@ -106,10 +170,10 @@ export const fullViewTutorial: TutorialDefinition = {
             "profiles-leader-settings",
             "[data-tutorial-id='full-leader-settings']",
             tx(
-              "Dicsőítésvezető és vezető mód",
-              "Saját munkamenetben a gomb közvetlenül a Beállítások Dicsőítésvezetők oldalára visz. PPD-munkamenet követésekor, ha a házigazda engedélyezte, ugyanez a gomb a követő és vezető mód között vált; a kék kiemelés jelzi az aktív vezető módot.",
-              "Worship leader and leader mode",
-              "In your own session, the button opens the Leaders page in Settings. While following a PPD session, the same button switches between follower and leader mode when the host permits it; a blue highlight marks active leader mode."
+              "Vezető kiválasztása vagy a vetítés irányítása",
+              "Saját vetítésnél a gomb a Beállítások között a dicsőítésvezetők lapját nyitja meg. Ha Közeli módban követsz egy vetítést, ugyanezzel a gombbal átveheted az irányítást, amennyiben a vetítést megosztó személy ezt engedélyezte. A kék szín jelzi, hogy vezető módban vagy. Újbóli kattintással visszatérsz a követéshez.",
+              "Worship leaders and projection control",
+              "In your own session, this button opens the Leaders page in Settings. If you joined through Nearby mode and the person sharing the projection permits it, use the button to switch to leader mode. Blue means you can control the projection. Press it again to return to following."
             ),
             { helpIcons: [IconType.LEADER] }
           ),
@@ -118,9 +182,9 @@ export const fullViewTutorial: TutorialDefinition = {
             ".user-leader-select-wrapper",
             tx(
               "Dicsőítésvezetői profil",
-              "A vezetői profil tárolja a dalpreferenciákat, transzponálást, capo-beállítást, instrukciókat és ütemezett műsortárakat.",
+              "A kiválasztott vezetőhöz külön elmentheted a kedvelt dalait, a számára megfelelő hangnemet, a gitárra csíptetett húrszorító (capo) helyét, az előadásra vonatkozó instrukciókat és az egyes alkalmak műsortárát.",
               "Worship leader profile",
-              "The leader profile stores song preferences, transpose, capo, instructions and scheduled playlists."
+              "A worship leader profile keeps a leader’s preferred songs, key changes, capo positions, performance instructions and playlists for particular dates. A capo is the clamp a guitarist places across the strings."
             )
           ),
           s(
@@ -154,9 +218,9 @@ export const fullViewTutorial: TutorialDefinition = {
       ".song-list-panel",
       tx(
         "Dalkönyvtár",
-        "A dalkönyvtár keresésre, szűrésre és csoportosításra szolgál. A kiválasztott dal szerkeszthető, a műsortárhoz adható és vetíthető.",
+        "Itt kereshetsz a dalok között. Kattints egy dalra, hogy megnyisd a szerkesztőben. Ha az előadáshoz is fel szeretnéd venni, húzd át a műsortárba.",
         "Song library",
-        "Search, filter and group songs here. A selected song can be edited, added to the playlist and projected."
+        "Browse and search your songs here. Click a song to open it in the editor. Drag it into the playlist to include it in the performance."
       ),
       {
         prepare: side,
@@ -177,7 +241,7 @@ export const fullViewTutorial: TutorialDefinition = {
             [".song-heart", ".song-list-panel"],
             tx(
               "Kedvelt dal megjelölése",
-              "Válassz vezetői profilt. A dal melletti szívvel Kedvelt állapotot adhatsz a dalnak, a telt szívre kattintva pedig Semlegesre válthatsz. A dal helyi menüjének Preferencia sorában a Semleges, a Kedvelt és a Figyelmen kívül hagyott állapot is választható. A keresőmező melletti szűrő üres szívvel a figyelmen kívül hagyottakat rejti el, telt szívvel csak a kedvelteket mutatja, szem ikonnal a figyelmen kívül hagyottakat is megjeleníti.",
+              "Válassz dicsőítésvezetőt, majd kattints a dal melletti szívre. A telt szív jelzi, hogy a dal az ő kedvelt dalai közé tartozik. Újabb kattintással visszaállíthatod semlegesre. Ha mellőzni szeretnéd a dalt, kattints rá a jobb egérgombbal, és a Preferencia sorban válaszd a „Figyelmen kívül hagyott” lehetőséget. A kereső melletti szívvel azt választod ki, mely dalok látszanak. Az üres szív a kedvelt és a semleges dalokat mutatja, a telt szív csak a kedvelteket, a szem pedig a figyelmen kívül hagyottakat is.",
               "Mark a song as preferred",
               "Select a leader profile. Click the heart next to a song to mark it Preferred, or click a filled heart to make the song Neutral. The song's context menu has a Preference row with Neutral, Preferred and Ignored. The filter beside the search box hides ignored songs with the empty heart, shows only preferred songs with the filled heart, and includes ignored songs with the eye icon."
             ),
@@ -188,9 +252,9 @@ export const fullViewTutorial: TutorialDefinition = {
             ".song-filter-input",
             tx(
               "Keresés",
-              "A keresés címre, dalszövegre, valamint a beállított módtól függően más metaadatra is kiterjedhet.",
+              "Írd be a cím vagy a dalszöveg egy részét. A keresési beállításoktól függően a program a dal egyéb adataiban is kereshet.",
               "Search",
-              "Search by title, lyrics or other metadata, depending on your search settings."
+              "Type part of the title or lyrics. Depending on your settings, the app may also search other song details."
             ),
             { helpIcons: [IconType.CLEAR] }
           ),
@@ -199,7 +263,7 @@ export const fullViewTutorial: TutorialDefinition = {
             ".song-search-toggle-btn",
             tx(
               "Keresés finomítása",
-              "A hagyományos keresésnél külön kapcsolható a hasonló szöveg, a kis- és nagybetű érzékenysége és a teljes szavak egyezése.",
+              "A hagyományos keresésnél megadhatod, hogy hasonló szöveget is keressen-e a program, számítson-e a kis- és nagybetűk közti különbség, vagy csak egész szavakat fogadjon el.",
               "Search options",
               "Traditional search can match similar text, respect letter case and require complete words."
             ),
@@ -253,7 +317,7 @@ export const fullViewTutorial: TutorialDefinition = {
             ".song-list-panel",
             tx(
               "Helyi menü",
-              "Nyisd meg a dal helyi menüjét jobb kattintással vagy hosszan nyomva. Kiválasztott dalnál itt érhető el a megosztás. Vendégmódban itt törölheted a dalt, fiókkal pedig a verzióelőzményeket nézheted meg. A csoportbontás csoportba tartozó dalnál jelenik meg. A vágólapos importálás akkor választható, ha a vágólap olvasható, importálható tartalmat ad.",
+              "Kattints a dalra a jobb egérgombbal, vagy érintőképernyőn tartsd rajta az ujjad. A megnyíló helyi menüből megoszthatod a dalt. Vendégként itt törölheted, bejelentkezve pedig a korábbi változatait nézheted meg. A csoportba tartozó dalt itt veheted ki a csoportjából. Ha másoltál valamit, amit a program dalként be tud olvasni, a vágólapról is beillesztheted.",
               "Context menu",
               "Right-click or press and hold a song to open its context menu. Use it to share the selected song. In guest mode you can delete the song here. With an account you can open its version history. Ungroup appears for songs in a group. Import from clipboard is available when the app can read importable clipboard content."
             ),
@@ -264,7 +328,7 @@ export const fullViewTutorial: TutorialDefinition = {
             ".song-list-panel",
             tx(
               "Billentyűzet",
-              "Ha a dalkönyvtár listája van fókuszban, a Fel és Le nyíl egy dallal, a Page Up, Page Down és Szóköz egy oldalnyival léptet. A Shift+Szóköz visszafelé léptet. A Home az első, az End az utolsó dalra ugrik. Az Enter a dupla kattintáshoz hasonlóan a műsortárhoz adja a kijelölt dalt. A Delete a kijelölt dalt kiveszi a csoportjából. A Ctrl+V vagy a Shift+Insert a vágólapról importál.",
+              "Kattints a dalkönyvtár listájába. A Fel és Le nyíllal egy dalt léphetsz, a Page Up és Page Down billentyűkkel egy oldalt. A Szóköz egy oldallal előre, a Shift+Szóköz egy oldallal vissza visz. A Home az első, az End az utolsó dalra ugrik. Az Enter, akárcsak a dupla kattintás, hozzáadja a kijelölt dalt a műsortárhoz. A Delete kiveszi a dalt a csoportjából. A Ctrl+V vagy a Shift+Insert a vágólapról olvas be dalt.",
               "Keyboard",
               "With the song library list focused, Up and Down move by one song. Page Up, Page Down and Space move by a page. Shift+Space moves back a page. Home and End go to the first and last songs. Enter adds the selected song to the playlist, just like double-clicking. Delete removes the selected song from its group. Ctrl+V or Shift+Insert imports from the clipboard."
             )
@@ -277,9 +341,9 @@ export const fullViewTutorial: TutorialDefinition = {
       ".playlist-panel-container",
       tx(
         "Műsortár",
-        "Itt állítható össze az előadás sorrendje. A dalonkénti transzponálás, capo, egyedi cím és instrukciók nem módosítják az eredeti dalt.",
+        "Itt rakhatod sorba az előadás dalait. Egy dalhoz megadhatsz másik címet, hangnemet, capoállást vagy előadási instrukciót. Ezek a beállítások az adott műsortételhez tartoznak, így a dalkönyvtárban megmarad az eredeti változat.",
         "Playlist",
-        "Build the running order here. Per-entry transpose, capo, custom title and instructions do not modify the original song."
+        "Put the songs in performance order here. Each entry can have its own title, key change, capo position and performance instructions. The original song stays in the library."
       ),
       {
         prepare: side,
@@ -288,9 +352,9 @@ export const fullViewTutorial: TutorialDefinition = {
             "playlist-items",
             ".playlist-items-container",
             tx(
-              "Műsortári sorok",
-              "A kiválasztott dal megjelenik; több sor együtt is kijelölhető és átrendezhető. A dalokhoz egyesével definiálható egyedi cím, hangnem, capo beállítás és instrukciók.",
-              "Playlist rows",
+              "Dalok a műsortárban",
+              "Kattints egy sorra a dal megjelenítéséhez. Több sort együtt is kijelölhetsz és áthelyezhetsz. Minden sorhoz külön címet, hangnemet, capoállást és instrukciót adhatsz.",
+              "Songs in the playlist",
               "The selected song is displayed; multiple rows can be selected together and reordered. An individual title, key, capo setting and instructions can be defined separately for each song."
             )
           ),
@@ -299,9 +363,9 @@ export const fullViewTutorial: TutorialDefinition = {
             ".playlist-buttons button[aria-label='Load Playlist'], .playlist-buttons button[aria-label='Save Playlist']",
             tx(
               "Műsortár betöltése és mentése",
-              "Ha van kiválasztott vezető, a Betöltés és a Mentés a naptárával és a kedvenceivel dolgozik; vezető nélkül fájlba ment és fájlból tölt be. Betöltéskor a vezetőválasztó három csoportja: a saját vezetők; a Csoportom, vagyis a csoportodban és az alatta levő csoportokban (adminként az általad kezelt csoportok alatt) levő vezetők, akiknek minden listája látszik, de csak olvasható; végül más vezetők nyilvános listái. A választó melletti fa gombbal az utóbbi két csoport a csoportfa szerint rendezve látszik (a csoportnevek nem választhatók; a Csoportom csak akkor, ha a vezetői nem mind ugyanabban a csoportban vannak); a beállítás megmarad. A munkalista másolat: amíg vissza nem mented, a módosítása nem változtatja meg a tárolt listát. Ha a betöltése vagy mentése óta megváltozott, szinkronizálás és a program bezárása előtt a program felajánlja a tárolt lista frissítését. Ha nemet mondasz, a munkalista leválik a tárolt listáról, és a program erre többé nem kérdez rá. Betöltéskor a saját listák sorában a földgömb mutatja, hogy a lista nyilvános-e: halványan privát, kiemelve nyilvános; rákattintva átállíthatod. A nyilvános listát mások is látják és megnyithatják a linkjét; privát csoport vezetőjénél ez csak a csoport tagjaira érvényes. A megosztás gomb nyilvánossá teszi a listát és linket ad hozzá, a kuka törli a listát.",
+              "Ha kiválasztottál egy dicsőítésvezetőt, a Betöltés gombbal a naptárából vagy a kedvenc műsortárai közül választhatsz. A Mentés gombbal ugyanide menthetsz. Vezető nélkül fájlból tölthetsz be és fájlba menthetsz.\n\nBetöltéskor először a saját vezetőidet látod. A Csoportom alatt a csoportod és az alcsoportjai vezetőinek összes műsortárát megnyithatod olvasásra. Rendszergazdaként ez az általad kezelt csoportokra vonatkozik. Más vezetőktől a nyilvános műsortárakat látod. A fa gombbal a vezetők neveit csoportonként rendezheted. A Csoportom neve alatt akkor látszik ez a bontás, ha a vezetők több csoporthoz tartoznak. A választáshoz a vezető nevére kattints. A program megjegyzi az elrendezést.\n\nBetöltés után a műsortár másolatával dolgozol. Ha változtattál rajta, szinkronizáláskor vagy kilépéskor a program felajánlja, hogy frissíti a mentett példányt. Ha ezt elutasítod, az aktuális műsortár önálló marad, és a program többé nem kérdez rá erre a mentésre.\n\nA saját mentett műsortárad mellett a halvány földgömb azt jelzi, hogy a lista privát. Kattints rá, hogy nyilvános legyen. Ekkor a földgömb élénk színű. A megosztás gomb is nyilvánossá teszi a listát, és hivatkozást ad hozzá. Zárt csoport vezetőjének nyilvános listáját csak a tagok nyithatják meg. A kuka a mentett műsortárat törli.",
               "Load and save playlists",
-              "With a leader selected, Load and Save work with the leader's calendar and favorites; with no leader selected, they use a playlist file. When loading, the leader select has three groups: your own leaders; My group, the leaders in your group and the groups below it (as an admin, below the groups you administer), whose every list is shown read-only; and other leaders' public lists. The tree button next to the select arranges the last two groups by the group tree (group names cannot be selected; My group only when its leaders are not all in the same group); the choice is kept. The working list is a copy: changing it does not change the stored list until you save it there. If it has changed since it was loaded or saved, the app offers to update the stored list before synchronizing or closing. If you answer No, the working list is detached from the stored list and the app does not ask again. When loading, the globe in an own list's row shows whether the list is public: faint is private, highlighted is public; click it to switch. Others can see a public list and open its link; for a leader in a private group, this applies to the group's members only. The share button makes the list public and gives a link to it; the trash can deletes the list."
+              "When you have selected a worship leader, use Load and Save to open a playlist from that leader’s calendar or favorites, or save one there. Without a leader, these buttons open and save files.\n\nThe list of leaders starts with your own. My group includes leaders in your group and its subgroups, or the groups you manage as an administrator. You can read all their playlists. For other leaders, you can open public playlists. Use the tree button to arrange leaders by group. My group shows this breakdown when its leaders belong to more than one group. Select a leader by name. The app remembers the layout.\n\nLoading a playlist gives you a copy to work on. If you have changed it, the app offers to update the saved list before syncing or closing. If you decline, the current playlist becomes independent and the app stops asking about that save.\n\nA dim globe beside one of your saved playlists means it is private. Click the globe to make it public. A bright globe means it is already public. The share button also makes the playlist public and gives you a link to send. For a leader in a private group, only group members can open the list. The trash button deletes the saved playlist."
             ),
             {
               helpIcons: [IconType.LOAD, IconType.SAVE, "images/group-tree.svg", "images/public-list.svg", "images/share.svg", "images/trashcan.svg"],
@@ -327,9 +391,9 @@ export const fullViewTutorial: TutorialDefinition = {
             ".playlist-buttons button[aria-label='Transpose Up'], .playlist-buttons button[aria-label='Transpose Down']",
             tx(
               "Transzponálás",
-              "A kijelölt műsortételek egyedi transzponálási értéke a fel és le nyilakkal félhangonként módosítható.",
+              "A nyilakkal félhangonként feljebb vagy lejjebb viheted a kijelölt dalok hangnemét. Ezt hívjuk transzponálásnak. Így például a saját hangodhoz igazíthatod a dalt.",
               "Transpose",
-              "Use the up and down arrows to raise or lower the selected playlist entries' per-entry transpose by one semitone."
+              "Use the arrows to raise or lower the key of the selected songs one semitone at a time. This is called transposing. For example, use it to put a song in a comfortable singing range."
             ),
             {
               helpIcons: [IconType.TRANSPOSE_UP, IconType.TRANSPOSE_DOWN],
@@ -341,9 +405,9 @@ export const fullViewTutorial: TutorialDefinition = {
             ".playlist-buttons button[aria-label='Capo Up'], .playlist-buttons button[aria-label='Capo Down']",
             tx(
               "Capo",
-              "A kijelölt műsortételek capoértéke a fel és le nyilakkal módosítható.",
+              "A nyilakkal megadhatod, hányadik bundra kerül a gitár húrszorítója (a capo). A program ehhez igazítja az adott műsortételben látható akkordokat.",
               "Capo",
-              "Use the up and down arrows to increase or decrease the capo value of selected playlist entries."
+              "Use the arrows to set the fret where the guitarist places the capo. The displayed chords for this entry adjust to that position."
             ),
             {
               helpIcons: [IconType.CAPO_UP, IconType.CAPO_DOWN],
@@ -366,9 +430,9 @@ export const fullViewTutorial: TutorialDefinition = {
             ".playlist-buttons button[aria-label='Edit']",
             tx(
               "Műsortétel szerkesztése",
-              "Ez a vezérlő a kijelölt műsortétel egyedi címének szerkesztésére szolgál.",
+              "Jelölj ki egy sort, majd ezzel a gombbal adj neki saját címet.",
               "Edit playlist entry",
-              "Edit the selected entry's custom title."
+              "Select an entry and use this button to give it a title for this performance."
             ),
             { helpIcons: [IconType.EDIT] }
           ),
@@ -388,7 +452,7 @@ export const fullViewTutorial: TutorialDefinition = {
             ".playlist-items-container",
             tx(
               "Cím és instrukciók",
-              "A műsortétel saját címet és előadási instrukciót kaphat. A cím szerkesztéséhez kattints duplán a címre. Az instrukciószerkesztőt a sor jobb szélén lévő instrukciócellában nyithatod meg dupla kattintással, érintőképernyőn egy koppintással. Ezek a beállítások a műsortételhez tartoznak.",
+              "Ha más címet szeretnél használni erre az alkalomra, kattints duplán a címre. Az előadási instrukciókat a sor jobb szélén szerkesztheted. Kattints oda duplán, érintőképernyőn pedig koppints egyszer. Az itt megadott cím és instrukció ehhez a műsortételhez tartozik.",
               "Title and instructions",
               "Each playlist entry can have its own title and performance instructions. Double-click the title to edit it. Open the instructions editor in the rightmost cell with a double-click, or with one tap on a touchscreen. These settings belong to the playlist entry."
             ),
@@ -444,9 +508,9 @@ export const fullViewTutorial: TutorialDefinition = {
       ".btn-toolbar",
       tx(
         "Dalkezelő eszköztár",
-        "Ez az eszköztár az aktuális dal újratöltésére és mentésére, új dal vagy importálás indítására, nyomtatásra, kliens nézetre váltásra és a beállítások megnyitására szolgál.",
+        "Itt hozhatsz létre, menthetsz, újratölthetsz vagy nyomtathatsz dalt. Ha már van egy dalod fájlban, az importálás gombbal olvashatod be. Ugyanezen a gombsoron nyithatod meg a kliensnézetet és a beállításokat is.",
         "Song toolbar",
-        "Reload and save songs, create or import a song, print, switch to client view and open settings from here."
+        "Use this toolbar to create, save, reload or print a song. To bring in a song you already have in a file, choose Import. The same toolbar opens client view and Settings."
       ),
       {
         prepare: editor,
@@ -473,7 +537,7 @@ export const fullViewTutorial: TutorialDefinition = {
             ".btn-toolbar button[aria-label='New Song']",
             tx(
               "Új dal",
-              "Ez a vezérlő új, üres dalt hoz létre, amely közvetlenül a szerkesztőben szerkeszthető.",
+              "Kattints ide, ha üres dallal szeretnél kezdeni. A címét, a szövegét és az akkordjait a szerkesztőben adhatod meg.",
               "New song",
               "Create an empty song and start working directly in the editor."
             ),
@@ -484,30 +548,30 @@ export const fullViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='full-toolbar-import']",
             tx(
               "Importálás",
-              "Az importálót a dalkezelő eszköztár importálásgombjával nyithatod meg. A ChordPro- és ABC-fájl közvetlenül a szerkesztési lépésre kerül, a MusicXML-fájl ABC-kottává alakul. A felismert, beillesztett ABC-szöveg importálása előtt az alkalmazás megerősítést kér. Ha a Beállítások Képkonvertálás lapján megadtad a pp-conv szolgáltatás címét, az importáló dalszöveg- és kottaképet is elfogad: fotót, szkennelt lapot vagy képernyőképet, amelyet kiválaszthatsz, a dallistára húzhatsz, vagy a dallista Importálás vágólapról parancsával beilleszthetsz. Amíg a cím nincs megadva, az importáló a Beállítások → Képkonvertálás hivatkozással jelzi; erre kattintva az importáló bezárul, és megnyílik ez a beállításlap. Az Importálás módja mezőben az alapértelmezett automatikus felismerés mellett az egy vagy több dalt tartalmazó dalszöveg és a kotta közül választhatsz; PDF-fájlnál a szöveg kiolvasását is. PDF-nél az automatikus mód az első oldalak alapján dönt a kotta és a dalszöveg között, a dalszöveg-olvasás pedig oldalanként halad. A feldolgozás a Következő gombbal indul, behúzott vagy beillesztett fájlnál is. Konvertálás közben látod a százalékot, a lépést, az eltelt és a becsült hátralévő időt, és a Mégse gombbal megszakíthatod. Az asztali alkalmazásban, ha a gépre telepített pp-conv nem fut, az importáló megnyitáskor felajánlja az elindítását (az automatikus indítás beállításával kérdés nélkül elindítja; ha a wslc munkamenete nem válaszol, a munkamenet újraindítása előtt mindig rákérdez), újabb GitHub-változatnál a frissítést, letöltött látásmodell hiányában pedig a szolgáltatás modelloldalának megnyitását. A következő lépések tetején látod, melyik móddal készült a dal, és mit ismert fel az automatikus mód. Ha téves, az Előző gombbal visszaléphetsz a fájlhoz, és másik móddal újra feldolgozhatod. A felismert dalt vagy kottát mentés előtt ugyanúgy ellenőrizheted, mint egy importált ChordPro- vagy MusicXML-fájlt; egy több dalt tartalmazó oldal dalai egymás után következnek. A szerkesztési lépésben az Eredeti gomb a szerkesztő mellett megmutatja az eredeti képet, PDF-et vagy dokumentumot; a panel nagyítható, a szélessége a választóvonal húzásával állítható. Mentéskor az alkalmazás összeveti a dalt az adatbázissal: ha ugyanez vagy egy nagyon hasonló dal már benne van (akkor is, ha a felismert szövegben nincsenek versszak- és refrénjelölések), az összehasonlító ablakban döntheted el, hogy külön dalként vagy a meglévővel csoportosítva importálod, vagy kihagyod; az ablak bezárása megszakítja a mentést.",
+              "Egy fájlban kapott dalt az importálás gombbal vehetsz fel a dalkönyvtárba. A ChordPro-fájl dalszöveget és akkordokat tartalmaz. Az ABC szöveges kottaírás. Ezek a fájlok rögtön szerkeszthetők. A MusicXML-fájl is kottát tartalmaz, ezt a program előbb ABC-kottává alakítja. Ha ABC-kottát illesztesz be, a program rákérdez, hogy kottaként olvassa-e be.\n\nFotót, beszkennelt lapot vagy képernyőképet akkor választhatsz, ha beállítottad a képfelismerést. Ha hiányzik a beállítás, az importálóból megnyithatod a Beállítások → Képkonvertálás lapot. A képet a dallistára is húzhatod, vagy beillesztheted a dallista menüjéből. Az Importálás módja mezőben kérhetsz automatikus felismerést, választhatsz kottát vagy egy, illetve több dalt tartalmazó szöveglapot. PDF-ből a szöveget is kiolvashatod. Az automatikus felismerés az első oldalak alapján dönt, a dalszöveget pedig oldalanként olvassa be.\n\nNyomd meg a Következő gombot a feldolgozáshoz. Az ablakban követheted, hol tart. A Mégse gombbal megszakíthatod. Ha a számítógépre telepített felismerő indítást, frissítést vagy további letöltést igényel, az asztali alkalmazás felajánlja a megfelelő műveletet. Téves felismerésnél az Előző gombbal visszatérhetsz a fájlhoz és másik módot választhatsz.\n\nAz Eredeti gombbal a szerkesztett dal mellé teheted az eredeti lapot. Kinagyíthatod és a választóvonal húzásával több helyet adhatsz neki. Ellenőrizd a szöveget, az akkordokat és a kottát. Ha egy lapon több dal van, sorban átnézheted őket. Mentéskor a program megkeresi a hasonló dalokat a dalkönyvtárban. Ha talál egyezést, külön dalként mentheted az újat, a meglévő dallal csoportosíthatod, vagy kihagyhatod. Az összehasonlító ablak bezárása megszakítja a mentést.",
               "Import",
-              "Open the importer from the song toolbar. ChordPro and ABC files go straight to the editing step. MusicXML files are converted to ABC notation. When pasted text is recognized as ABC, the app asks before importing it as notation. Once the address of the pp-conv service is set in Settings → Picture conversion, the importer also accepts pictures of song sheets and sheet music: a photo, a scan or a screenshot that you choose, drop on the song list or paste with Import from clipboard in the song list. While the address is not set, the importer says so with a Settings → Picture conversion link, which closes the importer and opens that settings page. Under Import method, automatic recognition is the default; you can also choose lyrics with chords holding one or several songs, or sheet music, and for a PDF its text extraction. For a PDF, automatic recognition decides between sheet music and lyrics from its first pages, and lyrics are read page by page. Next starts the processing, for a dropped or pasted file too. During the conversion you see the percentage, the current step, the elapsed and the estimated remaining time, and Cancel stops it. In the desktop app, when the pp-conv installed on this computer is not running, the importer offers to start it when it opens (with automatic start it starts it without asking; when the wslc session does not answer, it always asks before restarting the session), offers an update when GitHub has a newer version, and offers to open the service's model page when no vision model is downloaded. The following steps show which method made the song and what the automatic recognition found. If it is wrong, Previous takes you back to the file, where you can process it again with another method. Review the recognized song or score before saving, as with an imported ChordPro or MusicXML file; the songs of a page with several songs follow one after the other. In the editing step, Original shows the original picture, PDF or document beside the editor; the panel can be zoomed, and dragging its divider sets its width. On saving, the app compares the song with the database: when the same or a very similar song is already there (even if the recognized text has no verse and chorus marks), the comparison window lets you import it as a song of its own, import it grouped with the existing one, or skip it; closing the window cancels the save."
+              "Choose Import to add a song from a file. ChordPro files contain lyrics and chords. ABC files use letters and symbols to write music. Both open directly for editing. MusicXML also stores scores and is converted to ABC first. If you paste ABC notation, the app asks whether to import it as a score.\n\nTo use a photo, scan or screenshot, set up picture recognition under Settings → Picture conversion. The importer links to this page if setup is missing. Choose a picture, drag it onto the song list or paste it from the list’s menu. Under Import method, let the app recognize the page or choose sheet music, a single song sheet or a sheet with several songs. For a PDF, you can also extract text. Automatic recognition checks the first pages to decide which method to use and reads lyrics page by page.\n\nChoose Next to start, including after dropping or pasting a file. Follow progress in the window or choose Cancel to stop. If the locally installed recognition service needs to start, update or download a recognition model, the desktop app offers the next action. Use Previous to try another method if the result is wrong.\n\nChoose Original to see the source beside your edit. Zoom in or drag the divider to give it more room. Check lyrics, chords and notes. If a sheet contains several songs, review them in turn. On saving, the app looks for similar songs in the library. You can save the new song separately, group it with a match or skip it. Closing the comparison window cancels the save."
             ),
             { helpIcons: [IconType.IMPORT, "fa fa-clipboard", "fa fa-columns", "fa fa-search-minus", "fa fa-search-plus"] }
           ),
           s(
             "toolbar-print",
             ".btn-toolbar button[aria-label='Print']",
-            tx("Nyomtatás", "Az aktuális dal nyomtatható ki itt.", "Print", "The current song can be printed here."),
+            tx("Nyomtatás", "Ezzel a gombbal nyomtathatod ki a megnyitott dalt.", "Print", "The current song can be printed here."),
             { helpIcons: [IconType.PRINT] }
           ),
           s(
             "toolbar-client",
             ".btn-toolbar button[aria-label='Mobile View']",
             tx(
-              "Kliens nézet",
-              "A teljes nézet eszköztárán a Mobil nézetre váltás gomb nyitja meg az előadáshoz készült kliensnézetet. A beépített bemutató Kliens nézetre váltás gombjával ott folytathatod a bemutatót.",
+              "Váltás kliensnézetre",
+              "A „Mobil nézetre váltás” gombbal nyithatod meg az előadáshoz készült kliensnézetet. Ha a bemutatót is ott szeretnéd folytatni, válaszd a bemutató „Váltás kliensnézetre” gombját.",
               "Client view",
               "In the full-view toolbar, Switch to mobile view opens the streamlined client view for performances. In the built-in tutorial, use Switch to client view to continue the tour there."
             ),
             {
               helpIcons: [IconType.VIEWER],
-              actions: [{ id: "switch-client", label: tl("Kliens nézetre váltás", "Switch to client view"), command: "switch-client" }],
+              actions: [{ id: "switch-client", label: tl("Váltás kliensnézetre", "Switch to client view"), command: "switch-client" }],
             }
           ),
           s(
@@ -515,9 +579,9 @@ export const fullViewTutorial: TutorialDefinition = {
             ".btn-toolbar button[aria-label='Settings']",
             tx(
               "Beállítások",
-              "A Beállítások gomb nyitja meg a keresés, a dalnyelvek, a vetítés, a kotta, a hardveres vezérlés, a vezetők, a stílusok, a kliensjogosultságok és a hálózati funkciók beállításait. Nagy képernyőn mozgatható és átméretezhető ablakban nyílik meg, a fejléc nagyítás gombjával pedig kitöltheti a teljes ablakot (ugyanott állítható vissza). Kisebb képernyőn eleve nagyítva indul, telefonon mindig a teljes képernyőt használja. A lapok négy csoportban (Alkalmazás, Adatbázis – benne a Keresés, a Képkonvertálás és a Dicsőítők –, Megjelenítés, Hálózat és megosztás) a bal oldali sávban sorakoznak; a sáv alján lévő nyíllal összecsukható, ekkor csak az ikonok látszanak. Keskeny ablakban a lapok egyetlen, oldalra görgethető sorban vannak a tetején. A lapok alatti keresőmező a mezők és gombok felirataiban, a megadott értékekben és a választható opciókban is keres. Ékezet nélkül és gyakori rokon értelmű kifejezésekkel is kereshetsz. Például a „sötét mód” a Téma mezőhöz vezet. A fel és le nyíllal vagy kattintással választhatsz találatot. Az ablak megnyitja a megfelelő lapot, odagörget a beállításhoz, és kerettel kiemeli. A dalnyelvhez az Általános, a billentyű- és MIDI-kiosztáshoz a Hardveres vezérlés, a kotta alapbeállításaihoz a Kotta, a képimportáláshoz a Képkonvertálás lapot válaszd. A Stílusok lap Térköz és margók részében mindkét módban beállíthatod a szakaszcímke és a dalszöveg közötti vízszintes távolságot, azt, hogy az akkord a bal szélével vagy az első karakterének közepével igazodjon-e a betűjéhez, hogy az akkordok átlóghatnak-e a szomszéd szavakra, és azt, hogy egy sok akkordot hordozó szót mennyire húzzon szét a program, hogy az akkordok pontosan a helyükön legyenek, vagy inkább az akkordokat csúsztassa el. A szótaghatáron megnyíló nagyobb résbe kötőjel kerül, például „min-den” vagy „asz-szony”. Ha a kötőjelhez kevés a hely, a program az érintett szótagok betűi között egyenletesen osztja el a rést. A magyar szótagolás beépített; az Elválasztási modulok sorban más nyelvekhez is letölthetsz modult, amely a magyart is pontosítja (összetett szavak). Haladó módban ugyanitt külön állítható az akkord- és a dalszövegsor magassága. A változás rögtön látszik az előnézetben.",
+              "A Beállítások ablakban kereshetsz is. Írd be például, hogy „sötét mód”, majd válassz találatot. A program megnyitja a Téma beállítást és kiemeli. A keresés a feliratokra, értékekre és választható lehetőségekre is kiterjed. Ékezet nélkül is kereshetsz, a találatok között a nyilakkal is lépkedhetsz.\n\nNagy képernyőn a lapokat a bal oldalon találod négy csoportban. Az alsó nyíl összecsukja a sávot, a fejléc gombja kinagyítja az ablakot. Az ablakot húzással mozgathatod és méretezheted. Kis képernyőn nagyítva nyílik meg, telefonon kitölti a képernyőt. Keskeny ablakban fent, oldalra görgetve válthatsz lapot.\n\nAz Általános lapon a dalok nyelvét, a Hardveres vezérlés lapon a billentyűket és a zenei eszközök gombjait állíthatod be. A Kotta lapon a kották megjelenését és lejátszását, a Képkonvertálás lapon a fotók és beszkennelt lapok beolvasását állíthatod be.\n\nHa az akkordok túl közel kerülnek egymáshoz, nyisd meg a Stílusok lap Térköz és margók részét. Itt látod az előnézeten, hogyan igazodik az akkord a szótaghoz. Megadhatod, átnyúlhat-e a szomszéd szóra, vagy inkább a betűk között legyen több hely. Szótaghatáron a program kötőjelet tesz a résbe, ha az elfér. A magyar elválasztás beépített. Az Elválasztási modulok sorban más nyelvekhez is letölthetsz szabályokat, magyarhoz pedig pontosíthatod az összetett szavak elválasztását. A szakaszcímke és a dalszöveg közti távolságot mindkét módban, a dalszöveg- és az akkordsor magasságát haladó módban állíthatod.",
               "Settings",
-              'Open Settings to configure search, song languages, projection, scores, hardware controls, leaders, styles, client permissions and networking. On a large screen it opens as a movable, resizable window; the maximize button in its header makes it fill the whole window (and restores it). On a smaller screen it starts maximized, and on a phone it always uses the full screen. The pages are listed in a left sidebar in four groups (Application; Database, with Searching, Picture conversion and Leaders; Display; Network and sharing); the arrow at the bottom of the sidebar collapses it to its icons. In a narrow window the pages form a single row along the top that scrolls sideways. Use the search field below the pages to find field labels, button labels, entered values and available options. Common alternatives also work, such as “dark mode” for Theme. Use the up and down arrow keys or click a result to open its page, scroll to the setting and highlight it with a border. Use General for song language, Hardware control for keyboard and MIDI mappings, Score for notation defaults and Picture conversion for importing pictures. Under Styles → Spacing and margins, adjust the horizontal gap between section labels and lyrics in either mode, whether a chord lines up with its letter by its left edge or by the centre of its first character, whether chords may reach over neighbouring words, and how far a word carrying many chords may be stretched so its chords sit exactly in place, rather than moving the chords. A wider gap at a syllable boundary shows a hyphen, as in "min-den". When the hyphen needs more space, the gap is spread evenly between the letters of the affected syllables. Hungarian syllabification is built in; under Hyphenation modules you can download a module for other languages, which also refines Hungarian (compound words). In advanced mode, you can also set chord and lyric line heights separately here. The preview updates immediately.'
+              "Search Settings by entering a term such as “dark mode”. Choose a result to open the corresponding page and highlight the Theme setting. Search includes labels, values, options and common synonyms. Use the arrow keys to browse results.\n\nOn larger screens, the pages appear in four groups on the left. The arrow at the bottom collapses the sidebar. Drag the window to move or resize it, or use the button in its heading to maximize and restore it. The window opens maximized on smaller screens and fills the screen on phones. In a narrow window, scroll the tabs across the top.\n\nUse General for song languages, Hardware control for keys and music-device controls, Score for notation and playback, and Picture conversion to bring in photos or scans.\n\nIf chords crowd each other, open Spacing and margins under Styles. Watch the preview as you align a chord with its syllable, let it extend over a neighboring word or spread the letters to give it room. At a syllable break, the app adds a hyphen if it fits. Hungarian syllable breaks are built in. Under Hyphenation modules you can download rules for other languages and improve breaks in Hungarian compound words. In either mode you can adjust the space between section labels and lyrics. Advanced mode also lets you set the heights of chord and lyric lines."
             ),
             {
               helpIcons: [
@@ -551,10 +615,10 @@ export const fullViewTutorial: TutorialDefinition = {
                 "settings-hardware-profiles",
                 ".btn-toolbar button[aria-label='Settings']",
                 tx(
-                  "Hardveres vezérlési profilok",
-                  "A Beállítások Hardveres vezérlés lapján először válaszd ki a teljes vagy a kliensnézetet: mindkettő saját billentyűzet- és MIDI-profilt használ. A gyári profil csak olvasható; saját kiosztáshoz készíts róla másolatot, és azt szerkeszd.",
-                  "Hardware control profiles",
-                  "In Settings → Hardware control, first select full or client view: each has its own keyboard and MIDI profile. The factory profile is read-only; copy it to create and edit your own mapping."
+                  "Billentyűk és pedálok beállítása",
+                  "A Hardveres vezérlés lapon beállíthatod például, hogy melyik billentyű vagy pedál lapozzon a következő dalra. Először válaszd ki, hogy a teljes nézetet vagy a kliensnézetet szeretnéd beállítani. Mindkettőhöz külön elmentheted a gombok kiosztását. Egy ilyen mentett kiosztást hív itt a program profilnak. Ha a gyári kiosztásból indulsz ki, készíts róla másolatot, és azt szerkeszd.",
+                  "Assign keys and pedals",
+                  "Use Hardware control to choose, for example, which key or pedal turns the page. Select full view or client view first. Each view keeps its own set of button assignments, called a control profile. To customize the default profile, make a copy and edit that copy."
                 ),
                 { helpIcons: [IconType.SETTINGS] }
               ),
@@ -563,9 +627,9 @@ export const fullViewTutorial: TutorialDefinition = {
                 ".btn-toolbar button[aria-label='Settings']",
                 tx(
                   "Billentyű és MIDI betanítása",
-                  "A Hardveres vezérlés lapon a művelethez billentyűkombináció vagy MIDI-jel tanítható be, illetve kézzel is megadható a hozzárendelés. Az ütközésjelzés segít elkerülni az azonos bemeneteket. A MIDI használatához a környezet támogatása és hozzáférési engedély is szükséges lehet; a lap az állapotát is mutatja.",
+                  "Egy műveletet billentyűvel, illetve erre alkalmas hangszer vagy pedál gombjával is elindíthatsz. A zenei eszköz a gombnyomást MIDI-jelként küldi a programnak. Válaszd ki a műveletet a Hardveres vezérlés lapon, majd add meg kézzel a billentyűt vagy jelet, vagy használd a betanítást. A program jelzi, ha ugyanaz a gomb már másra szolgál. A lap mutatja azt is, hogy elérhető-e a MIDI. Előfordulhat, hogy engedélyezned kell a hozzáférést.",
                   "Learn keyboard and MIDI inputs",
-                  "On the Hardware control page, learn a key combination or MIDI signal for an action, or enter the binding manually. Conflict indicators help avoid overlapping inputs. MIDI requires a supported runtime and may require permission; its status is shown on this page."
+                  "Assign a key or a button on a compatible instrument or pedal to an action. Music devices send these button presses as MIDI messages. Select the action under Hardware control, then enter the key or message or use the learn function. The app flags buttons that are already assigned. The page also shows whether MIDI is available. You may need to grant access."
                 ),
                 { helpIcons: [IconType.SETTINGS] }
               ),
@@ -573,9 +637,9 @@ export const fullViewTutorial: TutorialDefinition = {
                 "settings-hardware-scope",
                 ".btn-toolbar button[aria-label='Settings']",
                 tx(
-                  "Billentyűk hatóköre",
-                  "A teljes nézetben egy billentyű csak a fókuszban lévő szakaszlistára vagy a teljes nézet minden paneljére is érvényes lehet. A tutorial billentyűleírásai a gyári kiosztást ismertetik; saját profil más műveleteket rendelhet hozzájuk. Nyitott párbeszédablakban annak vezérlői élveznek elsőbbséget.",
-                  "Keyboard scope",
+                  "Hol működik a billentyű?",
+                  "A teljes nézetben megadhatod, hogy egy billentyű mindenhol működjön-e, vagy csak akkor, amikor a szakaszlistában dolgozol. A bemutató a gyári kiosztást használja. Ha saját kiosztást készítettél, ugyanaz a billentyű más műveletet is indíthat. Amíg egy párbeszédablak nyitva van, a billentyűk elsősorban abban működnek.",
+                  "Where keyboard shortcuts work",
                   "In full view a key can apply only while the section list has focus, or across all full-view panels. The tutorial's keyboard descriptions refer to factory mappings; a custom profile can assign different actions. An open dialog takes priority over hardware commands."
                 ),
                 { helpIcons: [IconType.SETTINGS] }
@@ -596,9 +660,9 @@ export const fullViewTutorial: TutorialDefinition = {
                 ".btn-toolbar button[aria-label='Settings']",
                 tx(
                   "Képkonvertálás",
-                  "A Beállítások Képkonvertálás lapján adhatod meg a pp-conv képkonvertáló szolgáltatás címét, általában http://127.0.0.1:8787. A pp-conv külön, konténerben futó szolgáltatás: a dalszöveg képéből ChordPro-dalt, a kotta képéből kottát készít. Hozzáférési kulcs csak akkor kell, ha a szolgáltatást PPCONV_TOKEN beállítással indították. A lap ellenőrzi a kapcsolatot, és kiírja a szolgáltatás változatát és az elfogadott képformátumokat, vagy azt, hogy miért nem érhető el. A modelleket, az eszközt és a konvertálások alapértelmezett kapcsolóit a szolgáltatás saját oldalán állíthatod be, amelyet A szolgáltatás oldalának megnyitása gomb nyit meg. Böngészőben és Androidon a szolgáltatásnak engedélyeznie kell az alkalmazás oldalát (PPCONV_CORS_ORIGINS); ha hiányzik, a lap kiírja a pontos beállítást. Az asztali alkalmazásban a Telepítés ezen a számítógépen rész megkeresi a gépen a Podmant, a Dockert és a wslc-t, és jelzi, ha talál NVIDIA videókártyát. Ha a wslc munkamenete nem válaszol, A wslc munkamenet újraindítása gomb a jóváhagyásod után újraindítja; ez a munkamenet összes konténerét leállítja. A Telepítés gomb a kiválasztott konténermotorral letölti a pp-conv forrását a GitHubról (a legújabb kiadást, ennek hiányában a fő ágat), megépíti és elindítja a szolgáltatást, majd beírja a címét; közben látod a lépést, a motor kimenetét és az eltelt időt, és a Mégse gombbal megszakíthatod. Az építés több gigabájtot tölt le, és hosszabb ideig tarthat. Ha a videókártyát nem lehet átadni, a szolgáltatás a processzoron indul. A Frissítés gomb újraépíti a szolgáltatást a letöltött modellek megtartásával, leállt konténernél pedig A szolgáltatás indítása gomb jelenik meg; az indítás a leállt Podman gépet is elindítja. A lap kiírja a telepített változatot (kiadás és commit), és azt, hogy van-e újabb a GitHubon; az Újrakeresés ezt is újra ellenőrzi. Telepítés után, ha még nincs letöltött látásmodell, megnyílik a szolgáltatás oldalának modellek lapja. A szolgáltatás automatikus indítása és leállítása beállítással az alkalmazás kérdés nélkül elindítja a telepített szolgáltatást, amikor az importáló használná, és kilépéskor leállítja; kikapcsolva az importáló megkérdezi, elindítsa-e. Üres címmel a képimportálás ki van kapcsolva. A változások a Beállítások mentése után érvényesek.",
+                  "A pp-conv egy külön program, amely fotóról vagy beszkennelt lapról olvassa be a dalszöveget, az akkordokat és a kottát. Ha valaki már beállította nektek, írd be a tőle kapott címet a Képkonvertálás lapon. Ha hozzáférési kulcsot is kaptál, add meg azt is. A lap jelzi, hogy elérhető-e a felismerő, és milyen képeket fogad el. Mentsd a beállításokat. Ha üresen hagyod a címet, a képfelismerés kikapcsolva marad.\n\nSaját számítógépen az asztali alkalmazásban válaszd a Telepítés ezen a számítógépen lehetőséget. A program megkeresi a futtatáshoz szükséges segédprogramokat, és jelzi, hogy használhatja-e a videókártyát. A Telepítés letölti és elindítja a felismerőt, majd kitölti a címet. A letöltés több gigabájt lehet. A Mégse gombbal megszakíthatod. Ha a futtatáshoz használt wslc segédprogram elakad, az újraindítása az abban futó többi programot is leállítja. Az alkalmazás ehhez megerősítést kér.\n\nA felismeréshez további fájlokat, úgynevezett modelleket kellhet letöltened. A program szükség esetén megnyitja a letöltési oldalt. Ezt később A szolgáltatás oldalának megnyitása gombbal is eléred. A Frissítés megőrzi a letöltött modelleket. Egy leállított felismerőt A szolgáltatás indítása gombbal indíthatsz újra. Választhatod az automatikus indítást és leállítást is. Böngészőben vagy Androidon a felismerőnek engedélyeznie kell a kapcsolatot. Ha ez hiányzik, a lap kiírja a szükséges beállítást.",
                   "Picture conversion",
-                  "In Settings → Picture conversion, enter the address of the pp-conv picture conversion service, usually http://127.0.0.1:8787. pp-conv is a separate service running in a container: it turns a picture of a song sheet into a ChordPro song and a picture of sheet music into a score. An access token is needed only when the service was started with PPCONV_TOKEN. The page checks the connection and shows the service's version and the picture formats it accepts, or why it cannot be reached. Models, the device and the default switches of the conversions are set on the service's own page, which Open the service page opens. In the browser and on Android the service must allow the app's page (PPCONV_CORS_ORIGINS); when it does not, the page shows the exact setting. In the desktop app, Install on this computer looks for Podman, Docker and wslc and tells whether an NVIDIA graphics card was found. When the wslc session does not answer, Restart the wslc session restarts it after you confirm; this stops every container in the session. Install downloads the pp-conv source from GitHub (the latest release, or the main branch while there is none) with the chosen container engine, builds and starts the service and fills in its address; meanwhile you see the step, the engine's output and the elapsed time, and Cancel stops it. Building downloads several gigabytes and can take a while. When the graphics card cannot be handed over, the service starts on the processor. Update builds the service again and keeps the downloaded models, and Start the service appears for a stopped container; starting also starts a stopped Podman machine. The page shows the installed version (release and commit) and whether GitHub has a newer one; Search again checks that again too. After an installation without a downloaded vision model, the models tab of the service page opens. With Start and stop the service automatically, the app starts the installed service without asking when the importer needs it and stops it when the app quits; when it is off, the importer asks whether to start it. With an empty address, picture import is off. Changes take effect after saving Settings."
+                  "The picture reader, called pp-conv, turns photos or scans into editable lyrics, chords and scores. If someone has set it up for you, enter the address they gave you under Picture conversion. Enter an access key if they supplied one. The page shows whether the reader is available and which pictures it can open. Save Settings. Leaving the address blank turns picture recognition off.\n\nTo run the reader on your own computer, open Install on this computer in the desktop app. The app looks for the software needed to run it and checks whether it can use your graphics card. Install downloads and starts the reader and fills in its address. The download can be several gigabytes. Choose Cancel to stop. If the helper called wslc stops responding, restarting it also stops other programs running inside it. The app asks before doing this.\n\nThe reader may need additional files, called recognition models. The app opens their download page if needed. You can return there with Open service page. Update keeps the models you have already downloaded. Use Start service if the reader has stopped, or enable automatic startup and shutdown. On Android or in a browser the reader must allow the app to connect. The settings page shows what to change if that permission is missing."
                 ),
                 { helpIcons: [IconType.SETTINGS] }
               ),
@@ -618,9 +682,9 @@ export const fullViewTutorial: TutorialDefinition = {
                 ".btn-toolbar button[aria-label='Settings']",
                 tx(
                   "MI-asszisztens (MCP)",
-                  "Az asztali alkalmazásban a Beállítások MI-asszisztens (MCP) lapján kapcsolható be a beépített MCP-szerver. Rajta keresztül egy általad választott MI-asszisztens a beépített útmutató alapján válaszol, dalokat keres és lejátszási listát készít elő. A kapcsolat csak ezen a számítógépen működik, és a lapon látható hozzáférési kulcs kell hozzá; az Új kulcs gomb minden korábban beállított asszisztens hozzáférését megszünteti. Alapból az asszisztens csak olvas: a Módosítások engedélyezése és az Élő vezérlés engedélyezése ad neki több jogot, és kérheted, hogy minden módosítás előtt rákérdezzen. A Csatlakozás módja szerinti beállítást a Másolás gombbal viheted át az asszisztens konfigurációjába. A változások a Beállítások mentése után érvényesek.",
+                  "Az asztali alkalmazás MI-asszisztens (MCP) lapján összekapcsolhatod a programot az általad használt mesterségesintelligencia-asszisztenssel. Így kérdezhetsz tőle a súgóról, és kérheted, hogy keressen dalokat. Válassz csatlakozási módot, majd a Másolás gombbal vidd át a megadott beállításokat az asszisztensbe. A kapcsolat ezen a gépen működik. Az azonosításhoz a lapon látható kulcs kell. Ha új kulcsot kérsz, a régivel beállított asszisztenseket újra be kell állítanod. Alapból az asszisztens csak olvashat. Ha például műsortárat szeretnél készíttetni vele, engedélyezd a módosításokat. A vetítés élő vezérléséhez külön engedélyt adhatsz. Azt is kérheted, hogy a program minden módosítás előtt kérdezzen rá. Végül mentsd a beállításokat.",
                   "AI assistant (MCP)",
-                  "In the desktop app, Settings → AI assistant (MCP) turns on the built-in MCP server. Through it an AI assistant of your choice answers from the built-in guide, searches songs and prepares playlists. The connection works only on this computer and needs the access token shown on the page; Regenerate revokes every assistant set up earlier. By default the assistant can only read: Allow changes and Allow live control give it more, and you can have the app ask before each change. Copy the setup for the method chosen under Connect with into the assistant's configuration. Changes take effect after saving Settings."
+                  "Open AI assistant (MCP) in the desktop app to connect the AI assistant you use. You can then ask it about the guide or have it look up songs. Choose a connection method and copy the settings into your assistant. The connection works on this computer and uses the access key shown here. If you generate a new key, set up your assistants again. Initially they can only read. Allow changes to let an assistant prepare a playlist, and enable live control separately if it should control the projection. You can ask the app to confirm each change. Save Settings to apply your choices."
                 ),
                 { helpIcons: [IconType.SETTINGS] }
               ),
@@ -634,9 +698,9 @@ export const fullViewTutorial: TutorialDefinition = {
       ".editor-panel-wrapper",
       tx(
         "Szerkesztő",
-        "A dal vizuális, metaadat- és ChordPro-kód nézetben szerkeszthető. A módosítások a mentésig helyi szerkesztési állapotban maradnak.",
+        "A dalszerkesztőben átírhatod a szöveget és az akkordokat. A Metaadatok lapon a dalhoz tartozó adatokat, például a szerzőt és a hangnemet találod. A ChordPro lapon a dalt szövegként, a hozzá tartozó jelölésekkel együtt szerkesztheted. Ha végeztél, mentsd el a dalt.",
         "Editor",
-        "Edit the song visually, through metadata or as ChordPro source. Changes remain in local editor state until saved."
+        "Edit lyrics and chords in the song editor. Metadata holds song details such as the author and key. The ChordPro tab lets you edit the song as text, including its markings. Save the song when you finish."
       ),
       {
         prepare: editor,
@@ -656,7 +720,7 @@ export const fullViewTutorial: TutorialDefinition = {
             "editor-wysiwyg",
             "[data-tutorial-id='full-editor-tab-wysiwyg']",
             tx(
-              "Dal szerkesztő",
+              "Dalszöveg és akkordok",
               "A vizuális nézetben a dalszöveg és az akkordok a kész megjelenéshez hasonló formában szerkeszthetők. Akkord húzásakor a jelölő mutatja a beszúrás helyét, a dalszöveg pedig elengedésig a helyén marad. Megjegyzés beszúrásához húzz egy szakaszcímkét az első szakasz elé, két szakasz közé vagy az utolsó szakasz mögé. A beillesztés helyét vonal jelzi a címkék oszlopában is. A sor elején a Backspace az előző sorral, a sor végén a Delete a következő sorral fűzi össze a dalszöveget, szakaszhatáron is. Az egyesített sor az első sor szakaszába kerül. Ha a második szakasznak van további sora, a szakasz a következő sorával kezdődik. Ha a két sor között üres sor van, először az törlődik.",
               "Song editor",
               "Edit lyrics and chords in a visual layout that resembles the finished song. While you drag a chord, the marker shows where it will go and the lyrics stay in place until you release it. To insert a comment, drag a section label before the first section, between two sections or after the last section. The insertion line is visible in the label column too. Backspace at the start of a line joins it to the previous line, and Delete at the end joins it to the next line, including across section boundaries. The joined line belongs to the first line's section. If the second section has more lines, it starts at its next line. If there is a blank line between the two lines, the first press removes it."
@@ -714,9 +778,9 @@ export const fullViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='full-editor-abc']",
             tx(
               "ABC-kotta",
-              "Szerkesztési módban a kurzornál új ABC-kottablokkot szúr be; meglévő kottára dupla kattintva a kottaszerkesztő nyílik meg. Olvasási módban a dupla kattintás vagy dupla koppintás ehelyett a kotta MIDI-lejátszását indítja a megérintett hangtól (a kotta címén az elejétől), vagy leállítja.",
+              "Az ABC a kottaleírás egyik módja. Szerkesztéskor ezzel a gombbal oda szúrhatsz be kottát, ahol a szövegben állsz. A már meglévő kottát dupla kattintással szerkesztheted. Olvasáskor kattints vagy koppints duplán egy hangra, hogy onnan hallgasd meg a kottát. A címre duplán koppintva az elejétől szól. Újabb dupla koppintással leállíthatod.",
               "ABC notation",
-              "In edit mode, insert a new ABC block at the caret or double-click existing notation to open the score editor. In read mode, double-clicking or double-tapping notation instead starts its MIDI playback from the note you touched (from the beginning on the score's title), or stops it."
+              "ABC is a way of writing notation as text. Use this button while editing to insert a score at the cursor. Double-click an existing score to edit it. While reading, double-click or double-tap a note to hear the score from that point, or its title to start at the beginning. Repeat to stop."
             ),
             { helpIcons: [IconType.NOTATION] }
           ),
@@ -725,7 +789,7 @@ export const fullViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='full-editor-abc']",
             tx(
               "A kottaszerkesztő használata",
-              "A kottaszerkesztő Súgó gombja saját részletes bemutatót nyit. A ▶ gomb elindítja a MIDI-lejátszást, és a kotta kiemeli az aktuális hangokat. A ■ gomb leállítja a lejátszást. A nyers ABC mezőben a színes keret jelzi a függőben lévő módosításokat. A zöld ✓ frissíti a kottát, a piros ✕ elveti a piszkozatot. A felső Alkalmaz gomb a kottát a nyers ABC piszkozattal együtt veszi át a dal szerkesztési állapotába. A felső Mégse a kottaszerkesztő összes módosítását elveti. Alkalmazás után a teljes dalt is mentsd el a daladatbázisba.",
+              "A ▶ gombbal meghallgathatod a kottát. Lejátszáskor a program kiemeli az éppen megszólaló hangokat. A ■ gombbal állíthatod le. Ha átírod a kotta ABC-szövegét, a színes keret jelzi, hogy az átírás még nincs a kottán. A zöld ✓ átvezeti, a piros ✕ elveti ezeket a változtatásokat. A felső Alkalmaz gomb az éppen beírt ABC-szöveget is átveszi a dalba. A felső Mégse a kottaszerkesztő összes változtatását elveti. Alkalmazás után mentsd el magát a dalt is. A kottaszerkesztő Súgó gombjánál külön bemutatót találsz.",
               "Using the score editor",
               "The score editor's Help button opens its own detailed tutorial. Press ▶ to start MIDI playback and see the current notes highlighted in the score. Press ■ to stop playback. A colored border marks pending changes in the raw ABC pane. The green ✓ updates the score and the red ✕ discards the draft. The Apply button at the top transfers the score and any pending raw draft into the song's editing state. Cancel at the top discards all changes in the score editor. After applying, also save the song to the song database."
             ),
@@ -767,10 +831,10 @@ export const fullViewTutorial: TutorialDefinition = {
             "editor-chordpro",
             "[data-tutorial-id='full-editor-tab-chordpro']",
             tx(
-              "ChordPro kód",
-              "A nyers ChordPro nézet teljes hozzáférést ad a dal direktíváihoz és jelöléseihez, amikor a vizuális nézetnél pontosabb vezérlés szükséges.",
-              "ChordPro source",
-              "The raw ChordPro view gives complete access to directives and notation when you need more control than the visual editor provides."
+              "A dal ChordPro-szövege",
+              "A ChordPro a dalszöveget és az akkordokat egy szövegben tárolja. Ezen a lapon például a [G] jelölést közvetlenül ahhoz a szótaghoz írhatod, ahol a G akkord következik. A dal címét és a szakaszok határát is megadhatod.",
+              "The song’s ChordPro text",
+              "ChordPro stores lyrics and chords together as text. For example, enter [G] immediately before the syllable where the G chord begins. You can also mark the title and section boundaries here."
             ),
             { helpIcons: ["fa fa-code"] }
           ),
@@ -795,7 +859,7 @@ export const fullViewTutorial: TutorialDefinition = {
                 ".editor-panel-wrapper",
                 tx(
                   "1. Eredeti hangnem",
-                  "Nem saját szerzemények rögzítése az eredeti hangnemben történjen; az előadási hangnemet transzponálási beállítás és vezetői profil kezelje.",
+                  "Más szerző dalát az eredeti hangnemben rögzítsd. Ha más hangnemben éneklitek, az előadáshoz transzponáld a dalt. Ezt a választást a dicsőítésvezető profiljába is elmentheted.",
                   "1. Original key",
                   "Store songs you did not write in their original key. Use transpose and leader profiles for your performance key."
                 )
@@ -805,7 +869,7 @@ export const fullViewTutorial: TutorialDefinition = {
                 ".editor-panel-wrapper",
                 tx(
                   "2. Akkordmenet",
-                  "Lehetőség szerint a dalszöveg mellett a teljes akkordmenet is kerüljön rögzítésre, hogy a közösségi adatbázis jól használható maradjon.",
+                  "Ha ismered az akkordokat, írd be őket a dal minden részéhez. Így a közös dalkönyvtárból mások is el tudják játszani a dalt.",
                   "2. Chord progression",
                   "Whenever possible, enter the complete chord progression as well as the lyrics so the shared database remains useful."
                 )
@@ -815,7 +879,7 @@ export const fullViewTutorial: TutorialDefinition = {
                 ".editor-panel-wrapper",
                 tx(
                   "3. Meglévő dal",
-                  "Egyéni használat miatt az adatbázis dala ne kapjon más transzponálást vagy címet. Ilyen javítást csak az eredeti szerző szerinti adatok helyreállítása indokol.",
+                  "A közös dalkönyvtárban a szerző szerinti címet és hangnemet használd. Ha az eredeti adatok hibásak, javítsd őket. Az egy előadásra szánt cím- és hangnemváltoztatást a műsortételnél add meg.",
                   "3. Existing songs",
                   "Do not transpose or rename a database song for personal use. Such a correction is appropriate only when restoring the author's original data."
                 )
@@ -825,7 +889,7 @@ export const fullViewTutorial: TutorialDefinition = {
                 ".editor-panel-wrapper",
                 tx(
                   "4. Ismétlődő dalrészek nélkül",
-                  "Az ismétlések és az előadási sorrend leírására instrukciók szolgálnak; a dalrészek másolása kerülendő.",
+                  "Minden dalrészt elég egyszer beírnod. Azt, hogy mikor ismétlitek meg például a refrént, az instrukciókban add meg.",
                   "4. Do not duplicate sections",
                   "Describe repeats and performance order with instructions instead of copying song sections."
                 )
@@ -845,7 +909,7 @@ export const fullViewTutorial: TutorialDefinition = {
                 ".editor-panel-wrapper",
                 tx(
                   "6. Ismétlődő sorvégek teljes kiírása",
-                  "Az ismétlődő sorvégek ne legyenek „…” jellel helyettesítve; az előzővel egyező sor vagy dalrész is teljesen kiírandó.",
+                  "Akkor is írd ki a sor végét, ha ugyanazt éneklitek, mint az előző sorban. Így a közönség a vetítésen végig el tudja olvasni a szöveget.",
                   "6. Avoid ellipses",
                   "Do not replace repeated line endings with ‘…’; write the complete line or section even when it matches the previous one."
                 )
@@ -855,7 +919,7 @@ export const fullViewTutorial: TutorialDefinition = {
                 ".editor-panel-wrapper",
                 tx(
                   "7. Ismétlődő akkordok",
-                  "A helyes pozíciókban az előzővel egyező akkordmenetet is rögzíteni kell. Az alkalmazás az ismétlést el tudja rejteni, de hiányzó pozíciókat nem képes kitalálni.",
+                  "Az ismétlődő versszakokban is írd be az akkordokat ahhoz a szótaghoz, ahol megszólalnak. Az előadó később elrejtheti az ismétlődő akkordokat. Ehhez a programnak tudnia kell, hol a helyük.",
                   "7. Repeated chords",
                   "Enter repeated chord progressions at their correct positions. The app can hide them, but cannot infer missing positions."
                 )
@@ -880,9 +944,9 @@ export const fullViewTutorial: TutorialDefinition = {
       ".preview-sections-container",
       tx(
         "Szakaszlista",
-        "A feldolgozott dal vetíthető egységei itt jelennek meg. Egy szakasz kijelölhető vetítéshez, a jelölőnégyzettel pedig részek zárhatóak ki a navigációból.",
+        "A listában a dal vetíthető részeit látod, például a versszakokat és a refrént. Kattints arra a szakaszra, amelyet ki szeretnél vetíteni. Ha egy részt ezen az alkalmon kihagytok, vedd ki mellőle a pipát.",
         "Section list",
-        "The projectable sections of the processed song appear here. Select a section for projection or use checkboxes to omit sections."
+        "The list shows the parts of the song you can project, such as verses and choruses. Click a section to project it. Clear its checkbox to skip it for this performance."
       ),
       {
         prepare: preview,
@@ -924,7 +988,7 @@ export const fullViewTutorial: TutorialDefinition = {
             ".preview-sections-list",
             tx(
               "Billentyűzet",
-              "A gyári kiosztásban a fókuszban lévő szakaszlistán a nyilak, Page Up/Down, Szóköz, Home és End navigálnak; a számok közvetlenül választanak, az Esc törli a kijelölést. A Hardveres vezérlés lapon saját profil és eltérő billentyűhatókör is választható.",
+              "Ha a szakaszlistában dolgozol, a gyári beállításokkal a nyilakkal, a Page Up, Page Down, Szóköz, Home és End billentyűkkel lépkedhetsz. Számgombbal közvetlenül választhatsz szakaszt, az Esc törli a kijelölést. A Hardveres vezérlés lapon átállíthatod a billentyűket és azt is, hogy hol működjenek.",
               "Keyboard",
               "With the factory mapping and section-list focus, arrows, Page Up/Down, Space, Home and End navigate; number keys select directly and Escape clears selection. Hardware control settings allow custom profiles and keyboard scope."
             )
@@ -937,9 +1001,9 @@ export const fullViewTutorial: TutorialDefinition = {
       ".preview-button-column",
       tx(
         "Vetítési kapcsolók",
-        "A kijelző, szöveg, kép, háttér, tartalomalapú formázás, instrukciók, távoli irányítás, fagyasztás és üzenet gyorskapcsolói.",
+        "Itt kapcsolhatod be a vetítést, és itt választhatod ki, mit lásson a közönség. Megjelenítheted a dalszöveget, egy képet vagy egy rövid üzenetet. Ha a következő részt már előkészítenéd, a Fagyasztás gombbal a vetítőn tarthatod az éppen látható képet.",
         "Projection switches",
-        "Quick controls for display output, text, image, background, content formatting, instructions, remote control, freeze and message."
+        "Turn on projection here and choose what the audience sees, such as lyrics, a background image or a short message. Use Freeze to keep the current image on screen while you prepare what comes next."
       ),
       {
         prepare: preview,
@@ -1005,9 +1069,9 @@ export const fullViewTutorial: TutorialDefinition = {
             ".preview-button-column button[aria-label='Remote Control']",
             tx(
               "Távoli irányítás",
-              "Engedélyezi vagy letiltja, hogy egy jogosult kliens távolról váltson a vetített szakaszok között. A kliens aktivitását jelző tablet kikapcsolt állapotban is látható marad; közvetlen kérésnél az időtúllépés a Vetítés beállításainak végén módosítható.",
+              "Ezzel engedélyezheted, hogy valaki a saját készülékéről váltson a vetített szakaszok között, ha erre jogosultságot kapott. A táblagép ikon akkor is jelezheti a másik készülék aktivitását, ha a távoli irányítást kikapcsoltad. A Vetítés beállításainak végén megadhatod, meddig várjon a program a közvetlen kérésre.",
               "Remote control",
-              "Allow or block an authorized client from changing projected sections remotely. The tablet activity indicator remains visible while this switch is off; its direct-request timeout is configurable at the end of Projecting settings."
+              "Enable this to let someone with permission change the projected section from their own device. The tablet icon can still show activity when remote control is off. At the end of Projection settings you can adjust the wait time for a direct request."
             ),
             { helpIcons: [IconType.REMOTE_CONTROL] }
           ),
@@ -1097,9 +1161,9 @@ export const fullViewTutorial: TutorialDefinition = {
             [".preview-controls-grid", ".preview-tab-content"],
             tx(
               "Vezérlők",
-              "A kivetítési és kijelzővezérlők ezen a lapon jelennek meg, a gombok a szakaszlistán használható billentyűzet gombok funkcióit implementálják.",
+              "Ezekkel a gombokkal ugyanúgy választhatod ki és vetítheted ki a következő részt, mint a szakaszlista billentyűivel.",
               "Controls",
-              "Projection and display controls appear on this tab; the buttons implement the functions of the keyboard controls available in the section list."
+              "Use these buttons to select and project the next section, just as you would with the section list’s keyboard shortcuts."
             ),
             {
               helpIcons: [
@@ -1135,9 +1199,9 @@ export const fullViewTutorial: TutorialDefinition = {
       ".preview-display-container",
       tx(
         "Vetítési előnézet",
-        "Az előnézet a kivetítésre kerülő kép ellenőrzésére szolgál; megosztható cím esetén QR-kódot is megjeleníthet.",
+        "Az előnézetben ellenőrizheted, mi kerül a közönség elé. Ha a vetítéshez hivatkozással is lehet csatlakozni, megjelenítheted a hozzá tartozó QR-kódot. A nézők a telefonjuk kamerájával beolvashatják a kódot, és a saját képernyőjükön követhetik a dalt.",
         "Projection preview",
-        "Check the exact projected image here. When a shareable address exists, the preview can also show a QR code."
+        "Use the preview to check what the audience will see. If the projection has a link people can join, you can show its QR code. Audience members can scan the code with their phone camera to follow the song on their own screen."
       ),
       {
         prepare: preview,
@@ -1146,9 +1210,9 @@ export const fullViewTutorial: TutorialDefinition = {
             "preview-content",
             ".preview-display-container",
             tx(
-              "Renderelt kép",
-              "Az előnézet a pillanatnyi szakaszt, formázást, hátteret, kiemelést és üzenetet együtt mutatja.",
-              "Rendered output",
+              "A közönség képernyője",
+              "Itt egyben látod a kiválasztott szakaszt a beállított betűkkel, háttérrel, kiemeléssel és üzenettel.",
+              "The audience screen",
               "The preview combines the current section, formatting, background, highlight and message."
             )
           ),

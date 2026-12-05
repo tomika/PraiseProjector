@@ -109,6 +109,8 @@ function ensureSpotlightStyle(): void {
 async function spotlight(targetId: string): Promise<McpShowResult> {
   const found = findTutorialSteps(content.help.tutorials, targetId);
   if (!found) return "unknown";
+  const target = found.steps[found.steps.length - 1].target;
+  if (!target) return "unknown";
   const view = currentView();
   if (found.view !== view) return "other-view";
   const cleanups: (() => void)[] = [];
@@ -125,7 +127,6 @@ async function spotlight(targetId: string): Promise<McpShowResult> {
   for (const step of details) keep(step.prepare?.());
   // The preparation switches panels through React state, and a surface can be
   // a lazily loaded dialog: wait for the render, then poll briefly for the target.
-  const target = found.steps[found.steps.length - 1].target;
   const findElement = () =>
     (typeof target === "string" ? [target] : [...target])
       .flatMap((selector) => Array.from(document.querySelectorAll<HTMLElement>(selector)))

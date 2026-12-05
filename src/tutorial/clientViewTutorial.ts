@@ -37,13 +37,23 @@ export const clientViewTutorial: TutorialDefinition = {
   cleanup: closeClientTutorialPopovers,
   steps: [
     s(
+      "getting-started",
+      null,
+      tx(
+        "Dalok a saját képernyődön",
+        "A kliensnézet az előadás közben használható egyszerűbb nézet. Telefonon, táblagépen és számítógépen is megnyithatod. A dalkönyvtárban megkereshetsz egy dalt, a műsortárban pedig az adott alkalomra sorba rendezett dalokat találod. Játszhatsz a saját listádból, vagy csatlakozhatsz egy közös vetítéshez, amit a program munkamenetnek nevez. Követő módban a dal akkor vált a képernyődön, amikor a vetítést irányító személy másik dalt választ.",
+        "Reading songs on your own screen",
+        "Client view is a simpler screen for use during a performance. Open it on a phone, tablet or computer. Look up a song in the song library or open the playlist to see the songs in order for this occasion. You can play from your own list or join a shared projection, called a session. In follower mode, your screen changes songs when the person controlling the projection chooses another song."
+      )
+    ),
+    s(
       "song-view",
       ["#swipe-handler", "#editor"],
       tx(
-        "Dalnézet",
-        "Itt jelenik meg az aktuális dal ChordPro-formázással, akkordokkal, kottával és instrukciókkal. A lapozási vezérlővel lehet a dalok között váltani.",
-        "Song view",
-        "The current song appears here with ChordPro formatting, chords, notation and instructions. Use paging controls to change songs."
+        "Az aktuális dal",
+        "Itt olvashatod az éppen megnyitott dalt. Ha tartozik hozzá akkord, kotta vagy előadási instrukció, azokat is megjelenítheted. Az instrukció megadhatja például, hogy melyik versszak után térjetek vissza a refrénre.",
+        "The current song",
+        "Read the open song here. If it includes chords, notation or performance instructions, you can show those too. An instruction might tell you to return to the chorus after a particular verse."
       ),
       {
         prepare: song,
@@ -53,9 +63,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "#editor",
             tx(
               "Dal tartalma",
-              "A megjelenés az akkord-, capo-, transzponálás-, téma- és nagyításbeállításokat követi. Követő módban a vezető aktuális dala látható.",
+              "A dal képernyőjén beállíthatod a hangnemet, a gitár húrszorítójának (capo) helyét, az akkordok jelölését, a színeket és a betűméretet. Ha közös vetítést követsz, a vetítést irányító személy választja ki a dalt.",
               "Song content",
-              "Appearance follows chord, capo, transpose, theme and zoom settings. In follower mode you see the leader's song."
+              "Adjust the key, the position of the guitar’s string clamp (capo), the chord notation, colors and text size. When you follow a shared projection, the person running it chooses the song."
             )
           ),
           s(
@@ -63,9 +73,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "#editor",
             tx(
               "Kotta és lejátszás",
-              "A látható ABC-kottára dupla kattintva vagy duplán koppintva a MIDI-lejátszás a megérintett hangnál indul (a kotta címére kattintva az elejéről), újabb dupla kattintásra leáll. A Nagyítás panelen a kottanézet dalszöveg és akkordok megjelenítésére váltható; ez az eredeti dalt nem írja át.",
+              "Kattints vagy koppints duplán a kottában egy hangra. A program attól a hangtól játssza le a kottát. Ha a címre koppintasz duplán, az elejétől hallod. Újabb dupla koppintással leállíthatod. A Nagyítás panelen a kotta helyett a benne lévő dalszöveget és akkordokat is megjelenítheted. Az eredeti kotta megmarad.",
               "Notation and playback",
-              "Double-click or double-tap visible ABC notation to start MIDI playback at the note you touched (on the score's title, from the beginning), and repeat to stop. The Zoom panel can show lyrics and chords in place of notation without changing the original song."
+              "Double-click or double-tap a note to hear the score from that note, or the score’s title to start at the beginning. Repeat to stop. Use the Zoom panel to read the lyrics and chords from the notation instead. The original score stays in the song."
             )
           ),
           s(
@@ -73,9 +83,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "#swipe-handler",
             tx(
               "Lapozás",
-              "A lapozási művelet és a vezérlősáv előző/következő gombjai ugyanazt a lapfordítást indítják.",
+              "A dalon húzd oldalra az ujjad a lapozáshoz. A vezérlősáv két nyilával is az előző vagy a következő dalra léphetsz.",
               "Paging",
-              "Paging and the toolbar's previous/next buttons start the same page-turn action."
+              "Swipe across the song to turn the page. The two arrows on the toolbar also take you to the previous or next song."
             ),
             { helpIcons: ["images/left.svg", "images/right.svg"] }
           ),
@@ -84,9 +94,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "#swipe-handler",
             tx(
               "Átvezető akkordmenetek",
-              "A Kliens nézet beállításainak végén kapcsolhatod be az ajánlót, és megadhatod az ajánlások maximális számát. Amíg az akkordok megjelenítése teljesen ki van kapcsolva, az ajánló nem jelenik meg. Ugyanott választhatod ki, melyik capóhoz igazodjanak az átvezetés akkordjai: capo nélkül, az előző vagy a következő dal capójához. Az alapbeállítás a két dal közös capója; ilyenkor eltérő capójú dalok között nem jelenik meg az ajánló. A fejléc első gombja az ajánlóban vált ezek között: az áthúzott C capo nélkül, a C→ az előző, a →C a következő dal capójával mutatja az akkordokat. Azonos capónál a gomb egyszerű C. Capo nélküli dal saját állapotát kihagyja, és ha egyik dalnak sincs capója, a gomb nem látszik. A lejátszás mindig a megszólaló hangnemben szól. A fejléc a két dal hangnemét mutatja; a csillag becsült hangnemet jelöl, amelyet a program a megadott hangnem nélküli dal akkordjaiból állapított meg. A fejlécben az elektromos gitár a Pop, a hárfa a Kadenciális stílust kapcsolja az aktuális listához. Legalább az egyik aktív marad. Kikapcsoláskor a felszabaduló helyekre az aktív stílus további találatai kerülnek. A hangjegyek az átvezetés erősségét jelzik a saját stílusán belül. Minden stílus legjobb megjelenő ajánlása öt hangjegyet kap. Ha egérrel egy akkord fölé állsz, kis ablakban megjelenik a beállított gitár- vagy zongoraábrája, ábra nélkül pedig a hangjai. Az akkordra koppintva csak olvasható akkordablak nyílik. A háromszög lejátssza a teljes menetet. Az ajánlót a jobb felső sarokban lévő ×, a háttér megérintése, az Esc vagy a lapozógomb megnyomása, illetve a beállított idő letelte zárja be. Az ajánlón belüli érintés leállítja a visszaszámlálást, így az ajánló nyitva marad. Saját nézetben, közvetlenül a következő dalra lépve mentheted az átvezetést a két dal valamelyikének instrukcióiba. Ezt a ♪⌒♪ jel mutatja. Az átvezetés a dal saját írott hangnemében tárolódik: a transzponálás nem számít bele, capo csak az, amit a dal metaadatai tartalmaznak. A dalban akkordjai a dal többi akkordjával együtt követik az aktuális transzponálást, capót és akkordjelölést, és bekerülnek az akkordábrák közé is. A mentett átvezetés ugyanennél a dalpárnál kikapcsolt instrukciók mellett egyedül jelenik meg az ajánlóban.",
+              "Ha két dal között szeretnétek néhány akkorddal átvezetni a zenét, a program akkordmenetet ajánlhat hozzá. A Beállítások Kliensnézet lapjának alján kapcsolhatod be az ajánlást, és itt adhatod meg, hány javaslatot kérsz. Az ajánlatokhoz az akkordok megjelenítését is kapcsold be.\n\nAlapból akkor kapsz javaslatot, ha mindkét dalnál ugyanott van a gitáron a capo. Választhatod az előző vagy a következő dal capoállását, illetve a capo nélküli játékot is. Az ajánlások fölötti első gombon az áthúzott C a capo nélküli játékot, a C→ az előző, a →C a következő dal capoállását jelöli. Azonos állásnál C látszik. A gomb csak az értelmezhető lehetőségeket kínálja fel. Ha egyik dalhoz sincs capo, a gomb eltűnik. A ▶ gombbal mindig abban a hangnemben hallod az átvezetést, amelyben előadjátok.\n\nFent látod a két hangnemet. A csillag azt jelzi, hogy a program az akkordokból következtetett a hangnemre. A gitár gombbal a popos, a hárfával a klasszikus zárlatra épülő javaslatokat választhatod ki. Legalább az egyik stílus bekapcsolva marad. Ha az egyiket kikapcsolod, a másikból láthatsz több ajánlatot. A hangjegyek száma a javaslatokat a saját stílusukon belül rangsorolja. A legjobbnak ítélt átvezetés öt hangjegyet kap.\n\nMutass egy akkordra az egérrel a gitár- vagy zongorafogás megtekintéséhez. Ha nincs ábra beállítva, az akkord hangjait látod. Koppintással külön is megnyithatod az ábrát. Az ajánlások a beállított idő elteltével eltűnnek, de ha megérinted az ablakot, nyitva marad. Az ×, az Esc vagy a lapozógomb bezárja. Az ablak mellé is koppinthatsz.\n\nHa a saját műsortáradban közvetlenül a következő dalra lépsz, a ♪⌒♪ jellel az átvezetést bármelyik dal instrukcióihoz elmentheted. A program az akkordokat a dalban megadott hangnemben tárolja. Mentéskor csak a dal saját capoállását veszi figyelembe. Előadáskor a mentett akkordok a dal többi akkordjával együtt igazodnak a választott hangnemhez, capóhoz és jelöléshez, és az akkordábrák között is megtalálod őket. Ha később ugyanerre a dalpárra lépsz kikapcsolt instrukciókkal, az ajánlóban a mentett átvezetés jelenik meg egyedül.",
               "Chord transitions",
-              "At the end of Client view settings, enable recommendations and set the maximum number to show. While chords are hidden entirely, the dialog does not appear. There you also choose which capo the transition chords follow: none, the previous song's or the next song's. By default they follow the capo both songs share, and no dialog appears between songs on different capos. In the dialog, the first header button switches between these: a struck-through C shows the chords without capo, C→ with the previous song's capo and →C with the next song's. With equal capos the button is a plain C. A song without a capo has no state of its own, and the button is hidden when neither song has one. Playback always uses sounding pitch. The header shows the two songs' keys; an asterisk marks a key estimated from the chords of a song that names none. In the header, the electric guitar toggles Pop and the harp toggles Cadential for the current list. At least one style stays active. Turning a style off fills its slots with more matches from the active style. The notes show the strength of each transition within its own style. The best displayed recommendation from each style gets five notes. Hover the mouse over a chord to see its guitar or piano diagram in a small popup, as selected for chord diagrams, or its notes when no diagram is selected. Tap a chord to open it in a read-only chord dialog. The play button previews the whole progression. Tap the × in the top-right corner or the backdrop to close the dialog. Esc, the hardware paging button and the configured timeout also close it. Touching anywhere inside the dialog stops the countdown and keeps it open. In your own view, moving directly to the next song lets you save a transition to either song’s instructions, marked with ♪⌒♪. It is stored in the song's own written key: its transpose is left out, and a capo counts only as given in the song's metadata. In the song, its chords follow the current transpose, capo and chord notation together with the song's own chords, and they are included in the chord diagrams. With instructions hidden, the saved transition appears on its own for the same pair."
+              "When you move from one song to the next, the app can suggest a few chords to play between them. Turn on recommendations at the bottom of Client view settings and choose how many to see. Chords must be visible for the suggestions to appear.\n\nBy default, you see suggestions when the songs share a capo position. You can also use the previous song’s capo, the next song’s capo or no capo. The first button above the suggestions shows a crossed-out C for no capo, C→ for the previous song or →C for the next one. A plain C means the positions match. The button skips positions that do not apply and disappears when neither song uses a capo. Press ▶ to hear the progression at the pitch the audience will hear.\n\nThe heading shows the two keys. An asterisk means the app estimated a key from the song’s chords. Use the guitar button for Pop suggestions or the harp for Cadential suggestions, which use classical chord resolutions. At least one style stays on. Turning one off makes room for more suggestions from the other. The note symbols rank suggestions within each style. The highest-ranked suggestion in each style gets five notes.\n\nHover over a chord to see its guitar or piano diagram, or the notes if diagrams are off. Tap a chord to open a read-only diagram. The suggestions close after the time set in Settings. Touch inside the window to keep it open. Close it with ×, Esc, the paging button or a tap outside.\n\nWhen you go directly to the next song in your own view, use ♪⌒♪ to save a transition to either song’s instructions. It is saved in the song’s written key, with only the capo specified in the song itself. During a performance, its chords follow the same key changes, capo and notation as the rest of the song and appear in the chord diagrams. If you play this pair again with instructions hidden, the saved transition is the only suggestion."
             ),
             {
               helpIcons: [
@@ -113,7 +123,7 @@ export const clientViewTutorial: TutorialDefinition = {
             "#swipe-handler",
             tx(
               "Kétujjas koppintás",
-              "Mozdítás nélküli kétujjas koppintással a módok Ki → Teljes oldal → Szélesség → Kézi sorrendben váltanak; az új mód röviden megjelenik.",
+              "Koppints egyszerre két ujjal a dalra. Minden koppintás a következő nagyítási módra vált. A sorrend kikapcsolt nagyítás, Teljes oldal, Szélesség, majd Kézi. A választott mód neve rövid időre megjelenik.",
               "Two-finger tap",
               "Tap with two fingers without moving. Modes cycle Off → Fit page → Fit width → Manual, and the new mode briefly appears."
             ),
@@ -123,7 +133,7 @@ export const clientViewTutorial: TutorialDefinition = {
             "song-zoom-modes",
             "#swipe-handler",
             tx(
-              "Zoommódok",
+              "Nagyítási módok",
               "A Teljes oldal a teljes dalt a rendelkezésre álló területre illeszti. A Szélesség a szélességet tölti ki, és hosszabb dalnál függőlegesen görgethető marad. A Kézi megadott betűméretet használ. Bekapcsolt instrukcióknál a Szélesség és a Kézi mód minden ismétlődő szakaszt teljes egészében mutat; a Teljes oldal csak az első sorát, kivéve ha a teljes kifejtés ugyanakkora betűmérettel is kifér. Az Automatikus sortörés külön kapcsolható; rövid dalnál az illesztés nagyobb betűméretet is választhat. Kétujjas koppintás vagy Ctrl+Shift+görgő váltja a módot.",
               "Zoom modes",
               "Fit page fits the entire song into the available area. Fit width fills the width and keeps longer songs vertically scrollable. Manual uses an explicit font size. With instructions on, Fit width and Manual show every repeated section in full; Fit page shows only its first line, unless the full expansion also fits at the same font size. Auto wrap is a separate option; fitting may choose a larger font for short songs. A two-finger tap or Ctrl+Shift+wheel cycles modes."
@@ -144,10 +154,10 @@ export const clientViewTutorial: TutorialDefinition = {
             "song-navigation",
             ".cv-navigation-mode",
             tx(
-              "Navigáció forrása",
-              "A lapozási ikon az adatbázis, a keresési találatok, az aktuális műsortár vagy egy mentett vezetői lista sorrendjét jelzi. Ha vezérelheted a kijelzőt és az aktuális műsortárban van dal, az ikonra koppintva visszatérhetsz a műsortári lapozáshoz.",
-              "Navigation source",
-              "The navigation icon shows whether paging follows the database, search results, the current playlist or a saved leader playlist. If you can control the display and the working playlist contains a song, tap the icon to return to playlist navigation."
+              "Milyen sorrendben jönnek a dalok?",
+              "Az ikon jelzi, melyik listában lapozol. Ez lehet a teljes daladatbázis, a keresés találatai, az aktuális műsortár vagy egy dicsőítésvezető mentett műsortára. Ha irányíthatod a vetítést, és az aktuális műsortárban van legalább egy dal, az ikonra koppintva ismét annak sorrendjében lapozhatsz.",
+              "Which song comes next?",
+              "The icon shows which order you’re following. It may be the whole song library, your search results, the current playlist or a worship leader’s saved playlist. If you can control the projection and the current playlist contains a song, tap the icon to return to that playlist’s order."
             ),
             { helpIcons: ["images/database.svg", "images/playlist.svg", "images/magnifier.svg", "images/calendar.svg"] }
           ),
@@ -156,7 +166,7 @@ export const clientViewTutorial: TutorialDefinition = {
             [".cv-navigation-add-current", ".cv-navigation-mode", "#editor"],
             tx(
               "Dal hozzáadása",
-              "Adatbázisból vagy keresésből megnyitott, még nem műsortári dal itt adható a műsortárhoz, és a navigáció műsortári sorrendre állítható.",
+              "Ha a dalkönyvtárban vagy a keresési találatok között megnyitott dal még hiányzik a műsortárból, itt hozzáadhatod. Ezután a műsortár sorrendjében lapozhatsz.",
               "Add song",
               "If a database or search result is not yet in the playlist, add it and switch to playlist navigation here."
             ),
@@ -167,9 +177,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "#editor",
             tx(
               "Kiemelés",
-              "Kiemelésvezérlő módban a dalszöveg kijelölt része a vezetői és az engedélyezett követői kijelzőkön egyaránt megjeleníthető kiemelve.",
+              "Ha te vezérled a kiemelést, megjelölhetsz egy részletet a dalszövegben. A kiemelés a saját képernyődön és azokon a csatlakozott készülékeken is látszik, amelyeken ezt engedélyezték.",
               "Highlight",
-              "In highlight-control mode, select lyrics to highlight them on the leader and permitted follower displays."
+              "If you control highlighting, you can mark a passage in the lyrics. The highlight appears on your screen and on following devices where highlighting is enabled."
             ),
             { helpIcons: ["images/hand.svg"] }
           ),
@@ -181,7 +191,7 @@ export const clientViewTutorial: TutorialDefinition = {
       "#mainToolbar",
       tx(
         "Fő vezérlősáv",
-        "A vezérlősáv az előadás közbeni gyorsműveleteket gyűjti össze. Álló nézetben felül, fekvő nézetben oldalt is megjelenhet.",
+        "Ezeket a gombokat előadás közben is eléred. A nyilakkal például dalt válthatsz. Álló képernyőn felül, fekvő képernyőn oldalt is megjelenhet a gombsor.",
         "Main toolbar",
         "The toolbar collects quick performance controls. Depending on orientation it can appear at the top or along the side."
       ),
@@ -193,7 +203,7 @@ export const clientViewTutorial: TutorialDefinition = {
             ["#btnPrev", "#mainToolbar"],
             tx(
               "Előző dal",
-              "Az aktuális navigációs sorrend előző dalára lép. Távoli kijelző követésekor a vezető irányít, ezért a gomb hiányozhat.",
+              "Az előző dalt nyitja meg abban a listában, amelyben éppen lapozol. Közös vetítés követésekor ezt a gombot csak akkor láthatod, ha te is válthatsz dalt.",
               "Previous song",
               "Move to the previous song in the current navigation order. It may be hidden while a remote leader controls the display."
             ),
@@ -204,7 +214,7 @@ export const clientViewTutorial: TutorialDefinition = {
             ["#btnNext", "#mainToolbar"],
             tx(
               "Következő dal",
-              "Az aktuális navigációs sorrend következő dalára lép. Távoli kijelző követésekor a vezető irányít, ezért a gomb hiányozhat.",
+              "A következő dalt nyitja meg abban a listában, amelyben éppen lapozol. Közös vetítés követésekor ezt a gombot csak akkor láthatod, ha te is válthatsz dalt.",
               "Next song",
               "Move to the next song in the current navigation order. It may be hidden while a remote leader controls the display."
             ),
@@ -215,9 +225,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "#btnHome",
             tx(
               "Visszatérés a saját felületre",
-              "Megosztott vagy rögzített munkamenetből a házikóval térhetsz vissza az alkalmazás saját felületére. Ez a követett tartalom elhagyására szolgál; a teljes szerkesztőre váltás külön művelet a Több menüben, ahol elérhető.",
+              "A házikóval kiléphetsz abból a vetítésből, amelyhez csatlakoztál, és visszatérhetsz a saját képernyődre. Ha szerkeszteni szeretnél, a More menüben válaszd a Switch UI gombot a teljes nézet megnyitásához, ha elérhető.",
               "Return to your own app",
-              "Use Home to leave a shared or locked session and return to the app's own interface. Switching to the full editor is a separate action in More where that option is available."
+              "Use Home to leave the projection you joined and return to your own screen. To edit songs, open More and choose Switch UI to open full view when it is available."
             ),
             { helpIcons: ["images/home.svg"] }
           ),
@@ -226,7 +236,7 @@ export const clientViewTutorial: TutorialDefinition = {
             ["#btnInstructions", "#mainToolbar"],
             tx(
               "Instrukciók",
-              "A rövid koppintás vagy kattintás sorban vált: kikapcsolva, megjegyzések nélkül → a dal megjegyzései úgy, ahogy a szerkesztőben látszanak (borostyán fény; a szakaszra hivatkozó megjegyzés helyén a szakasz első sora áll) → instrukciók (kék fény) → kikapcsolva. Gyorsbillentyű és hardveres gomb az instrukciókat kapcsolja be és ki.",
+              "Koppintással háromféle megjelenítés között válthatsz. Kikapcsolt állapotban a megjegyzések rejtve maradnak. A borostyánszínű jelzésnél a dalba írt megjegyzéseket látod, például a megismételt refrén első sorát. A kék jelzésnél az adott előadáshoz megadott instrukciókat látod. A gyorsbillentyű vagy a külső vezérlő gombja az instrukciókat kapcsolja be és ki.",
               "Instructions",
               "Tap or click briefly to step through: off, without comments → the song's comments as the editor shows them (amber glow; a comment naming a section shows that section's first line) → instructions (blue glow) → off. Hotkeys and hardware buttons switch instructions on and off."
             ),
@@ -307,19 +317,19 @@ export const clientViewTutorial: TutorialDefinition = {
             "#mainToolbar",
             tx(
               "Frissítés",
-              "Az eszköztár lehúzása és elengedése újratölti a kliensnézetet és a háttéradatokat.",
+              "Húzd lefelé a gombsort, majd engedd el. Ezzel újratöltöd a kliensnézetet és az itt megjelenő adatokat.",
               "Pull to refresh",
-              "Pull the toolbar down and release to reload the client view and background data."
+              "Pull the toolbar down and release it to reload client view and refresh its data."
             )
           ),
           s(
             "toolbar-network",
             ["#netstatus", "#mainToolbar"],
             tx(
-              "Hálózati állapot",
-              "Az ikon a kapcsolódás, követés, engedélyezett vezetés vagy hiba állapotát mutatja; hiba esetén itt kezdeményezhető újracsatlakozás.",
-              "Network status",
-              "The icon indicates connection, following, authorized leading or error. Reconnection can be requested from the same control."
+              "Kapcsolat a közös vetítéssel",
+              "Az ikonon láthatod, hogy a készülék éppen csatlakozik, már követi a vetítést, vagy te is irányíthatod. Ha megszakad a kapcsolat, itt próbálhatsz újra csatlakozni.",
+              "Connection to the shared projection",
+              "Check this icon to see whether you are connecting, following a projection or allowed to control it. If the connection fails, use it to try again."
             ),
             { helpIcons: ["images/startup.svg", "images/online.svg", "images/online-leader.svg", "images/offline.svg", "images/nearby.svg"] }
           ),
@@ -328,9 +338,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "#mainToolbar",
             tx(
               "Billentyűzet és MIDI",
-              "A fontos műveletek billentyűzettel és támogatott környezetben MIDI-vel is vezérelhetők. Saját kiosztás a teljes nézet Beállítások → Hardveres vezérlés lapján készíthető. A teljes és a kliensnézet külön profilt használ; a gyári profil másolata szerkeszthető és bemenetek taníthatók hozzá. Fekvő elrendezésben az opciópanel megnyitása/bezárása parancs (Home) a kijelölt dalt jeleníti meg, a panel pedig nyitva marad; a Beállítások → Kliens nézet lapon az „Az opciópanel maradjon nyitva fekvő elrendezésben” kikapcsolásával bezárja a panelt, mint álló elrendezésben.",
+              "A lapozást és más műveleteket a billentyűzethez vagy egy erre alkalmas hangszer, illetve pedál gombjaihoz is hozzárendelheted. Az ilyen eszközök a gombnyomást MIDI-jelként küldik a programnak. A teljes nézet Beállítások → Hardveres vezérlés lapján válaszd ki, melyik nézethez szeretnél kiosztást készíteni. Készíts másolatot a gyári kiosztásról, és abban add meg a gombokat. Fekvő képernyőn a Home megjeleníti a kijelölt dalt, és a beállítások nyitva maradnak mellette. Ha azt szeretnéd, hogy ilyenkor is bezáródjanak, a Kliensnézet lapon kapcsold ki az „Az opciópanel maradjon nyitva fekvő elrendezésben” beállítást.",
               "Keyboard and MIDI",
-              "Use keyboard controls and, where supported, MIDI. Create custom mappings in full view under Settings → Hardware control. Full and client view have separate profiles; copy the factory profile to edit it and learn inputs. In landscape layout the open/close options command (Home) shows the selected song and leaves the panel open; turn off “Keep the options panel open in landscape layout” under Settings → Client view to make it close the panel as in portrait layout."
+              "Use a keyboard or a compatible instrument or pedal to turn pages and perform other actions. The music device sends its button presses as MIDI messages. Under Settings → Hardware control in full view, choose the view you want to configure. Make a copy of the default controls and assign your buttons there. In landscape, Home displays the selected song and keeps the options panel open. Turn off Keep options panel open in landscape under Client view settings to have the panel close as it does in portrait."
             )
           ),
         ],
@@ -352,9 +362,9 @@ export const clientViewTutorial: TutorialDefinition = {
       "#filterRow",
       tx(
         "Keresés és listaváltás",
-        "A daladatbázis keresése, a műsortárban való keresés, valamint az adatbázis-, műsortár- és vezetői listák közötti váltás itt érhető el.",
+        "Itt választhatod ki, mely dalok között keresel. Megnyithatod a dalkönyvtárat, az éppen használt műsortárat vagy egy dicsőítésvezető mentett műsortárait.",
         "Search and list mode",
-        "Search the song database, filter the playlist or switch among database, playlist and leader lists."
+        "Choose where to look for a song. Search the song library, your current playlist or a worship leader’s saved playlists."
       ),
       {
         prepare: options,
@@ -364,18 +374,18 @@ export const clientViewTutorial: TutorialDefinition = {
             "#filterRow",
             tx(
               "Keresés és dalnyelv",
-              "A rendelkezésre álló dalkönyvtárat a gazdaalkalmazás dalnyelvi szűrője is korlátozhatja. A kereső kiürítése ezt nem oldja fel. Saját alkalmazásban az Általános beállítások között ellenőrizhető a dalnyelvi szűrő; követett munkamenetben a házigazda által kínált dalok érhetők el.",
+              "Ha nem találod a dalt, amit keresel, nézd meg a teljes nézet Általános beállításaiban, milyen nyelvű dalokat engedélyeztél. A keresőmező kiürítése ezt a beállítást megtartja. Közös vetítés követésekor azok között a dalok között kereshetsz, amelyeket a vetítést megosztó személy elérhetővé tett.",
               "Search and song language",
-              "The host app's song-language filter may restrict the available catalogue. Clearing the search does not remove it. In your own app, check the song-language filter in General settings; a followed session supplies the songs offered by its host."
+              "If a song is missing, check the song languages selected in General settings in full view. Clearing the search box keeps that setting. When following a projection, you can search the songs made available by the person sharing it."
             )
           ),
           s(
             "search-mode",
             "#listModeToggle",
             tx(
-              "Listamód",
-              "Ha szerkesztheted az aktuális műsortárat, a gomb a daladatbázis, az aktuális műsortár és a vezetői listák között vált. Az ikon az aktuális módot mutatja.",
-              "List mode",
+              "Váltás a listák között",
+              "Ha szerkesztheted az aktuális műsortárat, ezzel a gombbal válthatsz a dalkönyvtár, a műsortár és a dicsőítésvezetők mentett műsortárai között. Az ikon mutatja, melyikben vagy.",
+              "Switch lists",
               "If you can edit the working playlist, the button cycles through the song database, the current playlist and leader lists. The icon shows the current mode."
             ),
             { helpIcons: ["images/database.svg", "images/playlist.svg", "images/calendar.svg"] }
@@ -385,7 +395,7 @@ export const clientViewTutorial: TutorialDefinition = {
             "#options[data-list-mode='database'] #filter",
             tx(
               "Kereső és szűrő",
-              "Adatbázis módban dalokat keres, műsortárban először a helyi listát szűri. Esc vagy a törlés ikon kiüríti.",
+              "Írd be a keresett szót. A dalkönyvtárban az összes elérhető dal között kereshetsz, a műsortárban először csak az abban szereplő dalok között. Az Esc billentyűvel vagy a törlés gombbal kiürítheted a mezőt.",
               "Search and filter",
               "In database mode it searches songs; in playlist mode it first filters locally. Escape or Clear empties the field."
             ),
@@ -406,10 +416,10 @@ export const clientViewTutorial: TutorialDefinition = {
             "search-leaders",
             "#options[data-list-mode='leaderlists'] .cv-leaderlists-controls",
             tx(
-              "Vezetői listák",
-              "Válassz vezetőt, majd egy dátumozott vagy névvel mentett kedvenc listát. A Search lists mező a kiválasztott vezető összes listájában dalcímre keres. A találat mellett látszik a forráslista, a találatra koppintva ezt a listát választod ki. A := gomb megerősítés után a teljes kiválasztott listát bemásolja az aktuális munkalistába, a mentett lista érintetlen marad. A vezetőválasztóban a saját vezetők után a My group csoport jön: a csoportodban és az alatta levő csoportokban (adminként az általad kezelt csoportok alatt) levő vezetők minden listája, csak olvasásra. Más vezetőktől csak a nyilvános listák látszanak (Public); privát csoport vezetőjének nyilvános listáit csak a csoport tagjai látják. A választó melletti fa gombbal a My group és a Public csoport a csoportfa szerint rendezve látszik (a My group csak akkor, ha a vezetői nem mind ugyanabban a csoportban vannak); a beállítás megmarad. Ha nem követsz munkamenetet és üres a munkalistád, egy megosztott lista linkje rögtön munkalistaként nyílik meg, itt pedig a forrásvezető és -lista marad kiválasztva; egyébként itt böngészheted. A link csak nyilvános listát nyit meg.",
+              "A dicsőítésvezetők műsortárai",
+              "Válassz dicsőítésvezetőt, majd dátumot vagy egy névvel elmentett kedvenc műsortárat. A Search lists mezővel a vezető összes műsortárában kereshetsz dalcímre. A találat mellett látod, melyik műsortárban szerepel a dal. Koppints a találatra a műsortár kiválasztásához. A := gomb megerősítés után a teljes kiválasztott műsortárra cseréli az aktuálisat. A mentett példány megmarad.\n\nA saját vezetőid után a My group alatt a csoportod és az alcsoportjai vezetőit találod. Rendszergazdaként az általad kezelt csoportok vezetőit is látod. Az ő listáikat megnyithatod olvasásra. A Public alatt más vezetők nyilvános műsortárai szerepelnek. Zárt csoportban ezeket is csak a tagok láthatják. A fa gombbal csoportonként rendezheted a névsort. A program megjegyzi ezt a beállítást.\n\nNyilvános műsortárat hivatkozással is megnyithatsz. Ha a saját műsortárad üres és nem követsz vetítést, a megosztott dalok rögtön az aktuális műsortáradba kerülnek. Egyébként itt nézheted át őket.",
               "Leader lists",
-              "Choose a leader, then a dated or named favorite playlist. Search lists matches song titles across all lists for that leader. Each result shows its source list. Tap a result to select that list. After confirmation, := replaces the working playlist with the entire selected list, leaving the saved list intact. In the leader select your own leaders are followed by My group: every list, read-only, of the leaders in your group and the groups below it (as an admin, below the groups you administer). Of other leaders, only the public lists are shown (Public); the public lists of a leader in a private group are shown to the group's members only. The tree button next to the select arranges My group and Public by the group tree (My group only when its leaders are not all in the same group); the choice is kept. When you are not following a session and your working playlist is empty, a shared list link opens straight as the working playlist, with its source leader and list selected here; otherwise you browse it here. A link opens only a public list."
+              "Choose a worship leader, then a playlist saved for a date or a favorite saved by name. To find a song across that leader’s playlists, type its title in Search lists. Each result names the playlist it came from. Tap a result to select that playlist. The := button asks for confirmation before replacing your current playlist with the entire selected list. The saved copy stays as it was.\n\nYour own leaders come first. My group includes leaders in your group and its subgroups, or the groups you manage as an administrator. You can read all their playlists. Under Public you can see other leaders’ public playlists. If a leader belongs to a private group, only its members can see those lists. Use the tree button to arrange leaders by group. My group shows this breakdown when its leaders belong to more than one group. The app remembers your choice.\n\nYou can also open a public playlist from its link. If your current playlist is empty and you are not following a session, the shared songs become your current playlist and their original leader and list stay selected here. Otherwise, you can browse them here."
             ),
             { helpIcons: ["images/group-tree.svg", { label: ":=" }], prepare: leaderLists }
           ),
@@ -421,9 +431,9 @@ export const clientViewTutorial: TutorialDefinition = {
       "#options[data-list-mode='database'] #list",
       tx(
         "Dallista",
-        "Egy sor kiválasztása megjeleníti a dalt. Szerkeszthető módban a dal a műsortárhoz adható, vagy közvetlenül műsortári navigációban nyitható meg.",
+        "Koppints egy dalra a megnyitásához. Ha szerkesztheted a műsortárat, a + gombbal felveheted a dalt, a ▶ gombbal pedig rögtön a műsortár részeként jelenítheted meg.",
         "Song list",
-        "Select a row to display a song. In editable mode add it to the playlist or open it directly in playlist navigation."
+        "Tap a song to open it. If you can edit the playlist, use + to add the song or ▶ to show it immediately as part of the playlist."
       ),
       {
         prepare: databaseList,
@@ -454,7 +464,7 @@ export const clientViewTutorial: TutorialDefinition = {
             ["#options[data-list-mode='database'] #list .cv-play-btn", "#options[data-list-mode='database'] #list"],
             tx(
               "Dal azonnali megjelenítése",
-              "A dal melletti ▶ gomb szükség esetén az aktuális műsortárhoz adja a dalt, megjeleníti, és műsortári sorrendre váltja a lapozást. A kotta MIDI-lejátszását magára a kottára duplán kattintva vagy koppintva indíthatod.",
+              "A dal melletti ▶ gomb megjeleníti a dalt, és ha még hiányzik, hozzáadja az aktuális műsortárhoz. Innen a műsortár sorrendjében lapozhatsz tovább. Ha meg szeretnéd hallgatni a kottát, magára a kottára kattints vagy koppints duplán.",
               "Show song now",
               "The ▶ button beside a song adds it to the current playlist if needed, displays it and switches paging to playlist order. Double-click or double-tap the displayed notation to start its MIDI playback."
             ),
@@ -522,9 +532,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "#options[data-list-mode='playlist'] #list",
             tx(
               "Átrendezés",
-              "Szerkeszthető műsortárban a sorok tetszőleges sorrendbe rendezhetők. A követői és mentett forráslisták olvashatók maradnak.",
+              "A dalokat húzással rendezheted át az aktuális műsortárban, ha szerkesztheted. Ha más vetítését követed, vagy egy mentett műsortárat böngészel, a sorrendet csak megnézheted.",
               "Reorder",
-              "Rows can be reordered in an editable playlist. Followed and saved source lists remain read-only."
+              "Drag songs to change their order in a playlist you can edit. While following a projection or browsing a saved playlist, you can view the order."
             )
           ),
           s(
@@ -543,7 +553,7 @@ export const clientViewTutorial: TutorialDefinition = {
             "#options[data-list-mode='playlist'] #list",
             tx(
               "Eltávolítás",
-              "A sor eltávolítási területre húzásával a dal csak az aktuális munkalistából kerül ki; az adatbázisban megmarad.",
+              "Húzd a sort az eltávolításra kijelölt helyre. Ezzel a dalt kiveszed az aktuális műsortárból. A dalkönyvtárban továbbra is megtalálod.",
               "Remove",
               "Drag the row to the removal target to remove it only from the current working list; the database song remains."
             ),
@@ -601,9 +611,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='client-section-chord-repeat']",
             tx(
               "Ismételt szakaszakkordok",
-              "Elrejti az előző, azonos típusú szakasz akkordjait, ha az akkordmenet változatlan.",
+              "Ha például a második versszak akkordjai megegyeznek az első versszakéival, ezzel a beállítással elrejtheted az ismétlődő akkordokat.",
               "Repeated section chords",
-              "Hide chords repeated unchanged from the previous section of the same type."
+              "Hide repeated chords when the progression matches the previous section of the same type, for example when verse two uses the same chords as verse one."
             ),
             { helpIcons: [{ label: "V1 Am / V2 A̶m̶" }] }
           ),
@@ -678,7 +688,7 @@ export const clientViewTutorial: TutorialDefinition = {
             [".cv-zoom-panel", "[data-tutorial-id='client-zoom']", ".cv-options-bar"],
             tx(
               "Nagyítási panel",
-              "A cím, metaadat, szakaszcímke, kotta és automatikus sortörés külön szabályozható. Illesztési mód választható; Kézi módban betűméretcsúszka jelenik meg. A módosítások azonnal érvényesek ezen az eszközön.",
+              "Itt választhatod ki, hogy látszódjon-e a cím, a dalhoz tartozó többi adat, a versszakok és refrének felirata, illetve a kotta. Beállíthatod a hosszú sorok tördelését is. Kézi nagyításnál a csúszkával adhatod meg a betűméretet. A változást rögtön látod a saját képernyődön.",
               "Zoom panel",
               "Control title, metadata, section labels, notation and auto wrap separately. Choose a sizing mode; Manual shows a font-size slider. Changes apply immediately on this device."
             ),
@@ -728,9 +738,9 @@ export const clientViewTutorial: TutorialDefinition = {
             ["[data-tutorial-id='client-leader-mode']", ".cv-options-bar"],
             tx(
               "Vezető mód",
-              "A környezet támogatásától/jogosultságtól függően a kliens követő vagy vezető módban használható; vezető módban a közös kijelző állapota is módosítható.",
+              "Ha közös vetítéshez csatlakoztál, követő módban a vetítést irányító személy választja ki a dalt. Ha a készülékeden elérhető a vezető mód, és kaptál rá engedélyt, bekapcsolhatod. Ekkor a saját készülékedről is változtathatsz a közös vetítésen.",
               "Leader mode",
-              "Where supported, switch between follower and leader. A leader can modify shared display state."
+              "In follower mode, the person running the shared projection chooses the song. If leader mode is available and you have permission to use it, turn it on to control the shared projection from this device."
             ),
             { helpIcons: ["images/leader.svg"] }
           ),
@@ -753,9 +763,9 @@ export const clientViewTutorial: TutorialDefinition = {
       "[data-tutorial-id='client-more-button']",
       tx(
         "További műveletek",
-        "A Több menüben az aktuális módtól függően listatörlés, munkamenetek, felületváltás, névjegy és kilépés érhető el.",
+        "A More menüben találod a további műveleteket. Innen nyithatod meg például a névjegyet (About). Attól függően, hogyan használod a programot, itt ürítheted ki az aktuális műsortárat, csatlakozhatsz más vetítéséhez, válthatsz teljes nézetre vagy léphetsz ki.",
         "More actions",
-        "Depending on mode, More contains clear list, sessions, switch UI, about and exit."
+        "Open More for additional actions, including About. Depending on how you opened the app, you can also clear the current playlist, join a projection, switch to full view or exit."
       ),
       {
         helpIcons: ["images/menu.svg"],
@@ -765,10 +775,10 @@ export const clientViewTutorial: TutorialDefinition = {
             "more-attention-colors",
             "[data-tutorial-id='client-more-button']",
             tx(
-              "Teendők színes jelzése",
-              "A Beállítások, Több és Felületváltás vezérlők pontjai a gazdaalkalmazás teendőit jelzik: zöld feltöltés, kék letöltés, türkiz mindkettő, narancs offline állapot. A piros például ellenőrzendő dalt, frissítést vagy újrabejelentkezést jelezhet. A felhős adatbázis szinkronizálása a teljes nézetben érhető el.",
-              "Attention badge colors",
-              "Dots on Options, More and Switch UI report host-app tasks: green for upload, blue for download, turquoise for both, and orange for offline. Red can indicate song review, an update or a new sign-in. Cloud database synchronization is available in full view."
+              "Mit jeleznek a színes pontok?",
+              "A beállítások, a More menü és a nézetváltó gombján színes pont jelenhet meg. A zöld feltöltésre, a kék letöltésre, a türkiz mindkettőre váró változtatást jelez. A narancssárga azt jelenti, hogy nincs kapcsolat. A piros pontnál például egy dalt kell ellenőrizned, frissítés érhető el, vagy újra be kell jelentkezned. A dalokat a teljes nézetben szinkronizálhatod.",
+              "What the colored dots mean",
+              "Look for a dot on the settings, More and view-switch buttons. Green means changes are waiting to upload, blue means changes are waiting to download, and turquoise means both. Orange means the app is offline. Red may mean a song needs review, an update is available or you need to sign in again. Open full view to sync your songs."
             ),
             { helpIcons: ["images/menu.svg"] }
           ),
@@ -776,10 +786,10 @@ export const clientViewTutorial: TutorialDefinition = {
             "more-menu",
             ".cv-more-menu",
             tx(
-              "Több menü",
-              "A menü csak az aktuális környezetben használható műveleteket mutatja.",
+              "A More menü",
+              "Nyisd meg a menüt az elérhető műveletekhez. A gombok attól függnek, hogy a saját műsortáraddal dolgozol, vagy más vetítését követed.",
               "More menu",
-              "Only actions available in the current runtime and mode are shown."
+              "Open the menu to see the actions you can take on this device. The choices depend on whether you’re using your own playlist or following a projection."
             ),
             { helpIcons: ["images/menu.svg"], prepare: openClientMoreMenu }
           ),
@@ -787,9 +797,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "more-clear",
             "[data-tutorial-id='client-more-clear-list']",
             tx(
-              "Lista törlése",
-              "Megerősítés után az aktuális munkalista elemeit távolítja el, a mentett forráslistát nem írja át.",
-              "Clear list",
+              "Műsortár kiürítése",
+              "A Clear list gomb megkérdezi, hogy kiveszed-e az összes dalt az aktuális műsortárból. A korábban elmentett műsortárat ezután is betöltheted.",
+              "Clear the playlist",
               "After confirmation, remove entries from the working list without changing its saved source."
             ),
             { helpIcons: ["images/clear.svg"], prepare: openClientMoreMenu }
@@ -799,7 +809,7 @@ export const clientViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='client-more-sessions']",
             tx(
               "Munkamenetek és kapcsolat",
-              "A Több menü Sessions pontja nyitja meg a Munkamenetek ablakot. Itt megoszthatod a saját vetítésedet, vagy csatlakozhatsz más eszköz vetítéséhez. A fő vezérlősáv hálózati jelzője az aktuális kapcsolati állapotot mutatja.",
+              "A More menü Sessions gombjával nyithatod meg a Munkamenetek ablakot. Itt megoszthatod a vetítésedet, vagy csatlakozhatsz más vetítéséhez. A gombsoron láthatod, hogy sikerült-e a csatlakozás.",
               "Sessions and connection",
               "Choose Sessions in the More menu to open the window for sharing your projection or joining one from another device. The main toolbar network indicator shows the current connection state."
             ),
@@ -834,7 +844,12 @@ export const clientViewTutorial: TutorialDefinition = {
           s(
             "more-exit",
             "[data-tutorial-id='client-more-exit']",
-            tx("Kilépés", "Natív alkalmazáskörnyezetben bezárja a programot.", "Exit", "Close the program in a native application runtime."),
+            tx(
+              "Kilépés",
+              "A telepített alkalmazást az Exit gombbal zárhatod be, ha a gomb megjelenik.",
+              "Exit",
+              "In the installed app, choose Exit to close it when the button is available."
+            ),
             { helpIcons: ["images/power.svg"], prepare: openClientMoreMenu }
           ),
         ],

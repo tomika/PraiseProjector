@@ -66,7 +66,7 @@ function isVisible(element: HTMLElement): boolean {
 }
 
 function findTarget(step: TutorialStep): HTMLElement | null {
-  const selectors = typeof step.target === "string" ? [step.target] : step.target;
+  const selectors = typeof step.target === "string" ? [step.target] : (step.target ?? []);
   for (const selector of selectors) {
     const target = Array.from(document.querySelectorAll<HTMLElement>(selector)).find(isVisible);
     if (target) return target;
@@ -95,7 +95,7 @@ function findTutorialCursorForElement(definition: TutorialDefinition, sourceElem
 
   const collect = (step: TutorialStep, cursor: TutorialCursor, depth: number) => {
     const stepOrder = order++;
-    const selectors = typeof step.target === "string" ? [step.target] : step.target;
+    const selectors = typeof step.target === "string" ? [step.target] : (step.target ?? []);
     selectors.forEach((selector, selectorIndex) => {
       for (const target of document.querySelectorAll<HTMLElement>(selector)) {
         if (!isVisible(target) || (target !== sourceElement && !target.contains(sourceElement))) continue;
@@ -610,6 +610,7 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
       targetRecoveryUsedRef.current = false;
       setMissingTarget(false);
       setTargetRect(null);
+      if (!resolved.step.target) return;
       if (!detailSurface) registerCleanup(resolved.primary.prepare?.());
       await nextFrame();
       if (cancelled) return;

@@ -31,7 +31,8 @@ export interface TutorialBranch {
 
 export interface TutorialStep {
   id: string;
-  target: string | readonly string[];
+  /** Introductory text can stand alone, without highlighting a control. */
+  target: string | readonly string[] | null;
   text: LocalizedTutorialText;
   /** Application icons or visible control symbols shown beside this step in the web help. */
   helpIcons?: readonly HelpIcon[];

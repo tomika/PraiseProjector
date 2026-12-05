@@ -96,8 +96,12 @@ test("the guide resource is the tutorial text", async () => {
     list.resources.map((resource) => resource.uri),
     ["praiseprojector://guide/en", "praiseprojector://guide/hu"]
   );
-  const read = (await request("resources/read", { uri: "praiseprojector://guide/hu" })).result as { contents: { text: string }[] };
-  assert.match(read.contents[0].text, /Profil és adatbázis/);
+  const intro = content.help.tutorials[0].steps[0];
+  for (const language of ["hu", "en"] as const) {
+    const read = (await request("resources/read", { uri: `praiseprojector://guide/${language}` })).result as { contents: { text: string }[] };
+    assert.ok(read.contents[0].text.startsWith(`## ${intro.text[language].title}\n`));
+    assert.ok(read.contents[0].text.includes(intro.text[language].body));
+  }
 });
 
 test("write tools need the permission, and the user's confirmation when it is asked for", async () => {
