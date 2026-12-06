@@ -177,7 +177,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       displayPlaylistUpdateInterval: 100,
       displayShowFontSizeReduction: "BOTH",
       selectedLeader: undefined,
-      defaultChordSystem: "G", // German chord system by default
+      editorChordSystem: "G",
       displayMonitorId: "",
       previewPanelCollapseMode: "expanded",
       syncDeclineTimeoutMinutes: 15,
@@ -228,6 +228,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         // Merge defaults with loaded settings so new settings get their default values
         const loaded = loadedSettings as Partial<Settings>;
         const merged = { ...defaultSettings, ...loaded };
+        merged.editorChordSystem = loaded.editorChordSystem === "S" ? "S" : "G";
         merged.defaultSongLanguage = normalizeSongLanguage(loaded.defaultSongLanguage);
         merged.songLanguageFilter = normalizeSongLanguageFilter(loaded.songLanguageFilter);
         merged.scoreDefaults = normalizeScoreDefaults(loaded.scoreDefaults);

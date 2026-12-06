@@ -832,9 +832,9 @@ export const fullViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='full-editor-tab-chordpro']",
             tx(
               "A dal ChordPro-szövege",
-              "A ChordPro a dalszöveget és az akkordokat egy szövegben tárolja. Ezen a lapon például a [G] jelölést közvetlenül ahhoz a szótaghoz írhatod, ahol a G akkord következik. A dal címét és a szakaszok határát is megadhatod.",
+              "A ChordPro a dalszöveget és az akkordokat egy szövegben tárolja. Írd például a [G] jelölést közvetlenül ahhoz a szótaghoz, ahol a G akkord következik. A Beállítások → Általános → Akkordjelölés a szerkesztőben mező választja ki, hogy a nyers és vizuális szerkesztőben, illetve az ABC akkordmezőiben milyen jelöléssel dolgozol. Ha egy jelölés bizonytalan, az alkalmazás megmutatja a javítandó sort.",
               "The song’s ChordPro text",
-              "ChordPro stores lyrics and chords together as text. For example, enter [G] immediately before the syllable where the G chord begins. You can also mark the title and section boundaries here."
+              "ChordPro stores lyrics and chords together as text. Enter [G], for example, immediately before the syllable where the G chord begins. Use Settings → General → Chord notation in the editor to choose how you enter chords in the raw and visual editors and in ABC chord fields. If a chord is ambiguous, the editor shows the line to fix."
             ),
             { helpIcons: ["fa fa-code"] }
           ),

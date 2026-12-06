@@ -1269,7 +1269,8 @@ const AppContent: React.FC = () => {
 
   // Memoized version for UI (toolbar button state)
   const _triggerRecalc = currentSongText;
-  const canSaveSong = editedSong ? checkCanSaveSong() : false;
+  const [invalidChordDraft, setInvalidChordDraft] = useState(false);
+  const canSaveSong = !!editedSong && (invalidChordDraft || checkCanSaveSong());
 
   // Android replaces this document when the user opens a shared song or playlist link
   // from another app, and beforeunload only persists UI state — an unsaved song edit
@@ -2139,7 +2140,7 @@ const AppContent: React.FC = () => {
   }, [editedSong, canSaveSong, showConfirm, t]);
 
   const handleSaveSong = useCallback(() => {
-    if (!editedSong) return;
+    if (!editedSong || invalidChordDraft) return;
 
     // Require a title before saving
     if (!editedSong.Title || !editedSong.Title.trim()) {
@@ -2224,7 +2225,7 @@ const AppContent: React.FC = () => {
     }
 
     promptSaveConfirmation();
-  }, [editedSong, projectedSong, showConfirm, showMessage, t, currentSongText]);
+  }, [editedSong, invalidChordDraft, projectedSong, showConfirm, showMessage, t, currentSongText]);
 
   // Create new song (matching C# OnNewSong)
   const handleNewSong = useCallback(() => {
@@ -2636,16 +2637,17 @@ const AppContent: React.FC = () => {
 
       const currentDisplay = watchedDisplayRef.current;
 
-      // Only update song if songId changed (matching C# if (watchedDisplay.songId != display.songId)),
-      // or its language did (a later update may carry the corrected language).
       const language = normalizeSongLanguage(display.language);
-      if (display.songId && (currentDisplay.songId !== display.songId || currentDisplay.language !== language)) {
-        if (display.song) {
-          const remoteSong = new Song(display.song, display.system || "G", undefined, language);
+      const sameSong = !!display.songId && currentDisplay.songId === display.songId;
+      const text = display.song ?? (sameSong ? currentDisplay.song : "");
+      const system = display.system ?? (sameSong ? currentDisplay.system : "G");
+      if (display.songId && (!sameSong || currentDisplay.language !== language || currentDisplay.system !== system || currentDisplay.song !== text)) {
+        if (text) {
+          const remoteSong = new Song(text, system, undefined, language);
           remoteSong.Id = display.songId;
           setEditedSong(remoteSong);
           setProjectedSong(remoteSong);
-          updateCurrentSongText(display.song);
+          updateCurrentSongText(text);
         }
       }
 
@@ -2664,8 +2666,8 @@ const AppContent: React.FC = () => {
       const emtyDisplay = getEmptyDisplay();
       watchedDisplayRef.current = {
         songId: display.songId ?? emtyDisplay.songId,
-        song: display.song ?? emtyDisplay.song,
-        system: display.system ?? emtyDisplay.system,
+        song: text,
+        system,
         // The song's language decides where its words split. An older leader or cloud
         // server sends none: the same default as the Song above, so both views agree.
         language,
@@ -3139,7 +3141,7 @@ const AppContent: React.FC = () => {
     const currentEditedSong = getEditedSong();
     if (currentEditedSong) {
       const dbSong = db.getSongById(currentEditedSong.Id);
-      if (dbSong && !dbSong.hasSameContent(currentEditedSong)) {
+      if (dbSong && !isEditing && !dbSong.hasSameContent(currentEditedSong)) {
         // Song was modified in sync - reload it
         const reloaded = dbSong.clone();
         setEditedSong(reloaded);
@@ -3151,12 +3153,12 @@ const AppContent: React.FC = () => {
     const currentProjectedSong = getProjectedSong();
     if (currentProjectedSong) {
       const dbSong = db.getSongById(currentProjectedSong.Id);
-      if (dbSong && !dbSong.hasSameContent(currentProjectedSong)) {
+      if (dbSong && (!isEditing || currentEditedSong?.Id !== currentProjectedSong.Id) && !dbSong.hasSameContent(currentProjectedSong)) {
         // Projected song was modified in sync - reload it
         setProjectedSong(dbSong.clone());
       }
     }
-  }, []);
+  }, [isEditing]);
 
   /**
    * After sync completes, check if any NEW scheduled playlist appeared for today.
@@ -3413,7 +3415,7 @@ const AppContent: React.FC = () => {
                       onImport={handleImportClick}
                       onSwitchToMobileView={handleSwitchToMobileView}
                       canLoadSong={canLoadSong}
-                      canSaveSong={canSaveSong}
+                      canSaveSong={canSaveSong && !invalidChordDraft}
                     />
                     <div className="flex-grow-1 mt-2 editor-wrapper">
                       <EditorPanel
@@ -3425,6 +3427,7 @@ const AppContent: React.FC = () => {
                         activeTab={editorTab}
                         onActiveTabChange={setEditorTab}
                         onTextChange={handleTextChange}
+                        onNotationErrorChange={setInvalidChordDraft}
                         onSongLanguageChange={handleSongLanguageChange}
                         hasUnsavedChanges={canSaveSong}
                         settings={settings}
@@ -3527,7 +3530,7 @@ const AppContent: React.FC = () => {
                     onImport={handleImportClick}
                     onSwitchToMobileView={handleSwitchToMobileView}
                     canLoadSong={canLoadSong}
-                    canSaveSong={canSaveSong}
+                    canSaveSong={canSaveSong && !invalidChordDraft}
                   />
                   <div className="flex-grow-1 mt-2 editor-wrapper">
                     <EditorPanel
@@ -3539,6 +3542,7 @@ const AppContent: React.FC = () => {
                       activeTab={editorTab}
                       onActiveTabChange={setEditorTab}
                       onTextChange={handleTextChange}
+                      onNotationErrorChange={setInvalidChordDraft}
                       onSongLanguageChange={handleSongLanguageChange}
                       hasUnsavedChanges={canSaveSong}
                       settings={settings}

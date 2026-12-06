@@ -4,7 +4,7 @@
  */
 import type { McpHost, McpPrompt } from "./types";
 
-const system = (host: McpHost) => (host.getSettings()?.defaultChordSystem === "S" ? "S" : "G");
+const system = (host: McpHost) => (host.getSettings()?.editorChordSystem === "S" ? "S" : "G");
 
 const NOTATION: Record<string, string> = {
   G: "German/Hungarian chord notation: H is B natural, B is B flat.",

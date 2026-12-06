@@ -13,6 +13,7 @@ import "abc-gui/style.css";
 import { AbcRawDraft } from "./abc-raw-draft";
 import { lookupChordInfo } from "./allchords";
 import { ChordProChordBase, getChordSystem, type ChordSystemCode } from "./chordpro_base";
+import { chordSymbolInSystem, convertAbcChordNotation, type ChordNotationIssue } from "./chord-system-conversion";
 
 const NOTE_BASE_MIDI: Record<string, number> = {
   C: 60,
@@ -63,12 +64,14 @@ export class AbcWysiwygEditor {
   private backdrop: HTMLDivElement;
   private container: HTMLDivElement;
   private host: HTMLDivElement;
+  private readonly sourceIssue = document.createElement("div");
   private splashOverlay: HTMLDivElement | null = null;
 
   private editor: AbcEditor | null = null;
   private rawDraft: AbcRawDraft | null = null;
   private originalAbc = "";
   private currentAbc = "";
+  private chordSystem: ChordSystemCode = "S";
   private isDark = false;
   private locale: LocaleId = "en";
   private disposed = false;
@@ -150,6 +153,10 @@ export class AbcWysiwygEditor {
     btns.appendChild(cancelBtn);
     header.appendChild(btns);
     this.container.appendChild(header);
+    this.sourceIssue.className = "alert alert-warning py-1 mb-0";
+    this.sourceIssue.setAttribute("role", "alert");
+    this.sourceIssue.hidden = true;
+    this.container.appendChild(this.sourceIssue);
 
     this.host = document.createElement("div");
     this.host.className = "abc-gui-host";
@@ -160,7 +167,7 @@ export class AbcWysiwygEditor {
       "keydown",
       (event) => {
         // Keep native textarea and button actions while blocking score shortcuts on the host.
-        if (this.rawDraft?.value !== undefined) event.stopPropagation();
+        if (this.rawDraft?.editing) event.stopPropagation();
       },
       true
     );
@@ -175,6 +182,8 @@ export class AbcWysiwygEditor {
     if (this.disposed) return;
     this.originalAbc = abcText;
     this.currentAbc = abcText;
+    this.sourceIssue.hidden = true;
+    this.chordSystem = headerOptionDefaults.germanAlphabet?.value ? "G" : "S";
     this.backdrop.style.display = "";
 
     if (this.editor) {
@@ -189,20 +198,38 @@ export class AbcWysiwygEditor {
       locale: this.locale,
       onChange: (abc) => {
         this.currentAbc = abc;
+        this.sourceIssue.hidden = true;
+        this.rawDraft?.sync();
       },
       chordEditor: (seed) => this.invokeChordEditor(seed),
       chordVerifier: (chordName, useGermanAlphabet) => this.verifyChord(chordName, useGermanAlphabet),
       headerOptionDefaults,
     });
     const textarea = this.host.querySelector<HTMLTextAreaElement>(".abc-gui-raw-view-textarea");
-    this.rawDraft = textarea ? new AbcRawDraft(this.host, textarea, this.editor) : null;
+    this.rawDraft = textarea ? new AbcRawDraft(this.host, textarea, this.editor, this.chordSystem, (issue) => this.describeSourceIssue(issue)) : null;
     this.updateRawDraftLabels();
   }
 
   close(apply: boolean) {
     if (!this.isOpen) return;
     // onChange is debounced by abc-gui; read synchronously before destroying it.
-    const newText = this.rawDraft?.value ?? this.editor?.getValue() ?? this.currentAbc;
+    const newText = apply && this.rawDraft ? this.rawDraft.readForApply() : (this.editor?.getValue() ?? this.currentAbc);
+    if (newText === null) return;
+    if (apply && newText !== this.originalAbc) {
+      const previous = new Map<string, number>();
+      for (const { token } of convertAbcChordNotation(this.originalAbc, "S", "S", { validateStandard: true }).issues) {
+        previous.set(token, (previous.get(token) ?? 0) + 1);
+      }
+      for (const issue of convertAbcChordNotation(newText, "S", "S", { validateStandard: true }).issues) {
+        const remaining = previous.get(issue.token) ?? 0;
+        if (!remaining) {
+          this.sourceIssue.textContent = this.describeSourceIssue(issue);
+          this.sourceIssue.hidden = false;
+          return;
+        }
+        previous.set(issue.token, remaining - 1);
+      }
+    }
     this.backdrop.style.display = "none";
     this.closeSplash();
 
@@ -248,15 +275,16 @@ export class AbcWysiwygEditor {
   }
 
   private invokeChordEditor(seed: string): Promise<{ chordName: string; chordMidiValues: number[] }> {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const cb = this.callbacks.onOpenChordSelector;
       if (!cb) {
-        resolve({ chordName: seed, chordMidiValues: chordToMidi(seed) });
+        reject();
         return;
       }
       cb(seed, (chord) => {
-        const chordName = chord ?? seed;
-        resolve({ chordName, chordMidiValues: chordToMidi(chordName) });
+        const chordName = chord && chordSymbolInSystem(chord, this.chordSystem, "S");
+        if (chordName) resolve({ chordName, chordMidiValues: chordToMidi(chordName) });
+        else reject();
       });
     });
   }
@@ -270,8 +298,17 @@ export class AbcWysiwygEditor {
     return this.localizeFn?.(s) ?? s;
   }
 
+  private describeSourceIssue(issue: ChordNotationIssue): string {
+    return this.L("RawChordNotationIssue").replace("{line}", String(issue.line)).replace("{token}", issue.token.trim());
+  }
+
   private updateRawDraftLabels() {
-    this.rawDraft?.setLabels(this.L("Apply raw ABC changes"), this.L("Discard raw ABC changes"));
+    this.rawDraft?.setLabels(
+      this.L("Apply raw ABC changes"),
+      this.L("Discard raw ABC changes"),
+      this.L("RawGermanNotation"),
+      this.L("RawStandardNotation")
+    );
   }
 
   private showSplash() {

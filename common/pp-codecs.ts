@@ -449,13 +449,26 @@ export const syncRequestCodec = t.type({
   profiles: t.array(leaderProfileCodec),
 });
 
+// Old clients send this field in uploads. Treat it as an assertion about the
+// text they sent. The database and legacy projection clients read G notation.
+export const legacyUploadSystemCodec = t.union([t.literal("G"), t.literal(""), t.null]);
+export const syncUploadRequestCodec = t.type({
+  ...syncRequestCodec.props,
+  songs: t.array(
+    uniType(
+      { songId: t.string, songdata: uniType({ text: t.string }, { system: legacyUploadSystemCodec, language: songLanguageCodec }) },
+      { groupId: t.string }
+    )
+  ),
+});
+
 export const sessionRequestCodec = uniType({ clientId: t.string }, { logout: t.boolean });
 
 export const editSongRequestCodec = t.type({ id: t.string });
 
 export const suggestRequestCodec = uniType(
   { id: t.string, version: t.number, song: t.string },
-  { system: chordSystemCodec, leaderId: t.string, language: songLanguageCodec }
+  { system: legacyUploadSystemCodec, leaderId: t.string, language: songLanguageCodec }
 );
 
 // ── Sync ──────────────────────────────────────────────────────────────────────

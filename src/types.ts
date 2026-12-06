@@ -160,7 +160,7 @@ export interface Settings {
   minWebRenderSize: { width: number; height: number };
 
   // Chord system for new songs (G = German/Hungarian, S = Standard/English)
-  defaultChordSystem: "G" | "S";
+  editorChordSystem: "G" | "S";
 
   // Projector/Display settings
   displayMonitorId: string; // ID of selected monitor for projection

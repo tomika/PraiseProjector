@@ -497,11 +497,12 @@ function renderSong(
   commentDisplay: CommentDisplayMode,
   instructions: NeighbourInstructions,
   language: string | undefined,
+  system: Display["system"],
   fitViewport?: HTMLElement | null
 ): void {
   // suppressDraw: apply settings + transpose before the first paint; fitAndZoom()
   // below issues the single draw. Keeps preloaded neighbour pages flash-free too.
-  api.load(text, false, undefined, undefined, true, { ...CLIENT_VIEW_EDITOR_OPTIONS, language });
+  api.load(text, false, undefined, undefined, true, { ...CLIENT_VIEW_EDITOR_OPTIONS, language, system });
   api.setStyles(chordProStyles, false);
   api.setCommentDisplay(commentDisplay, false);
   const maxText = settings.maxText;
@@ -599,7 +600,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     badge.style.lineHeight = "1";
   }, []);
 
-  const loadedTextRef = useRef<string | null>(null);
+  const loadedDocumentRef = useRef<{ text: string; system: Display["system"] } | null>(null);
   const appliedStylesRef = useRef<ChordProStylesSettings | null | undefined>(undefined);
   const appliedTransposeRef = useRef(0);
   const sizingModeRef = useRef<ZoomSizingMode>("FIT_PAGE");
@@ -1199,7 +1200,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       cancelAnimationFrame(raf);
       apiRef.current?.dispose();
       apiRef.current = null;
-      loadedTextRef.current = null;
+      loadedDocumentRef.current = null;
       appliedStylesRef.current = undefined;
     };
   }, [store, syncRomanKeyFont]);
@@ -1246,8 +1247,8 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     if (!text) {
       // Nothing projected: clear the editor so stale song content cannot remain
       // visible under the empty-state hint.
-      if (loadedTextRef.current !== "") api.load("", false, undefined, undefined, undefined, CLIENT_VIEW_EDITOR_OPTIONS);
-      loadedTextRef.current = "";
+      if (loadedDocumentRef.current) api.load("", false, undefined, undefined, undefined, CLIENT_VIEW_EDITOR_OPTIONS);
+      loadedDocumentRef.current = null;
       appliedStylesRef.current = undefined;
       appliedTransposeRef.current = 0;
       clearFit(host);
@@ -1259,13 +1260,13 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     }
     const renderStartedAt = performance.now();
     let documentReloaded = false;
-    if (loadedTextRef.current !== text) {
-      loadedTextRef.current = text;
+    if (loadedDocumentRef.current?.text !== text || loadedDocumentRef.current.system !== display.system) {
+      loadedDocumentRef.current = { text, system: display.system };
       // Construct without an initial paint (suppressDraw) so transpose/capo and
       // display settings are applied before the first draw — the closing
       // fitAndZoom() below draws once. Without this the editor briefly paints the
       // untransposed song (a one-frame flash on every song switch).
-      api.load(text, false, undefined, undefined, true, { ...CLIENT_VIEW_EDITOR_OPTIONS, language: display.language });
+      api.load(text, false, undefined, undefined, true, { ...CLIENT_VIEW_EDITOR_OPTIONS, language: display.language, system: display.system });
       // A freshly loaded document starts at shift 0.
       appliedTransposeRef.current = 0;
       documentReloaded = true;
@@ -1393,6 +1394,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     display.capo,
     display.instructions,
     display.language,
+    display.system,
     display.song,
     display.songId,
     display.transpose,
@@ -1470,6 +1472,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
           commentDisplay,
           { text: instructions, shown: showInstructions, transitionVisible: (transition) => store.neighbourTransitionVisible(entry, transition) },
           data.language,
+          data.system,
           prevPageRef.current ?? nextPageRef.current ?? swipeRef.current
         );
       } catch {

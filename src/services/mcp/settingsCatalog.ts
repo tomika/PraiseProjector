@@ -99,7 +99,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
     values: ["all", "preferred-only", "show-ignored"],
     writable: false,
   },
-  choice("defaultChordSystem", "general", "SettingsChordSystem", ["G", "S"]),
+  choice("editorChordSystem", "general", "SettingsEditorChordSystem", ["G", "S"]),
   { key: "defaultSongLanguage", page: "general", labelKey: "DefaultSongLanguage", type: "string" },
   int("serverPeekIntervalMinutes", "general", "SettingsPeekIntervalMinutes", 1, 1440),
   int("syncDeclineTimeoutMinutes", "general", "SettingsSyncDeclineTimeoutMinutes", 0, 1440),

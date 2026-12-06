@@ -48,7 +48,7 @@ test("the two import prompts are offered in the UI language and carry the app's 
   assert.ok(!(await text("import_song_from_picture")).includes("Notes from the user"));
   assert.ok(!(await text("import_song_from_picture")).includes("\n\n\n"));
 
-  state.settings.defaultChordSystem = "S";
+  state.settings.editorChordSystem = "S";
   const recording = await text("import_song_from_recording", { source: "https://youtu.be/abc" });
   assert.ok(recording.includes("from this recording: https://youtu.be/abc"));
   assert.ok(recording.includes("Do not download or copy the audio or video"));

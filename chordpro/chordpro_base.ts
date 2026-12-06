@@ -13,7 +13,7 @@ import { differentialCoordinateToSource, differentialTextUnits } from "./render/
 export type ChordSystemCode = NoteSystemCode;
 
 const systems = new Map<ChordSystemCode, ChordSystem>();
-const rxChordProDirective = /^[ \t]*{[ \t]*([^ \t:]+)[ \t]*:?[ \t]*(.*)[ \t]*}[ \t\u23ce]*$/;
+export const rxChordProDirective = /^[ \t]*{[ \t]*([^ \t:]+)[ \t]*:?[ \t]*(.*)[ \t]*}[ \t\u23ce]*$/;
 const rxSourceComment = /^[ \t]*#.*$/;
 
 export function getChordSystem(systeCode: ChordSystemCode) {
@@ -1398,6 +1398,11 @@ export class ChordProDocument {
     col: "columns",
   };
 
+  /** A directive's full name: "soc" is "start_of_chorus". */
+  static directiveName(name: string): string {
+    return ChordProDocument.directiveAbbrevations[name as keyof typeof ChordProDocument.directiveAbbrevations] ?? name;
+  }
+
   static readonly metaDataDirectives = [
     "title",
     "subtitle",
@@ -1751,8 +1756,7 @@ export class ChordProDocument {
         let name = match[1];
         const value = match.length > 2 ? match[2] || "" : "";
 
-        const abbrevOf = ChordProDocument.directiveAbbrevations[name as keyof typeof ChordProDocument.directiveAbbrevations];
-        if (abbrevOf) name = abbrevOf;
+        name = ChordProDocument.directiveName(name);
 
         if (name === "start_of_abc") {
           context.pending_abc = new ChordProAbc(this);

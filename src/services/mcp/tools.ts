@@ -1054,7 +1054,7 @@ export async function diagnose(host: McpHost, now: () => number = Date.now): Pro
 function chordSystem(args: Args, host: McpHost): "G" | "S" {
   const requested = args.chordSystem;
   if (requested === "G" || requested === "S") return requested;
-  return host.getSettings()?.defaultChordSystem === "S" ? "S" : "G";
+  return host.getSettings()?.editorChordSystem === "S" ? "S" : "G";
 }
 
 /** Each chord as the app sees it, and what the import wizard would make of it. */

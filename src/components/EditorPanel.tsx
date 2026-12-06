@@ -13,6 +13,7 @@ interface EditorPanelProps {
   onLineSelect?: (lineNumber: number) => void;
   onEditModeChange?: (isEditing: boolean) => void;
   onTextChange?: (newText: string) => void;
+  onNotationErrorChange?: (invalid: boolean) => void;
   onSongLanguageChange?: (language: string) => void;
   hasUnsavedChanges?: boolean;
   settings?: Settings | null;
@@ -135,6 +136,7 @@ class EditorPanel extends React.Component<EditorPanelProps, EditorPanelState> {
           settings={settings}
           setProjectedSongText={setProjectedSongText}
           onTextChange={onTextChange}
+          onNotationErrorChange={this.props.onNotationErrorChange}
           onSongLanguageChange={onSongLanguageChange}
           hasUnsavedChanges={hasUnsavedChanges}
           onBeforeEnterEditMode={onBeforeEnterEditMode}

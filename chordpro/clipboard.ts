@@ -1,5 +1,9 @@
+import type { ChordSystemCode } from "../common/pp-types";
+import { convertChordProNotation } from "./chord-system-conversion";
+
 const CHORDPRO_MIME = "text/chordpro";
 const CHORDPRO_WEB_MIME = "web text/chordpro";
+const CHORD_SYSTEM_MIME = "web application/x-praiseprojector-chord-system";
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -27,7 +31,13 @@ export async function writeText(text: string): Promise<void> {
  * - Most Chromium builds preserve custom formats only with the `web ` prefix.
  * - `text/chordpro` may be dropped by the platform clipboard bridge.
  */
-export async function writeItems(plain: string, chordpro: string): Promise<void> {
+export async function writeItems(plain: string, chordpro: string, editorSystem: ChordSystemCode): Promise<void> {
+  // Earlier versions read the ChordPro payload as G and ignore the system marker.
+  // Store it in G, so pasting it there gives the same chords. The plain text keeps
+  // the editor's notation.
+  const stored = editorSystem === "G" ? undefined : convertChordProNotation(chordpro, editorSystem, "G");
+  const system = stored?.issues.length ? editorSystem : "G";
+  if (stored && !stored.issues.length) chordpro = stored.text;
   if (typeof navigator !== "undefined" && navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
     const escaped = escapeHtml(plain).replace(/\n/g, "<br>");
     const html = `<pre>${escaped}</pre>`;
@@ -39,17 +49,19 @@ export async function writeItems(plain: string, chordpro: string): Promise<void>
           "text/plain": new Blob([plain], { type: "text/plain" }),
           "text/html": new Blob([html], { type: "text/html" }),
           [CHORDPRO_WEB_MIME]: new Blob([chordpro], { type: CHORDPRO_WEB_MIME }),
+          [CHORD_SYSTEM_MIME]: new Blob([system], { type: CHORD_SYSTEM_MIME }),
         }),
       ]);
       return;
     } catch {
-      // Try legacy custom MIME if platform/browser supports it.
+      // Try legacy custom MIME if platform/browser supports it. It carries no system
+      // marker, so it is written only in the G notation its readers assume.
       try {
         await navigator.clipboard.write([
           new ClipboardItem({
             "text/plain": new Blob([plain], { type: "text/plain" }),
             "text/html": new Blob([html], { type: "text/html" }),
-            [CHORDPRO_MIME]: new Blob([chordpro], { type: CHORDPRO_MIME }),
+            ...(system === "G" ? { [CHORDPRO_MIME]: new Blob([chordpro], { type: CHORDPRO_MIME }) } : {}),
           }),
         ]);
         return;
@@ -66,18 +78,20 @@ export async function writeItems(plain: string, chordpro: string): Promise<void>
 /**
  * Reads clipboard content preferring ChordPro custom type, then HTML, then plain text.
  */
-export async function readBestText(): Promise<{ text: string; isChordPro: boolean }> {
+export async function readBestText(): Promise<{ text: string; isChordPro: boolean; system?: ChordSystemCode }> {
   if (typeof navigator !== "undefined" && navigator.clipboard?.read) {
     try {
       const items = await navigator.clipboard.read();
       for (const item of items) {
         if (item.types.includes(CHORDPRO_WEB_MIME)) {
           const blob = await item.getType(CHORDPRO_WEB_MIME);
-          return { text: await blob.text(), isChordPro: true };
+          // Without a marker the payload comes from an earlier version, which wrote G.
+          const system = item.types.includes(CHORD_SYSTEM_MIME) ? await (await item.getType(CHORD_SYSTEM_MIME)).text() : "G";
+          return { text: await blob.text(), isChordPro: true, system: system === "S" ? "S" : "G" };
         }
         if (item.types.includes(CHORDPRO_MIME)) {
           const blob = await item.getType(CHORDPRO_MIME);
-          return { text: await blob.text(), isChordPro: true };
+          return { text: await blob.text(), isChordPro: true, system: "G" };
         }
         if (item.types.includes("text/html")) {
           const blob = await item.getType("text/html");

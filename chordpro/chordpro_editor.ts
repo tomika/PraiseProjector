@@ -26,6 +26,7 @@ import type { AbcRange, SectionRepeatCount as SharedSectionRepeatCount } from ".
 import { abcHeaderDefaults, resolveAbcOptions, scoreOptionValues } from "./abc-options";
 import { createDivElement, DifferentialText, DiffTextPreProcessor, VersionedMap, virtualKeyboard } from "../common/utils";
 import * as clipboard from "./clipboard";
+import { convertChordProNotation, type ChordNotationIssue } from "./chord-system-conversion";
 import { ChordDetails } from "./note_system";
 import { analyzeDocumentKeys, type DocumentKeyAnalysis } from "./key-analysis";
 import { Settings } from "../common/settings";
@@ -567,11 +568,13 @@ export interface ChordProEditorEventHandlers {
   OnLineSel?: (line: number) => void;
   OnLineDblclk?: (line: number) => void;
   OnCopy?: (chordProText: string) => unknown;
+  OnChordNotationPasteError?: (issue: ChordNotationIssue) => void;
   OnPaste?: () => unknown;
   OnSelectionChange?: (state: ChordProSelectionState) => void;
 }
 
 export interface ChordProEditorOptions {
+  readonly system?: ChordSystem["systemCode"];
   /**
    * Align the title metadata row to the host viewport instead of the song's
    * natural-width surface. Used by the full editor, whose song body stays
@@ -842,6 +845,7 @@ export class ChordProEditor extends ChordDrawer {
     }
   };
   onCopy: ((plain: string, chordpro: string) => void) | null = null;
+  private readonly onChordNotationPasteError?: (issue: ChordNotationIssue) => void;
   onPaste: (() => void) | null = null;
 
   onLog: ((s: string) => void) | null = null;
@@ -992,6 +996,7 @@ export class ChordProEditor extends ChordDrawer {
     options?: ChordProEditorOptions
   ) {
     super(system, chordSelector, !editable);
+    this.onChordNotationPasteError = eventHandlers?.OnChordNotationPasteError;
     window.addEventListener("pp-settings-changed", this.handleScoreDefaultsChanged);
     this.hyphenationUnsubscribe = subscribeHyphenation(this.handleHyphenationChanged);
     this.songLanguage = options?.language || undefined;
@@ -3081,6 +3086,10 @@ export class ChordProEditor extends ChordDrawer {
     this.abcEditor?.setHeaderOptionDefaults(this.getAbcEditorDefaults());
   }
 
+  useChordSelectorNotation() {
+    this.chordSelector?.setNoteSystem(this.system);
+  }
+
   private checkChordBoxOrTemplateHit(e: MouseEvent) {
     if (this.chordSelector) {
       const geometry = this.domRenderer?.getGeometryIndex();
@@ -3890,8 +3899,13 @@ export class ChordProEditor extends ChordDrawer {
     if (this.onPaste) this.onPaste();
     else {
       try {
-        const { text, isChordPro } = await clipboard.readBestText();
-        this._paste(text, isChordPro, textOnly ? "lyrics" : "metadata");
+        const { text, isChordPro, system } = await clipboard.readBestText();
+        const converted = system && system !== this.system.systemCode ? convertChordProNotation(text, system, this.system.systemCode) : undefined;
+        if (!textOnly && converted?.issues.length) {
+          this.onChordNotationPasteError?.(converted.issues[0]);
+          return;
+        }
+        this._paste(converted?.text ?? text, isChordPro, textOnly ? "lyrics" : "metadata");
       } catch (err) {
         this.log("clipBoard.readBestText: " + err);
         try {
@@ -4141,7 +4155,7 @@ export class ChordProEditor extends ChordDrawer {
     if (this.onCopy) this.onCopy(plain, chordpro);
     else {
       try {
-        await clipboard.writeItems(plain, chordpro);
+        await clipboard.writeItems(plain, chordpro, this.system.systemCode);
       } catch (error) {
         this.log(String(error));
       }
@@ -4156,7 +4170,7 @@ export class ChordProEditor extends ChordDrawer {
     if (this.onCopy) this.onCopy(plain, chordpro);
     else {
       try {
-        await clipboard.writeItems(plain, chordpro);
+        await clipboard.writeItems(plain, chordpro, this.system.systemCode);
       } catch (error) {
         this.log(String(error));
       }

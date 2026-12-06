@@ -274,8 +274,13 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ settings, updateSetti
             <small className="form-text text-muted">{t("SettingsUIFontSizeDescription")}</small>
           </div>
           <div className="form-group">
-            <label htmlFor="defaultChordSystem">{t("SettingsChordSystem")}</label>
-            <select id="defaultChordSystem" className="form-control" value="G" disabled>
+            <label htmlFor="editorChordSystem">{t("SettingsEditorChordSystem")}</label>
+            <select
+              id="editorChordSystem"
+              className="form-control"
+              value={settings.editorChordSystem}
+              onChange={(e) => updateSetting("editorChordSystem", e.target.value === "S" ? "S" : "G")}
+            >
               <option value="G">{t("SettingsChordSystemGerman")}</option>
               <option value="S">{t("SettingsChordSystemStandard")}</option>
             </select>

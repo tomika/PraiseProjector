@@ -42,6 +42,7 @@ let currentAbcLocale: "en" | "hu" = "en";
 function setActiveEditor(editorDiv: HTMLDivElement | null) {
   activeEditorDiv = editorDiv;
   activeEditor = editorDiv ? (editors.get(editorDiv) ?? null) : null;
+  activeEditor?.useChordSelectorNotation();
   return activeEditor;
 }
 
@@ -155,7 +156,7 @@ function createEditor(
   activate = true,
   internalOptions?: ChordProEditorOptions
 ) {
-  const system = getChordSystem(NOTE_SYSTEM_CODE);
+  const system = getChordSystem(internalOptions?.system ?? NOTE_SYSTEM_CODE);
   const selector = ensureChordSelector(system, editorDiv);
 
   disposeEditor(editorDiv);
@@ -181,12 +182,13 @@ function createEditor(
   if (eventHandlers?.OnCopy) {
     editor.onCopy = (plain, chordpro) => {
       // Write both MIME types to system clipboard (editor skips this when onCopy is set)
-      clipboard.writeItems(plain, chordpro).catch(() => {});
+      clipboard.writeItems(plain, chordpro, editor.system.systemCode).catch(() => {});
       eventHandlers.OnCopy?.(chordpro ?? "");
     };
   }
   editors.set(editorDiv, editor);
   if (activate || !activeEditorDiv || activeEditorDiv === editorDiv) setActiveEditor(editorDiv);
+  else activeEditor?.useChordSelectorNotation();
   editor.darkMode(document.documentElement.getAttribute("data-theme") === "dark");
   if (currentLocaleHandler) {
     editor.installLocaleHandler(currentLocaleHandler);
@@ -369,7 +371,7 @@ function bindEditor(editorDiv: HTMLDivElement) {
       instance.externalUpdate(chp);
     },
     getAllKnownChordModifier: () => chordProAPI.getAllKnownChordModifier(),
-    getChordFindAndSplitPattern: () => chordProAPI.getChordFindAndSplitPattern(),
+    getChordFindAndSplitPattern: () => collectChordPattern(getBoundEditor()?.system.systemCode ?? NOTE_SYSTEM_CODE),
     getUnknownChords: () => getBoundEditor()?.getUnknownChords().join("\n") ?? "",
     dispose: () => disposeEditor(editorDiv),
     installLocaleHandler: (handler: (s: string) => string) => {

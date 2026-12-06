@@ -978,7 +978,9 @@ export class CloudApiService {
       responseType: "text",
       includePpHeaders: true,
     });
-    return { display: this.parseResponse(displayCodec, response.data), ppHeaders: response.ppHeaders };
+    // Cloud projection text is always G. Older servers report "S" for a song projected
+    // with its text but missing from (or hidden in) the cloud database.
+    return { display: { ...this.parseResponse(displayCodec, response.data), system: "G" }, ppHeaders: response.ppHeaders };
   }
 
   async fetchDisplayStylesQuery(options?: {

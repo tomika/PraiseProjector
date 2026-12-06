@@ -255,7 +255,7 @@ test("display long-poll renews expired auth while preserving projection headers"
   const result = await api.fetchDisplayQuery(display);
   assert.equal(paths[0], "/session");
   assert.ok(paths[1].startsWith("/display_query"));
-  assert.deepEqual(result.display, display);
+  assert.deepEqual(result.display, { ...display, system: "G" });
   assert.equal(result.ppHeaders.access, "GRANTED");
 });
 

@@ -1,6 +1,7 @@
 import React from "react";
 import { Song } from "../../../db-common/Song";
-import type { AbcRange } from "../../../common/pp-types";
+import type { AbcRange, ChordSystemCode } from "../../../common/pp-types";
+import { convertChordProNotation, type ChordNotationIssue } from "../../../chordpro/chord-system-conversion";
 import { Icon, IconType } from "../../services/IconService";
 import { ensureChordProAssets } from "../../utils/loadChordProAssets";
 import { Settings } from "../../types";
@@ -108,6 +109,9 @@ interface ChordProEditorProps {
   settings?: Settings | null;
   setProjectedSongText?: (newLyrics: string) => void;
   onTextChange?: (newText: string) => void; // For import wizard
+  onNotationErrorChange?: (invalid: boolean) => void;
+  onChordNotationPasteError?: (issue: ChordNotationIssue) => void;
+  editorChordSystem?: ChordSystemCode;
   onSongLanguageChange?: (language: string) => void;
   frequentSongLanguages?: readonly string[] | null;
   hasUnsavedChanges?: boolean;
@@ -146,6 +150,9 @@ interface ChordProEditorProps {
 interface ChordProEditorState {
   activeTab: ChordProEditorTab;
   chordProText: string;
+  rawDraft?: string;
+  notationIssue?: ChordNotationIssue;
+  notationFallback?: ChordNotationIssue;
   metaData: Map<string, string>;
   /** Raw text of the meta fields being typed into. The song text always stores
    *  the trimmed value; a draft is shown only while it still trims to it. */
@@ -277,6 +284,8 @@ const CHORD_PRO_MARKUP = `
 class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditorState> {
   private chordProHost: HTMLDivElement | null = null;
   private hasLoadedDocument = false;
+  private workingSystem: ChordSystemCode = "G";
+  private rawAbcSystem: ChordSystemCode = "S";
   private wysiwygLoaded = false;
   private wysiwygInitialized = false;
   private pendingExternalSongReload = false;
@@ -376,7 +385,12 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
   componentDidUpdate(prevProps: ChordProEditorProps) {
     this.prepareWysiwygHost();
 
-    if (prevProps.activeTab !== this.props.activeTab && this.props.activeTab && this.props.activeTab !== this.state.activeTab) {
+    if (
+      !this.state.notationIssue &&
+      prevProps.activeTab !== this.props.activeTab &&
+      this.props.activeTab &&
+      this.props.activeTab !== this.state.activeTab
+    ) {
       this.setState({ activeTab: this.props.activeTab });
     }
 
@@ -401,11 +415,22 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     if (songChanged || compareBaseChanged) {
       // While editing, keep the current document stable and defer loading
       // incoming song/compareBase changes until edit mode exits.
-      if (this.isEditable && !controlledEditModeChanged) {
+      if (
+        this.isEditable &&
+        !controlledEditModeChanged &&
+        prevProps.song?.Id === this.props.song?.Id &&
+        prevProps.song?.System === this.props.song?.System
+      ) {
         this.pendingExternalSongReload = true;
       } else {
         this.applyIncomingSongProps();
       }
+    }
+
+    if (!songChanged && prevProps.editorChordSystem !== this.props.editorChordSystem && !this.state.notationIssue) {
+      this.resetNotation(this.state.chordProText);
+      this.hasLoadedDocument = false;
+      this.loadSongToWysiwyg();
     }
 
     if (controlledEditModeChanged) {
@@ -802,7 +827,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
 
   private loadNeighborPage(which: "prev" | "next", host: HTMLDivElement | null, song: Song | null) {
     if (!host) return;
-    const key = song ? `${song.Id} ${song.Language} ${song.Text}` : null;
+    const key = song ? `${song.Id} ${song.System} ${song.Language} ${song.Text}` : null;
     const loadedKey = which === "prev" ? this.loadedPrevKey : this.loadedNextKey;
     if (key === loadedKey) return;
     if (which === "prev") this.loadedPrevKey = key;
@@ -814,7 +839,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
       api.load("", false, undefined, undefined, undefined, this.editorOptions);
       return;
     }
-    api.load(song.Text, false, undefined, undefined, undefined, { ...this.editorOptions, language: song.Language });
+    api.load(song.Text, false, undefined, undefined, undefined, { ...this.editorOptions, language: song.Language, system: song.System });
     const shouldHideChords = this.props.settings?.hideChordsInReadonlyEditor ?? false;
     api.setDisplay(true, true, false, false, "Am", "Full", 1.0, shouldHideChords);
     api.setStyles?.(this.props.settings?.chordProStyles ?? null);
@@ -830,15 +855,39 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
 
     // If we have a song prop, use it directly (e.g., for import wizard)
     const chordProText = song?.Text ?? "";
-    const metaData = this.extractMetaData(chordProText);
+    this.resetNotation(chordProText);
 
     this.skipNextWysiwygSync = false;
     this.setState({
       chordProText,
-      metaData,
-      metaDrafts: new Map(),
     });
     return chordProText;
+  }
+
+  private get storedSystem(): ChordSystemCode {
+    return this.props.song?.System ?? "G";
+  }
+
+  private resetNotation(text: string) {
+    const stored = this.storedSystem;
+    const requested = this.props.editorChordSystem ?? stored;
+    const issue = convertChordProNotation(text, stored, requested, "S", "S", { exact: true }).issues[0];
+    this.workingSystem = issue ? stored : requested;
+    const rawAbc = this.props.editorChordSystem ? this.workingSystem : "S";
+    const abcIssue = convertChordProNotation(text, stored, stored, "S", rawAbc, { exact: true }).issues[0];
+    this.rawAbcSystem = abcIssue ? "S" : rawAbc;
+    this.setState({
+      rawDraft: undefined,
+      notationIssue: undefined,
+      notationFallback: issue ?? abcIssue,
+      metaData: this.extractMetaData(this.visualText(text)),
+      metaDrafts: new Map(),
+    });
+    this.props.onNotationErrorChange?.(false);
+  }
+
+  private visualText(source: string) {
+    return convertChordProNotation(source, this.storedSystem, this.workingSystem).text;
   }
 
   extractMetaData(text: string): Map<string, string> {
@@ -913,11 +962,17 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
 
   /** The full view's song surface; the client view has its own options. */
   private get editorOptions(): ChordProEditorOptions {
-    return { viewportAlignedTitle: true, commentDisplay: this.props.commentDisplay ?? "PREVIEW", language: this.props.song?.Language };
+    return {
+      viewportAlignedTitle: true,
+      commentDisplay: this.props.commentDisplay ?? "PREVIEW",
+      language: this.props.song?.Language,
+      system: this.workingSystem,
+    };
   }
 
   private getEditorEventHandlers(): ChordProEditorEventHandlers {
     return {
+      OnChordNotationPasteError: this.props.onChordNotationPasteError,
       OnLineSel: (lineNumber: number) => {
         console.debug("Editor", "OnLineSel called with line:", lineNumber);
         const { settings } = this.props;
@@ -928,8 +983,13 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
       UpdateChordProData: (newText: string) => {
         console.debug("Editor", "UpdateChordProData called, text length:", newText?.length);
         this.skipNextWysiwygSync = true;
-        const updatedText = newText ?? "";
-        this.applyChordProText(updatedText, { syncEditor: false });
+        const updated = convertChordProNotation(newText ?? "", this.workingSystem, this.storedSystem);
+        if (updated.issues.length) {
+          const draft = convertChordProNotation(newText, this.workingSystem, this.workingSystem, "S", this.rawAbcSystem);
+          this.setState({ rawDraft: draft.text, activeTab: "chordpro", notationIssue: updated.issues[0] });
+          this.props.onActiveTabChange?.("chordpro");
+          this.props.onNotationErrorChange?.(true);
+        } else this.applyChordProText(updated.text, { syncEditor: false });
       },
       LogFromWebEditor: (message: string) => {
         console.debug("Editor", "WYSIWYG Editor:", message);
@@ -953,7 +1013,8 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
   loadSongToWysiwyg(chordProText?: string) {
     if (!this.wysiwygLoaded || !this.chordProHost) return;
 
-    const textToLoad = chordProText ?? this.state.chordProText ?? this.props.song?.Text ?? "";
+    const source = chordProText ?? this.state.chordProText;
+    const textToLoad = this.visualText(source);
     const { compareBase } = this.props;
 
     try {
@@ -1078,19 +1139,24 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     });
   }
 
-  private applyChordProText(newText: string, options: { syncEditor?: boolean } = {}) {
-    const { syncEditor = true } = options;
-    const metaData = this.extractMetaData(newText);
+  private applyChordProText(newText: string, options: { syncEditor?: boolean; rawDraft?: string } = {}) {
+    const { syncEditor = true, rawDraft } = options;
+    const visualText = this.visualText(newText);
+    const metaData = this.extractMetaData(visualText);
+    const hadNotationIssue = !!this.state.notationIssue;
     this.setState({
       chordProText: newText,
       metaData,
+      rawDraft,
+      notationIssue: undefined,
     });
+    if (hadNotationIssue) this.props.onNotationErrorChange?.(false);
 
     if (syncEditor && this.wysiwygLoaded) {
       const api = this.getBoundChordProAPI();
       if (api?.updateDocument) {
         this.skipNextWysiwygSync = true;
-        api.updateDocument(newText);
+        api.updateDocument(visualText);
       }
     }
 
@@ -1131,7 +1197,13 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
 
   private handleChordProTextareaChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
     if (!this.isEditable) return;
-    this.applyChordProText(event.target.value);
+    const rawDraft = event.target.value;
+    const result = convertChordProNotation(rawDraft, this.workingSystem, this.storedSystem, this.rawAbcSystem, "S", { validateStandard: true });
+    const notationIssue = result.issues[0];
+    if (notationIssue) {
+      if (!this.state.notationIssue) this.props.onNotationErrorChange?.(true);
+      this.setState({ rawDraft, notationIssue });
+    } else this.applyChordProText(result.text, { rawDraft });
   };
 
   private handleMetaChange = (tag: string, value: string) => {
@@ -1139,12 +1211,22 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     // Trimming the field on every keystroke would swallow a space typed before
     // the next word. Keep the raw draft in the field until it loses focus.
     this.setState((state) => ({ metaDrafts: new Map(state.metaDrafts).set(tag, value) }));
+    if (tag === "key" && this.storedSystem !== this.workingSystem) {
+      const working = this.updateChordProMeta(this.visualText(this.state.chordProText), tag, value);
+      const result = convertChordProNotation(working, this.workingSystem, this.storedSystem);
+      const notationIssue = result.issues[0];
+      if (notationIssue) {
+        if (!this.state.notationIssue) this.props.onNotationErrorChange?.(true);
+        this.setState({ notationIssue });
+      } else this.applyChordProText(result.text);
+      return;
+    }
     const updatedText = this.updateChordProMeta(this.state.chordProText, tag, value);
     this.applyChordProText(updatedText);
   };
 
   private handleMetaBlur = (tag: string) => {
-    if (!this.state.metaDrafts.has(tag)) return;
+    if (!this.state.metaDrafts.has(tag) || this.state.notationIssue) return;
     this.setState((state) => {
       const metaDrafts = new Map(state.metaDrafts);
       metaDrafts.delete(tag);
@@ -1181,6 +1263,8 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
 
   public async leaveEditMode(skipPrompt = false) {
     if (!this.isEditable) return;
+    if (!skipPrompt && this.state.notationIssue) return;
+    if (skipPrompt && this.state.notationIssue) this.resetNotation(this.state.chordProText);
 
     const currentText = this.state.chordProText.trim();
     const originalText = (this.props.originalText ?? this.props.song?.Text ?? "").trim();
@@ -1322,6 +1406,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
   };
 
   private handleTabChange = (tab: ChordProEditorTab) => {
+    if (this.state.notationIssue && tab !== this.state.activeTab) return;
     if (this.state.activeTab === tab) {
       if (tab === "wysiwyg" && this.wysiwygLoaded) {
         this.hasLoadedDocument = false; // Force full reload
@@ -1444,20 +1529,21 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
   };
 
   renderChordProTab = () => {
-    const { chordProText } = this.state;
+    const { chordProText, rawDraft, notationIssue } = this.state;
     return (
       <textarea
         className="editor-textarea"
-        value={chordProText}
+        value={rawDraft ?? convertChordProNotation(chordProText, this.storedSystem, this.workingSystem, "S", this.rawAbcSystem).text}
         onChange={this.handleChordProTextareaChange}
         aria-label="ChordPro Code Editor"
+        aria-invalid={!!notationIssue}
         readOnly={!this.isEditable}
       />
     );
   };
 
   renderMetaTab = () => {
-    const { metaData, metaDrafts } = this.state;
+    const { metaData, metaDrafts, notationIssue } = this.state;
     const t = this.props.t || ((key: string) => key);
 
     // Common ChordPro metadata tags in order with their localization keys
@@ -1502,7 +1588,8 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
               const stored = metaData.get(tag) || "";
               const draft = metaDrafts.get(tag);
               // An edit made elsewhere (song text, WYSIWYG) replaces the draft.
-              const value = draft != null && draft.trim() === stored ? draft : stored;
+              const invalidKey = tag === "key" && !!notationIssue;
+              const value = draft != null && (invalidKey || draft.trim() === stored) ? draft : stored;
               return (
                 <tr key={tag}>
                   <td>{t(labelKey)}</td>
@@ -1513,7 +1600,8 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
                       value={value}
                       onChange={(e) => this.handleMetaChange(tag, e.target.value)}
                       onBlur={() => this.handleMetaBlur(tag)}
-                      readOnly={!this.isEditable}
+                      readOnly={!this.isEditable || (!!notationIssue && !invalidKey)}
+                      aria-invalid={invalidKey}
                       aria-label={`${t(labelKey)} value`}
                       ref={
                         tag === "title"
@@ -1534,7 +1622,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
   };
 
   render() {
-    const { activeTab } = this.state;
+    const { activeTab, notationIssue, notationFallback } = this.state;
     const { song, compareBase, previewOnly } = this.props;
     const t = this.props.t || ((key: string) => key);
     const isCompareMode = !!compareBase;
@@ -1542,6 +1630,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     const editButtonTitle = this.isEditable ? "Exit edit mode" : "Edit";
     const editButtonClass = this.isEditable ? "btn btn-light btn-active" : "btn btn-light";
     const hasContent = !!song;
+    const notice = notationIssue ?? notationFallback;
 
     return (
       <div className="chordpro-editor-container">
@@ -1558,6 +1647,16 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
               <Icon type={IconType.EDIT} />
             </button>
             <EditorTabs activeTab={activeTab} onTabChange={this.handleTabChange} t={t} />
+          </div>
+        )}
+        {song && this.props.editorChordSystem && !hideTabs && (
+          <div className="small px-2 text-muted">{t(this.workingSystem === "G" ? "ChordNotationGermanLabel" : "ChordNotationStandardLabel")}</div>
+        )}
+        {notice && (
+          <div className="alert alert-warning py-1 mb-0" role={notationIssue ? "alert" : "status"}>
+            {t(notationIssue ? "ChordNotationConversionError" : "ChordNotationFallback")
+              .replace("{line}", String(notice.line))
+              .replace("{token}", notice.token.trim())}
           </div>
         )}
         <div className="tab-content flex-grow-1">
@@ -1580,7 +1679,7 @@ const ChordProEditorWithLocalization = React.forwardRef<ChordProEditor, Omit<Cho
   (props, ref) => {
     const { t, language } = useLocalization();
     const { tt } = useTooltips();
-    const { showConfirm } = useMessageBox();
+    const { showConfirm, showMessage } = useMessageBox();
     const { settings, updateSettingWithAutoSave } = useSettings();
     const getAdaptiveChordProSlow = React.useCallback(
       () =>
@@ -1592,6 +1691,13 @@ const ChordProEditorWithLocalization = React.forwardRef<ChordProEditor, Omit<Cho
     return (
       <ChordProEditor
         {...props}
+        editorChordSystem={props.onTextChange ? ((props.settings ?? settings)?.editorChordSystem ?? "G") : undefined}
+        onChordNotationPasteError={(issue) =>
+          showMessage(
+            t("SettingsEditorChordSystem"),
+            t("ChordNotationPasteError").replace("{line}", String(issue.line)).replace("{token}", issue.token.trim())
+          )
+        }
         frequentSongLanguages={
           props.frequentSongLanguages === undefined ? frequentSongLanguagesOf(props.settings ?? settings) : props.frequentSongLanguages
         }

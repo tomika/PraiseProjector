@@ -348,6 +348,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
 
   // Refs
   const chordProEditorRef = useRef<ChordProEditor>(null);
+  const [invalidChordDraft, setInvalidChordDraft] = useState(false);
   const useHInputRef = useRef<HTMLInputElement>(null);
   const lcMollInputRef = useRef<HTMLInputElement>(null);
   const chordFlashTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -1764,6 +1765,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
               ref={chordProEditorRef}
               song={editorSong}
               onTextChange={handleChordProChange}
+              onNotationErrorChange={setInvalidChordDraft}
               initialEditMode={true}
               onSongLanguageChange={(language) => {
                 setImportLanguage(language);
@@ -1831,7 +1833,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
               type="button"
               onClick={handleNext}
               className="next-button"
-              disabled={importBusy || waitsForService || (currentTab === 2 && !chordModesResolved)}
+              disabled={importBusy || waitsForService || (currentTab === 2 && !chordModesResolved) || (currentTab === 3 && invalidChordDraft)}
             >
               {currentTab === 3
                 ? t("SongImportSaveClose")
