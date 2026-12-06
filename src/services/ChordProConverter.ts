@@ -103,21 +103,12 @@ export class ChordProConverter {
       if (chord) chordPositions.push({ pos, chord });
     }
 
-    // Insert chords at appropriate positions in lyric line
+    // Insert chords at appropriate positions in lyric line; every chord past its end follows it.
     let lastPos = 0;
     for (const { pos, chord } of chordPositions) {
-      // Add lyrics up to this chord position
-      if (pos < lyricLine.length) {
-        result.push(lyricLine.substring(lastPos, Math.min(pos, lyricLine.length)));
-        result.push(`[${chord}]`);
-        lastPos = pos;
-      } else {
-        // Chord past end of lyric line
-        result.push(lyricLine.substring(lastPos));
-        result.push(`[${chord}]`);
-        lastPos = lyricLine.length;
-        break;
-      }
+      const at = Math.min(pos, lyricLine.length);
+      result.push(lyricLine.substring(lastPos, at), `[${chord}]`);
+      lastPos = at;
     }
 
     // Add remaining lyrics

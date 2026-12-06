@@ -22,6 +22,11 @@ test("a chord with spaces in its parentheses is one chord in a text import", () 
   );
 });
 
+test("every chord past the end of the lyric line is kept", () => {
+  assert.equal(ChordProConverter.convertToChordPro(lines("C        G    D", "Amen")), "[C]Amen[G][D]\r\n");
+  assert.equal(ChordProConverter.convertToChordPro(lines("C   G", "Amen")), "[C]Amen[G]\r\n");
+});
+
 test("lines of extended chords are chord lines, long words are classified quickly", () => {
   const source = lines("C7(b9,#11)  Fmaj7(#11)", "dalszöveg sor");
   ChordProConverter.autoDetectLineTypes(source);
