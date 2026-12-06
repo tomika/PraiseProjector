@@ -11,8 +11,8 @@
 import { mount, type AbcEditor, type HeaderOptionDefaults, type LocaleId } from "abc-gui";
 import "abc-gui/style.css";
 import { AbcRawDraft } from "./abc-raw-draft";
-import { chordMap } from "./allchords";
-import { getChordSystem, type ChordSystemCode } from "./chordpro_base";
+import { lookupChordInfo } from "./allchords";
+import { ChordProChordBase, getChordSystem, type ChordSystemCode } from "./chordpro_base";
 
 const NOTE_BASE_MIDI: Record<string, number> = {
   C: 60,
@@ -33,13 +33,14 @@ function accidentalShift(a: string | undefined): number {
 
 function chordToMidi(chord: string): number[] {
   if (!chord) return [];
-  const m = /^\s*([A-G])([#b\u266F\u266D]?)([^/\s]*)(?:\s*\/\s*([A-G])([#b\u266F\u266D]?))?\s*$/.exec(chord);
+  // The quality may hold a slash ("6/9") or spaces ("7(#5 #9)"); a bass is a note name.
+  const m = /^\s*([A-G])([#b\u266F\u266D]?)(.*?)(?:\s*\/\s*([A-G])([#b\u266F\u266D]?))?\s*$/.exec(chord);
   if (!m) return [];
   const rootBase = NOTE_BASE_MIDI[m[1]];
   if (rootBase === undefined) return [];
   const root = rootBase + accidentalShift(m[2]);
   const quality = (m[3] ?? "").trim();
-  const info = chordMap.get(quality);
+  const info = lookupChordInfo(ChordProChordBase.formatSymbol(quality));
   const steps = info && info.steps.length > 0 ? info.steps : [0, 4, 7];
   const notes = steps.map((s) => root + s);
   if (m[4]) {

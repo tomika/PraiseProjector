@@ -7,7 +7,7 @@ import { checkChords, findSongProblems, gridText, lyricsOf, querySongs, SONG_PRO
 import { fakeHost, fakeState, song } from "./fakeHost";
 
 test("recognized, chord-shaped and not-a-chord are three different things, and depend on the chord system", () => {
-  for (const chord of ["C", "F#m7", "Asus", "Em7", "E/G#", "Cdim", "Caug", "Cmaj7", "D7sus4", "Cadd9"]) {
+  for (const chord of ["C", "F#m7", "Asus", "Em7", "E/G#", "Cdim", "Caug", "Cmaj7", "D7sus4", "Cadd9", "C(add9)", "Em7(5#,9#)", "G7(b9)/D"]) {
     assert.equal(chordStatus(chord, "G"), "recognized", chord);
     assert.equal(chordStatus(chord, "S"), "recognized", chord);
   }
@@ -17,11 +17,11 @@ test("recognized, chord-shaped and not-a-chord are three different things, and d
     assert.equal(chordStatus(chord, "S"), "chord-shaped", chord);
   }
   // Stored and shown as written, but unknown to the app.
-  for (const chord of ["fisz", "#Fm", "Esz", "N.C.", "C(add9)", "(D)"]) assert.equal(chordStatus(chord, "G"), "chord-shaped", chord);
+  for (const chord of ["fisz", "#Fm", "Esz", "N.C.", "(D)"]) assert.equal(chordStatus(chord, "G"), "chord-shaped", chord);
   for (const chord of ["", "x2", "|"]) assert.equal(chordStatus(chord, "G"), "not-a-chord", JSON.stringify(chord));
 });
 
-test("the import wizard reads more spellings than the app, fewer chord types, and writes German notation", () => {
+test("the import wizard reads more spellings than the app, keeps its chord types, and writes German notation", () => {
   // Source spellings the app itself does not recognize become recognized chords.
   for (const [written, result] of [
     ["fisz", "F#m"],
@@ -37,11 +37,13 @@ test("the import wizard reads more spellings than the app, fewer chord types, an
   assert.equal(importerChord("B", false, false), "H");
   assert.equal(importerChord("Bb", false, false), "B");
   assert.equal(importerChord("B", true, false), "B");
-  // Chords the app knows but the wizard's normalizer does not handle: they stay as written.
-  for (const chord of ["Cdim", "Caug", "C°"]) {
-    assert.equal(importerChord(chord, true, true), "", chord);
+  // Chord types the app knows are kept as written, extended ones included.
+  for (const chord of ["Cdim", "Caug", "C°", "Hm7(5#,9#)", "C7(b9,#11)"]) {
+    assert.equal(importerChord(chord, true, true), chord, chord);
     assert.equal(chordStatus(chord, "G"), "recognized", chord);
   }
+  // What the normalizer cannot read stays as written in the wizard.
+  assert.equal(importerChord("N.C.", true, true), "");
   assert.deepEqual(importerConventions(["H", "A"]), { sourceUsesH: 1, lowercaseIsMinor: 0 });
   assert.equal(importerConventions(["B", "A"]).sourceUsesH, -1);
   assert.equal(importerConventions(["a", "D"]).lowercaseIsMinor, 1);
@@ -58,13 +60,14 @@ test("chord types come with the suffixes that select them", () => {
 });
 
 test("check_chords answers both questions for every chord", () => {
-  const report = checkChords(fakeHost(fakeState()), ["fisz", "Cdim", "Hm", "x2"], "S");
+  const report = checkChords(fakeHost(fakeState()), ["fisz", "Cdim", "N.C.", "Hm", "x2"], "S");
   assert.equal(report.importer.sourceUsesH, true);
   const byChord = Object.fromEntries(report.chords.map((entry) => [entry.chord, entry]));
   assert.equal(byChord.fisz.status, "chord-shaped");
   assert.deepEqual(byChord.fisz.importer, { becomes: "F#", status: "recognized" });
   assert.equal(byChord.Cdim.status, "recognized");
-  assert.match(String(byChord.Cdim.importer), /not handled/);
+  assert.deepEqual(byChord.Cdim.importer, { becomes: "Cdim", status: "recognized" });
+  assert.match(String(byChord["N.C."].importer), /not handled/);
   assert.equal(byChord.Hm.status, "chord-shaped");
   assert.equal(byChord.x2.status, "not-a-chord");
   // Ambiguous B: follows the chord system unless the caller says how the source writes it.
@@ -110,6 +113,12 @@ test("grid blocks hold chords without brackets; they are neither lyrics nor brac
   // H is not a note in the standard system.
   assert.deepEqual(gridChords("Hm G", "S"), { chords: ["G"], other: ["Hm"] });
   assert.deepEqual(gridChords("", "G"), { chords: [], other: [] });
+  // A degree list keeps its commas and spaces: one chord, not two fragments.
+  assert.deepEqual(gridChords("| C7(b9,#11) . | Hm7(5#, 9#) | (G7(b9)) |", "G"), { chords: ["C7(b9,#11)", "Hm7(5#, 9#)", "G7(b9)"], other: [] });
+  assert.deepEqual(gridChords("(intro: Hm G", "G"), { chords: ["Hm", "G"], other: ["(intro"] });
+  // An unclosed comment does not take the parenthesis of a later chord.
+  assert.deepEqual(gridChords("| (intro | G (Am) | D |", "G"), { chords: ["G", "Am", "D"], other: ["(intro"] });
+  assert.deepEqual(gridChords("| C7/b9 | G7(b9/b13) |", "G"), { chords: ["C7/b9", "G7(b9/b13)"], other: [] });
 
   const host = fakeHost(fakeState());
   assert.deepEqual(songChords(host, text, "G"), ["G", "D", "C", "D/F#", "Em7", "Hm"]);

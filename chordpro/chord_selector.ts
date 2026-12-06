@@ -1,4 +1,4 @@
-import { allChordInfo, all_modifiers, ChordLayoutGenerator, createChordInfo, stepsToModifier } from "./allchords";
+import { allChordInfo, all_modifiers, ChordLayoutGenerator, createChordInfo, stepsToModifier, type ChordInfo } from "./allchords";
 import { ChordProChordBase, ChordSystem, getChordSystem } from "./chordpro_base";
 import { ChordDetails, NoteSystemCode } from "./note_system";
 import { makeDark, makeReadonly, makeVisible } from "../common/utils";
@@ -506,13 +506,19 @@ export class ChordSelector {
       const baseNote = cpcb.baseNote || this.currentBaseNote;
       if (this.notes) desc = this.system.convertNotesToSteps([baseNote, ...this.notes.value.split("-")].join("-"));
       if (!desc && this.steps) desc = ["1", ...this.steps.value.split("-")].join("-");
-      if (desc)
+      let chordInfo: ChordInfo | undefined;
+      try {
+        if (desc) chordInfo = createChordInfo(desc, "?", ["?"]);
+      } catch {
+        // Typed steps that are no degrees ("x5"): nothing to draw.
+      }
+      if (chordInfo)
         info = {
           baseNote: this.system.baseNoteList.indexOf(baseNote),
           bassNote: cpcb.bassNote ? this.system.baseNoteList.indexOf(cpcb.bassNote) : null,
           subscript: cpcb.symbol,
           label: "",
-          chordInfo: createChordInfo(desc, "?", ["?"]),
+          chordInfo,
         };
     }
     return info;

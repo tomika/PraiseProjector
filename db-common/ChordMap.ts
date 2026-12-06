@@ -1,3 +1,5 @@
+import { ChordProChordBase, getChordSystem } from "../chordpro/chordpro_base";
+
 /**
  * Port of C# ChordMap class from SongImporterForm
  * Maps original chord notations to normalized forms
@@ -69,12 +71,39 @@ export type ChordMapBuildResult = {
 export class ChordNormalizer {
   private static readonly mollPattern = /m(?!aj)(?:oll)?/i;
   private static readonly chordPattern = /^(#?)([a-h])(#|b|[ei]?sz?)?(m|moll?)?((?:maj|sus|add|b|#|[0-9])*)$/i;
+  /** Any other modifier is kept as written when the app reads it: "7(b9)", "m7(5#,9#)", "6/9".
+   *  The "s" of "As"/"Es" never takes the first letter of "sus": "Bsus4(b9)" is B + sus4(b9). */
+  private static readonly extendedChordPattern = /^(#?)([a-h])(#|b|[ei]?sz?(?!us))?(m(?!aj)|moll?)?(\S.*)$/i;
   private static readonly chordTrimmingPattern = /^[ \n\t\r,|.]+|[ \n\t\r,|.]+$/g;
+
+  /**
+   * The chord and its basses. A slash starts a bass only outside the chord's own
+   * parentheses and before a note that no degree follows: "C7(b9/b13)", "C6/9" and
+   * "C7/b9" are one chord, "C7(b9)/E" and "(Am/C)" have a bass.
+   */
+  static splitBass(chord: string): string[] {
+    const parts: string[] = [];
+    // A chord wrapped in parentheses, "(Am/C)", has its slashes one level deeper.
+    const outside = chord.startsWith("(") ? 1 : 0;
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < chord.length; i++) {
+      const c = chord[i];
+      if (c === "(") depth++;
+      else if (c === ")") depth--;
+      else if (c === "/" && depth <= outside && /^\s*#?[a-h](?![0-9])/i.test(chord.slice(i + 1))) {
+        parts.push(chord.slice(start, i));
+        start = i + 1;
+      }
+    }
+    parts.push(chord.slice(start));
+    return parts;
+  }
 
   static extractMainNotes(chord: string): string[] {
     const notes: string[] = [];
 
-    for (const segment of chord.split("/")) {
+    for (const segment of this.splitBass(chord)) {
       let token = segment.trim();
       if (token.startsWith("(")) token = token.substring(1).trim();
       if (token.startsWith("#")) token = token.substring(1).trim();
@@ -136,19 +165,36 @@ export class ChordNormalizer {
     return 0;
   }
 
+  /** The editor reads "C" + the modifier whole, as a known chord: what the importer keeps, the editor understands. */
+  private static appReadsModifier(modifier: string): boolean {
+    const parsed = new ChordProChordBase(getChordSystem("S"), `C${modifier}`);
+    return !parsed.prefix && !parsed.suffix && !parsed.bassNote && parsed.chordInfo !== null;
+  }
+
   private static trimChordToken(chord: string): string {
     return chord.replace(this.chordTrimmingPattern, "");
   }
 
   private static normalizeSingleChord(chord: string, sourceUsesH: boolean, lowercaseMoll: boolean, bassOnly: boolean): string {
-    const match = this.chordPattern.exec(this.trimChordToken(chord));
+    const token = this.trimChordToken(chord);
+    let match = this.chordPattern.exec(token);
+    let extended = false;
+    if (!match && !bassOnly) {
+      match = this.extendedChordPattern.exec(token);
+      extended = true;
+    }
     if (!match) return "";
 
     const accidentalPrefix = match[1] ?? "";
     const note = match[2] ?? "";
     const shift = match[3] ?? "";
     let mode = match[4] ?? "";
-    const modifiers = match[5] ?? "";
+    let modifiers = match[5] ?? "";
+    // A capital M alone means major, as in the app: CM7 is C major seventh.
+    if (mode === "M") {
+      mode = "";
+      modifiers = `M${modifiers}`;
+    }
 
     let normalized = note.toUpperCase();
     const shiftValue = shift.toLowerCase();
@@ -164,6 +210,7 @@ export class ChordNormalizer {
     if (/^moll?/i.test(mode)) mode = "m";
     else if (lowercaseMoll && note === note.toLowerCase()) mode = `m${mode}`;
 
+    if (extended && !this.appReadsModifier(mode + modifiers)) return "";
     return bassOnly ? normalized : `${normalized}${mode}${modifiers}`;
   }
 
@@ -180,7 +227,9 @@ export class ChordNormalizer {
       workingChord = workingChord.substring(1);
     }
 
-    if (workingChord.endsWith(")")) {
+    // Only an unmatched parenthesis wraps the chord: "Bm7(#5)" keeps its own.
+    const count = (c: string) => workingChord.split(c).length - 1;
+    if (workingChord.endsWith(")") && count(")") > count("(")) {
       suffix = ")";
       workingChord = workingChord.substring(0, workingChord.length - 1);
     }
@@ -188,7 +237,7 @@ export class ChordNormalizer {
     let result = "";
     let bassOnly = false;
 
-    for (const segment of workingChord.split("/")) {
+    for (const segment of this.splitBass(workingChord)) {
       if (result) result += "/";
       const normalizedSegment = this.normalizeSingleChord(segment, sourceUsesH, lowercaseMoll, bassOnly);
       if (!normalizedSegment) return "";
@@ -226,8 +275,9 @@ export class ChordNormalizer {
     }
 
     for (const chord of chords) {
+      // What it cannot read stays as written: an empty value is the user's deletion.
       const normalized = this.normalize(chord, resolvedHMode > 0, resolvedLcMollMode > 0);
-      map.set(chord, normalized);
+      map.set(chord, normalized || chord);
     }
 
     return {
@@ -242,24 +292,56 @@ export class ChordNormalizer {
    * Port of rxChordQuickTest regex from C#
    */
   static couldBeChord(text: string): boolean {
-    // Pattern: ^([a-h0-9m/()-+](#|b|sz?|isz?)?(sus|add[0-9]+|maj|aug)?)+$
-    const pattern = /^([a-h0-9m/()+-](#|b|sz?|isz?)?(sus|add[0-9]+|maj|aug)?)+$/i;
-    return pattern.test(text);
+    // C#: ^([a-h0-9m/()-+](#|b|sz?|isz?)?(sus|add[0-9]+|maj|aug)?)+$ — the same strings
+    // without "b" and "add9" read two ways ("b" is also a note, "add9" also letters and a
+    // digit): a text that fails to match no longer takes exponential time.
+    const pattern = /^([a-h0-9m/()+-](#|sz?|isz?)?(sus|maj|aug)?)+$/i;
+    // Or a chord the app reads, as written: "Bm7(5#,9#)", "C7(b9)", but not "a," or "Hm,".
+    return pattern.test(text) || (text === ChordNormalizer.trimChordToken(text) && ChordNormalizer.normalize(text, true, false) !== "");
   }
 
   /**
    * Count possible chords in a string (separated by whitespace)
    */
   static possibleChordCount(text: string): number {
-    const parts = text.trim().split(/\s+/);
     let count = 0;
 
-    for (const part of parts) {
+    for (const { text: part } of ChordNormalizer.chordLineTokens(text)) {
       if (ChordNormalizer.couldBeChord(part)) {
         count++;
       }
     }
 
     return count;
+  }
+
+  /**
+   * The words of a chord line with their columns. A chord's own parenthesis keeps its
+   * spaces when it closes: "C7(b9 #11)" is one word, "C7(b9 #11" and "(intro: G" are not.
+   */
+  static chordLineTokens(line: string): { text: string; pos: number }[] {
+    const tokens: { text: string; pos: number }[] = [];
+    let start = -1;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (c === "(" && start >= 0) {
+        let depth = 0;
+        let close = -1;
+        for (let j = i; j < line.length && close < 0; j++) {
+          if (line[j] === "(") depth++;
+          else if (line[j] === ")" && --depth === 0) close = j;
+        }
+        if (close > 0) {
+          i = close;
+          continue;
+        }
+      }
+      if (/\s/.test(c)) {
+        if (start >= 0) tokens.push({ text: line.slice(start, i), pos: start });
+        start = -1;
+      } else if (start < 0) start = i;
+    }
+    if (start >= 0) tokens.push({ text: line.slice(start), pos: start });
+    return tokens;
   }
 }

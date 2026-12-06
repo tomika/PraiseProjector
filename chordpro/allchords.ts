@@ -225,7 +225,9 @@ const majorScalePositions = [0, 2, 4, 5, 7, 9, 11];
 function convertStringToSteps(s: string) {
   const steps: number[] = [];
   for (const field of s.split("-")) {
-    const m = /([b#]?)([0-9]+).*/.exec(field);
+    // Anchored: "no3" or "x5" must not be read as a natural degree.
+    const step = field.trim().replace(/^[+♯]/, "#").replace(/^♭/, "b");
+    const m = /^([b#]?)([0-9]+)(?:\(.*\))?$/.exec(step);
     if (!m) throw new Error("Invalid chord step: " + field);
     const value = majorScalePositions[(parseInt(m[2]) + 6) % 7];
     const offset = m[1] === "b" ? -1 : m[1] === "#" ? 1 : 0;
@@ -295,10 +297,10 @@ export const allChordInfo = (() => {
   return chordInfos;
 })();
 
-export const rxChordExtension = /(.*)\(([^)]+)\)$/;
 export const all_modifiers: string[] = allChordInfo.map((x) => x.name);
 
-const customChordVariants = new Map<string, ChordInfo>();
+/** Modifiers outside the table, by spelling: the chord they denote, or null. */
+const customChordVariants = new Map<string, ChordInfo | null>();
 
 function decomposeSteps(stepsDesc: string, trimParenthesis: boolean = false) {
   let steps = new Map<number, { n: number; s: string }>();
@@ -318,7 +320,7 @@ function decomposeSteps(stepsDesc: string, trimParenthesis: boolean = false) {
     const tmp = new Map<number, { n: number; s: string }>();
     const ta: number[] = [];
     steps.forEach((value, key) => ta.push(key));
-    for (const key of ta.sort()) {
+    for (const key of ta.sort((a, b) => a - b)) {
       const v = steps.get(key);
       if (v) tmp.set(key, v);
     }
@@ -328,7 +330,7 @@ function decomposeSteps(stepsDesc: string, trimParenthesis: boolean = false) {
 }
 
 export function stepsToModifier(steps: string, exactMatchOnly?: boolean) {
-  const c = decomposeSteps(steps);
+  const c = decomposeSteps(steps, true);
   if (!c) return null;
 
   let maxScore = 0,
@@ -385,38 +387,186 @@ export function stepsToModifier(steps: string, exactMatchOnly?: boolean) {
   return modifier;
 }
 
-const rxRaise = new RegExp("#+" + UnicodeSymbol.sharp, "g");
-const rxReduce = new RegExp("b-" + UnicodeSymbol.flat, "g");
+// ── Extended chord modifiers ─────────────────────────────────────────────────
+// Songs write the same chord in many ways: "m7(#5,#9)", "m7(5#,9#)", "m7#5#9",
+// "m7(♯5 ♯9)", "m7(+5)(+9)". A modifier the table does not list is read as the
+// longest listed modifier (its base) followed by degree changes, and the result
+// is the chord with those notes. The written text stays as the user wrote it.
 
-export function findOrCreateChordVariant(modifier: string) {
-  const match = rxChordExtension.exec(modifier);
-  if (!match) return null;
-  const baseChordInfo = chordMap.get(match[1].trim());
-  if (!baseChordInfo) return null;
+/** Writing variants of the table's own symbols and accidentals. */
+export function normalizeChordModifier(modifier: string): string {
+  return modifier
+    .replace(/[Δ∆δ]/g, "△")
+    .replace(/Ø/g, "ø")
+    .replace(/[º˚]/g, "°")
+    .replace(/[−–]/g, "-")
+    .replace(new RegExp(UnicodeSymbol.sharp, "g"), "#")
+    .replace(new RegExp(UnicodeSymbol.flat, "g"), "b")
+    .replace(/^0(?=7?$|7?\()/, "°"); // "A07": a zero written for the diminished circle
+}
 
-  try {
-    const mstepvalue = (s: string) => s.replace(/[^0-9]/g, "");
-    const steps = decomposeSteps(baseChordInfo.desc, true);
-    if (!steps) throw Error("decomposeSteps failed on " + baseChordInfo.desc);
-    for (const change of match[2].split(",")) {
-      let s = change.replace(rxRaise, "#").replace(rxReduce, "b");
-      const n = mstepvalue(s);
-      if (s.startsWith(n)) s = s.substr(n.length) + n;
-      const i = parseInt(n);
-      if (isNaN(i) || i < 1 || i > 13 || i === 8 || i === 10 || i === 12) throw new Error("Invalid note modifier: " + s);
-      steps.set(i, { n: i, s });
-    }
-    const stepList: { n: number; s: string }[] = [];
-    steps.forEach((v) => stepList.push(v));
-    stepList.sort((v1, v2) => v1.n - v2.n);
-    const desc = stepList.map((x) => x.s).join("-");
-    const cv = customChordVariants.get(desc) || createChordInfo(desc, "Custom " + baseChordInfo.name, [modifier]);
-    chordMap.set(modifier, cv);
-    return cv;
-  } catch (e) {
-    console.warn("Editor", "Error processing chord modifier", e);
+type ModifierItem = { keyword: string; accidental: string; degree?: number };
+
+const DEGREES = new Set([2, 3, 4, 5, 6, 7, 9, 11, 13]);
+const KEYWORD = "add|omit|no|sus|maj|alt|M";
+const rxPreItem = new RegExp(`(${KEYWORD})?(bb|[#b+-])?(\\d{1,2})?(st|nd|rd|th)?`, "y");
+const rxPostItem = new RegExp(`(${KEYWORD})?(\\d{1,2})?(st|nd|rd|th)?(bb|[#b+-])?`, "y");
+
+function readItems(chunk: string, rx: RegExp, accidentalGroup: number, degreeGroup: number): ModifierItem[] | null {
+  const items: ModifierItem[] = [];
+  rx.lastIndex = 0;
+  while (rx.lastIndex < chunk.length) {
+    const m = rx.exec(chunk);
+    if (!m || !m[0]) return null;
+    const keyword = m[1] ?? "";
+    const accidental = m[accidentalGroup] === "+" ? "#" : m[accidentalGroup] === "-" ? "b" : (m[accidentalGroup] ?? "");
+    const degree = m[degreeGroup] ? parseInt(m[degreeGroup]) : undefined;
+    if (degree === undefined ? accidental || !/^(sus|maj|alt)$/.test(keyword) : !DEGREES.has(degree)) return null;
+    if (accidental === "bb" && degree !== 7) return null;
+    items.push({ keyword, accidental, degree });
   }
-  return null;
+  return items;
+}
+
+/** Degree changes after the base, separated or not by commas, spaces, slashes or
+ *  parentheses, with the accidental (#, +, b, -) before or after the degree. */
+function parseModifierItems(rest: string): ModifierItem[] | null {
+  const items: ModifierItem[] = [];
+  const text = rest.replace(/(add|omit|no|sus|maj)\s+(?=(?:bb|[#b+-])?\d)/g, "$1");
+  for (const chunk of text.split(/[\s,()/]+/)) {
+    if (!chunk) continue;
+    // "#5#9" reads accidentals before the degree, "5#9#" after it.
+    const found = readItems(chunk, rxPreItem, 2, 3) ?? readItems(chunk, rxPostItem, 4, 2);
+    if (!found) return null;
+    items.push(...found);
+  }
+  return items.length ? items : null;
+}
+
+type Degrees = Map<number, string>;
+
+const hasSeventh = (degrees: Degrees) => degrees.has(7) || [...degrees.values()].some((s) => s.includes("bb7"));
+
+function addSeventh(degrees: Degrees, base: ChordInfo) {
+  if (hasSeventh(degrees) || degrees.has(6)) return;
+  // A diminished triad extends to the diminished seventh, anything else to the minor seventh.
+  if (base.desc === "1-b3-b5") degrees.set(6, "6(bb7)");
+  else degrees.set(7, "b7");
+}
+
+function applyItem(degrees: Degrees, base: ChordInfo, item: ModifierItem, impliesSeventh: boolean): boolean {
+  const { keyword, accidental, degree } = item;
+  switch (keyword) {
+    case "alt": // altered dominant, as chord books voice it: 7(#5,#9)
+      addSeventh(degrees, base);
+      degrees.set(5, "#5");
+      degrees.set(9, "#9");
+      return true;
+    case "sus":
+      if (accidental || (degree !== undefined && degree !== 2 && degree !== 4)) return false;
+      degrees.delete(3);
+      degrees.set(degree ?? 4, String(degree ?? 4));
+      return true;
+    case "maj":
+    case "M":
+      if (accidental || (degree !== undefined && degree < 7)) return false;
+      degrees.delete(6);
+      degrees.set(7, "7");
+      for (const n of [9, 11, 13]) if (n <= (degree ?? 7) && !degrees.has(n)) degrees.set(n, String(n));
+      return true;
+    case "no":
+    case "omit":
+      degrees.delete(degree!);
+      if (degree === 7) for (const [n, s] of degrees) if (s.includes("bb7")) degrees.delete(n);
+      return true;
+    case "add":
+      if (!accidental) {
+        degrees.set(degree!, String(degree));
+        return true;
+      }
+      break; // "add#11", "addbb7": the altered degree, as written without "add"
+  }
+  if (accidental === "bb") {
+    degrees.delete(7);
+    degrees.set(6, "6(bb7)");
+  } else if (accidental === "#" && degree === 7) {
+    degrees.delete(6);
+    degrees.set(7, "7"); // a raised seventh is the major seventh
+  } else if (accidental) degrees.set(degree!, accidental + degree);
+  else if (degree === 7) {
+    if (!hasSeventh(degrees)) degrees.set(7, "b7");
+  } else {
+    // "C+9", "Cdim9": an extension written straight after the chord implies the
+    // seventh and the extensions below it, as "9", "11" and "13" do in the table.
+    if (impliesSeventh && degree! > 7) {
+      addSeventh(degrees, base);
+      for (const n of [9, 11]) if (n < degree! && !degrees.has(n)) degrees.set(n, String(n));
+    }
+    degrees.set(degree!, String(degree));
+  }
+  return true;
+}
+
+const pitchSet = (steps: number[]) => [...new Set(steps.map((s) => ((s % 12) + 12) % 12))].sort((a, b) => a - b).join(",");
+
+const chordInfoByPitches = (() => {
+  const result = new Map<string, ChordInfo>();
+  for (const info of allChordInfo) if (!result.has(pitchSet(info.steps))) result.set(pitchSet(info.steps), info);
+  return result;
+})();
+
+function buildVariant(symbol: string, head: string, base: ChordInfo, rest: string): ChordInfo | null {
+  const items = parseModifierItems(rest);
+  const degrees: Degrees = new Map([...(decomposeSteps(base.desc, true) ?? new Map()).values()].map(({ n, s }) => [n, s]));
+  if (!items || !degrees.size) return null;
+  const attached = /^[^\s,()/]/.test(rest);
+  // A base without a written number ("ø", "°", "△") extends like a triad: "ø11" has the 9th too.
+  const extendable = !/\d/.test(head) || (!hasSeventh(degrees) && !degrees.has(6));
+  for (const [index, item] of items.entries()) {
+    const implies = index === 0 && attached && !item.keyword && !item.accidental && extendable;
+    if (!applyItem(degrees, base, item, implies)) return null;
+  }
+  if (!degrees.has(1)) return null;
+  const desc = [...degrees.keys()]
+    .sort((a, b) => a - b)
+    .map((n) => degrees.get(n))
+    .join("-");
+  const steps = convertStringToSteps(desc);
+  // The table's name when the notes are the same ("m7(b5)" is the half-diminished
+  // chord). A written degree that doubles another ("m7(#9)": #9 sounds as the b3)
+  // keeps the spelling as a custom chord.
+  const named = new Set(steps.map((s) => s % 12)).size === steps.length ? chordInfoByPitches.get(pitchSet(steps)) : undefined;
+  return named ?? createChordInfo(desc, "Custom " + base.name, [symbol]);
+}
+
+/** Bases cannot end inside a keyword: "7sus2" is "7" + "sus2", never "7sus" + "2". */
+const rxOpenKeyword = /(sus|add|no|omit|maj|min)$/;
+
+/** The chord a modifier denotes: a table symbol, or a base symbol followed by degree
+ *  changes. Never throws: a modifier it cannot read makes an unknown chord (null). */
+export function lookupChordInfo(modifier: string): ChordInfo | null {
+  const listed = chordMap.get(modifier);
+  if (listed) return listed;
+  const cached = customChordVariants.get(modifier);
+  if (cached !== undefined) return cached;
+  let result: ChordInfo | null = null;
+  try {
+    let symbol = normalizeChordModifier(modifier);
+    // A capital M before anything but a degree is the major triad: "M" and "Madd9" as "" and "add9".
+    if (!chordMap.has(symbol) && /^M(?![0-9]|aj|in)/.test(symbol)) symbol = symbol.slice(1);
+    result = chordMap.get(symbol) ?? null;
+    for (let length = symbol.length - 1; !result && length >= 0; --length) {
+      const head = symbol.slice(0, length);
+      const rest = symbol.slice(length);
+      const base = chordMap.get(head);
+      if (!base || (rxOpenKeyword.test(head) && /^\d/.test(rest))) continue;
+      result = buildVariant(modifier, head, base, rest);
+    }
+  } catch {
+    result = null; // a degree combination the step converter rejects: an unknown chord
+  }
+  customChordVariants.set(modifier, result);
+  return result;
 }
 
 function select<T>(source: T[], num: number, cb: (subset: T[]) => void | boolean) {

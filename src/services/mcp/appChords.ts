@@ -40,6 +40,38 @@ export const importerChord = (chord: string, sourceUsesH: boolean, lowercaseIsMi
 /** Repeat marks and the like that may stand in a grid besides chords and separators. */
 const GRID_MARK = /^(\(?\d*x\d*\)?|\(?\d+\)?|%|n\.?c\.?)$/i;
 
+const GRID_SEPARATOR = /[\s|.:,;]/;
+
+/** Where the parenthesis opened at `open` closes, nested ones included, or -1. */
+function closingParenthesis(line: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < line.length; i++) {
+    if (line[i] === "(") depth++;
+    else if (line[i] === ")" && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/** The words of a grid line. A degree list stays in its chord's word, separators and
+ *  all, so "C7(b9,#11)" and "C7(b9, #11)" are one word. Only a closed parenthesis
+ *  glued to a word is such a list: "(intro | G (Am)" keeps "G" and "(Am)" apart. */
+function gridTokens(line: string): string[] {
+  const tokens: string[] = [];
+  let token = "";
+  for (let i = 0; i < line.length; i++) {
+    const close = line[i] === "(" && token ? closingParenthesis(line, i) : -1;
+    if (close > 0) {
+      token += line.slice(i, close + 1);
+      i = close;
+    } else if (GRID_SEPARATOR.test(line[i])) {
+      if (token) tokens.push(token);
+      token = "";
+    } else token += line[i];
+  }
+  if (token) tokens.push(token);
+  return tokens;
+}
+
 /**
  * A grid line split at its separators (spaces, |, a lone /, ., :, …). A token is a chord
  * when the app's chord finder reads the whole of it as one chord ("D/F#", "(Em7)"). Any
@@ -50,7 +82,7 @@ export function gridChords(line: string, system: string): { chords: string[]; ot
   const finder = getChordSystem(system === "S" ? "S" : "G");
   const chords: string[] = [];
   const other: string[] = [];
-  for (const token of line.split(/[\s|.:,;]+/)) {
+  for (const token of gridTokens(line)) {
     if (!token || /^[/\-–—%]+$/.test(token) || GRID_MARK.test(token)) continue;
     const bare = /^\((.+)\)$/.exec(token)?.[1] ?? token;
     const found: string[] = [];

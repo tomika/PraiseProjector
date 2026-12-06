@@ -1,6 +1,6 @@
 import type { AbcVisualParams, TuneObjectArray } from "abcjs";
 import { abcjs, isAbcjsLoaded, loadAbcjs } from "./abcjs-lazy";
-import { allChordInfo, ChordInfo, chordMap, findOrCreateChordVariant, rxChordExtension } from "./allchords";
+import { allChordInfo, ChordInfo, lookupChordInfo } from "./allchords";
 import { ChordDetails, Key, NoteSystem, NoteSystemCode } from "./note_system";
 import { ItemToPosition } from "./placer";
 import { diffChars } from "diff";
@@ -76,13 +76,54 @@ export function createChordAnchorMatcher(previousLyrics: string, currentLyrics: 
  *  envelopes and grace notes (`{g}`), belongs to the score. */
 export const rxAbcEndDirective = /^[ \t]*\{[ \t]*end_of_abc(?=[ \t:}])[ \t]*:?[ \t]*.*\}[ \t⏎]*$/;
 
+const caseless = (word: string) => word.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
+
+// Every text below must split into atoms or items in one way only. A pattern that
+// can split the same text in several ways ("13" as 13 or 1 + 3) makes a failing
+// match try all of them, which grows exponentially with the length of the label.
+const ACCIDENTAL_CHARACTER = "[-+#♯b♭−]";
+const ACCIDENTAL = `(?:bb|${ACCIDENTAL_CHARACTER})`;
+
+/** The pieces a chord modifier is written from outside parentheses. Every `chordMap`
+ *  key is a sequence of them and of parenthesized degree lists (a test checks this),
+ *  so a word such as "Bass" or "Coda" is not read as a root note followed by a
+ *  modifier. Word atoms ignore case ("Maj7"); the flat sign stays a lowercase b, so
+ *  "AB" is two notes, not A flat. "no"/"omit" need their degree, "alt" its 7, so
+ *  "Bono" and "Halt" stay words. Numbers are read one digit at a time. */
+export const CHORD_MODIFIER_ATOM = [
+  ...["maj", "min", "dim", "aug", "sus", "add", "halfdim", "m", "o"].map(caseless),
+  ...["no", "omit"].map((word) => `${caseless(word)}[0-9]`),
+  `7${caseless("alt")}`,
+  // "6/9", "7/b9": a slash before a degree; before a note it starts the bass.
+  String.raw`°|º|˚|ø|Ø|△|Δ|∆|${ACCIDENTAL_CHARACTER}|[0-9]|\/${ACCIDENTAL_CHARACTER}?[0-9]`,
+].join("|");
+
+/** One degree change inside parentheses: "#5", "5#", "+9", "add9", "no 7th", "maj7", "alt".
+ *  A degree takes all its digits, an accidental after it never starts the next item
+ *  ("5#9" is 5 + #9), and a bare "sus" never takes the degree written after it. */
+const PARENTHESIZED_ITEM = [
+  String.raw`(?:(?:${["add", "omit", "no", "sus", "maj"].map(caseless).join("|")}|M)\s*)?${ACCIDENTAL}?[0-9]{1,2}(?![0-9])(?:st|nd|rd|th)?(?:${ACCIDENTAL}(?![0-9]|${ACCIDENTAL_CHARACTER}))?`,
+  ...["alt", "sus", "maj"].map((word) => String.raw`${caseless(word)}(?!\s*${ACCIDENTAL}?[0-9])`),
+].join("|");
+
+/** "(#5,#9)", "(5# 9#)", "(add9)"; "(2x)" or "(intro)" is no degree list, so "E(2x)" keeps it as text. */
+const PARENTHESIZED = String.raw`\(\s*(?:${PARENTHESIZED_ITEM})(?:[\s,/]*(?:${PARENTHESIZED_ITEM}))*\s*\)`;
+
+const CHORD_MODIFIER = `(?:${CHORD_MODIFIER_ATOM}|${PARENTHESIZED})*`;
+
+/** A chord starts a word: it may not follow a letter, a digit or an accidental,
+ *  nor a slash glued to one (the bass of an unknown chord, "fis/E"). */
+const WORD_CHARACTER = String.raw`\p{L}\p{N}#♯♭`;
+const rxWordCharacter = new RegExp(`[${WORD_CHARACTER}]`, "u");
+
 export class ChordSystem extends NoteSystem {
   readonly noteRegexPattern: string;
   readonly chordLikeRegexPattern: string;
   readonly chordFindAndSplitPattern: string;
 
   readonly rxChordFindAndSplit: RegExp;
-  private readonly rxChordFinder: RegExp;
+  private readonly rxChordRunFinder: RegExp;
+  private readonly rxGluedChord: RegExp;
   private readonly fourNoteVariantMap = new Map<string, string>();
 
   static isMinor(info: ChordInfo) {
@@ -95,34 +136,28 @@ export class ChordSystem extends NoteSystem {
 
   constructor(readonly systemCode: ChordSystemCode) {
     super(systemCode);
-    this.noteRegexPattern = `[${this.possibleNoteList}][#${UnicodeSymbol.sharp}b${UnicodeSymbol.flat}]?`;
-
-    const set = new Set<string>();
-    chordMap.forEach((value, key) => {
-      for (const ch of key.replace(/\(.*/, "")) set.add(ch);
-    });
-    let modifChars = "";
-    set.forEach((value) => {
-      if (value !== "/") {
-        if (value === "-") modifChars += "\\";
-        modifChars += value;
-      }
-    });
-    //(?<=\\W|^) ... (?=\\W|$) lookahead/behind not supported by IE and old browsers :/
-    this.chordLikeRegexPattern =
-      "(" + this.noteRegexPattern + ")((?:(?:[" + modifChars + "]|\\/[0-9])+(?:\\([^)]+\\))?)?)(?:(\\/)(" + this.noteRegexPattern + "))?";
-
-    /*
-export const chordRegexPattern = (() => {
-    const set = new Set<string>();
-    chordMap.forEach((value, key) => set.add(key.replace(/[( )]/g, s => '\\' + s)));
-    let modifierRegexPattern = Array.from(set).join('|');
-    return `(${noteRegexPattern})(${modifierRegexPattern})?(/${noteRegexPattern})?`;
-})();
-*/
-    this.chordFindAndSplitPattern = "^([^" + this.possibleNoteList + "]*)(" + this.chordLikeRegexPattern + ")(.*)$";
-    this.rxChordFindAndSplit = new RegExp(this.chordFindAndSplitPattern, "i");
-    this.rxChordFinder = new RegExp(this.chordLikeRegexPattern, "g");
+    // An accidental after the note belongs to the note ("Ab" is A flat, never A + "b"),
+    // so a run of glued chords splits in one way only.
+    const noteAccidental = `[#${UnicodeSymbol.sharp}b${UnicodeSymbol.flat}]`;
+    const accidental = `(?:${noteAccidental}|(?!${noteAccidental}))`;
+    const upperNotes = [...this.possibleNoteList].filter((c) => c !== c.toLowerCase()).join("");
+    this.noteRegexPattern = `[${this.possibleNoteList}]${accidental}`;
+    this.chordLikeRegexPattern = String.raw`(${this.noteRegexPattern})(${CHORD_MODIFIER})(?:(\/)(${this.noteRegexPattern}))?`;
+    // Text may surround a chord ("(Am)", "G*", "G x2", "(intro: Hm"), but no letter
+    // or digit may be glued to it: "Bridge", "Bass" and "Coda" are words, not chords.
+    this.chordFindAndSplitPattern = String.raw`^((?:.*?(?:[^${WORD_CHARACTER}/]|(?:^|[^${WORD_CHARACTER}])\/))??)(${this.chordLikeRegexPattern})((?![\p{L}\p{N}]).*)$`;
+    this.rxChordFindAndSplit = new RegExp(this.chordFindAndSplitPattern, "u");
+    // Grid rows also glue chords together ("DF#A", "AmF", "Asus2C#m7"): a run of
+    // chords, each after the first starting with a capital note, read as a word.
+    // findAllChords checks the start of the word: lookbehind needs Safari 16.4.
+    // Capitals also start modifier words ("ADD9", "Dim"), so "CADD" could be C add or
+    // C + A + D + D. The modifier is read atomically, (?=(X))\n, the way the label
+    // parser reads it first: a failing run never tries the other splits.
+    const atomicModifier = (group: number) => `(?=(${CHORD_MODIFIER}))\\${group}`;
+    const chord = String.raw`${this.noteRegexPattern}${atomicModifier(1)}(?:\/${this.noteRegexPattern})?`;
+    const glued = String.raw`[${upperNotes}]${accidental}${atomicModifier(2)}(?:\/${this.noteRegexPattern})?`;
+    this.rxChordRunFinder = new RegExp(String.raw`${chord}(?:${glued})*(?![\p{L}\p{N}])`, "gu");
+    this.rxGluedChord = new RegExp(String.raw`${chord}(?=[${upperNotes}]|$)`, "uy");
   }
 
   identifyChord(chord: string | ChordProChordBase): ChordDetails | null {
@@ -179,27 +214,38 @@ export const chordRegexPattern = (() => {
       : null;
   }
 
+  /** Calls `cb` for every chord standing as a word of `str`, with the text since the
+   *  previous chord and, for the last chord, the rest of the text. No call: no chord. */
   findAllChords(str: string, cb: (chord: string, prefix: string, suffix: string) => void | string) {
-    let m = this.rxChordFinder.exec(str),
-      start = 0;
-    while (m)
-      if (m.index >= start) {
-        const chord = m[0],
-          index = m.index;
-        m = this.rxChordFinder.exec(str);
-        cb(chord, str.substr(start, index - start), m ? "" : str.substr(index + chord.length));
-        start = index + chord.length;
+    // Collect first: the shared regexes must not be in use while callbacks run.
+    const runs = this.rxChordRunFinder;
+    const glued = this.rxGluedChord;
+    const found: { chord: string; index: number }[] = [];
+    runs.lastIndex = 0;
+    for (let m = runs.exec(str); m; m = runs.exec(str)) {
+      const before = str[m.index - 1];
+      if (before && (rxWordCharacter.test(before) || (before === "/" && rxWordCharacter.test(str[m.index - 2] ?? "")))) {
+        // Inside a word ("hm" in "Ahm", "E" in "fis/E"): retry from the next character.
+        runs.lastIndex = m.index + 1;
+        continue;
       }
+      const run = m[0];
+      glued.lastIndex = 0;
+      for (let c = glued.exec(run); c; c = glued.lastIndex < run.length ? glued.exec(run) : null) {
+        found.push({ chord: c[0], index: m.index + c.index });
+      }
+    }
+    let start = 0;
+    found.forEach(({ chord, index }, i) => {
+      cb(chord, str.slice(start, index), i < found.length - 1 ? "" : str.slice(index + chord.length));
+      start = index + chord.length;
+    });
   }
 
   getMaxFourNoteVariant(chord: string | ChordProChordBase, _keepBase: boolean = true, forcePerfectFifth: boolean = false) {
     if (typeof chord === "string") chord = new ChordProChordBase(this, chord);
 
-    let chordInfo = chordMap.get(chord.symbol);
-    if (!chordInfo) {
-      const match = rxChordExtension.exec(chord.symbol);
-      if (match) chordInfo = chordMap.get(match[1]);
-    }
+    let chordInfo = lookupChordInfo(chord.symbol);
     if (!chordInfo || (chordInfo.steps.length <= 4 && (!forcePerfectFifth || chordInfo.desc.indexOf("-5") >= 0))) return chord.symbol;
 
     let fnv = this.fourNoteVariantMap.get(chord.symbol);
@@ -207,7 +253,9 @@ export const chordRegexPattern = (() => {
       const originalSteps = chordInfo.desc.split("-");
       const stepsToKeep = new Map<number, string>();
       for (let i = 1; stepsToKeep.size < 3 && i < originalSteps.length; ++i) {
-        const s = originalSteps[i];
+        const step = originalSteps[i];
+        // "6(bb7)" is the sixth, written as the diminished seventh: keep it whole.
+        const s = step.replace(/\(.*\)$/, "");
         let offset = "";
         let n = parseInt(
           s.replace(/[b#]/g, (c) => {
@@ -219,7 +267,7 @@ export const chordRegexPattern = (() => {
           const sus = n === 9 || n === 11;
           if (n > 7) n -= 7;
           if (!sus || !offset || !stepsToKeep.has(n)) {
-            stepsToKeep.set(n, offset + n);
+            stepsToKeep.set(n, s === step ? offset + n : step);
             if (sus) {
               stepsToKeep.delete(3);
               stepsToKeep.delete(7);
@@ -598,11 +646,14 @@ export class ChordProLine {
   transpose(shift: number): this {
     if (this.isGrid) {
       let s = "";
+      let found = false;
       this.doc.system.findAllChords(this.lyrics, (chord, prefix, suffix) => {
         const chordBase = new ChordProChord(this, chord, 0).transpose(shift);
         s += prefix + chordBase.text + suffix;
+        found = true;
       });
-      this.setLyrics(s);
+      // A grid row without chords (a label, "| . . |") keeps its text.
+      if (found) this.setLyrics(s);
     } else for (const chord of this.chords) chord.transpose(shift);
 
     this.genText();
@@ -827,12 +878,20 @@ export class ChordProChordBase {
     return !s ? "" : s.length > 1 ? s.substr(0, 1).toUpperCase() + s.substr(1).toLowerCase() : s.toUpperCase();
   }
 
+  /** Modifier words may be written in any case ("Maj7", "SUS4"), but a capital M
+   *  standing alone means major: CM7 is C major seventh, Cm7 is C minor seventh. */
+  static formatSymbol(symbol: string) {
+    // "Maj"/"Min" are words, "Madd9" is M + add9. The Greek capital delta (Δ) would
+    // lowercase to δ: it is kept as written, like the major M.
+    return symbol.replace(/(M(?![aA][jJ]|[iI][nN])|[Δ∆])|[^]/g, (c: string, kept?: string) => (kept ? c : c.toLowerCase()));
+  }
+
   setText(system: ChordSystem, value: string) {
     const match = system.rxChordFindAndSplit.exec(value); // 0: total, 1: prefix, 2: chord, 3: note, 4: modif, 5: /, 6: basenote, 7: suffix
     if (match) {
       this.prefixData = match[1];
       this.baseNoteData = ChordProChordBase.formatSingleNote(match[3]);
-      this.symbolData = match[4].toLowerCase();
+      this.symbolData = ChordProChordBase.formatSymbol(match[4]);
       this.bassNoteData = ChordProChordBase.formatSingleNote(match[6]);
       this.suffixData = match[7];
       this.chordData = this.baseNoteData + this.symbolData + (this.bassNoteData ? "/" + this.bassNoteData : "");
@@ -876,8 +935,7 @@ export class ChordProChordBase {
     // the plain-major-chord entry in chordMap (whose modifier is also ""), so
     // arbitrary bracket text was treated as a known major chord and never got
     // the unknown-chord rendering or a getUnknownChords() listing.
-    if (this.chordInfoRef === undefined)
-      this.chordInfoRef = this.baseNoteData ? chordMap.get(this.symbol) || findOrCreateChordVariant(this.symbol) : null;
+    if (this.chordInfoRef === undefined) this.chordInfoRef = this.baseNoteData ? lookupChordInfo(this.symbol) : null;
     return this.chordInfoRef;
   }
 }
@@ -1527,7 +1585,8 @@ export class ChordProDocument {
       } else if (!(line instanceof ChordProAbc))
         for (const chord of line.chords) {
           const rep = cb(chord, line);
-          if (rep && (typeof rep === "string" ? rep : rep.chord).toLowerCase() !== chord.chord.toLowerCase()) {
+          // Compare the normalized names: "Cmaj7" for "CMaj7" is no change, "Cm7" for "CM7" is.
+          if (rep && (typeof rep === "string" ? new ChordProChordBase(this.system, rep).chord : rep.chord) !== chord.chord) {
             chord.text = chord.prefix + rep + chord.suffix;
             changed = true;
           }

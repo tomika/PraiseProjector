@@ -397,8 +397,9 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
     return mapOutsideAbcBlocks(text, (chordPro) =>
       chordPro.replace(/\[([^\]\r\n]+)\]/g, (full, rawChord: string) => {
         const chord = (rawChord || "").trim();
+        // An emptied field deletes the chord (the automatic map keeps unreadable ones as written).
         const normalized = map.get(chord);
-        return `[${normalized ?? chord}]`;
+        return normalized !== undefined && !normalized.trim() ? "" : `[${normalized ?? chord}]`;
       })
     );
   }, []);

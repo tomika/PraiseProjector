@@ -1,5 +1,5 @@
 import { ImportLines, ImportLine } from "../../db-common/ImportLine";
-import { ChordMap } from "../../db-common/ChordMap";
+import { ChordMap, ChordNormalizer } from "../../db-common/ChordMap";
 
 /**
  * Service for converting multi-line chord/lyric format to ChordPro format
@@ -25,16 +25,7 @@ export class ChordProConverter {
       if (this.isChordLine(line)) {
         // If we already have chords waiting to merge, output them first
         if (chordsToMerge !== null) {
-          const chordParts = chordsToMerge.text.trim().split(/\s+/);
-          for (const part of chordParts) {
-            if (!part) continue;
-            let chord = part;
-            if (chordMap) {
-              const mapped = chordMap.get(chord);
-              if (mapped) chord = mapped;
-            }
-            s += `[${chord}]`;
-          }
+          s += this.chordsOnly(chordsToMerge.text, chordMap);
           s += "\r\n";
         }
         chordsToMerge = line;
@@ -67,16 +58,7 @@ export class ChordProConverter {
 
     // Handle any remaining unmerged chords
     if (chordsToMerge !== null) {
-      const chordParts = chordsToMerge.text.trim().split(/\s+/);
-      for (const part of chordParts) {
-        if (!part) continue;
-        let chord = part;
-        if (chordMap) {
-          const mapped = chordMap.get(chord);
-          if (mapped) chord = mapped;
-        }
-        s += `[${chord}]`;
-      }
+      s += this.chordsOnly(chordsToMerge.text, chordMap);
       s += "\r\n";
     }
 
@@ -88,30 +70,37 @@ export class ChordProConverter {
   }
 
   /**
+   * A chord as the chord map writes it: its normalized form, or nothing when the user
+   * emptied its field. Without a mapping it stays as written.
+   */
+  private static mappedChord(chord: string, chordMap?: ChordMap): string {
+    const mapped = chordMap?.get(chord);
+    if (mapped === undefined) return chord;
+    return mapped.trim() ? mapped : "";
+  }
+
+  /** A chord line without lyrics under it: its chords one after the other. */
+  private static chordsOnly(chordLine: string, chordMap?: ChordMap): string {
+    let s = "";
+    for (const { text } of ChordNormalizer.chordLineTokens(chordLine)) {
+      const chord = this.mappedChord(text, chordMap);
+      if (chord) s += `[${chord}]`;
+    }
+    return s;
+  }
+
+  /**
    * Merge chord line with lyric line using position-based alignment
    * Uses whitespace positions to align chords with lyrics
    */
   private static mergeChordAndLyricLines(chordLine: string, lyricLine: string, chordMap?: ChordMap): string {
-    const chordParts = chordLine.trim().split(/\s+/);
     const result: string[] = [];
 
-    // Find positions of chords in original line
+    // The chords at their columns in the chord line ("C7(b9 #11)" is one chord).
     const chordPositions: Array<{ pos: number; chord: string }> = [];
-    let searchPos = 0;
-
-    for (const chord of chordParts) {
-      if (!chord.trim()) continue;
-
-      const pos = chordLine.indexOf(chord, searchPos);
-      if (pos !== -1) {
-        let normalizedChord = chord;
-        if (chordMap) {
-          const mapped = chordMap.get(chord);
-          if (mapped) normalizedChord = mapped;
-        }
-        chordPositions.push({ pos, chord: normalizedChord });
-        searchPos = pos + chord.length;
-      }
+    for (const { text, pos } of ChordNormalizer.chordLineTokens(chordLine)) {
+      const chord = this.mappedChord(text, chordMap);
+      if (chord) chordPositions.push({ pos, chord });
     }
 
     // Insert chords at appropriate positions in lyric line
@@ -151,12 +140,7 @@ export class ChordProConverter {
 
       // Only collect from identified chord lines
       if (this.isChordLine(line)) {
-        const parts = line.text.trim().split(/\s+/);
-        for (const part of parts) {
-          if (part.trim()) {
-            chords.add(part.trim());
-          }
-        }
+        for (const { text } of ChordNormalizer.chordLineTokens(line.text)) chords.add(text);
       }
     }
 
@@ -197,31 +181,26 @@ export class ChordProConverter {
     if (line.line_type === "chord") return true;
     if (line.line_type === "lyrics" || line.line_type === "title" || line.line_type === "comment") return false;
 
-    // Regex for quick chord test (from C# rxChordQuickTest)
-    const rxChordQuickTest = /^([a-h0-9m/()+-](#|b|sz?|isz?)?(sus|add[0-9]+|maj|aug)?)+$/i;
     const rxMultiplier = /[(]?(x|[*])[0-9]+[)]?/i;
 
-    // Check each word
-    const parts = line.text.trim().split(/\s+/);
-    for (const part of parts) {
-      const trimmed = part.trim();
-      if (!trimmed) continue;
-
+    // Words as the chord collector reads them: "C7(b9 #11)" is one chord.
+    const parts = ChordNormalizer.chordLineTokens(line.text);
+    for (const { text: trimmed } of parts) {
       // Strong indicators of chord line
       if (trimmed.includes("#") || trimmed.includes("sus4")) {
         line.line_type = "chord";
         return true;
       }
 
-      // Check if it matches chord pattern or multiplier pattern
-      if (!rxChordQuickTest.test(trimmed) && !rxMultiplier.test(trimmed)) {
+      // The C# rxChordQuickTest (exponential on long words there), or a chord the app reads
+      if (!ChordNormalizer.couldBeChord(trimmed) && !rxMultiplier.test(trimmed)) {
         line.line_type = "lyrics";
         return false;
       }
     }
 
-    // If we have parts and they all look like chords, it's a chord line
-    line.line_type = parts.length > 0 ? "chord" : "lyrics";
-    return line.line_type === "chord";
+    // All words look like chords (an empty line too, as before): a chord line
+    line.line_type = "chord";
+    return true;
   }
 }
