@@ -717,6 +717,17 @@ export const fullViewTutorial: TutorialDefinition = {
             { helpIcons: [IconType.EDIT] }
           ),
           s(
+            "editor-notation",
+            "[data-tutorial-id='full-editor-notation']",
+            tx(
+              "Akkordjelölés",
+              "A ceruza sarkában álló betű mutatja, milyen jelöléssel írod az akkordokat: H a német (C D E F G A H), B a szabványos (C D E F G A B) jelölés. A jelölést a Beállítások Általános lapján választhatod ki, a betűre kattintva ez a beállítás nyílik meg. Sárga betű jelzi, ha a dalt nem lehetett a választott jelölésre átalakítani, és a szerkesztő a dal saját jelölésével dolgozik.",
+              "Chord notation",
+              "The letter on the pencil's corner shows the notation you write chords in: H is German (C D E F G A H), B is standard (C D E F G A B). Choose the notation on the General page of Settings; clicking the letter opens that setting. A yellow letter means the song could not be converted to the chosen notation, so the editor uses the song's own notation."
+            ),
+            { helpIcons: [{ label: "H" }, { label: "B" }] }
+          ),
+          s(
             "editor-wysiwyg",
             "[data-tutorial-id='full-editor-tab-wysiwyg']",
             tx(

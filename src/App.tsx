@@ -524,6 +524,7 @@ const AppContent: React.FC = () => {
   const [showSettings, setShowSettings] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<string | null>(null);
   const [settingsInitialLeaderId, setSettingsInitialLeaderId] = useState<string | null>(null);
+  const [settingsInitialField, setSettingsInitialField] = useState<string | null>(null);
   const [showImportWizard, setShowImportWizard] = useState(false);
   const [importWizardInitialFiles, setImportWizardInitialFiles] = useState<File[] | null>(null);
   const [showDBSync, setShowDBSync] = useState(false);
@@ -609,12 +610,21 @@ const AppContent: React.FC = () => {
   const openSettings = useCallback((initialTab?: string | null) => {
     setSettingsInitialTab(initialTab ?? null);
     setSettingsInitialLeaderId(null);
+    setSettingsInitialField(null);
+    setShowSettings(true);
+  }, []);
+
+  const openChordSystemSettings = useCallback(() => {
+    setSettingsInitialTab("general");
+    setSettingsInitialLeaderId(null);
+    setSettingsInitialField("editorChordSystem");
     setShowSettings(true);
   }, []);
 
   const openLeaderSettings = useCallback((leaderId: string | null) => {
     setSettingsInitialTab("leaders");
     setSettingsInitialLeaderId(leaderId);
+    setSettingsInitialField(null);
     setShowSettings(true);
   }, []);
 
@@ -624,6 +634,7 @@ const AppContent: React.FC = () => {
     setShowSettings(false);
     setSettingsInitialTab(null);
     setSettingsInitialLeaderId(null);
+    setSettingsInitialField(null);
   }, []);
 
   useEffect(() => {
@@ -3426,6 +3437,7 @@ const AppContent: React.FC = () => {
                         editMode={isEditing && !!editedSong}
                         activeTab={editorTab}
                         onActiveTabChange={setEditorTab}
+                        onOpenChordSystemSettings={openChordSystemSettings}
                         onTextChange={handleTextChange}
                         onNotationErrorChange={setInvalidChordDraft}
                         onSongLanguageChange={handleSongLanguageChange}
@@ -3590,7 +3602,12 @@ const AppContent: React.FC = () => {
                 </div>
               }
             >
-              <SettingsForm onClose={closeSettings} initialTab={settingsInitialTab || undefined} initialLeaderId={settingsInitialLeaderId} />
+              <SettingsForm
+                onClose={closeSettings}
+                initialTab={settingsInitialTab || undefined}
+                initialLeaderId={settingsInitialLeaderId}
+                initialField={settingsInitialField || undefined}
+              />
             </Suspense>
           )}
           {showSessionsForm && (

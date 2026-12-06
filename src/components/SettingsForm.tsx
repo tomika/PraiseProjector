@@ -39,6 +39,8 @@ interface SettingsFormProps {
   onClose: () => void;
   initialTab?: string;
   initialLeaderId?: string | null;
+  /** Id of a settings control to reveal and highlight on open, like a settings search hit. */
+  initialField?: string;
   onOpenLogs?: () => void;
 }
 
@@ -178,7 +180,7 @@ function readNavCollapsed() {
   }
 }
 
-const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initialLeaderId, onOpenLogs }) => {
+const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initialLeaderId, initialField, onOpenLogs }) => {
   useUnsavedChanges(true);
   const { settings, initialSettings, updateSetting, saveSettings, revertSettings, resetSettingsToDefaults } = useSettings();
   const { leaders, setLeaders, saveLeaders, revertLeaders } = useDatabase();
@@ -260,6 +262,22 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
     setActiveTab(normalizeSettingsTab(initialTab, hasWebServerRuntime));
     setSearchResult(null);
   }, [initialTab, hasWebServerRuntime]);
+
+  useEffect(() => {
+    if (!initialField || !settingsLoaded) return;
+    const control = dialogRef.current?.querySelector<HTMLElement>(`#${CSS.escape(initialField)}`);
+    const pane = control?.closest<HTMLElement>("[data-settings-tab]");
+    const tab = pane?.dataset.settingsTab;
+    if (!control || !tab) return;
+    setActiveTab(tab);
+    setSearchResult({
+      tab,
+      category: pane.dataset.settingsCategory ?? "",
+      label: "",
+      target: control.closest<HTMLElement>(".form-group") ?? control,
+    });
+    control.focus({ preventScroll: true });
+  }, [initialField, settingsLoaded]);
 
   useEffect(() => {
     if (initialLeaderId !== undefined) {

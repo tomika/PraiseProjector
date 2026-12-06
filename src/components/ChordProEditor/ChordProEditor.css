@@ -123,6 +123,44 @@
   margin: 0 auto;
 }
 
+/* Notation badge on the edit button's top-right corner. Absolute, so the
+   edit button and the tabs stay aligned with the main toolbar buttons. */
+.editor-tabs-header {
+  position: relative;
+}
+
+.editor-notation-badge {
+  position: absolute;
+  top: 0.125rem;
+  left: calc(var(--spacing-xs) + 3rem - 0.125rem);
+  transform: translateX(-100%);
+  z-index: 1;
+  min-width: 0.85rem;
+  padding: 0 0.15rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background-color: var(--bs-secondary-bg, #e9ecef);
+  color: var(--bs-secondary-color, #6c757d);
+  font-size: 0.6rem;
+  font-weight: 600;
+  line-height: 0.85rem;
+  text-align: center;
+  cursor: default;
+}
+
+button.editor-notation-badge {
+  cursor: pointer;
+}
+
+button.editor-notation-badge:hover {
+  color: var(--bs-body-color, #212529);
+}
+
+.editor-notation-badge-fallback {
+  background-color: var(--bs-warning, #ffc107);
+  color: #212529;
+}
+
 .edit-toggle-button.btn-active {
   background-color: #ffffff;
   color: inherit;

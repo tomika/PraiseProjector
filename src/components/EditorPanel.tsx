@@ -32,6 +32,7 @@ interface EditorPanelProps {
   editMode?: boolean;
   activeTab?: EditorPanelTab;
   onActiveTabChange?: (tab: EditorPanelTab) => void;
+  onOpenChordSystemSettings?: () => void;
 }
 
 interface EditorPanelState {
@@ -149,6 +150,7 @@ class EditorPanel extends React.Component<EditorPanelProps, EditorPanelState> {
           editMode={editMode}
           activeTab={activeTab}
           onActiveTabChange={onActiveTabChange}
+          onOpenChordSystemSettings={this.props.onOpenChordSystemSettings}
           pageTurnMode={settings?.fullViewChordProPageTurnMode ?? "auto"}
         />
       </div>

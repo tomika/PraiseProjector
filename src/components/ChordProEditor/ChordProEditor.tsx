@@ -112,6 +112,8 @@ interface ChordProEditorProps {
   onNotationErrorChange?: (invalid: boolean) => void;
   onChordNotationPasteError?: (issue: ChordNotationIssue) => void;
   editorChordSystem?: ChordSystemCode;
+  /** Opens the setting that chooses editorChordSystem (from the notation badge). */
+  onOpenChordSystemSettings?: () => void;
   onSongLanguageChange?: (language: string) => void;
   frequentSongLanguages?: readonly string[] | null;
   hasUnsavedChanges?: boolean;
@@ -1621,6 +1623,26 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     );
   };
 
+  /** Corner badge on the edit button: the notation the editor works in. Absolutely positioned, so the tabs keep their place. */
+  private renderNotationBadge(t: (key: StringKey) => string) {
+    const german = this.workingSystem === "G";
+    const fallback = this.workingSystem !== this.props.editorChordSystem;
+    const label = t(german ? "ChordNotationGermanLabel" : "ChordNotationStandardLabel");
+    const open = this.props.onOpenChordSystemSettings;
+    const title = open ? [label, t("ChordNotationBadgeOpenSettings")].join("\n") : label;
+    const className = `editor-notation-badge${fallback ? " editor-notation-badge-fallback" : ""}`;
+    const text = german ? "H" : "B";
+    return open ? (
+      <button type="button" className={className} title={title} aria-label={title} data-tutorial-id="full-editor-notation" onClick={open}>
+        {text}
+      </button>
+    ) : (
+      <span className={className} title={title} aria-label={title} role="img" data-tutorial-id="full-editor-notation">
+        {text}
+      </span>
+    );
+  }
+
   render() {
     const { activeTab, notationIssue, notationFallback } = this.state;
     const { song, compareBase, previewOnly } = this.props;
@@ -1646,11 +1668,9 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
             >
               <Icon type={IconType.EDIT} />
             </button>
+            {song && this.props.editorChordSystem && this.renderNotationBadge(t)}
             <EditorTabs activeTab={activeTab} onTabChange={this.handleTabChange} t={t} />
           </div>
-        )}
-        {song && this.props.editorChordSystem && !hideTabs && (
-          <div className="small px-2 text-muted">{t(this.workingSystem === "G" ? "ChordNotationGermanLabel" : "ChordNotationStandardLabel")}</div>
         )}
         {notice && (
           <div className="alert alert-warning py-1 mb-0" role={notationIssue ? "alert" : "status"}>
