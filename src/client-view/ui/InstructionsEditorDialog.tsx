@@ -12,14 +12,16 @@ import type { SongData } from "../../../common/pp-types";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { InstructionsEditor } from "../../shared/InstructionsEditor";
 import { icon } from "./assets";
+import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 
 export function InstructionsEditorDialog() {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const state = useClientViewState();
 
   const [songData, setSongData] = useState<SongData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<StringKey | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -46,7 +48,7 @@ export function InstructionsEditorDialog() {
     const songId = state.display.songId;
     if (!songId) {
       setLoading(false);
-      setError("No song selected.");
+      setError("NoSongSelected");
       return;
     }
     setLoading(true);
@@ -58,7 +60,7 @@ export function InstructionsEditorDialog() {
         if (active) setSongData(data);
       })
       .catch(() => {
-        if (active) setError("Could not load song data for the instructions editor.");
+        if (active) setError("CvInstructionsLoadError");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -74,25 +76,38 @@ export function InstructionsEditorDialog() {
       songData={songData}
       initialInstructions={state.instructionsEditorText}
       loading={loading}
-      error={error}
-      loadingText="Loading instructions editor…"
+      error={error && t(error)}
+      loadingText={t("CvInstructionsLoading")}
       isDark={state.isDark}
-      title="Instructions"
-      closeLabel="Close"
+      localeHandler={(s) => t(s.replace(/ /g, "") as StringKey)}
+      title={t("InstructionsEditorTitle")}
+      closeLabel={t("Close")}
       collapse={{
         showText: false,
-        left: { short: "Source", showLabel: "Show source panel", hideLabel: "Hide source panel" },
-        middle: { short: "Editor", showLabel: "Show editor panel", hideLabel: "Hide editor panel" },
-        right: { short: "Preview", showLabel: "Show preview panel", hideLabel: "Hide preview panel" },
+        left: {
+          short: t("InstructionsEditorLeftPanelShort"),
+          showLabel: t("InstructionsEditorShowLeftPanel"),
+          hideLabel: t("InstructionsEditorCollapseLeftPanel"),
+        },
+        middle: {
+          short: t("InstructionsEditorMiddlePanelShort"),
+          showLabel: t("InstructionsEditorShowMiddlePanel"),
+          hideLabel: t("InstructionsEditorCollapseMiddlePanel"),
+        },
+        right: {
+          short: t("InstructionsEditorRightPanelShort"),
+          showLabel: t("InstructionsEditorShowRightPanel"),
+          hideLabel: t("InstructionsEditorCollapseRightPanel"),
+        },
       }}
       action={{
         style: "icon",
         clearIcon: icon("reset.svg"),
         resetIcon: icon("revert.svg"),
         saveIcon: icon("ok.svg"),
-        clearTitle: "Clear instructions",
-        resetTitle: "Revert instructions",
-        saveTitle: "Save instructions",
+        clearTitle: t("CvClearInstructions"),
+        resetTitle: t("CvRevertInstructions"),
+        saveTitle: t("CvSaveInstructions"),
       }}
       onSave={(instructions) => store.saveInstructions(instructions)}
       onClose={() => store.closeInstructionsEditor()}

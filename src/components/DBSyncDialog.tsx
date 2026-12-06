@@ -1314,7 +1314,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
                           e.stopPropagation();
                           handleItemDoubleClick(item);
                         }}
-                        title="Resolve"
+                        title={t("SyncResolve")}
                       >
                         ⋯
                       </button>
@@ -1553,7 +1553,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
               <div className="modal-content">
                 <div className="modal-header">
                   <h5 className="modal-title">{t("LocallyUpdatedItems") || "Locally Updated Items"}</h5>
-                  <button type="button" className="btn-close" aria-label="Close" onClick={handleCancelUpdatedSongsDialog}></button>
+                  <button type="button" className="btn-close" aria-label={t("Close")} onClick={handleCancelUpdatedSongsDialog}></button>
                 </div>
                 <div className="modal-body">
                   <p>{t("DecideUpdatedItemsMessage") || "You have locally modified items. Please decide what to do with each:"}</p>
@@ -1574,7 +1574,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
                               <div className="updated-song-actions">
                                 <select
                                   className="form-select form-select-sm updated-song-select"
-                                  aria-label="Song action"
+                                  aria-label={t("SyncSongAction")}
                                   value={decision}
                                   onChange={(e) => handleUpdatedSongDecision(song.Id, e.target.value as "upload" | "revert" | "skip")}
                                 >
@@ -1613,7 +1613,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
                               <div className="updated-song-actions">
                                 <select
                                   className="form-select form-select-sm updated-song-select"
-                                  aria-label="Profile action"
+                                  aria-label={t("SyncProfileAction")}
                                   value={decision}
                                   onChange={(e) => handleUpdatedLeaderDecision(leader.id, e.target.value as "upload" | "revert" | "skip")}
                                 >

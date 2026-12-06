@@ -68,7 +68,7 @@ const UserPanel: React.FC<UserPanelProps> = ({
   const { hasUpdate } = useUpdate();
   const { showMessage, showConfirmAsync } = useMessageBox();
   const { t } = useLocalization();
-  const { tt } = useTooltips();
+  const { tt, tl } = useTooltips();
   const [showAuthDialog, setShowAuthDialog] = useState(false);
   const [authDialogInitialUsername, setAuthDialogInitialUsername] = useState("");
   const [showSyncMenu, setShowSyncMenu] = useState(false);
@@ -410,7 +410,7 @@ const UserPanel: React.FC<UserPanelProps> = ({
   return (
     <div data-tutorial-id="full-profile-database">
       <div className="form-group d-flex align-items-center mb-1">
-        <button className="btn btn-light mr-1 sidebar-icon-btn" aria-label="User" onClick={handleUserButtonClick}>
+        <button className="btn btn-light mr-1 sidebar-icon-btn" aria-label={t("UserMenu")} onClick={handleUserButtonClick}>
           <Icon type={IconType.USER} />
         </button>
         <div className="user-login-input-wrapper mr-1">
@@ -419,7 +419,7 @@ const UserPanel: React.FC<UserPanelProps> = ({
             readOnly
             className="form-control user-login-input user-login-input-clickable"
             value={userDisplayName ?? ""}
-            aria-label="User Name"
+            aria-label={t("Username")}
             onClick={handleUserButtonClick}
           />
         </div>
@@ -427,7 +427,7 @@ const UserPanel: React.FC<UserPanelProps> = ({
           <div className="btn-group position-relative user-sync-group" ref={syncMenuRef}>
             <button
               className="btn btn-light user-sync-main-btn"
-              aria-label="Sync"
+              aria-label={tl("toolbar_sync")}
               title={tt("toolbar_sync")}
               onClick={() => onSyncClick?.()}
               onContextMenu={(event) => {
@@ -449,7 +449,7 @@ const UserPanel: React.FC<UserPanelProps> = ({
             </button>
             <button
               className="btn btn-light dropdown-toggle-split sync-menu-toggle"
-              aria-label="Sync Menu"
+              aria-label={t("SyncMenu")}
               title={t("SyncMenu")}
               onClick={() => setShowSyncMenu(!showSyncMenu)}
             >
@@ -541,7 +541,8 @@ const UserPanel: React.FC<UserPanelProps> = ({
         {onSettingsClick && (
           <button
             className="btn btn-light user-sync-main-btn user-sync-height-btn ml-1 position-relative"
-            aria-label="Settings"
+            data-tutorial-id="full-user-settings"
+            aria-label={tl("toolbar_settings")}
             title={tt("toolbar_settings")}
             onClick={onSettingsClick}
           >
@@ -554,9 +555,9 @@ const UserPanel: React.FC<UserPanelProps> = ({
         <button
           className={`btn btn-light mr-1 sidebar-icon-btn${following ? " full-view-leader-mode-btn" : ""}${leaderControl.leaderModeActive ? " btn-active" : ""}`}
           data-tutorial-id="full-leader-settings"
-          aria-label={following ? "Leader mode" : "Leader"}
+          aria-label={t(following ? "LeaderMode" : "Leader")}
           aria-pressed={following ? leaderControl.leaderModeActive : undefined}
-          title={following ? (leaderControl.leaderModeActive ? "Leader mode on — tap to follow" : "Leader mode off — tap to lead") : undefined}
+          title={following ? t(leaderControl.leaderModeActive ? "LeaderModeOnHint" : "LeaderModeOffHint") : undefined}
           disabled={leaderControl.leaderButtonDisabled}
           onClick={handleLeaderSettingsClick}
         >
@@ -565,7 +566,7 @@ const UserPanel: React.FC<UserPanelProps> = ({
         <div className="flex-grow-1 user-leader-select-wrapper">
           <select
             className="form-control"
-            aria-label="Leader Selection"
+            aria-label={t("LeaderSelection")}
             value={selectedLeader?.id || ""}
             onChange={handleLeaderChange}
             disabled={leaderControl.leaderSelectDisabled || allLeaders.length === 0}
@@ -584,7 +585,7 @@ const UserPanel: React.FC<UserPanelProps> = ({
           <button
             type="button"
             className="btn btn-light user-sync-main-btn user-sync-height-btn user-session-btn ml-1"
-            aria-label="Session Management"
+            aria-label={tl("toolbar_sessions_form")}
             title={tt("toolbar_sessions_form")}
             onClick={onOpenSessions}
           >

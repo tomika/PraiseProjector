@@ -14,11 +14,13 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { icon, makeEmbeddedSvgTransparent } from "./assets";
+import { useLocalization } from "../../localization/LocalizationContext";
 
 type AuthResultAnim = "access-granted" | "access-denied";
 
 export function LoginDialog() {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const state = useClientViewState();
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
@@ -66,7 +68,7 @@ export function LoginDialog() {
       setPassword("");
       showAuthResult("access-granted", 1000, () => store.closeLoginDialog());
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Sign in failed";
+      const message = err instanceof Error ? err.message : t("CvSignInFailed");
       setError(message);
       setPassword("");
       showAuthResult("access-denied", 1500);
@@ -79,7 +81,7 @@ export function LoginDialog() {
     <div className="cv-modal-backdrop" onClick={() => store.closeLoginDialog()}>
       <form className="cv-dialog cv-login-dialog" onClick={(e) => e.stopPropagation()} onSubmit={(e) => void submit(e)}>
         <div className="cv-login-row">
-          <label className="cv-login-icon" htmlFor="cv-login-user" title="Username">
+          <label className="cv-login-icon" htmlFor="cv-login-user" title={t("Username")}>
             <img className="btnImg" src={icon("user.svg")} alt="" />
           </label>
           <input
@@ -87,25 +89,25 @@ export function LoginDialog() {
             ref={userRef}
             type="text"
             autoComplete="username"
-            aria-label="Username"
+            aria-label={t("Username")}
             value={user}
             onChange={(e) => setUser(e.target.value)}
           />
         </div>
 
         <div className="cv-login-row">
-          <label className="cv-login-icon" htmlFor="cv-login-password" title="Password">
+          <label className="cv-login-icon" htmlFor="cv-login-password" title={t("Password")}>
             <img className="btnImg" src={icon("keys.svg")} alt="" />
           </label>
           <input
             id="cv-login-password"
             type="password"
             autoComplete="current-password"
-            aria-label="Password"
+            aria-label={t("Password")}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <label className={`cv-login-icon cv-store-session${keep ? " cv-store-session-on" : ""}`} title="Keep me signed in">
+          <label className={`cv-login-icon cv-store-session${keep ? " cv-store-session-on" : ""}`} title={t("CvKeepSignedIn")}>
             <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
             <img className="btnImg" src={icon("save.svg")} alt="" />
           </label>
@@ -115,7 +117,7 @@ export function LoginDialog() {
           <div
             className="cv-auth-result-overlay"
             role="status"
-            aria-label={error ?? (authResultAnim === "access-granted" ? "Sign in accepted" : "Sign in failed")}
+            aria-label={error ?? t(authResultAnim === "access-granted" ? "CvSignInAccepted" : "CvSignInFailed")}
           >
             {/* Rounded dark-gray box behind the animation (legacy reused the
                 #confirm-dialog panel, #3333 + rounded + shadow, over the form). */}
@@ -140,8 +142,8 @@ export function LoginDialog() {
           <button
             type="submit"
             className="cv-confirm-btn cv-login-ok"
-            title="Sign in"
-            aria-label="Sign in"
+            title={t("CvSignIn")}
+            aria-label={t("CvSignIn")}
             disabled={pending || !!authResultAnim || !user.trim() || !password}
           >
             <img className="btnImg" src={icon("ok.svg")} alt="" />
@@ -149,8 +151,8 @@ export function LoginDialog() {
           <button
             type="button"
             className="cv-confirm-btn cv-login-cancel"
-            title="Cancel"
-            aria-label="Cancel"
+            title={t("Cancel")}
+            aria-label={t("Cancel")}
             onClick={() => store.closeLoginDialog()}
           >
             <img className="btnImg" src={icon("cancel.svg")} alt="" />

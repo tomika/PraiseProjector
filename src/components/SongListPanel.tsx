@@ -484,7 +484,13 @@ const DraggableSongItem: React.FC<{
             onHeartClick();
           }}
           onDoubleClick={(e) => e.stopPropagation()}
-          title={preferenceType === "Preferred" ? "Preferred" : preferenceType === "Ignore" ? "Ignored" : "Not preferred"}
+          title={tt(
+            preferenceType === "Preferred"
+              ? "song_preference_preferred"
+              : preferenceType === "Ignore"
+                ? "song_preference_ignored"
+                : "song_preference_neutral"
+          )}
         >
           <Icon
             type={
@@ -638,6 +644,7 @@ interface SongListPanelProps {
   isGuest?: boolean;
   selectedLeader?: Leader | null;
   tt?: (key: TooltipKey) => string | undefined;
+  tl?: (key: TooltipKey) => string;
   t?: (key: StringKey) => string;
   showConfirm?: (title: string, message: string, onConfirm: () => void, onCancel?: () => void, options?: ConfirmOptions) => void;
   // Controlled filter props for state persistence
@@ -2301,7 +2308,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
               <button
                 className={`btn btn-outline-secondary preferred-filter-btn${preferenceFilter === "preferred-only" ? " preferred-filter-active" : preferenceFilter === "show-ignored" ? " preferred-filter-show-ignored" : ""}`}
                 type="button"
-                aria-label="Cycle preference filter"
+                aria-label={this.props.t?.("SongListPreferenceModeMenu")}
                 title={
                   preferenceFilter === "preferred-only"
                     ? this.props.tt?.("song_filter_show_preferred_only") || "Showing preferred only"
@@ -2337,7 +2344,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
                 <button
                   className={`btn btn-outline-secondary song-search-toggle-btn ${this.props.settings.useTextSimilarities ? "active" : ""}`}
                   type="button"
-                  aria-label="Toggle fuzzy search"
+                  aria-label={this.props.t?.("EnableSimilarTextSearch")}
                   title={this.props.t?.("EnableSimilarTextSearch") || "Enable similar text search"}
                   onClick={this.toggleTraditionalSimilarity}
                   disabled={!settingsUpdaterAvailable}
@@ -2347,7 +2354,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
                 <button
                   className={`btn btn-outline-secondary song-search-toggle-btn ${this.props.settings.traditionalSearchCaseSensitive ? "active" : ""}`}
                   type="button"
-                  aria-label="Toggle case sensitive"
+                  aria-label={this.props.t?.("CaseSensitiveSearch")}
                   title={this.props.t?.("CaseSensitiveSearch") || "Case sensitive search"}
                   onClick={this.toggleTraditionalCaseSensitive}
                   disabled={!settingsUpdaterAvailable}
@@ -2357,7 +2364,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
                 <button
                   className={`btn btn-outline-secondary song-search-toggle-btn ${this.props.settings.traditionalSearchWholeWords ? "active" : ""}`}
                   type="button"
-                  aria-label="Toggle whole words"
+                  aria-label={this.props.t?.("MatchWholeWordsOnly")}
                   title={this.props.t?.("MatchWholeWordsOnly") || "Match whole words only"}
                   onClick={this.toggleTraditionalWholeWords}
                   disabled={!settingsUpdaterAvailable}
@@ -2369,7 +2376,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
             <button
               className="btn btn-outline-secondary song-filter-clear-btn"
               type="button"
-              aria-label="Clear Filter"
+              aria-label={this.props.tl?.("song_filter_clear")}
               title={this.props.tt?.("song_filter_clear")}
               onClick={() => {
                 const oldFilter = this.state.filter.toLowerCase();
@@ -2433,9 +2440,9 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
 
 const SongListPanelWithSettings = React.forwardRef<
   SongListPanelMethods,
-  Omit<SongListPanelProps, "tt" | "t" | "settings" | "updateSettingWithAutoSave" | "authToken" | "isGuest" | "selectedLeader" | "showConfirm">
+  Omit<SongListPanelProps, "tt" | "tl" | "t" | "settings" | "updateSettingWithAutoSave" | "authToken" | "isGuest" | "selectedLeader" | "showConfirm">
 >((props, ref) => {
-  const { tt } = useTooltips();
+  const { tt, tl } = useTooltips();
   const { t } = useLocalization();
   const { settings, updateSettingWithAutoSave } = useSettings();
   const { token, isGuest } = useAuth();
@@ -2461,6 +2468,7 @@ const SongListPanelWithSettings = React.forwardRef<
       ref={innerRef}
       {...props}
       tt={tt}
+      tl={tl}
       t={t}
       settings={settings}
       updateSettingWithAutoSave={updateSettingWithAutoSave}

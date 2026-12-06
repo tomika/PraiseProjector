@@ -16,9 +16,11 @@ import { useRef } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { PullRefreshSpinner } from "../../shared/PullRefreshSpinner";
 import { usePullToRefresh } from "../../shared/usePullToRefresh";
+import { useLocalization } from "../../localization/LocalizationContext";
 
 export function LeaderPlaylistPicker() {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const state = useClientViewState();
   const listRef = useRef<HTMLTableElement>(null);
 
@@ -50,11 +52,9 @@ export function LeaderPlaylistPicker() {
       {rows.length === 0 ? (
         <div className="cv-playlist-empty">
           <p className="cv-playlist-empty-title">
-            {state.leaderProfilesLoading ? "Loading leader playlists…" : filtering ? "No matches in this leader's lists" : "No songs in this list"}
+            {t(state.leaderProfilesLoading ? "CvLoadingLeaderPlaylists" : filtering ? "CvNoLeaderListMatches" : "CvNoSongsInList")}
           </p>
-          {!state.leaderProfilesLoading && profiles.length === 0 && (
-            <p className="cv-playlist-empty-hint">No shared leader playlists are available.</p>
-          )}
+          {!state.leaderProfilesLoading && profiles.length === 0 && <p className="cv-playlist-empty-hint">{t("CvNoSharedLeaderPlaylists")}</p>}
         </div>
       ) : (
         <table className="cv-database" id="list" ref={listRef} cellSpacing={0} cellPadding={0}>
@@ -76,8 +76,8 @@ export function LeaderPlaylistPicker() {
                     <button
                       type="button"
                       className={`cv-add-btn${added ? " in" : ""}`}
-                      title={added ? "Remove from current playlist" : "Add to current playlist"}
-                      aria-label={added ? "Remove from current playlist" : "Add to current playlist"}
+                      title={t(added ? "CvRemoveFromPlaylist" : "CvAddToPlaylist")}
+                      aria-label={t(added ? "CvRemoveFromPlaylist" : "CvAddToPlaylist")}
                       onClick={(e) => {
                         e.stopPropagation();
                         void store.togglePlaylistEntry(entry);
@@ -96,8 +96,8 @@ export function LeaderPlaylistPicker() {
                     <button
                       type="button"
                       className="cv-play-btn"
-                      title="Project this song"
-                      aria-label="Project this song"
+                      title={t("CvProjectSong")}
+                      aria-label={t("CvProjectSong")}
                       onClick={(e) => {
                         e.stopPropagation();
                         void store.playSong(entry);

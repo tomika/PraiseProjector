@@ -23,9 +23,11 @@ import { useLeaderTreeView } from "../../hooks/useLeaderTreeView";
 import { buildLeaderGroupTree, leaderTreeOptionText, sharesOneGroupPath } from "../../shared/leaderGroupTree";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { icon } from "./assets";
+import { useLocalization } from "../../localization/LocalizationContext";
 
 export function LeaderPlaylistControls() {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const state = useClientViewState();
   const [treeView, setTreeView] = useLeaderTreeView();
 
@@ -73,24 +75,24 @@ export function LeaderPlaylistControls() {
       <div className="cv-leaderlists-fields">
         <select
           className="cv-leader-select"
-          aria-label="Leader"
-          title="Leader"
+          aria-label={t("Leader")}
+          title={t("Leader")}
           value={state.selectedLeaderId ?? ""}
           disabled={state.leaderProfilesLoading || profiles.length === 0}
           onChange={(e) => store.selectLeader(e.target.value)}
         >
-          {profiles.length === 0 && <option value="">{state.leaderProfilesLoading ? "Loading…" : "No leaders"}</option>}
-          {groups.own.length > 0 && <optgroup label="My leaders">{leaderOptions(groups.own)}</optgroup>}
-          {groups.group.length > 0 && <optgroup label="My group">{listedLeaderOptions(groups.group, true)}</optgroup>}
-          {groups.public.length > 0 && <optgroup label="Public">{listedLeaderOptions(groups.public)}</optgroup>}
+          {profiles.length === 0 && <option value="">{t(state.leaderProfilesLoading ? "CvLoading" : "CvNoLeaders")}</option>}
+          {groups.own.length > 0 && <optgroup label={t("CvMyLeaders")}>{leaderOptions(groups.own)}</optgroup>}
+          {groups.group.length > 0 && <optgroup label={t("CvMyGroup")}>{listedLeaderOptions(groups.group, true)}</optgroup>}
+          {groups.public.length > 0 && <optgroup label={t("CvPublic")}>{listedLeaderOptions(groups.public)}</optgroup>}
         </select>
 
         {hasListedLeaders && (
           <button
             type="button"
             className={`cv-leader-tree-btn${treeView ? " cv-leader-tree-on" : ""}`}
-            title="Group tree view"
-            aria-label="Group tree view"
+            title={t("CvGroupTreeView")}
+            aria-label={t("CvGroupTreeView")}
             aria-pressed={treeView}
             onClick={() => setTreeView(!treeView)}
           >
@@ -101,8 +103,8 @@ export function LeaderPlaylistControls() {
         {!filtering && (
           <select
             className="cv-date-select"
-            aria-label="Playlist date"
-            title="Playlist date"
+            aria-label={t("CvPlaylistDate")}
+            title={t("CvPlaylistDate")}
             value={state.selectedPlaylistLabel ?? ""}
             disabled={state.leaderProfilesLoading || dates.length === 0}
             onChange={(e) => store.selectLeaderDate(e.target.value)}
@@ -110,8 +112,8 @@ export function LeaderPlaylistControls() {
             {dates.length === 0 && <option value="">—</option>}
             {dates.some((d) => d.favorite) ? (
               <>
-                <optgroup label="Dates">{playlistOptions(dates.filter((d) => !d.favorite))}</optgroup>
-                <optgroup label="★ Favorites">{playlistOptions(dates.filter((d) => d.favorite))}</optgroup>
+                <optgroup label={t("CvDates")}>{playlistOptions(dates.filter((d) => !d.favorite))}</optgroup>
+                <optgroup label={t("CvFavorites")}>{playlistOptions(dates.filter((d) => d.favorite))}</optgroup>
               </>
             ) : (
               playlistOptions(dates)
@@ -122,9 +124,9 @@ export function LeaderPlaylistControls() {
         <input
           className="cv-leader-filter"
           type="text"
-          aria-label="Search this leader's lists"
-          title="Search this leader's lists"
-          placeholder="Search lists"
+          aria-label={t("CvSearchLeaderLists")}
+          title={t("CvSearchLeaderLists")}
+          placeholder={t("CvSearchLists")}
           value={state.leaderFilterText}
           disabled={state.leaderProfilesLoading || profiles.length === 0}
           onChange={(e) => store.setLeaderFilterText(e.target.value)}
@@ -141,8 +143,8 @@ export function LeaderPlaylistControls() {
       <button
         type="button"
         className="cv-leader-replace-btn"
-        title="Replace current playlist with this list"
-        aria-label="Replace current playlist with this list"
+        title={t("CvReplacePlaylist")}
+        aria-label={t("CvReplacePlaylist")}
         disabled={entries.length === 0}
         onClick={() => void store.replaceWithLeaderPlaylist()}
       >

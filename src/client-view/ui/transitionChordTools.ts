@@ -15,6 +15,7 @@ import { defaultDisplayProperties } from "../../../chordpro/chordpro_styles";
 import type { ChordDetails, NoteSystemCode } from "../../../chordpro/note_system";
 import { localizeTransitionChord } from "../../../chordpro/transition-instruction";
 import type { NoteHitBox } from "../../../chordpro/ui_base";
+import { localizeChordSelectorLabels } from "../../shared/chordSelectorLabels";
 
 const PREFIX = "cv-transition-chordsel";
 const IDS = {
@@ -38,16 +39,16 @@ const IDS = {
 // every cell 25% wide, which would let the notation's wide SVG squeeze the
 // diagram cells to nothing.
 const MARKUP = `
-  <button type="button" id="${IDS.closeSelector}" class="cv-transition-chordsel-close" aria-label="Close">&times;</button>
+  <button type="button" id="${IDS.closeSelector}" class="cv-transition-chordsel-close" data-pp-label-aria="Close">&times;</button>
   <table style="width: 100%">
     <tr>
-      <td>Base&nbsp;note</td><td><select id="${IDS.baseNoteSelector}"></select></td>
-      <td>&nbsp;&nbsp;Bass&nbsp;note</td><td><select id="${IDS.bassNoteSelector}"></select></td>
+      <td data-pp-label="ChordSelectorBaseNote">Base&nbsp;note</td><td><select id="${IDS.baseNoteSelector}"></select></td>
+      <td data-pp-label="ChordSelectorBassNote" style="padding-left: 0.5em">Bass&nbsp;note</td><td><select id="${IDS.bassNoteSelector}"></select></td>
     </tr>
-    <tr><td>Chord</td><td colspan="3"><div><label id="${IDS.customSpan}" for="${IDS.modifierSelector}"></label><select id="${IDS.modifierSelector}"></select></div></td></tr>
-    <tr><td>Symbol</td><td colspan="3"><input id="${IDS.subscript}" type="text" /></td></tr>
-    <tr><td>Steps</td><td colspan="3"><div><label for="${IDS.steps}">1-</label><input id="${IDS.steps}" type="text" /></div></td></tr>
-    <tr><td>Notes</td><td colspan="3"><div><label id="${IDS.baseNoteSpan}"></label><input id="${IDS.notes}" type="text" /></div></td></tr>
+    <tr><td data-pp-label="ChordSelectorChord">Chord</td><td colspan="3"><div><label id="${IDS.customSpan}" for="${IDS.modifierSelector}"></label><select id="${IDS.modifierSelector}"></select></div></td></tr>
+    <tr><td data-pp-label="ChordSelectorSymbol">Symbol</td><td colspan="3"><input id="${IDS.subscript}" type="text" /></td></tr>
+    <tr><td data-pp-label="ChordSelectorSteps">Steps</td><td colspan="3"><div><label for="${IDS.steps}">1-</label><input id="${IDS.steps}" type="text" /></div></td></tr>
+    <tr><td data-pp-label="ChordSelectorNotes">Notes</td><td colspan="3"><div><label id="${IDS.baseNoteSpan}"></label><input id="${IDS.notes}" type="text" /></div></td></tr>
   </table>
   <table style="width: 100%; table-layout: fixed;">
     <tr>
@@ -69,6 +70,7 @@ function selectorHost() {
     host.className = "chordSelector cv-transition-chordsel";
     host.style.display = "none";
     host.innerHTML = MARKUP;
+    localizeChordSelectorLabels(host);
   }
   return host;
 }

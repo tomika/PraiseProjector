@@ -1,6 +1,7 @@
 import React from "react";
 import { useSettings } from "../hooks/useSettings";
 import { getAssetPath } from "../utils/assetPath";
+import { translate, type StringKey } from "../localization/LocalizationContext";
 
 export enum IconType {
   // Toolbar icons
@@ -91,7 +92,8 @@ interface IconConfig {
   faIcon?: string;
   faContent?: React.ReactNode;
   imagePath?: string;
-  alt: string;
+  /** String key of the accessible name (`alt`, or `aria-label` of an SVG icon). */
+  alt: StringKey;
 }
 
 // Treble clef outline: the "clefs.G" glyph of abcjs (MIT, src/write/creation/glyphs.js),
@@ -112,33 +114,33 @@ const BoldTrebleClef: React.FC = () => (
 
 const iconMap: Record<IconType, IconConfig> = {
   // Toolbar
-  [IconType.SYNC]: { faIcon: "fa fa-cloud", imagePath: "assets/cloud.png", alt: "Sync" },
+  [IconType.SYNC]: { faIcon: "fa fa-cloud", imagePath: "assets/cloud.png", alt: "IconAltSync" },
   [IconType.LOAD]: {
     faIcon: "fa fa-folder-open",
     imagePath: "assets/load.png",
-    alt: "Load",
+    alt: "IconAltLoad",
   },
-  [IconType.SAVE]: { faIcon: "fa fa-save", imagePath: "assets/save.png", alt: "Save" },
-  [IconType.NEW]: { faIcon: "fa fa-plus", imagePath: "assets/add.png", alt: "New" },
-  [IconType.IMPORT]: { faIcon: "fa fa-download", imagePath: "assets/import.png", alt: "Import" },
-  [IconType.PRINT]: { faIcon: "fa fa-print", imagePath: "assets/print.png", alt: "Print" },
-  [IconType.VIEWER]: { faIcon: "fa fa-tablet", imagePath: "assets/tablet.png", alt: "Viewer" },
+  [IconType.SAVE]: { faIcon: "fa fa-save", imagePath: "assets/save.png", alt: "IconAltSave" },
+  [IconType.NEW]: { faIcon: "fa fa-plus", imagePath: "assets/add.png", alt: "IconAltNew" },
+  [IconType.IMPORT]: { faIcon: "fa fa-download", imagePath: "assets/import.png", alt: "IconAltImport" },
+  [IconType.PRINT]: { faIcon: "fa fa-print", imagePath: "assets/print.png", alt: "IconAltPrint" },
+  [IconType.VIEWER]: { faIcon: "fa fa-tablet", imagePath: "assets/tablet.png", alt: "IconAltViewer" },
   [IconType.SETTINGS]: {
     faIcon: "fa fa-cog",
     imagePath: "assets/settings.png",
-    alt: "Settings",
+    alt: "IconAltSettings",
   },
 
   // Playlist
   [IconType.MOVE_UP]: {
     faIcon: "fa fa-arrow-up",
     imagePath: "assets/arrow_up.png",
-    alt: "Up",
+    alt: "IconAltMoveUp",
   },
   [IconType.MOVE_DOWN]: {
     faIcon: "fa fa-arrow-down",
     imagePath: "assets/arrow_down.png",
-    alt: "Down",
+    alt: "IconAltMoveDown",
   },
   [IconType.TRANSPOSE_UP]: {
     faContent: (
@@ -150,7 +152,7 @@ const iconMap: Record<IconType, IconConfig> = {
       </svg>
     ),
     imagePath: "assets/shift_up.png",
-    alt: "T+",
+    alt: "IconAltTransposeUp",
   },
   [IconType.TRANSPOSE_DOWN]: {
     faContent: (
@@ -162,7 +164,7 @@ const iconMap: Record<IconType, IconConfig> = {
       </svg>
     ),
     imagePath: "assets/shift_down.png",
-    alt: "T-",
+    alt: "IconAltTransposeDown",
   },
   [IconType.CAPO_UP]: {
     faContent: (
@@ -177,7 +179,7 @@ const iconMap: Record<IconType, IconConfig> = {
       </svg>
     ),
     imagePath: "assets/capo_up.png",
-    alt: "C+",
+    alt: "IconAltCapoUp",
   },
   [IconType.CAPO_DOWN]: {
     faContent: (
@@ -192,77 +194,77 @@ const iconMap: Record<IconType, IconConfig> = {
       </svg>
     ),
     imagePath: "assets/capo_down.png",
-    alt: "C-",
+    alt: "IconAltCapoDown",
   },
   [IconType.REMOVE]: {
     faIcon: "fa fa-minus",
     imagePath: "assets/delete.png",
-    alt: "Remove",
+    alt: "IconAltRemove",
   },
-  [IconType.EDIT]: { faIcon: "fa fa-pencil", imagePath: "assets/modify.png", alt: "Edit" },
-  [IconType.ADD]: { faIcon: "fa fa-plus", imagePath: "assets/add.png", alt: "Add" },
+  [IconType.EDIT]: { faIcon: "fa fa-pencil", imagePath: "assets/modify.png", alt: "IconAltEdit" },
+  [IconType.ADD]: { faIcon: "fa fa-plus", imagePath: "assets/add.png", alt: "IconAltAdd" },
 
   // Preview panel
   [IconType.BOLD]: {
     faIcon: "fa fa-bold",
     imagePath: "assets/bold.png",
-    alt: "Bold",
+    alt: "IconAltBold",
   },
   [IconType.ITALIC]: {
     faIcon: "fa fa-italic",
     imagePath: "assets/italic.png",
-    alt: "Italic",
+    alt: "IconAltItalic",
   },
   [IconType.UNDERLINE]: {
     faIcon: "fa fa-underline",
     imagePath: "assets/underline.png",
-    alt: "Underline",
+    alt: "IconAltUnderline",
   },
   [IconType.ALIGN_LEFT]: {
     faIcon: "fa fa-align-left",
     imagePath: "assets/align_left.png",
-    alt: "Align Left",
+    alt: "IconAltAlignLeft",
   },
   [IconType.ALIGN_CENTER]: {
     faIcon: "fa fa-align-center",
     imagePath: "assets/align_center.png",
-    alt: "Align Center",
+    alt: "IconAltAlignCenter",
   },
   [IconType.ALIGN_RIGHT]: {
     faIcon: "fa fa-align-right",
     imagePath: "assets/align_right.png",
-    alt: "Align Right",
+    alt: "IconAltAlignRight",
   },
   [IconType.DISPLAY]: {
     faIcon: "fa fa-desktop",
     imagePath: "assets/projector-icon.png",
-    alt: "Display",
+    alt: "IconAltDisplay",
   },
   [IconType.BG_COLOR]: {
     faIcon: "fa fa-paint-brush",
     imagePath: "assets/bgcolor.png",
-    alt: "BG Color",
+    alt: "IconAltBgColor",
   },
   [IconType.TEXT]: {
     faIcon: "fa fa-font",
     imagePath: "assets/text.png",
-    alt: "Text",
+    alt: "IconAltText",
   },
-  [IconType.IMAGE]: { faIcon: "fa fa-image", imagePath: "assets/image.png", alt: "Image" },
+  [IconType.IMAGE]: { faIcon: "fa fa-image", imagePath: "assets/image.png", alt: "IconAltImage" },
   [IconType.MESSAGE]: {
     faIcon: "fa fa-comment",
     imagePath: "assets/message.png",
-    alt: "Message",
+    alt: "IconAltMessage",
   },
   [IconType.CONTENT_FORMAT]: {
     faIcon: "fa fa-align-left",
     imagePath: "assets/content_format.png",
-    alt: "Content Format",
+    alt: "IconAltContentFormat",
   },
   [IconType.INSTRUCTIONS]: {
     faIcon: "fa fa-info-circle",
     imagePath: "assets/instructions.png",
-    alt: "Instructions",
+    alt: "IconAltInstructions",
   },
   [IconType.REMOTE_CONTROL]: {
     faContent: (
@@ -287,25 +289,25 @@ const iconMap: Record<IconType, IconConfig> = {
       </svg>
     ),
     imagePath: "assets/remote-control.png",
-    alt: "Remote Control",
+    alt: "IconAltRemoteControl",
   },
   [IconType.FREEZE]: {
     faIcon: "fa fa-snowflake-o",
     imagePath: "assets/snowflake.png",
-    alt: "Freeze",
+    alt: "IconAltFreeze",
   },
 
   // Editor panel
-  [IconType.TITLE]: { faContent: "Title", imagePath: "assets/title.png", alt: "Title" },
+  [IconType.TITLE]: { faContent: "Title", imagePath: "assets/title.png", alt: "IconAltTitle" },
   [IconType.VERSE]: {
     faIcon: "fa fa-user",
     imagePath: "assets/conductor.png",
-    alt: "Verse",
+    alt: "IconAltVerse",
   },
   [IconType.CHORUS]: {
     faIcon: "fa fa-users",
     imagePath: "assets/chorus.png",
-    alt: "Chorus",
+    alt: "IconAltChorus",
   },
   [IconType.BRIDGE]: {
     faContent: (
@@ -327,7 +329,7 @@ const iconMap: Record<IconType, IconConfig> = {
       </svg>
     ),
     imagePath: "assets/bridge.png",
-    alt: "Bridge",
+    alt: "IconAltBridge",
   },
   [IconType.GRID]: {
     faContent: (
@@ -357,65 +359,65 @@ const iconMap: Record<IconType, IconConfig> = {
       </svg>
     ),
     imagePath: "assets/trumpet.png",
-    alt: "Grid",
+    alt: "IconAltGrid",
   },
   [IconType.COMMENT]: {
     faIcon: "fa fa-comment-o",
     imagePath: "assets/comment.png",
-    alt: "Comment",
+    alt: "IconAltComment",
   },
   [IconType.NOTATION]: {
     faIcon: "fa fa-music",
     imagePath: "assets/notation.png",
-    alt: "ABC notation",
+    alt: "IconAltNotation",
   },
-  [IconType.SHIFT_UP]: { faIcon: "fa fa-arrow-up", imagePath: "assets/shift_up.png", alt: "Up" },
+  [IconType.SHIFT_UP]: { faIcon: "fa fa-arrow-up", imagePath: "assets/shift_up.png", alt: "IconAltShiftUp" },
   [IconType.SHIFT_DOWN]: {
     faIcon: "fa fa-arrow-down",
     imagePath: "assets/shift_down.png",
-    alt: "Down",
+    alt: "IconAltShiftDown",
   },
 
   // Other
-  [IconType.USER]: { faIcon: "fa fa-user", imagePath: "assets/user.png", alt: "User" },
-  [IconType.LEADER]: { faIcon: "fa fa-user-circle", imagePath: "assets/leader.png", alt: "Leader" },
-  [IconType.CLEAR]: { faIcon: "fa fa-times", imagePath: "assets/clear.png", alt: "Clear" },
-  [IconType.SESSIONS]: { faIcon: "fa fa-wifi", imagePath: "assets/wifi.png", alt: "Sessions" },
+  [IconType.USER]: { faIcon: "fa fa-user", imagePath: "assets/user.png", alt: "IconAltUser" },
+  [IconType.LEADER]: { faIcon: "fa fa-user-circle", imagePath: "assets/leader.png", alt: "IconAltLeader" },
+  [IconType.CLEAR]: { faIcon: "fa fa-times", imagePath: "assets/clear.png", alt: "IconAltClear" },
+  [IconType.SESSIONS]: { faIcon: "fa fa-wifi", imagePath: "assets/wifi.png", alt: "IconAltSessions" },
 
   // Song tree
-  [IconType.FOLDER]: { faIcon: "fa fa-folder", imagePath: "assets/folder.png", alt: "Folder" },
-  [IconType.MUSIC]: { faIcon: "fa fa-music", imagePath: "assets/music.png", alt: "Music" },
+  [IconType.FOLDER]: { faIcon: "fa fa-folder", imagePath: "assets/folder.png", alt: "IconAltFolder" },
+  [IconType.MUSIC]: { faIcon: "fa fa-music", imagePath: "assets/music.png", alt: "IconAltMusic" },
   [IconType.TEXT_ONLY]: {
     faIcon: "fa fa-file-text-o",
-    alt: "Text Only",
+    alt: "IconAltTextOnly",
   },
   [IconType.ALERT]: {
     faIcon: "fa fa-exclamation-triangle",
     imagePath: "assets/alert.png",
-    alt: "Alert",
+    alt: "IconAltAlert",
   },
   [IconType.STARRED_MUSIC]: {
     faIcon: "fa fa-star",
     imagePath: "assets/starred_music.png",
-    alt: "Starred Music",
+    alt: "IconAltStarredMusic",
   },
   [IconType.STARRED_TEXT]: {
     faIcon: "fa fa-star",
     imagePath: "assets/starred_text.png",
-    alt: "Starred Text",
+    alt: "IconAltStarredText",
   },
   // No PNG variant: the SVG renders in both icon modes and follows the text colour.
   [IconType.SCORE]: {
     faContent: (
-      <svg className="pp-score-icon" viewBox="-11 -41.5 41 64" fill="currentColor" role="img" aria-label="Score">
+      <svg className="pp-score-icon" viewBox="-11 -41.5 41 64" fill="currentColor" role="img">
         <BoldTrebleClef />
       </svg>
     ),
-    alt: "Score",
+    alt: "IconAltScore",
   },
   [IconType.STARRED_SCORE]: {
     faContent: (
-      <svg className="pp-score-icon" viewBox="-36 -41.5 64 64" fill="currentColor" role="img" aria-label="Starred Score">
+      <svg className="pp-score-icon" viewBox="-36 -41.5 64 64" fill="currentColor" role="img">
         <BoldTrebleClef />
         <polygon
           points="-20.5 -40.5 -16.9 -30.5 -6.2 -30.1 -14.6 -23.6 -11.7 -13.4 -20.5 -19.3 -29.3 -13.4 -26.4 -23.6 -34.8 -30.1 -24.1 -30.5"
@@ -426,7 +428,7 @@ const iconMap: Record<IconType, IconConfig> = {
         />
       </svg>
     ),
-    alt: "Starred Score",
+    alt: "IconAltStarredScore",
   },
   [IconType.HEART_EMPTY]: {
     faIcon: "fa fa-heart-o",
@@ -438,7 +440,7 @@ const iconMap: Record<IconType, IconConfig> = {
         />
       </svg>
     ),
-    alt: "Not Preferred",
+    alt: "IconAltHeartEmpty",
   },
   [IconType.HEART_FILLED]: {
     faIcon: "fa fa-heart",
@@ -447,22 +449,22 @@ const iconMap: Record<IconType, IconConfig> = {
         <path d="M8 14s-5.5-3.5-6.5-7C.5 3.5 3 1 5.5 1.5 7 1.8 8 3 8 3s1-1.2 2.5-1.5C13 1 15.5 3.5 14.5 7 13.5 10.5 8 14 8 14z" />
       </svg>
     ),
-    alt: "Preferred",
+    alt: "IconAltHeartFilled",
   },
   [IconType.HEART_IGNORED]: {
     faIcon: "fa fa-times",
     faContent: "\u2716",
-    alt: "Ignored",
+    alt: "IconAltHeartIgnored",
   },
   [IconType.BIG_HEART_EMPTY]: {
     faIcon: "fa fa-heart-o",
     imagePath: "assets/heart_empty.png",
-    alt: "Not Preferred",
+    alt: "IconAltBigHeartEmpty",
   },
   [IconType.BIG_HEART_FILLED]: {
     faIcon: "fa fa-heart",
     imagePath: "assets/heart_filled.png",
-    alt: "Preferred",
+    alt: "IconAltBigHeartFilled",
   },
   [IconType.CLOUD_ACCESS_FAILED]: {
     faContent: (
@@ -471,7 +473,7 @@ const iconMap: Record<IconType, IconConfig> = {
         <path d="M 11.252 7.343 C 11.255 3.461 8.607 2.927 6.217 4.937 C 5.699 5.373 5.665 7.096 5.396 7.717 C 2.196 7.085 1.395 9.229 3.339 10.727 C 3.76 11.051 4.093 11.12 4.597 11.296 L 6.15 11.461 L 5.887 13.128 L 4.328 13.128 C 1.179 13.149 -1.004 9.56 0.551 6.823 C 1.249 5.597 2.974 5.145 4.149 5.552 C 3.902 1.443 11.353 -0.008 12.878 4.195 C 13.108 4.829 13.047 4.975 13.127 6.098 C 17.038 5.726 16.673 11.28 14.246 12.67 C 13.954 12.835 12.717 12.905 12.394 12.983 L 12.061 12.541 L 10.994 11.058 L 12.96 11.052 C 14.223 10.276 14.876 7.942 11.478 7.709 C 11.461 7.708 11.266 7.35 11.252 7.343 Z"></path>
       </svg>
     ),
-    alt: "Cloud Auth Failed",
+    alt: "IconAltCloudAccessFailed",
   },
   [IconType.SEARCH_FUZZY]: {
     faContent: (
@@ -487,7 +489,7 @@ const iconMap: Record<IconType, IconConfig> = {
         <path d="M5 20 C 5 12, 20 12, 20 20 C 20 28, 35 28, 35 20" />
       </svg>
     ),
-    alt: "Fuzzy Search",
+    alt: "IconAltSearchFuzzy",
   },
   [IconType.SEARCH_CASE]: {
     faContent: (
@@ -497,7 +499,7 @@ const iconMap: Record<IconType, IconConfig> = {
         </text>
       </svg>
     ),
-    alt: "Case Sensitive",
+    alt: "IconAltSearchCase",
   },
   [IconType.SEARCH_WHOLE_WORD]: {
     faContent: (
@@ -516,20 +518,20 @@ const iconMap: Record<IconType, IconConfig> = {
         <path d="M11 22 V28 H29 V22" strokeWidth="2.4" />
       </svg>
     ),
-    alt: "Whole Words",
+    alt: "IconAltSearchWholeWord",
   },
   [IconType.CHECKBOX_CHECKED]: {
     faIcon: "fa fa-check-square-o",
-    alt: "Checked",
+    alt: "IconAltCheckboxChecked",
   },
   [IconType.CHECKBOX_EMPTY]: {
     faIcon: "fa fa-square-o",
-    alt: "Unchecked",
+    alt: "IconAltCheckboxEmpty",
   },
   [IconType.EYE]: {
     faIcon: "fa fa-eye",
     imagePath: "assets/eye.png",
-    alt: "Show all including ignored",
+    alt: "IconAltEye",
   },
 };
 
@@ -550,6 +552,12 @@ export class IconService {
 
     if (useFontAwesome || !config.imagePath) {
       if (config.faContent) {
+        // The title icon is a word, not a glyph: show it in the UI language.
+        if (iconType === IconType.TITLE) return translate("Title");
+        // SVG icons get their accessible name in the UI language as well.
+        if (React.isValidElement<{ role?: string }>(config.faContent) && config.faContent.props.role === "img") {
+          return React.cloneElement(config.faContent as React.ReactElement<Record<string, unknown>>, { "aria-label": translate(config.alt) });
+        }
         return config.faContent;
       }
       if (config.faIcon) {
@@ -560,7 +568,7 @@ export class IconService {
 
     // Return PNG image with proper base path
     const className = iconType === IconType.TITLE ? "button-icon title-button-icon" : "button-icon";
-    return <img src={getAssetPath(config.imagePath)} alt={config.alt} className={className} />;
+    return <img src={getAssetPath(config.imagePath)} alt={translate(config.alt)} className={className} />;
   }
 }
 

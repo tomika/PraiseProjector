@@ -750,8 +750,8 @@ const LeaderDataMergeDialog: React.FC<LeaderDataMergeDialogProps> = ({
                     type="button"
                     className={`btn-header-maximize${isMaximized ? " active" : ""}`}
                     onClick={() => setIsMaximized(!isMaximized)}
-                    aria-label={isMaximized ? "Restore" : "Maximize"}
-                    title={isMaximized ? "Restore" : "Maximize"}
+                    aria-label={t(isMaximized ? "RestoreWindow" : "MaximizeWindow")}
+                    title={t(isMaximized ? "RestoreWindow" : "MaximizeWindow")}
                   >
                     <i className={`fa ${isMaximized ? "fa-window-restore" : "fa-window-maximize"}`}></i>
                   </button>

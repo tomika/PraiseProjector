@@ -154,6 +154,7 @@ interface PlaylistPanelProps {
   selectedSongFromList?: Song | null;
   onPlaylistSelectionChange?: (event: PlaylistSelectionEvent) => void;
   tt: (key: TooltipKey) => string | undefined; // Tooltip function injected by HOC
+  tl: (key: TooltipKey) => string; // Tooltip text regardless of the tooltip setting (accessible names)
   t: (key: StringKey) => string; // Localization function injected by HOC
   showConfirm?: (title: string, message: string, onConfirm: () => void, onCancel?: () => void, options?: ConfirmOptions) => void;
   onError?: (errorType: "SaveFailed" | "LoadFailed", errorDetails: string) => void;
@@ -2524,7 +2525,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
                   {t("Transpose")}
                   <select
                     className="context-menu-select"
-                    title="Transpose"
+                    title={t("Transpose")}
                     value={currentTranspose}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => {
@@ -2555,7 +2556,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
                   {t("Capo")}
                   <select
                     className="context-menu-select"
-                    title="Capo"
+                    title={t("Capo")}
                     value={currentCapo}
                     onClick={(e) => e.stopPropagation()}
                     onChange={(e) => {
@@ -2613,7 +2614,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
             <div className="btn-group-vertical playlist-buttons mr-1">
               <button
                 className="btn btn-light"
-                aria-label="Load Playlist"
+                data-tutorial-id="full-playlist-load"
+                aria-label={this.props.tl(this.props.selectedLeader ? "playlist_load_profile" : "playlist_load")}
                 title={this.props.tt(this.props.selectedLeader ? "playlist_load_profile" : "playlist_load")}
                 onClick={this.handleLoadPlaylist}
                 disabled={isDisabled}
@@ -2622,7 +2624,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               </button>
               <button
                 className="btn btn-light"
-                aria-label="Save Playlist"
+                data-tutorial-id="full-playlist-save"
+                aria-label={this.props.tl(this.props.selectedLeader ? "playlist_save_profile" : "playlist_save")}
                 title={this.props.tt(this.props.selectedLeader ? "playlist_save_profile" : "playlist_save")}
                 onClick={this.handleSavePlaylist}
                 disabled={isDisabled}
@@ -2631,7 +2634,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               </button>
               <button
                 className="btn btn-light"
-                aria-label="Move Up"
+                data-tutorial-id="full-playlist-move-up"
+                aria-label={this.props.tl("playlist_move_up")}
                 title={this.props.tt("playlist_move_up")}
                 onClick={this.handleMoveUp}
                 disabled={isDisabled || !canMoveUp}
@@ -2640,7 +2644,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               </button>
               <button
                 className="btn btn-light"
-                aria-label="Move Down"
+                data-tutorial-id="full-playlist-move-down"
+                aria-label={this.props.tl("playlist_move_down")}
                 title={this.props.tt("playlist_move_down")}
                 onClick={this.handleMoveDown}
                 disabled={isDisabled || !canMoveDown}
@@ -2649,7 +2654,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               </button>
               <button
                 className="btn btn-light"
-                aria-label="Transpose Up"
+                data-tutorial-id="full-playlist-transpose-up"
+                aria-label={this.props.tl("playlist_transpose_up")}
                 title={this.props.tt("playlist_transpose_up")}
                 onClick={this.handleTransposeUp}
                 disabled={isDisabled || !hasSelection}
@@ -2658,7 +2664,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               </button>
               <button
                 className="btn btn-light"
-                aria-label="Transpose Down"
+                data-tutorial-id="full-playlist-transpose-down"
+                aria-label={this.props.tl("playlist_transpose_down")}
                 title={this.props.tt("playlist_transpose_down")}
                 onClick={this.handleTransposeDown}
                 disabled={isDisabled || !hasSelection}
@@ -2667,7 +2674,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               </button>
               <button
                 className="btn btn-light"
-                aria-label="Capo Up"
+                data-tutorial-id="full-playlist-capo-up"
+                aria-label={this.props.tl("playlist_capo_up")}
                 title={this.props.tt("playlist_capo_up")}
                 onClick={this.handleCapoUp}
                 disabled={isDisabled || !hasSelection}
@@ -2676,7 +2684,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               </button>
               <button
                 className="btn btn-light"
-                aria-label="Capo Down"
+                data-tutorial-id="full-playlist-capo-down"
+                aria-label={this.props.tl("playlist_capo_down")}
                 title={this.props.tt("playlist_capo_down")}
                 onClick={this.handleCapoDown}
                 disabled={isDisabled || !hasSelection}
@@ -2685,7 +2694,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               </button>
               <button
                 className="btn btn-light"
-                aria-label="Remove"
+                data-tutorial-id="full-playlist-remove"
+                aria-label={this.props.tl("playlist_remove")}
                 title={this.props.tt("playlist_remove")}
                 onClick={this.handleRemove}
                 disabled={isDisabled || !hasSelection}
@@ -2694,7 +2704,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               </button>
               <button
                 className="btn btn-light"
-                aria-label="Edit"
+                data-tutorial-id="full-playlist-edit"
+                aria-label={this.props.tl("playlist_edit")}
                 title={this.props.tt("playlist_edit")}
                 onClick={this.handleEdit}
                 disabled={isDisabled || !hasSelection}
@@ -2703,7 +2714,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               </button>
               <button
                 className="btn btn-light"
-                aria-label="Add"
+                data-tutorial-id="full-playlist-add"
+                aria-label={this.props.tl("playlist_add")}
                 title={this.props.tt("playlist_add")}
                 onClick={this.handleAddFromList}
                 disabled={isDisabled}
@@ -3157,10 +3169,10 @@ const PlaylistItemRow: React.FC<{
               }}
               onBlur={handleBlur}
               onClick={(e) => e.stopPropagation()}
-              aria-label="Edit song title"
+              aria-label={t("PlaylistEditTitle")}
               placeholder={t("EnterSongTitlePlaceholder")}
             />
-            <button type="button" className="btn btn-success btn-sm playlist-edit-confirm" onClick={handleConfirmEdit} title="Confirm changes">
+            <button type="button" className="btn btn-success btn-sm playlist-edit-confirm" onClick={handleConfirmEdit} title={t("ConfirmChanges")}>
               ✓
             </button>
           </div>
@@ -3255,14 +3267,15 @@ const PlaylistDropTarget: React.FC<{
 };
 
 // HOC to inject tooltips into class component with ref forwarding
-const PlaylistPanelWithTooltips = React.forwardRef<PlaylistPanelMethods, Omit<PlaylistPanelProps, "tt" | "t" | "showConfirm" | "updatePlaylist">>(
-  (props, ref) => {
-    const { tt } = useTooltips();
-    const { t } = useLocalization();
-    const { showConfirm } = useMessageBox();
-    return <PlaylistPanel {...props} tt={tt} t={t} showConfirm={showConfirm} ref={ref as React.Ref<PlaylistPanel>} />;
-  }
-);
+const PlaylistPanelWithTooltips = React.forwardRef<
+  PlaylistPanelMethods,
+  Omit<PlaylistPanelProps, "tt" | "tl" | "t" | "showConfirm" | "updatePlaylist">
+>((props, ref) => {
+  const { tt, tl } = useTooltips();
+  const { t } = useLocalization();
+  const { showConfirm } = useMessageBox();
+  return <PlaylistPanel {...props} tt={tt} tl={tl} t={t} showConfirm={showConfirm} ref={ref as React.Ref<PlaylistPanel>} />;
+});
 
 PlaylistPanelWithTooltips.displayName = "PlaylistPanelWithTooltips";
 

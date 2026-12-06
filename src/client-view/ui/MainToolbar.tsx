@@ -21,6 +21,7 @@ import { resolvePerformanceFeature } from "../../shared/performanceSettings";
 import { isViewingRemoteDisplay, showsNetworkIndicator, clientViewTodoBadge } from "../controller/ClientViewStore";
 import { TodoBadge } from "../../shared/TodoBadge";
 import type { NetworkStatus } from "../api/ClientApi";
+import type { StringKey } from "../../localization/LocalizationContext";
 import { TOOLBAR_ORDER_HORIZONTAL, TOOLBAR_ORDER_VERTICAL, type ToolbarButtonKey } from "./uiConfig";
 import { icon } from "./assets";
 import { useLongPress } from "./useLongPress";
@@ -28,6 +29,7 @@ import { useAutoFitScale } from "./useAutoFitScale";
 import { useWheelDragOpen, type WheelDragOpenPayload } from "./useWheelDragOpen";
 import { WheelPicker } from "./WheelPicker";
 import { shouldUsePagingLayout } from "../../utils/viewLayout";
+import { useLocalization } from "../../localization/LocalizationContext";
 
 // Ranges/labels mirror the original initShiftAndCapo():
 //   transpose −11..+11 → "11b … 1b 0 1♯ … 11♯" (literal "b" flat, ♯ = U+266F)
@@ -41,13 +43,13 @@ const transposeValue = (v: number) => (v === 0 ? "" : v < 0 ? `${Math.abs(v)}b` 
 
 // Human-readable labels for the network indicator's tooltip (state.network.status
 // from the active ClientApi adapter). Unknown values fall back to the raw status.
-const NET_STATUS_LABEL: Record<string, string> = {
-  startup: "Connecting…",
-  watching: "Connected",
-  online: "Connected",
-  leading: "Leading session",
-  offline: "Disconnected",
-  error: "Connection error",
+const NET_STATUS_LABEL: Record<NetworkStatus, StringKey> = {
+  startup: "CvNetConnecting",
+  watching: "CvNetConnected",
+  online: "CvNetConnected",
+  leading: "CvNetLeading",
+  offline: "CvNetDisconnected",
+  error: "CvNetError",
 };
 
 const NET_STATUS_ICON: Record<NetworkStatus, string> = {
@@ -77,6 +79,7 @@ export function MainToolbar({
   pullRef?: RefObject<HTMLDivElement>;
 }) {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const state = useClientViewState();
   const performanceProfile = useClientPerformanceProfile();
   const performancePreferences = useClientPerformancePreferences();
@@ -140,11 +143,8 @@ export function MainToolbar({
     () => store.openInstructionsEditor()
   );
   const instructionsTitle =
-    (state.showInstructions
-      ? "Instructions shown (tap: off)"
-      : state.showSongComments
-        ? "Song comments shown (tap: instructions)"
-        : "Instructions off (tap: song comments)") + (canEditInstructions ? ", hold to edit" : "");
+    t(state.showInstructions ? "CvInstructionsShown" : state.showSongComments ? "CvSongCommentsShown" : "CvInstructionsOff") +
+    (canEditInstructions ? t("CvHoldToEdit") : "");
 
   // Network indicator state (rendered by controls.netstatus below). Tapping forces
   // an immediate reconnect — the new-interface analog of the legacy
@@ -159,9 +159,9 @@ export function MainToolbar({
   const indicatorStatus: NetworkStatus = showDownstreamLeader ? "leading" : netStatus;
   const ppdNearby = !showDownstreamLeader && state.network.transport === "ppd" && (netStatus === "watching" || netStatus === "leading");
   const netReconnectable = indicatorStatus !== "leading";
-  const netLabel = NET_STATUS_LABEL[indicatorStatus] ?? indicatorStatus;
+  const netLabel = t(NET_STATUS_LABEL[indicatorStatus]);
   const netDetail = netStatus === "error" && state.network.error ? `: ${state.network.error}` : "";
-  const netTitle = netReconnectable ? `${netLabel}${netDetail} — tap to reconnect` : `${netLabel}${netDetail}`;
+  const netTitle = netReconnectable ? t("CvNetTapToReconnect").replace("{status}", `${netLabel}${netDetail}`) : `${netLabel}${netDetail}`;
   const openCapoPicker = () => {
     if (!state.displaySettings.useCapo) return;
     pendingCapoRef.current = state.capo;
@@ -242,22 +242,22 @@ export function MainToolbar({
       <div
         id="btnPrev"
         className={`btnDiv${canPrev ? "" : " cv-disabled"}`}
-        title={canPrev ? "Previous song" : "No previous song"}
+        title={t(canPrev ? "CvPreviousSong" : "CvNoPreviousSong")}
         aria-disabled={!canPrev}
         onClick={() => (onPrev ? onPrev() : void store.prevSong())}
       >
-        <img className="btnImg" src={icon("left.svg")} alt="Prev" />
+        <img className="btnImg" src={icon("left.svg")} alt={t("CvPreviousSong")} />
       </div>
     ),
     options: (
       <div id="btnOptions" className="btnDiv left-aligned" onClick={() => store.toggleOptions()}>
-        <img className="btnImg" src={icon("options.svg")} alt="Options" />
-        {optionsBadge && <TodoBadge kind={optionsBadge} label="Action needed" />}
+        <img className="btnImg" src={icon("options.svg")} alt={t("CvOptions")} />
+        {optionsBadge && <TodoBadge kind={optionsBadge} label={t("CvActionNeeded")} />}
       </div>
     ),
     home: state.capabilities.canReturnHome ? (
-      <div id="btnHome" className="btnDiv" title="Home" onClick={() => void store.returnHome()}>
-        <img className="btnImg" src={icon("home.svg")} alt="Home" />
+      <div id="btnHome" className="btnDiv" title={t("CvHome")} onClick={() => void store.returnHome()}>
+        <img className="btnImg" src={icon("home.svg")} alt={t("CvHome")} />
       </div>
     ) : null,
     // Instructions (wand): short press cycles off → song comments → instructions;
@@ -271,7 +271,7 @@ export function MainToolbar({
         {...(canEditInstructions ? instructionsPress : {})}
         onClick={canEditInstructions ? undefined : () => store.cycleInstructions()}
       >
-        <img className="btnImg cv-toggle-icon" src={icon("wand.svg")} alt="Instructions" />
+        <img className="btnImg cv-toggle-icon" src={icon("wand.svg")} alt={t("CvInstructions")} />
       </div>
     ),
     // Clear-highlight (off): visible when the user can clear the active highlight.
@@ -279,8 +279,8 @@ export function MainToolbar({
     // mode only when highlight control permission has been granted by the server
     // (mirrors legacy: own session → chkHighlight.checked; client → granted).
     unhighlight: (state.capabilities.canControlDisplay ? state.highlightOn : state.highlightControl) ? (
-      <div id="btnUnhighlight" className="btnDiv" title="Clear highlight" onClick={() => void store.unhighlight()}>
-        <img className="btnImg" src={icon("off.svg")} alt="Clear highlight" />
+      <div id="btnUnhighlight" className="btnDiv" title={t("CvClearHighlight")} onClick={() => void store.unhighlight()}>
+        <img className="btnImg" src={icon("off.svg")} alt={t("CvClearHighlight")} />
       </div>
     ) : null,
     // Capo uses a split interaction like the legacy option+toolbar combo:
@@ -291,18 +291,18 @@ export function MainToolbar({
         <div
           id="capoToggle"
           className={`btnDiv${state.displaySettings.useCapo ? " cv-toolbtn-on" : ""}`}
-          title={state.displaySettings.useCapo ? "Disable capo (hold to pick value)" : "Enable capo (hold to pick value)"}
+          title={t(state.displaySettings.useCapo ? "CvCapoDisable" : "CvCapoEnable")}
           {...capoToggleHandlers}
         >
           <span id="capoValue" ref={setCapoValueElement}>
             {state.displaySettings.useCapo && state.capo > 0 ? state.capo : ""}
           </span>
-          <img className="btnImg cv-toggle-icon" src={icon("capo.svg")} alt="Capo" />
+          <img className="btnImg cv-toggle-icon" src={icon("capo.svg")} alt={t("Capo")} />
         </div>
         <div
           id="capoDropdown"
           className={`btnDiv${state.displaySettings.useCapo ? "" : " cv-disabled"}`}
-          title={state.displaySettings.useCapo ? "Select capo value" : "Enable capo first"}
+          title={t(state.displaySettings.useCapo ? "CvSelectCapo" : "CvEnableCapoFirst")}
           onClick={openCapoPicker}
         >
           <span className="cv-capo-caret">▼</span>
@@ -314,7 +314,7 @@ export function MainToolbar({
         id="transpose"
         ref={setTransposeBtnElement}
         className={`btnDiv${wheel === "transpose" ? " cv-toolbtn-on" : ""}${state.hotkeyActiveControl === "transpose" ? " cv-hotkey-active" : ""}`}
-        title="Transpose"
+        title={t("Transpose")}
         {...transposeDrag.handlers}
         onClick={() => {
           // A drag that just opened the wheel also fires a trailing click; ignore
@@ -328,7 +328,7 @@ export function MainToolbar({
         {/* The value target is always present, including at zero, so the horizontal
             picker can precisely cover the element whose value it changes. */}
         <span id="shiftValue" ref={setTransposeValueElement}>
-          {state.transpose !== 0 ? transposeValue(state.transpose) : <img className="btnImg" src={icon("transpose.svg")} alt="Transpose" />}
+          {state.transpose !== 0 ? transposeValue(state.transpose) : <img className="btnImg" src={icon("transpose.svg")} alt={t("Transpose")} />}
         </span>
       </div>
     ),
@@ -356,10 +356,10 @@ export function MainToolbar({
             key={s}
             className={`btnImg cv-net-icon${s === indicatorStatus && !ppdNearby ? " cv-net-active" : ""}${s === "startup" ? " cv-spin" : ""}`}
             src={icon(NET_STATUS_ICON[s])}
-            alt={NET_STATUS_LABEL[s] ?? s}
+            alt={t(NET_STATUS_LABEL[s])}
           />
         ))}
-        <img className={`btnImg cv-net-icon${ppdNearby ? " cv-net-active" : ""}`} src={icon("nearby.svg")} alt="Nearby PPD" />
+        <img className={`btnImg cv-net-icon${ppdNearby ? " cv-net-active" : ""}`} src={icon("nearby.svg")} alt={t("CvNearbyPpd")} />
       </div>
     ) : null,
     fullscreen: (
@@ -371,7 +371,7 @@ export function MainToolbar({
         <img
           className="btnImg"
           src={icon(state.isFullScreen ? "restore.svg" : "fullscreen.svg")}
-          alt={state.isFullScreen ? "Restore" : "Fullscreen"}
+          alt={t(state.isFullScreen ? "RestoreWindow" : "CvFullscreen")}
         />
       </div>
     ),
@@ -379,11 +379,11 @@ export function MainToolbar({
       <div
         id="btnNext"
         className={`btnDiv${canNext ? "" : " cv-disabled"}`}
-        title={canNext ? "Next song" : "No next song"}
+        title={t(canNext ? "CvNextSong" : "CvNoNextSong")}
         aria-disabled={!canNext}
         onClick={() => (onNext ? onNext() : void store.nextSong())}
       >
-        <img className="btnImg" src={icon("right.svg")} alt="Next" />
+        <img className="btnImg" src={icon("right.svg")} alt={t("CvNextSong")} />
       </div>
     ),
   };
@@ -418,7 +418,7 @@ export function MainToolbar({
           orientation="horizontal"
           selectionAnchor={transposeValueElement}
           initialDrag={wheelDrag ?? undefined}
-          ariaLabel="Transpose"
+          ariaLabel={t("Transpose")}
           dark={state.isDark}
         />
       )}
@@ -427,7 +427,7 @@ export function MainToolbar({
           values={CAPO_RANGE}
           value={state.capo}
           format={(v) => (v >= 0 ? String(v) : "—")}
-          valueText={(v) => (v >= 0 ? String(v) : "no capo")}
+          valueText={(v) => (v >= 0 ? String(v) : t("CvNoCapo"))}
           onChange={(v) => {
             pendingCapoRef.current = v;
             if (livePitchPreviewEnabled) void store.previewCapo(v);
@@ -445,7 +445,7 @@ export function MainToolbar({
           orientation="horizontal"
           selectionAnchor={capoValueElement}
           initialDrag={wheelDrag ?? undefined}
-          ariaLabel="Capo"
+          ariaLabel={t("Capo")}
           dark={state.isDark}
         />
       )}

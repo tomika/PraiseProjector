@@ -4,6 +4,7 @@ import { Song } from "../../../db-common/Song";
 import { Database } from "../../../db-common/Database";
 import InstructionsEditorForm from "../InstructionsEditorForm";
 import { useLocalization } from "../../localization/LocalizationContext";
+import { useTooltips } from "../../localization/TooltipContext";
 import { Icon, IconType } from "../../services/IconService";
 import { ContextMenu, ContextMenuItem } from "../ContextMenu/ContextMenu";
 import "./SongPreferencesEditor.css";
@@ -45,6 +46,7 @@ function normalizeTitlePref(pref: SongPreference, song: Song): SongPreference {
 
 const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPreferencesEditorProps>(({ leader, remote }, ref) => {
   const { t } = useLocalization();
+  const { tt } = useTooltips();
   const [showAllSongs, setShowAllSongs] = useState(false);
   const [songFilter, setSongFilter] = useState("");
   const [rows, setRows] = useState<PreferenceRow[]>([]);
@@ -326,7 +328,7 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
                 {t("Transpose")}
                 <select
                   className="context-menu-select"
-                  title="Transpose"
+                  title={t("Transpose")}
                   value={currentTranspose}
                   onClick={(e) => e.stopPropagation()}
                   onChange={(e) => {
@@ -357,7 +359,7 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
                 {t("Capo")}
                 <select
                   className="context-menu-select"
-                  title="Capo"
+                  title={t("Capo")}
                   value={currentCapo}
                   onClick={(e) => e.stopPropagation()}
                   onChange={(e) => {
@@ -390,7 +392,7 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
                   <div className="context-menu-type-picker" onClick={(e) => e.stopPropagation()}>
                     <span
                       className={`type-pick${!currentType ? " active" : ""}`}
-                      title="Neutral"
+                      title={tt("song_preference_neutral")}
                       onClick={() => {
                         setPreferenceType(idx, "");
                         hideContextMenu();
@@ -400,7 +402,7 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
                     </span>
                     <span
                       className={`type-pick${currentType === "Preferred" ? " active" : ""}`}
-                      title="Preferred"
+                      title={tt("song_preference_preferred")}
                       onClick={() => {
                         setPreferenceType(idx, "Preferred");
                         hideContextMenu();
@@ -410,7 +412,7 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
                     </span>
                     <span
                       className={`type-pick${currentType === "Ignore" ? " active" : ""}`}
-                      title="Ignore"
+                      title={tt("song_preference_ignored")}
                       onClick={() => {
                         setPreferenceType(idx, "Ignore");
                         hideContextMenu();
@@ -553,7 +555,7 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
                 <button
                   className="btn btn-outline-danger btn-xs pref-from-playlist-btn"
                   onClick={handlePreferFromPlaylists}
-                  title="Mark all songs from playlists as preferred"
+                  title={t("PreferFromPlaylists")}
                 >
                   &#x2764; {t("PreferFromPlaylists")}
                 </button>
@@ -581,7 +583,7 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
               <div className="btn-group-vertical song-pref-buttons mr-1">
                 <button
                   className="btn btn-light"
-                  title="Edit Title"
+                  title={t("PlaylistEditTitle")}
                   disabled={selectedIndex === null}
                   onClick={() => {
                     if (selectedIndex !== null) {
@@ -594,7 +596,7 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
                 </button>
                 <button
                   className="btn btn-light"
-                  title="Transpose Up (Ctrl+T)"
+                  title={t("PreferenceTransposeUp")}
                   disabled={selectedIndex === null}
                   onClick={() => modifyPreference(2, false)}
                 >
@@ -602,7 +604,7 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
                 </button>
                 <button
                   className="btn btn-light"
-                  title="Transpose Down (Ctrl+Shift+T)"
+                  title={t("PreferenceTransposeDown")}
                   disabled={selectedIndex === null}
                   onClick={() => modifyPreference(2, true)}
                 >
@@ -610,7 +612,7 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
                 </button>
                 <button
                   className="btn btn-light"
-                  title="Capo Up (Ctrl+C)"
+                  title={t("PreferenceCapoUp")}
                   disabled={selectedIndex === null}
                   onClick={() => modifyPreference(3, false)}
                 >
@@ -618,13 +620,13 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
                 </button>
                 <button
                   className="btn btn-light"
-                  title="Capo Down (Ctrl+Shift+C)"
+                  title={t("PreferenceCapoDown")}
                   disabled={selectedIndex === null}
                   onClick={() => modifyPreference(3, true)}
                 >
                   <Icon type={IconType.CAPO_DOWN} />
                 </button>
-                <button className="btn btn-light" title="Delete Preference" disabled={selectedIndex === null} onClick={() => handleDelete()}>
+                <button className="btn btn-light" title={t("PreferenceDelete")} disabled={selectedIndex === null} onClick={() => handleDelete()}>
                   <Icon type={IconType.REMOVE} />
                 </button>
               </div>
@@ -684,7 +686,7 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
                               }
                             }}
                             autoFocus
-                            aria-label="Song Title"
+                            aria-label={t("Title")}
                           />
                         ) : (
                           row.preference.title || ""
@@ -707,7 +709,7 @@ const SongPreferencesEditor = forwardRef<SongPreferencesEditorHandle, SongPrefer
                       </td>
                       <td
                         className={isMergeMode ? "pref-mode-cell-readonly" : "pref-mode-cell"}
-                        title={isMergeMode ? undefined : "Click to cycle: Neutral → Preferred → Ignore"}
+                        title={isMergeMode ? undefined : t("PreferenceCycleHint")}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (!isMergeMode) cyclePreferenceType(index);

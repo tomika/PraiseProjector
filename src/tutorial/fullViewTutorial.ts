@@ -200,7 +200,7 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "profiles-settings",
-            ".user-sync-height-btn[aria-label='Settings']",
+            "[data-tutorial-id='full-user-settings']",
             tx(
               "Profil- és alkalmazásbeállítások",
               "A felület, vetítés, adatkezelés, stílusok és kapcsolatok részletes beállításai itt érhetők el.",
@@ -360,7 +360,7 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "playlist-load-save",
-            ".playlist-buttons button[aria-label='Load Playlist'], .playlist-buttons button[aria-label='Save Playlist']",
+            "[data-tutorial-id='full-playlist-load'], [data-tutorial-id='full-playlist-save']",
             tx(
               "Műsortár betöltése és mentése",
               "Ha kiválasztottál egy dicsőítésvezetőt, a Betöltés gombbal a naptárából vagy a kedvenc műsortárai közül választhatsz. A Mentés gombbal ugyanide menthetsz. Vezető nélkül fájlból tölthetsz be és fájlba menthetsz.\n\nBetöltéskor először a saját vezetőidet látod. A Csoportom alatt a csoportod és az alcsoportjai vezetőinek összes műsortárát megnyithatod olvasásra. Rendszergazdaként ez az általad kezelt csoportokra vonatkozik. Más vezetőktől a nyilvános műsortárakat látod. A fa gombbal a vezetők neveit csoportonként rendezheted. A Csoportom neve alatt akkor látszik ez a bontás, ha a vezetők több csoporthoz tartoznak. A választáshoz a vezető nevére kattints. A program megjegyzi az elrendezést.\n\nBetöltés után a műsortár másolatával dolgozol. Ha változtattál rajta, szinkronizáláskor vagy kilépéskor a program felajánlja, hogy frissíti a mentett példányt. Ha ezt elutasítod, az aktuális műsortár önálló marad, és a program többé nem kérdez rá erre a mentésre.\n\nA saját mentett műsortárad mellett a halvány földgömb azt jelzi, hogy a lista privát. Kattints rá, hogy nyilvános legyen. Ekkor a földgömb élénk színű. A megosztás gomb is nyilvánossá teszi a listát, és hivatkozást ad hozzá. Zárt csoport vezetőjének nyilvános listáját csak a tagok nyithatják meg. A kuka a mentett műsortárat törli.",
@@ -369,12 +369,12 @@ export const fullViewTutorial: TutorialDefinition = {
             ),
             {
               helpIcons: [IconType.LOAD, IconType.SAVE, "images/group-tree.svg", "images/public-list.svg", "images/share.svg", "images/trashcan.svg"],
-              highlightTargets: [".playlist-buttons button[aria-label='Load Playlist']", ".playlist-buttons button[aria-label='Save Playlist']"],
+              highlightTargets: ["[data-tutorial-id='full-playlist-load']", "[data-tutorial-id='full-playlist-save']"],
             }
           ),
           s(
             "playlist-move",
-            ".playlist-buttons button[aria-label='Move Up'], .playlist-buttons button[aria-label='Move Down']",
+            "[data-tutorial-id='full-playlist-move-up'], [data-tutorial-id='full-playlist-move-down']",
             tx(
               "Műsortételek mozgatása",
               "A kijelölt műsortételek a fel és le nyilakkal egy pozícióval előrébb vagy hátrébb helyezhetők.",
@@ -383,12 +383,12 @@ export const fullViewTutorial: TutorialDefinition = {
             ),
             {
               helpIcons: [IconType.MOVE_UP, IconType.MOVE_DOWN],
-              highlightTargets: [".playlist-buttons button[aria-label='Move Up']", ".playlist-buttons button[aria-label='Move Down']"],
+              highlightTargets: ["[data-tutorial-id='full-playlist-move-up']", "[data-tutorial-id='full-playlist-move-down']"],
             }
           ),
           s(
             "playlist-transpose",
-            ".playlist-buttons button[aria-label='Transpose Up'], .playlist-buttons button[aria-label='Transpose Down']",
+            "[data-tutorial-id='full-playlist-transpose-up'], [data-tutorial-id='full-playlist-transpose-down']",
             tx(
               "Transzponálás",
               "A nyilakkal félhangonként feljebb vagy lejjebb viheted a kijelölt dalok hangnemét. Ezt hívjuk transzponálásnak. Így például a saját hangodhoz igazíthatod a dalt.",
@@ -397,12 +397,12 @@ export const fullViewTutorial: TutorialDefinition = {
             ),
             {
               helpIcons: [IconType.TRANSPOSE_UP, IconType.TRANSPOSE_DOWN],
-              highlightTargets: [".playlist-buttons button[aria-label='Transpose Up']", ".playlist-buttons button[aria-label='Transpose Down']"],
+              highlightTargets: ["[data-tutorial-id='full-playlist-transpose-up']", "[data-tutorial-id='full-playlist-transpose-down']"],
             }
           ),
           s(
             "playlist-capo",
-            ".playlist-buttons button[aria-label='Capo Up'], .playlist-buttons button[aria-label='Capo Down']",
+            "[data-tutorial-id='full-playlist-capo-up'], [data-tutorial-id='full-playlist-capo-down']",
             tx(
               "Capo",
               "A nyilakkal megadhatod, hányadik bundra kerül a gitár húrszorítója (a capo). A program ehhez igazítja az adott műsortételben látható akkordokat.",
@@ -411,12 +411,12 @@ export const fullViewTutorial: TutorialDefinition = {
             ),
             {
               helpIcons: [IconType.CAPO_UP, IconType.CAPO_DOWN],
-              highlightTargets: [".playlist-buttons button[aria-label='Capo Up']", ".playlist-buttons button[aria-label='Capo Down']"],
+              highlightTargets: ["[data-tutorial-id='full-playlist-capo-up']", "[data-tutorial-id='full-playlist-capo-down']"],
             }
           ),
           s(
             "playlist-remove",
-            ".playlist-buttons button[aria-label='Remove']",
+            "[data-tutorial-id='full-playlist-remove']",
             tx(
               "Eltávolítás",
               "A kijelölt tételeket az aktuális műsortárból távolítja el; az adatbázis dalait nem törli.",
@@ -427,7 +427,7 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "playlist-edit",
-            ".playlist-buttons button[aria-label='Edit']",
+            "[data-tutorial-id='full-playlist-edit']",
             tx(
               "Műsortétel szerkesztése",
               "Jelölj ki egy sort, majd ezzel a gombbal adj neki saját címet.",
@@ -438,7 +438,7 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "playlist-add",
-            ".playlist-buttons button[aria-label='Add']",
+            "[data-tutorial-id='full-playlist-add']",
             tx(
               "Dal hozzáadása",
               "A dalkönyvtárban kijelölt dalt hozzáadja az aktuális műsortárhoz.",
@@ -517,7 +517,7 @@ export const fullViewTutorial: TutorialDefinition = {
         details: [
           s(
             "toolbar-load",
-            ".btn-toolbar button[aria-label='Load Song']",
+            "[data-tutorial-id='full-toolbar-load-song']",
             tx(
               "Dal újratöltése",
               "Visszaállítja az adatbázisban mentett változatot; nem mentett módosításnál előbb megerősítést kérhet.",
@@ -528,13 +528,13 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "toolbar-save",
-            ".btn-toolbar button[aria-label='Save Song']",
+            "[data-tutorial-id='full-toolbar-save-song']",
             tx("Dal mentése", "Rögzíti az aktuális szerkesztést a daladatbázisban.", "Save song", "Store the current edit in the song database."),
             { helpIcons: [IconType.SAVE] }
           ),
           s(
             "toolbar-new",
-            ".btn-toolbar button[aria-label='New Song']",
+            "[data-tutorial-id='full-toolbar-new-song']",
             tx(
               "Új dal",
               "Kattints ide, ha üres dallal szeretnél kezdeni. A címét, a szövegét és az akkordjait a szerkesztőben adhatod meg.",
@@ -556,13 +556,13 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "toolbar-print",
-            ".btn-toolbar button[aria-label='Print']",
+            "[data-tutorial-id='full-toolbar-print']",
             tx("Nyomtatás", "Ezzel a gombbal nyomtathatod ki a megnyitott dalt.", "Print", "The current song can be printed here."),
             { helpIcons: [IconType.PRINT] }
           ),
           s(
             "toolbar-client",
-            ".btn-toolbar button[aria-label='Mobile View']",
+            "[data-tutorial-id='full-toolbar-mobile-view']",
             tx(
               "Váltás kliensnézetre",
               "A „Mobil nézetre váltás” gombbal nyithatod meg az előadáshoz készült kliensnézetet. Ha a bemutatót is ott szeretnéd folytatni, válaszd a bemutató „Váltás kliensnézetre” gombját.",
@@ -576,7 +576,7 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "toolbar-settings",
-            ".btn-toolbar button[aria-label='Settings']",
+            "[data-tutorial-id='full-toolbar-settings']",
             tx(
               "Beállítások",
               "A Beállítások ablakban kereshetsz is. Írd be például, hogy „sötét mód”, majd válassz találatot. A program megnyitja a Téma beállítást és kiemeli. A keresés a feliratokra, értékekre és választható lehetőségekre is kiterjed. Ékezet nélkül is kereshetsz, a találatok között a nyilakkal is lépkedhetsz.\n\nNagy képernyőn a lapokat a bal oldalon találod négy csoportban. Az alsó nyíl összecsukja a sávot, a fejléc gombja kinagyítja az ablakot. Az ablakot húzással mozgathatod és méretezheted. Kis képernyőn nagyítva nyílik meg, telefonon kitölti a képernyőt. Keskeny ablakban fent, oldalra görgetve válthatsz lapot.\n\nAz Új dalok és importálás lapon állíthatod be az új dalok nyelvét és a képfelismerést. A Keresés lapon szűrhetsz a megjelenített dalok nyelvére. Az Általános lapon választhatsz akkordjelölést, és itt találod a Bemutató indítása gombot. A Szakaszok lapon állíthatod a vetíthetőség ellenőrzését és az automatikus betűméret-csökkentést. A lejátszási lista ellenőrzésének sebessége a Teljesítmény és animációk lapon jelenik meg, ha a lista kivetíthetőségi ellenőrzését Be állásba teszed. A háttérkép illesztését a Vetítés lapon, a Hálózati kijelző lapot pedig a Hálózat és megosztás csoportban találod. A Munkamenetek és hozzáférés lapon a munkamenetek keresését, a felhős vetítést és a kliensjogosultságokat szabályozhatod. A felhő ellenőrzését a Felhő és szinkron lapon állíthatod be, az alkalmazásfrissítéseket pedig a támogatott eszközökön a Névjegy lapon találod.\n\nHa az akkordok túl közel kerülnek egymáshoz, nyisd meg a Stílusok lap Térköz és margók részét. Itt látod az előnézeten, hogyan igazodik az akkord a szótaghoz. Megadhatod, átnyúlhat-e a szomszéd szóra, vagy inkább a betűk között legyen több hely. Szótaghatáron a program kötőjelet tesz a résbe, ha az elfér. A magyar elválasztás beépített. Az Elválasztási modulok sorban más nyelvekhez is letölthetsz szabályokat, magyarhoz pedig pontosíthatod az összetett szavak elválasztását. A szakaszcímke és a dalszöveg közti távolságot mindkét módban, a dalszöveg- és az akkordsor magasságát haladó módban állíthatod.",
@@ -602,7 +602,7 @@ export const fullViewTutorial: TutorialDefinition = {
             steps: [
               s(
                 "settings-song-language",
-                ".btn-toolbar button[aria-label='Settings']",
+                "[data-tutorial-id='full-toolbar-settings']",
                 tx(
                   "Dalnyelv és nyelvi szűrés",
                   "Az Új dalok és importálás lapon állíthatod be az új és importált dalok alapértelmezett nyelvét. A Keresés lapon a dalnyelvi szűrő a könyvtárat és a kapcsolódó kereséseket szűkíti. Ez a felület nyelvétől külön beállítás; a dal saját nyelve a Metaadatok lapon módosítható.",
@@ -613,7 +613,7 @@ export const fullViewTutorial: TutorialDefinition = {
               ),
               s(
                 "settings-hardware-profiles",
-                ".btn-toolbar button[aria-label='Settings']",
+                "[data-tutorial-id='full-toolbar-settings']",
                 tx(
                   "Billentyűk és pedálok beállítása",
                   "A Hardveres vezérlés lapon beállíthatod például, hogy melyik billentyű vagy pedál lapozzon a következő dalra. Először válaszd ki, hogy a teljes nézetet vagy a kliensnézetet szeretnéd beállítani. Mindkettőhöz külön elmentheted a gombok kiosztását. Egy ilyen mentett kiosztást hív itt a program profilnak. Ha a gyári kiosztásból indulsz ki, készíts róla másolatot, és azt szerkeszd.",
@@ -624,7 +624,7 @@ export const fullViewTutorial: TutorialDefinition = {
               ),
               s(
                 "settings-hardware-learning",
-                ".btn-toolbar button[aria-label='Settings']",
+                "[data-tutorial-id='full-toolbar-settings']",
                 tx(
                   "Billentyű és MIDI betanítása",
                   "Egy műveletet billentyűvel, illetve erre alkalmas hangszer vagy pedál gombjával is elindíthatsz. A zenei eszköz a gombnyomást MIDI-jelként küldi a programnak. Válaszd ki a műveletet a Hardveres vezérlés lapon, majd add meg kézzel a billentyűt vagy jelet, vagy használd a betanítást. A program jelzi, ha ugyanaz a gomb már másra szolgál. A lap mutatja azt is, hogy elérhető-e a MIDI. Előfordulhat, hogy engedélyezned kell a hozzáférést.",
@@ -635,7 +635,7 @@ export const fullViewTutorial: TutorialDefinition = {
               ),
               s(
                 "settings-hardware-scope",
-                ".btn-toolbar button[aria-label='Settings']",
+                "[data-tutorial-id='full-toolbar-settings']",
                 tx(
                   "Hol működik a billentyű?",
                   "A teljes nézetben megadhatod, hogy egy billentyű mindenhol működjön-e, vagy csak akkor, amikor a szakaszlistában dolgozol. A bemutató a gyári kiosztást használja. Ha saját kiosztást készítettél, ugyanaz a billentyű más műveletet is indíthat. Amíg egy párbeszédablak nyitva van, a billentyűk elsősorban abban működnek.",
@@ -646,7 +646,7 @@ export const fullViewTutorial: TutorialDefinition = {
               ),
               s(
                 "settings-score-defaults",
-                ".btn-toolbar button[aria-label='Settings']",
+                "[data-tutorial-id='full-toolbar-settings']",
                 tx(
                   "Kotta-alapbeállítások",
                   "A Beállítások Kotta lapján a lejátszás hangszerei, kísérete és a kotta megjelenésének alapértékei állíthatók. A kotta saját beállításai elsőbbséget élveznek az alapértékekkel szemben. A változások a Beállítások mentése után érvényesek.",
@@ -657,7 +657,7 @@ export const fullViewTutorial: TutorialDefinition = {
               ),
               s(
                 "settings-picture-conversion",
-                ".btn-toolbar button[aria-label='Settings']",
+                "[data-tutorial-id='full-toolbar-settings']",
                 tx(
                   "Kép- és PDF-importálás",
                   "A pp-conv egy külön program, amely fotóról vagy beszkennelt lapról olvassa be a dalszöveget, az akkordokat és a kottát. Ha valaki már beállította nektek, írd be a tőle kapott címet az Új dalok és importálás lap Kép- és PDF-importálás szakaszában. Ha hozzáférési kulcsot is kaptál, add meg azt is. A lap jelzi, hogy elérhető-e a felismerő, és milyen képeket fogad el. Mentsd a beállításokat. Ha üresen hagyod a címet, a képfelismerés kikapcsolva marad.\n\nSaját számítógépen az asztali alkalmazásban válaszd a Telepítés ezen a számítógépen lehetőséget. A program megkeresi a futtatáshoz szükséges segédprogramokat, és jelzi, hogy használhatja-e a videókártyát. A Telepítés letölti és elindítja a felismerőt, majd kitölti a címet. A letöltés több gigabájt lehet. A Mégse gombbal megszakíthatod. Ha a futtatáshoz használt wslc segédprogram elakad, az újraindítása az abban futó többi programot is leállítja. Az alkalmazás ehhez megerősítést kér.\n\nA felismeréshez további fájlokat, úgynevezett modelleket kellhet letöltened. A program szükség esetén megnyitja a letöltési oldalt. Ezt később A szolgáltatás oldalának megnyitása gombbal is eléred. A Frissítés megőrzi a letöltött modelleket. Egy leállított felismerőt A szolgáltatás indítása gombbal indíthatsz újra. Választhatod az automatikus indítást és leállítást is. Böngészőben vagy Androidon a felismerőnek engedélyeznie kell a kapcsolatot. Ha ez hiányzik, a lap kiírja a szükséges beállítást.",
@@ -668,7 +668,7 @@ export const fullViewTutorial: TutorialDefinition = {
               ),
               s(
                 "settings-picture-conversion-info",
-                ".btn-toolbar button[aria-label='Settings']",
+                "[data-tutorial-id='full-toolbar-settings']",
                 tx(
                   huStrings.PpConvInfoTitle,
                   `A Beállítások → Adatbázis → Új dalok és importálás lapon a ${huStrings.PpConvInfoButton} gomb nyitja meg ezt a leírást. ${huStrings.PpConvInfo}`,
@@ -679,7 +679,7 @@ export const fullViewTutorial: TutorialDefinition = {
               ),
               s(
                 "settings-mcp",
-                ".btn-toolbar button[aria-label='Settings']",
+                "[data-tutorial-id='full-toolbar-settings']",
                 tx(
                   "MI-asszisztens (MCP)",
                   "Az asztali alkalmazás MI-asszisztens (MCP) lapján összekapcsolhatod a programot az általad használt mesterségesintelligencia-asszisztenssel. Így kérdezhetsz tőle a súgóról, és kérheted, hogy keressen dalokat. Válassz csatlakozási módot, majd a Másolás gombbal vidd át a megadott beállításokat az asszisztensbe. A kapcsolat ezen a gépen működik. Az azonosításhoz a lapon látható kulcs kell. Ha új kulcsot kérsz, a régivel beállított asszisztenseket újra be kell állítanod. Alapból az asszisztens csak olvashat. Ha például műsortárat szeretnél készíttetni vele, engedélyezd a módosításokat. A vetítés élő vezérléséhez külön engedélyt adhatsz. Azt is kérheted, hogy a program minden módosítás előtt kérdezzen rá. Végül mentsd a beállításokat.",
@@ -964,7 +964,7 @@ export const fullViewTutorial: TutorialDefinition = {
         details: [
           s(
             "projection-settings",
-            ".preview-button-column button[aria-label='Settings']",
+            "[data-tutorial-id='full-preview-settings']",
             tx(
               "Vetítési beállítások",
               "A vetítési kimenet részletes beállításait nyitja meg, amikor ez a gomb az aktuális elrendezésben látható.",
@@ -1021,7 +1021,7 @@ export const fullViewTutorial: TutorialDefinition = {
         details: [
           s(
             "projection-display",
-            ".preview-button-column button[aria-label='Display Enabled']",
+            "[data-tutorial-id='full-preview-display-enabled']",
             tx(
               "Kijelző engedélyezése",
               "Be- vagy kikapcsolja a külső vetítési kimenetet. Egyetlen monitor esetén korlátozott lehet.",
@@ -1032,13 +1032,13 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "projection-text",
-            ".preview-button-column button[aria-label='Display Text']",
+            "[data-tutorial-id='full-preview-display-text']",
             tx("Dalszöveg", "A dalszöveg kivetítését kapcsolja be vagy ki.", "Lyrics", "Toggle lyrics on the projection output."),
             { helpIcons: [IconType.TEXT] }
           ),
           s(
             "projection-image",
-            ".preview-button-column button[aria-label='Display Image']",
+            "[data-tutorial-id='full-preview-display-image']",
             tx(
               "Háttérkép",
               "A kiválasztott háttérkép megjelenítését kapcsolja be vagy ki.",
@@ -1049,13 +1049,13 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "projection-background",
-            ".preview-button-column [aria-label='Background Color']",
+            "[data-tutorial-id='full-preview-background-color']",
             tx("Háttérszín", "A kép nélküli háttér színét választja ki.", "Background color", "Choose the background color used without an image."),
             { helpIcons: [IconType.BG_COLOR] }
           ),
           s(
             "projection-content-format",
-            ".preview-button-column button[aria-label='Content Based Format']",
+            "[data-tutorial-id='full-preview-content-format']",
             tx(
               "Tartalomalapú formázás",
               "A vetítés szakasztördelését automatikusan, a dal tartalma alapján végzi.",
@@ -1066,7 +1066,7 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "projection-instructions",
-            ".preview-button-column button[aria-label='Project Instructions']",
+            "[data-tutorial-id='full-preview-instructions']",
             tx(
               "Instrukciók szerinti lista",
               "Az előadási instrukciókból felépített sorrendet kapcsolja a szakaszlistára.",
@@ -1077,7 +1077,7 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "projection-remote-control",
-            ".preview-button-column button[aria-label='Remote Control']",
+            "[data-tutorial-id='full-preview-remote-control']",
             tx(
               "Távoli irányítás",
               "Ezzel engedélyezheted, hogy valaki a saját készülékéről váltson a vetített szakaszok között, ha erre jogosultságot kapott. A táblagép ikon akkor is jelezheti a másik készülék aktivitását, ha a távoli irányítást kikapcsoltad. A Vetítés beállításainak végén megadhatod, meddig várjon a program a közvetlen kérésre.",
@@ -1088,7 +1088,7 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "projection-freeze",
-            ".preview-button-column button[aria-label='Freeze']",
+            "[data-tutorial-id='full-preview-freeze']",
             tx(
               "Fagyasztás",
               "A vetítőn megtartja a jelenlegi képet, miközben az alkalmazásban előkészíthető a következő tartalom.",
@@ -1099,7 +1099,7 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "projection-message",
-            ".preview-button-column button[aria-label='Message']",
+            "[data-tutorial-id='full-preview-message']",
             tx(
               "Üzenet",
               "A Formátum terület Üzenet lapján megadott rövid szöveget kapcsolja a kimenetre.",

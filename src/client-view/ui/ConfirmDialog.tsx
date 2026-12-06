@@ -12,9 +12,11 @@
 import { useEffect, useState } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { icon, makeEmbeddedSvgTransparent } from "./assets";
+import { useLocalization } from "../../localization/LocalizationContext";
 
 export function ConfirmDialog() {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const state = useClientViewState();
   const anim = state.confirmAnim;
   // Held false until the embedded SVG has loaded AND its canvas has been painted,
@@ -59,7 +61,7 @@ export function ConfirmDialog() {
             className={`cv-confirm-anim${animReady ? " cv-confirm-anim-ready" : ""}`}
             type="image/svg+xml"
             data={icon(`${anim}.svg`)}
-            aria-label="Confirmation"
+            aria-label={t("CvConfirmation")}
             onLoad={(e) => {
               makeEmbeddedSvgTransparent(e.currentTarget);
               setAnimReady(true);
@@ -72,14 +74,20 @@ export function ConfirmDialog() {
           <button
             type="button"
             className="cv-confirm-btn cv-confirm-cancel"
-            title="Cancel"
-            aria-label="Cancel"
+            title={t("Cancel")}
+            aria-label={t("Cancel")}
             onClick={() => store.resolveConfirm(false)}
           >
-            <img className="btnImg" src={icon("cancel.svg")} alt="Cancel" />
+            <img className="btnImg" src={icon("cancel.svg")} alt="" />
           </button>
-          <button type="button" className="cv-confirm-btn cv-confirm-ok" title="OK" aria-label="OK" onClick={() => store.resolveConfirm(true)}>
-            <img className="btnImg" src={icon("ok.svg")} alt="OK" />
+          <button
+            type="button"
+            className="cv-confirm-btn cv-confirm-ok"
+            title={t("OK")}
+            aria-label={t("OK")}
+            onClick={() => store.resolveConfirm(true)}
+          >
+            <img className="btnImg" src={icon("ok.svg")} alt="" />
           </button>
         </div>
       </div>

@@ -104,6 +104,10 @@ export interface SessionsFormProps {
   scanning?: boolean;
   /** URL of the radar.svg indicator icon (resolved per host). */
   scanIcon: string;
+  /** Tooltip of the scan indicator. */
+  scanningLabel: string;
+  /** Accessible label/tooltip of the QR popup's copy button. */
+  copyUrlLabel: string;
 
   /** Shown above the list when local discovery is unavailable (e.g. web mode). */
   webModeNotice?: string | null;
@@ -128,6 +132,8 @@ export function SessionsForm({
   connectLabel,
   scanning = false,
   scanIcon,
+  scanningLabel,
+  copyUrlLabel,
   webModeNotice,
   details,
   sessionToggles,
@@ -205,7 +211,7 @@ export function SessionsForm({
 
           <div className="sessions-list-row" data-tutorial-id="sessions-results">
             <div className={`sessions-scan${scanning ? " is-scanning" : ""}`}>
-              <img src={scanIcon} alt="Scanning…" title="Scanning…" />
+              <img src={scanIcon} alt={scanningLabel} title={scanningLabel} />
             </div>
             <div className="sessions-list-container">
               <table className="table table-hover sessions-table">
@@ -420,8 +426,8 @@ export function SessionsForm({
               <button
                 type="button"
                 className="sessions-qr-popup-copy"
-                aria-label="Copy URL"
-                title="Copy URL"
+                aria-label={copyUrlLabel}
+                title={copyUrlLabel}
                 onClick={() => {
                   void copyQrUrl(qrPopup.url);
                 }}

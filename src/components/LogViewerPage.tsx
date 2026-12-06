@@ -345,7 +345,7 @@ const LogViewerPage: React.FC = () => {
         if (!expanded) {
           return (
             <span className="lvp-msg-collapsed">
-              <span className="lvp-expand-toggle" onClick={(e) => toggleExpand(log.uid, e)} title="Click to expand">
+              <span className="lvp-expand-toggle" onClick={(e) => toggleExpand(log.uid, e)} title={t("LogClickToExpand")}>
                 ▶
               </span>
               <span className="lvp-msg-text">{hl(getFirstLine(log.message))}</span>
@@ -355,7 +355,7 @@ const LogViewerPage: React.FC = () => {
         }
         return (
           <span className="lvp-msg-expanded">
-            <span className="lvp-expand-toggle" onClick={(e) => toggleExpand(log.uid, e)} title="Click to collapse">
+            <span className="lvp-expand-toggle" onClick={(e) => toggleExpand(log.uid, e)} title={t("LogClickToCollapse")}>
               ▼
             </span>
             <pre className="lvp-message-pre">{hl(log.message)}</pre>
@@ -366,7 +366,7 @@ const LogViewerPage: React.FC = () => {
       // Simple single-line, no object args
       return <span className="lvp-msg-text">{hl(log.message)}</span>;
     },
-    [expandedRows, toggleExpand, autoExpandParams, hl]
+    [expandedRows, toggleExpand, autoExpandParams, hl, t]
   );
 
   return (
@@ -397,8 +397,8 @@ const LogViewerPage: React.FC = () => {
           className="form-select lvp-level-select"
           value={sourceFilter}
           onChange={(e) => setSourceFilter(e.target.value)}
-          title="Source"
-          aria-label="Source"
+          title={t("LogSource")}
+          aria-label={t("LogSource")}
         >
           <option value="all">{t("AllSources")}</option>
           <option value="frontend">{t("Frontend")}</option>
@@ -430,7 +430,7 @@ const LogViewerPage: React.FC = () => {
             <thead>
               <tr>
                 <th className="lvp-col-time">{t("Time")}</th>
-                <th className="lvp-col-source">Src</th>
+                <th className="lvp-col-source">{t("LogSourceShort")}</th>
                 <th className="lvp-col-level">{t("Level")}</th>
                 <th className="lvp-col-message">{t("Message")}</th>
               </tr>
@@ -449,7 +449,7 @@ const LogViewerPage: React.FC = () => {
                     <td className="lvp-col-time">{formatTimestamp(log.timestamp)}</td>
                     <td className={`lvp-col-source lvp-source-${log.source ?? "backend"}`}>
                       {log.isPinned && (
-                        <span className="lvp-pinned-indicator" title="Pinned (doesn't match filter)">
+                        <span className="lvp-pinned-indicator" title={t("LogPinnedHint")}>
                           📌{" "}
                         </span>
                       )}

@@ -344,7 +344,7 @@ const ImageSelector: React.FC<ImageSelectorProps> = ({ selectedImageId, onSelect
                     <i className="fa fa-gear"></i>
                   </button>
                 )}
-                <button className="btn-close" onClick={() => setIsExpanded(false)} aria-label="Close"></button>
+                <button className="btn-close" onClick={() => setIsExpanded(false)} aria-label={t("Close")}></button>
               </div>
             </div>
             <div className="image-selector-popup-body">{renderImageGrid(true)}</div>

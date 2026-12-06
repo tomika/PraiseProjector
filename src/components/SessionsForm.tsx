@@ -407,6 +407,8 @@ const SessionsForm: React.FC<SessionsFormProps> = ({ onClose, cloudHostBasePath,
       // restarted the animation ~once a second without telling the user anything.
       scanning={hasHostDevicePpd}
       scanIcon={icon("radar.svg")}
+      scanningLabel={t("SessionsScanning")}
+      copyUrlLabel={t("CopyUrl")}
       webModeNotice={hasHostDevicePpd ? null : `🌐 ${t("WebModeSessionsNotice") || "Local network sessions are only available in the desktop app."}`}
       details={
         hasHostDevicePpd

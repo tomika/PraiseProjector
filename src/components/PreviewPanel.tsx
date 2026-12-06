@@ -196,7 +196,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
     const { showMessage } = useMessageBox();
     const { hasUpdate } = useUpdate();
     const { t } = useLocalization();
-    const { tt } = useTooltips();
+    const { tt, tl } = useTooltips();
     const [activeTab, setActiveTab] = useState<PreviewTab>(initialTab);
     const previewPanelCollapseMode = normalizePreviewPanelCollapseMode(settings?.previewPanelCollapseMode);
     const isTabContentCollapsed = previewPanelCollapseMode === "tabsCollapsed" || previewPanelCollapseMode === "tabsAndPreviewCollapsed";
@@ -2058,7 +2058,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                     className={`form-control form-control-sm preview-panel-font-family-select ${getFontOptionClassName(
                       settings?.displayFontName || "Arial"
                     )}`}
-                    aria-label="Font Family"
+                    aria-label={t("Font")}
                     value={settings?.displayFontName || "Arial"}
                     onChange={(e) => updateSettingWithAutoSave("displayFontName", e.target.value)}
                   >
@@ -2071,7 +2071,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                   <div className="btn-group flex-fill">
                     <button
                       className={`btn flex-fill ${settings?.displayFontBold ? "btn-light btn-active" : "btn-light"}`}
-                      aria-label="Bold"
+                      aria-label={tl("format_bold")}
                       onClick={() => {
                         updateSettingWithAutoSave("displayFontBold", !settings?.displayFontBold);
                         sectionListRef.current?.focus();
@@ -2081,7 +2081,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                     </button>
                     <button
                       className={`btn flex-fill ${settings?.displayFontItalic ? "btn-light btn-active" : "btn-light"}`}
-                      aria-label="Italic"
+                      aria-label={tl("format_italic")}
                       onClick={() => {
                         updateSettingWithAutoSave("displayFontItalic", !settings?.displayFontItalic);
                         sectionListRef.current?.focus();
@@ -2091,7 +2091,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                     </button>
                     <button
                       className={`btn flex-fill ${settings?.displayFontUnderline ? "btn-light btn-active" : "btn-light"}`}
-                      aria-label="Underline"
+                      aria-label={tl("format_underline")}
                       onClick={() => {
                         updateSettingWithAutoSave("displayFontUnderline", !settings?.displayFontUnderline);
                         sectionListRef.current?.focus();
@@ -2110,7 +2110,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                       updateSettingWithAutoSave("displayFontSize", parseInt(e.target.value, 10));
                       sectionListRef.current?.focus();
                     }}
-                    aria-label="Font Size"
+                    aria-label={t("FontSize")}
                   >
                     {Array.from({ length: 99 }, (_, i) => i + 1).map((size) => (
                       <option key={size} value={size}>
@@ -2128,14 +2128,14 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                         sectionListRef.current?.focus();
                       }}
                       title={tt("format_text_color")}
-                      aria-label="Text Color"
+                      aria-label={tl("format_text_color")}
                     />
                     <span className="font-color-swatch" ref={fontColorSwatchRef} />
                   </label>
                   <div className="btn-group align-buttons">
                     <button
                       className={`btn flex-fill ${(settings?.displayFontAlign || "center") === "left" ? "btn-light btn-active" : "btn-light"}`}
-                      aria-label="Align Left"
+                      aria-label={tl("format_align_left")}
                       onClick={() => {
                         updateSettingWithAutoSave("displayFontAlign", "left");
                         sectionListRef.current?.focus();
@@ -2145,7 +2145,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                     </button>
                     <button
                       className={`btn flex-fill ${(settings?.displayFontAlign || "center") === "center" ? "btn-light btn-active" : "btn-light"}`}
-                      aria-label="Align Center"
+                      aria-label={tl("format_align_center")}
                       onClick={() => {
                         updateSettingWithAutoSave("displayFontAlign", "center");
                         sectionListRef.current?.focus();
@@ -2155,7 +2155,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                     </button>
                     <button
                       className={`btn flex-fill ${(settings?.displayFontAlign || "center") === "right" ? "btn-light btn-active" : "btn-light"}`}
-                      aria-label="Align Right"
+                      aria-label={tl("format_align_right")}
                       onClick={() => {
                         updateSettingWithAutoSave("displayFontAlign", "right");
                         sectionListRef.current?.focus();
@@ -2659,7 +2659,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                   {showSettingsButton && onSettingsClick && (
                     <button
                       className="btn btn-light position-relative"
-                      aria-label="Settings"
+                      data-tutorial-id="full-preview-settings"
+                      aria-label={tl("toolbar_settings")}
                       title={tt("toolbar_settings")}
                       onClick={() => onSettingsClick()}
                     >
@@ -2669,7 +2670,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                   )}
                   <button
                     className={`btn ${projectorEnabled ? "btn-light btn-active" : "btn-light"}${projectorSwitchDisabled ? " btn-look-disabled" : ""}${flashingButtons.projector ? " preview-button-flash" : ""}`}
-                    aria-label="Display Enabled"
+                    data-tutorial-id="full-preview-display-enabled"
+                    aria-label={tl("display_enabled")}
                     aria-disabled={projectorSwitchDisabled ? "true" : "false"}
                     onClick={handleProjectorToggle}
                     title={projectorSwitchDisabled ? tt("display_enabled_single_monitor") : tt("display_enabled")}
@@ -2679,7 +2681,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                   </button>
                   <button
                     className={`btn ${showText ? "btn-light btn-active" : "btn-light"}${flashingButtons.showText ? " preview-button-flash" : ""}`}
-                    aria-label="Display Text"
+                    data-tutorial-id="full-preview-display-text"
+                    aria-label={tl("display_lyrics")}
                     onClick={() => toggleButton(showText, setShowText, "showTextInPreview")}
                     title={tt("display_lyrics")}
                   >
@@ -2687,7 +2690,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                   </button>
                   <button
                     className={`btn ${showImage ? "btn-light btn-active" : "btn-light"}`}
-                    aria-label="Display Image"
+                    data-tutorial-id="full-preview-display-image"
+                    aria-label={tl("display_image")}
                     onClick={() => toggleButton(showImage, setShowImage, "showImageInPreview")}
                     title={tt("display_image")}
                   >
@@ -2695,7 +2699,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                   </button>
                   <div
                     className="btn btn-light p-0 d-flex align-items-center justify-content-center bg-color-picker-container"
-                    aria-label="Background Color"
+                    data-tutorial-id="full-preview-background-color"
+                    aria-label={tl("format_background_color")}
                   >
                     <Icon type={IconType.BG_COLOR} />
                     <input
@@ -2707,21 +2712,24 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                   </div>
                   <button
                     className={`btn ${contentBasedSections ? "btn-light btn-active" : "btn-light"}`}
-                    aria-label="Content Based Format"
+                    data-tutorial-id="full-preview-content-format"
+                    aria-label={tl("format_content_based")}
                     onClick={() => toggleButton(contentBasedSections, setContentBasedSections, "contentBasedSections")}
                   >
                     <Icon type={IconType.CONTENT_FORMAT} />
                   </button>
                   <button
                     className={`btn ${projectInstructions ? "btn-light btn-active" : "btn-light"}`}
-                    aria-label="Project Instructions"
+                    data-tutorial-id="full-preview-instructions"
+                    aria-label={tl("display_instructions")}
                     onClick={() => toggleButton(projectInstructions, setProjectInstructions, "projectInstructions")}
                   >
                     <Icon type={IconType.INSTRUCTIONS} />
                   </button>
                   <button
                     className={`btn ${remoteHighlightControlEnabled ? "btn-light btn-active" : "btn-light"}`}
-                    aria-label="Remote Control"
+                    data-tutorial-id="full-preview-remote-control"
+                    aria-label={tl("display_remote_control")}
                     aria-pressed={remoteHighlightControlEnabled}
                     onClick={() => toggleButton(remoteHighlightControlEnabled, setRemoteHighlightControlEnabled, "remoteHighlightControlEnabled")}
                     title={tt("display_remote_control")}
@@ -2732,14 +2740,16 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                 <div className="btn-group-vertical mt-auto">
                   <button
                     className={`btn ${freezePreview ? "btn-light btn-active" : "btn-light"}${flashingButtons.freeze ? " preview-button-flash" : ""}`}
-                    aria-label="Freeze"
+                    data-tutorial-id="full-preview-freeze"
+                    aria-label={tl("display_freeze")}
                     onClick={() => toggleButton(freezePreview, setFreezePreview)}
                   >
                     <Icon type={IconType.FREEZE} />
                   </button>
                   <button
                     className={`btn ${displayMessageEnabled ? "btn-light btn-active" : "btn-light"}`}
-                    aria-label="Message"
+                    data-tutorial-id="full-preview-message"
+                    aria-label={tl("display_message")}
                     onClick={() =>
                       toggleButton(
                         displayMessageEnabled,
@@ -2825,7 +2835,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                       onContextMenu={handlePreviewContextMenu}
                       title={!settings?.qrCodeInPreview && qrRawUrl ? tt("preview_no_qrcode") : undefined}
                     >
-                      <img src={previewDataUrl} alt="Section Preview" className="preview-display-image" />
+                      <img src={previewDataUrl} alt={t("SectionPreview")} className="preview-display-image" />
                       {settings?.qrCodeInPreview && qrCodeUrl && (
                         <div
                           ref={qrOverlayRef}

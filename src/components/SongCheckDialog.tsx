@@ -206,7 +206,7 @@ const SongCheckDialog: React.FC<SongCheckDialogProps> = ({ onClose }) => {
             <div className="modal-content">
               <div className="modal-header">
                 <h5 className="modal-title">{t("SongCheckTitle")}</h5>
-                <button type="button" className="btn-close" aria-label="Close" onClick={onClose}></button>
+                <button type="button" className="btn-close" aria-label={t("Close")} onClick={onClose}></button>
               </div>
               <div className="modal-body">
                 {loading ? (

@@ -1690,17 +1690,17 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
         <table className="song-importer-chord-selector-table">
           <tbody>
             <tr>
-              <td>Base note</td>
+              <td>{t("ChordSelectorBaseNote")}</td>
               <td>
                 <select id={IMPORT_CHORD_SELECTOR_IDS.baseNoteSelector}></select>
               </td>
-              <td>Bass note</td>
+              <td>{t("ChordSelectorBassNote")}</td>
               <td>
                 <select id={IMPORT_CHORD_SELECTOR_IDS.bassNoteSelector}></select>
               </td>
             </tr>
             <tr>
-              <td>Chord</td>
+              <td>{t("ChordSelectorChord")}</td>
               <td colSpan={3}>
                 <div>
                   <label id={IMPORT_CHORD_SELECTOR_IDS.customSpan} htmlFor={IMPORT_CHORD_SELECTOR_IDS.modifierSelector}></label>
@@ -1709,13 +1709,13 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
               </td>
             </tr>
             <tr>
-              <td>Symbol</td>
+              <td>{t("ChordSelectorSymbol")}</td>
               <td colSpan={3}>
                 <input id={IMPORT_CHORD_SELECTOR_IDS.subscript} type="text" />
               </td>
             </tr>
             <tr>
-              <td>Steps</td>
+              <td>{t("ChordSelectorSteps")}</td>
               <td colSpan={3}>
                 <div>
                   <label htmlFor={IMPORT_CHORD_SELECTOR_IDS.steps}>1-</label>
@@ -1724,7 +1724,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
               </td>
             </tr>
             <tr>
-              <td>Notes</td>
+              <td>{t("ChordSelectorNotes")}</td>
               <td colSpan={3}>
                 <div>
                   <label id={IMPORT_CHORD_SELECTOR_IDS.baseNoteSpan}></label>

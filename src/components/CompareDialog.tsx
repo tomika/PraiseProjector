@@ -355,7 +355,7 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
                 </div>
               )}
               {showCode ? (
-                <textarea className="compare-code-textarea" value={leftContent} readOnly wrap="off" aria-label="Left ChordPro Code" />
+                <textarea className="compare-code-textarea" value={leftContent} readOnly wrap="off" aria-label={t("CompareLeftCode")} />
               ) : (
                 <ChordProEditor
                   key={`left-${isHistoryMode ? leftVersionIndex : currentIndex}`}
@@ -379,7 +379,7 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
           <div className="compare-panel diff-panel">
             <label>{t("Differences")}</label>
             {showCode ? (
-              <div className="compare-code-diff-compact" aria-label="Code Differences">
+              <div className="compare-code-diff-compact" aria-label={t("CompareCodeDifferences")}>
                 {codeDiffChunks.map((chunk, idx) => (
                   <span
                     key={idx}
@@ -426,7 +426,7 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
                 </div>
               )}
               {showCode ? (
-                <textarea className="compare-code-textarea" value={rightContent} readOnly wrap="off" aria-label="Right ChordPro Code" />
+                <textarea className="compare-code-textarea" value={rightContent} readOnly wrap="off" aria-label={t("CompareRightCode")} />
               ) : (
                 <ChordProEditor
                   key={`right-${isHistoryMode ? rightVersionIndex : currentIndex}`}
@@ -463,7 +463,7 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
                   <span className="compare-dialog-requester text-muted fw-normal fs-6 ms-2">({requesterName})</span>
                 )}
               </h5>
-              <button type="button" className="btn-close" aria-label="Close" onClick={() => onClose()}></button>
+              <button type="button" className="btn-close" aria-label={t("Close")} onClick={() => onClose()}></button>
             </div>
             <div className="modal-body">{renderContent()}</div>
             <div className="modal-footer">

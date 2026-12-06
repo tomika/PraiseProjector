@@ -180,7 +180,7 @@ const WebServerSettings: React.FC<WebServerSettingsProps> = ({ settings, updateS
                         className="btn btn-outline-secondary"
                         type="button"
                         tabIndex={-1}
-                        title="Show suggestions"
+                        title={t("ShowSuggestions")}
                         onMouseDown={(e) => {
                           e.preventDefault();
                           setDomainDropdownOpen((o) => !o);
@@ -295,7 +295,7 @@ const WebServerSettings: React.FC<WebServerSettingsProps> = ({ settings, updateS
               <span className={`badge ${ufwStatus.enabled ? "bg-success" : "bg-secondary"}`}>{ufwStatus.enabled ? "Active" : "Inactive"}</span>
             </div>
             <div className="input-group input-group-sm mb-2">
-              <input type="text" className="form-control font-monospace" readOnly value={ufwRules} aria-label="UFW rules" />
+              <input type="text" className="form-control font-monospace" readOnly value={ufwRules} aria-label={t("WebServerUfwRules")} />
               <button className="btn btn-outline-secondary" type="button" onClick={handleUfwCopy}>
                 {ufwCopied ? "Copied!" : "Copy"}
               </button>

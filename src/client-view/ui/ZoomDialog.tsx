@@ -17,6 +17,7 @@ import { useClientViewState, useClientViewStore } from "../controller/ClientView
 import { icon } from "./assets";
 import type { ZoomAbcMode, ZoomTagMode } from "../controller/ClientViewStore";
 import { SIZING_MODES, ZoomSizingModeGlyph } from "./zoomSizingModes";
+import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 
 const TAG_MODES: Array<{ value: ZoomTagMode; label: string }> = [
   { value: "VISIBLE", label: "Verse" },
@@ -25,19 +26,21 @@ const TAG_MODES: Array<{ value: ZoomTagMode; label: string }> = [
 ];
 
 // Toggled by the ♪ button: plain = notation, glow + chord mark = converted lyrics/grid.
-const ABC_MODES: Array<{ value: ZoomAbcMode; title: string }> = [
-  { value: "NOTATION", title: "ABC blocks: full notation" },
-  { value: "CHORDS", title: "ABC blocks: lyrics and chords" },
+const ABC_MODES: Array<{ value: ZoomAbcMode; title: StringKey }> = [
+  { value: "NOTATION", title: "CvAbcNotation" },
+  { value: "CHORDS", title: "CvAbcChords" },
 ];
 
 export function ZoomPanel() {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const { displaySettings: s } = useClientViewState();
   const tagModeIndex = Math.max(
     0,
     TAG_MODES.findIndex((mode) => mode.value === s.zoomTagMode)
   );
   const tagMode = TAG_MODES[tagModeIndex];
+  const tagLabel = tagMode.value === "VISIBLE" ? t("Verse") : tagMode.label;
   const nextTagMode = TAG_MODES[(tagModeIndex + 1) % TAG_MODES.length];
   const abcModeIndex = Math.max(
     0,
@@ -51,19 +54,19 @@ export function ZoomPanel() {
       {/* Title / Meta: plain label when visible, strikethrough + glow when hidden. */}
       <label className="cv-zoom-toggle">
         <input type="checkbox" checked={s.zoomHideTitle} onChange={(e) => store.setDisplaySetting("zoomHideTitle", e.target.checked)} />
-        <span className="cv-zoom-label">Title</span>
+        <span className="cv-zoom-label">{t("Title")}</span>
       </label>
       <label className="cv-zoom-toggle">
         <input type="checkbox" checked={s.zoomHideMeta} onChange={(e) => store.setDisplaySetting("zoomHideMeta", e.target.checked)} />
-        <span className="cv-zoom-label">Meta</span>
+        <span className="cv-zoom-label">{t("CvMeta")}</span>
       </label>
       <button
         type="button"
         className="cv-zoom-toggle cv-zoom-abc-toggle"
         data-tutorial-id="client-zoom-abc"
         data-mode={abcMode.value}
-        title={abcMode.title}
-        aria-label={abcMode.title}
+        title={t(abcMode.title)}
+        aria-label={t(abcMode.title)}
         onClick={() => store.setDisplaySetting("zoomAbcMode", nextAbcMode.value)}
       >
         <span className="cv-zoom-label">
@@ -71,10 +74,10 @@ export function ZoomPanel() {
           {abcMode.value === "CHORDS" && <sup className="cv-zoom-abc-chord">C</sup>}
         </span>
       </button>
-      <label className="cv-zoom-toggle cv-zoom-wrap-toggle" data-tutorial-id="client-zoom-wrap" title="Auto wrap">
+      <label className="cv-zoom-toggle cv-zoom-wrap-toggle" data-tutorial-id="client-zoom-wrap" title={t("CvAutoWrap")}>
         <input type="checkbox" checked={s.zoomAutoWrap} onChange={(e) => store.setDisplaySetting("zoomAutoWrap", e.target.checked)} />
         <span className="cv-zoom-label">
-          <img className="cv-zoom-wrap-icon" src={icon("wrap.svg")} alt="Auto wrap" />
+          <img className="cv-zoom-wrap-icon" src={icon("wrap.svg")} alt={t("CvAutoWrap")} />
         </span>
       </label>
 
@@ -83,21 +86,21 @@ export function ZoomPanel() {
           type="button"
           className="cv-zoom-btn active cv-zoom-cycle-btn"
           data-tutorial-id="client-zoom-sections"
-          title={`Section tag display: ${tagMode.label}`}
+          title={t("CvSectionTagDisplay").replace("{mode}", tagLabel)}
           onClick={() => store.setDisplaySetting("zoomTagMode", nextTagMode.value)}
         >
-          {tagMode.label}
+          {tagLabel}
         </button>
       </div>
 
-      <div className="cv-zoom-row cv-zoom-sizing-row" aria-label="Text sizing mode">
+      <div className="cv-zoom-row cv-zoom-sizing-row" aria-label={t("CvTextSizingMode")}>
         {SIZING_MODES.map((mode) => (
           <button
             key={mode.value}
             type="button"
             className={`cv-zoom-btn cv-zoom-mode-btn${s.zoomSizingMode === mode.value ? " active" : ""}`}
-            title={mode.label}
-            aria-label={mode.label}
+            title={t(mode.label)}
+            aria-label={t(mode.label)}
             aria-pressed={s.zoomSizingMode === mode.value}
             onClick={() => mode.value && store.setZoomSizingMode(mode.value)}
           >

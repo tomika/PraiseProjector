@@ -17,6 +17,8 @@ import { useClientViewState, useClientViewStore } from "../controller/ClientView
 import { notPhraseFoundAdditionalCost } from "../../../common/pp-utils";
 import type { SongEntry, SongFound } from "../api/ClientApi";
 import { icon } from "./assets";
+import { useLocalization } from "../../localization/LocalizationContext";
+import { foundTypeTitle } from "./foundTypeTitle";
 
 type Found = SongFound["found"];
 
@@ -64,6 +66,7 @@ export function TitleCell({ entry }: { entry: SongEntry | SongFound }) {
 
 export function SongList() {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const state = useClientViewState();
 
   const usingSearch = state.searchText.trim().length > 0;
@@ -82,7 +85,7 @@ export function SongList() {
         <tbody>
           {usingSearch && !state.searching && rows.length === 0 && (
             <tr className="cv-list-status-row">
-              <td colSpan={columnCount}>No matching songs</td>
+              <td colSpan={columnCount}>{t("CvNoMatchingSongs")}</td>
             </tr>
           )}
           {rows.map((entry) => {
@@ -99,8 +102,8 @@ export function SongList() {
                     <button
                       type="button"
                       className={`cv-add-btn${added ? " in" : ""}`}
-                      title={added ? "Remove from current playlist" : "Add to current playlist"}
-                      aria-label={added ? "Remove from current playlist" : "Add to current playlist"}
+                      title={t(added ? "CvRemoveFromPlaylist" : "CvAddToPlaylist")}
+                      aria-label={t(added ? "CvRemoveFromPlaylist" : "CvAddToPlaylist")}
                       onClick={(e) => {
                         e.stopPropagation();
                         void store.togglePlaylistEntry(entry);
@@ -113,13 +116,15 @@ export function SongList() {
                 <td className="cv-song-title">
                   <TitleCell entry={entry} />
                 </td>
-                {usingSearch && <td className="cv-found-marker" style={markerStyle(foundOf(entry))} title={foundOf(entry)?.type} />}
+                {usingSearch && (
+                  <td className="cv-found-marker" style={markerStyle(foundOf(entry))} title={foundTypeTitle(t, foundOf(entry)?.type)} />
+                )}
                 <td className="cv-play-col">
                   <button
                     type="button"
                     className="cv-play-btn"
-                    title="Project this song"
-                    aria-label="Project this song"
+                    title={t("CvProjectSong")}
+                    aria-label={t("CvProjectSong")}
                     onClick={(e) => {
                       e.stopPropagation();
                       void store.playSong(entry);
@@ -134,7 +139,7 @@ export function SongList() {
         </tbody>
       </table>
       {usingSearch && state.searching && (
-        <div className="cv-list-search-overlay" role="status" aria-label="Searching">
+        <div className="cv-list-search-overlay" role="status" aria-label={t("CvSearching")}>
           <span className="cv-list-search-spinner" aria-hidden="true" />
         </div>
       )}

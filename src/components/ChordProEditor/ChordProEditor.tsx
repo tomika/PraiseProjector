@@ -28,6 +28,7 @@ import {
 } from "../../../common/song-language";
 import { readSongLanguageSettings } from "../../../common/song-language-settings";
 import { useSettings } from "../../hooks/useSettings";
+import { localizeChordSelectorLabels } from "../../shared/chordSelectorLabels";
 
 export type ChordProEditorTab = "wysiwyg" | "meta" | "chordpro";
 
@@ -216,17 +217,17 @@ const CHORD_PRO_MARKUP = `
     <div id="chordsel" class="chordSelector" style="display: none;">
         <table style="width: 100%">
             <tr>
-                <td>Base&nbsp;note</td>
+                <td data-pp-label="ChordSelectorBaseNote">Base&nbsp;note</td>
                 <td>
                     <select id="baseNoteSel"></select>
                 </td>
-                <td>&nbsp;&nbsp;Bass&nbsp;note</td>
+                <td data-pp-label="ChordSelectorBassNote" style="padding-left: 0.5em">Bass&nbsp;note</td>
                 <td>
                     <select id="bassNoteSel"></select>
                 </td>
             </tr>
             <tr>
-                <td>Chord</td>
+                <td data-pp-label="ChordSelectorChord">Chord</td>
                 <td colspan="3">
                     <div>
                         <label id="customSpan" for="modifier"></label>
@@ -235,13 +236,13 @@ const CHORD_PRO_MARKUP = `
                 </td>
             </tr>
             <tr>
-                <td>Symbol</td>
+                <td data-pp-label="ChordSelectorSymbol">Symbol</td>
                 <td colspan="3">
                     <input id="subscript" type="text" />
                 </td>
             </tr>
             <tr>
-                <td>Steps</td>
+                <td data-pp-label="ChordSelectorSteps">Steps</td>
                 <td colspan="3">
                     <div>
                         <label for="steps">1-</label>
@@ -250,7 +251,7 @@ const CHORD_PRO_MARKUP = `
                 </td>
             </tr>
             <tr>
-                <td>Notes</td>
+                <td data-pp-label="ChordSelectorNotes">Notes</td>
                 <td colspan="3">
                     <div>
                         <label id="baseNoteSpan"></label>
@@ -386,6 +387,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
 
   componentDidUpdate(prevProps: ChordProEditorProps) {
     this.prepareWysiwygHost();
+    if (prevProps.language !== this.props.language) this.localizeChordSelector();
 
     if (
       !this.state.notationIssue &&
@@ -600,6 +602,12 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
 
     container.innerHTML = CHORD_PRO_MARKUP;
     container.dataset.initialised = "true";
+    this.localizeChordSelector(container);
+  }
+
+  /** The chord selector comes from static markup: fill its labels in the UI language. */
+  private localizeChordSelector(root: HTMLElement | null = this.chordProHost) {
+    if (this.props.t && root) localizeChordSelectorLabels(root, this.props.t);
   }
 
   private setChordProHostRef = (element: HTMLDivElement | null) => {
@@ -1440,7 +1448,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
             <button
               type="button"
               className="btn btn-light btn-wide ms-1"
-              title="Title"
+              title={this.props.tt?.("editor_set_title")}
               data-tutorial-id="full-editor-title"
               disabled={!this.isEditable}
               onClick={this.handleMakeTitleClick}
@@ -1451,7 +1459,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
               type="button"
               data-tutorial-id="full-editor-verse"
               className="btn btn-light ms-1"
-              title="Verse"
+              title={this.props.tt?.("editor_set_verse")}
               disabled={!this.isEditable}
               onClick={this.handleVerseClick}
             >
@@ -1461,7 +1469,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
               type="button"
               data-tutorial-id="full-editor-chorus"
               className="btn btn-light ms-1"
-              title="Chorus"
+              title={this.props.tt?.("editor_set_chorus")}
               disabled={!this.isEditable}
               onClick={this.handleChorusClick}
             >
@@ -1471,7 +1479,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
               type="button"
               data-tutorial-id="full-editor-bridge"
               className="btn btn-light ms-1"
-              title="Bridge"
+              title={this.props.tt?.("editor_set_bridge")}
               disabled={!this.isEditable}
               onClick={this.handleBridgeClick}
             >
@@ -1481,7 +1489,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
               type="button"
               data-tutorial-id="full-editor-grid"
               className="btn btn-light ms-1"
-              title="Grid"
+              title={this.props.tt?.("editor_set_grid")}
               disabled={!this.isEditable}
               onClick={this.handleGridClick}
             >
@@ -1537,7 +1545,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
         className="editor-textarea"
         value={rawDraft ?? convertChordProNotation(chordProText, this.storedSystem, this.workingSystem, "S", this.rawAbcSystem).text}
         onChange={this.handleChordProTextareaChange}
-        aria-label="ChordPro Code Editor"
+        aria-label={this.props.t?.("ChordProCodeEditor")}
         aria-invalid={!!notationIssue}
         readOnly={!this.isEditable}
       />
@@ -1604,7 +1612,8 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
                       onBlur={() => this.handleMetaBlur(tag)}
                       readOnly={!this.isEditable || (!!notationIssue && !invalidKey)}
                       aria-invalid={invalidKey}
-                      aria-label={`${t(labelKey)} value`}
+                      aria-label={t(labelKey)}
+                      data-meta-tag={tag}
                       ref={
                         tag === "title"
                           ? (el) => {
@@ -1649,7 +1658,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     const t = this.props.t || ((key: string) => key);
     const isCompareMode = !!compareBase;
     const hideTabs = isCompareMode || previewOnly;
-    const editButtonTitle = this.isEditable ? "Exit edit mode" : "Edit";
+    const editButtonTitle = t(this.isEditable ? "ExitEditMode" : "Edit");
     const editButtonClass = this.isEditable ? "btn btn-light btn-active" : "btn btn-light";
     const hasContent = !!song;
     const notice = notationIssue ?? notationFallback;

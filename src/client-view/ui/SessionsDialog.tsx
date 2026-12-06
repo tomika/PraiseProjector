@@ -295,6 +295,8 @@ export function SessionsDialog() {
       // reflects that state rather than an individual round (mirrors the desktop hub).
       scanning={hasPpdBackend}
       scanIcon={icon("radar.svg")}
+      scanningLabel={t("SessionsScanning")}
+      copyUrlLabel={t("CopyUrl")}
       details={
         caps.hasHostBridge
           ? {

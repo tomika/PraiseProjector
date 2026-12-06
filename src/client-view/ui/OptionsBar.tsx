@@ -12,7 +12,7 @@ import { isAbcjsLoaded, loadAbcjs } from "../../../chordpro/abcjs-lazy";
 import { ChordProAbc, ChordProDocument, getChordSystem } from "../../../chordpro/chordpro_base";
 import { analyzeDocumentKeys } from "../../../chordpro/key-analysis";
 import { CHORDFORMAT_ROMAN_MASK } from "../../../chordpro/render/chord-visual";
-import { useLocalization } from "../../localization/LocalizationContext";
+import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { canUseHighlightLamp, CHORD_MODES, type ChordBoxKind, type DarkMode } from "../controller/ClientViewStore";
 import { HighlightOpacityDialog } from "./HighlightOpacityDialog";
@@ -29,11 +29,11 @@ const CHORD_BOX_ICON: Record<ChordBoxKind, string> = {
   NO_CHORDS: "nochordbox.svg",
 };
 
-const CHORD_BOX_OPTIONS: Array<{ value: ChordBoxKind; label: string }> = [
-  { value: "", label: "Inline chords" },
-  { value: "GUITAR", label: "Guitar chord boxes" },
-  { value: "PIANO", label: "Piano chord boxes" },
-  { value: "NO_CHORDS", label: "No chords" },
+const CHORD_BOX_OPTIONS: Array<{ value: ChordBoxKind; label: StringKey }> = [
+  { value: "", label: "CvChordsInline" },
+  { value: "GUITAR", label: "CvChordsGuitar" },
+  { value: "PIANO", label: "CvChordsPiano" },
+  { value: "NO_CHORDS", label: "CvChordsNone" },
 ];
 
 const DARK_ICON: Record<DarkMode, string> = {
@@ -167,11 +167,7 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
   const showLampButton = canUseHighlightLamp(state);
 
   const highlightIcon = state.highlightControl ? "hand.svg" : "lamp.svg";
-  const highlightTitle = state.highlightControl
-    ? "Highlight control on — long-press to opacity control)"
-    : state.highlightOn
-      ? "Highlight on — click to turn off, long-press to opacity control)"
-      : "Highlight off — click to turn on, long-press to opacity control)";
+  const highlightTitle = t(state.highlightControl ? "CvHighlightControlOn" : state.highlightOn ? "CvHighlightOn" : "CvHighlightOff");
 
   return (
     <div className="cv-options-bar" ref={optionsBarRef}>
@@ -180,15 +176,15 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
           <button
             type="button"
             className={`cv-iconbtn${chordBoxMenuOpen ? " cv-toolbtn-on" : ""}`}
-            title="Chord box (tap to cycle, hold for direct options)"
+            title={t("CvChordBoxHint")}
             aria-haspopup="menu"
             aria-expanded={chordBoxMenuOpen}
             {...chordBoxPress}
           >
-            <img className="btnImg" src={icon(CHORD_BOX_ICON[s.chordBoxType])} alt="Chord box" />
+            <img className="btnImg" src={icon(CHORD_BOX_ICON[s.chordBoxType])} alt={t("CvChordBox")} />
           </button>
           {chordBoxMenuOpen && (
-            <div className="cv-chordbox-menu" role="menu" aria-label="Chord box options" onPointerDown={(e) => e.stopPropagation()}>
+            <div className="cv-chordbox-menu" role="menu" aria-label={t("CvChordBoxOptions")} onPointerDown={(e) => e.stopPropagation()}>
               {CHORD_BOX_OPTIONS.map((option) => (
                 <button
                   key={option.value || "inline"}
@@ -196,7 +192,7 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
                   role="menuitemradio"
                   aria-checked={s.chordBoxType === option.value}
                   className={`cv-chordbox-option${s.chordBoxType === option.value ? " active" : ""}`}
-                  title={option.label}
+                  title={t(option.label)}
                   onClick={() => {
                     store.setDisplaySetting("chordBoxType", option.value);
                     setChordBoxMenuOpen(false);
@@ -229,7 +225,7 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
 
         <label
           className={`cv-opt cv-secdup-opt${hotkeyClass("no-sec-chord-dup")}`}
-          title="No duplicate section chords"
+          title={t("CvNoSectionChordRepeat")}
           data-tutorial-id="client-section-chord-repeat"
         >
           <input type="checkbox" checked={s.noSecChordDup} onChange={(e) => store.setDisplaySetting("noSecChordDup", e.target.checked)} />
@@ -243,7 +239,7 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
           </span>
         </label>
 
-        <label className={`cv-opt${hotkeyClass("subscript")}`} title="Subscript chord modifiers" data-tutorial-id="client-subscript">
+        <label className={`cv-opt${hotkeyClass("subscript")}`} title={t("CvSubscriptModifiers")} data-tutorial-id="client-subscript">
           <input type="checkbox" checked={s.subscript} onChange={(e) => store.setDisplaySetting("subscript", e.target.checked)} />
           <span>
             A<sup>m7</sup>
@@ -256,8 +252,8 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
         </label>
 
         {/* Close ends the first row (lines up with the more-menu below it). */}
-        <button type="button" id="closeOptions" className="cv-iconbtn" title="Close" onClick={() => store.toggleOptions(false)}>
-          <img className="btnImg cv-opt-icon" src={icon("close-up.svg")} alt="Close" />
+        <button type="button" id="closeOptions" className="cv-iconbtn" title={t("Close")} onClick={() => store.toggleOptions(false)}>
+          <img className="btnImg cv-opt-icon" src={icon("close-up.svg")} alt={t("Close")} />
         </button>
       </div>
 
@@ -266,12 +262,12 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
           <div ref={lampWrapRef} className={`cv-lamp-wrap${hotkeyClass("highlight")}`} data-tutorial-id="client-highlight">
             <button type="button" className="cv-iconbtn" title={highlightTitle} {...lampPress}>
               {state.highlightPending ? (
-                <img className="cv-opt-icon cv-toggle-icon cv-highlight-loader" src={icon("gear.svg")} alt="Waiting for permission" />
+                <img className="cv-opt-icon cv-toggle-icon cv-highlight-loader" src={icon("gear.svg")} alt={t("CvWaitingForPermission")} />
               ) : (
                 <img
                   className={`btnImg cv-opt-icon cv-toggle-icon ${state.highlightOn ? "cv-color-icon" : "cv-mono-icon"}`}
                   src={icon(highlightIcon)}
-                  alt="Highlight"
+                  alt={t("CvHighlight")}
                 />
               )}
             </button>
@@ -279,16 +275,12 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
           </div>
         )}
 
-        <label
-          className={`cv-opt${hotkeyClass("bb")}`}
-          title="English ABCDEFG / Hungarian-German AHCDEFG note names"
-          data-tutorial-id="client-b-flat"
-        >
+        <label className={`cv-opt${hotkeyClass("bb")}`} title={t("CvNoteNamesHint")} data-tutorial-id="client-b-flat">
           <input type="checkbox" checked={s.bb} onChange={(e) => store.setDisplaySetting("bb", e.target.checked)} />
           <span>Bb</span>
         </label>
 
-        <label className={`cv-opt${hotkeyClass("simplified")}`} title="Simplify complex chords" data-tutorial-id="client-simplified">
+        <label className={`cv-opt${hotkeyClass("simplified")}`} title={t("CvSimplifyChords")} data-tutorial-id="client-simplified">
           <input type="checkbox" checked={s.simplified} onChange={(e) => store.setDisplaySetting("simplified", e.target.checked)} />
           <span>
             A
@@ -305,11 +297,11 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
           <button
             type="button"
             className={`cv-iconbtn cv-zoom-btn${s.maxText ? " cv-zoom-btn-on" : ""}${hotkeyClass("max-text")}`}
-            title="Maximise text (hold for zoom options)"
+            title={t("CvMaxTextHint")}
             aria-pressed={s.maxText}
             {...zoomPress}
           >
-            <img className="btnImg cv-opt-icon cv-toggle-icon" src={icon("zoom.svg")} alt="Zoom" />
+            <img className="btnImg cv-opt-icon cv-toggle-icon" src={icon("zoom.svg")} alt={t("CvZoom")} />
           </button>
           {state.zoomDialogOpen && <ZoomPanel />}
         </div>
@@ -318,10 +310,10 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
           type="button"
           data-tutorial-id="client-theme"
           className={`cv-iconbtn${hotkeyClass("theme")}`}
-          title="Dark mode (auto / light / dark)"
+          title={t("CvDarkModeHint")}
           onClick={() => store.cycleDarkMode()}
         >
-          <img className="btnImg cv-opt-icon" src={icon(DARK_ICON[state.themeSetting])} alt="Dark mode" />
+          <img className="btnImg cv-opt-icon" src={icon(DARK_ICON[state.themeSetting])} alt={t("CvDarkMode")} />
         </button>
 
         {/* Leader-mode switch (legacy chkAdmin): only offered where the backend
@@ -332,11 +324,11 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
             type="button"
             data-tutorial-id="client-leader-mode"
             className={`cv-iconbtn cv-leaderbtn${state.leaderMode ? " cv-toolbtn-on" : ""}`}
-            title={state.leaderMode ? "Leader mode on — tap to follow" : "Leader mode off — tap to lead"}
+            title={t(state.leaderMode ? "LeaderModeOnHint" : "LeaderModeOffHint")}
             aria-pressed={state.leaderMode}
             onClick={() => store.toggleLeaderMode()}
           >
-            <img className="btnImg cv-opt-icon cv-toggle-icon" src={icon("leader.svg")} alt="Leader mode" />
+            <img className="btnImg cv-opt-icon cv-toggle-icon" src={icon("leader.svg")} alt={t("LeaderMode")} />
           </button>
         )}
 

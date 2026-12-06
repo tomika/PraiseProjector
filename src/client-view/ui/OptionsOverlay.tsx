@@ -16,6 +16,7 @@ import { PlaylistEditor } from "./PlaylistEditor";
 import { ReadonlyPlaylist } from "./ReadonlyPlaylist";
 import { SearchBar } from "./SearchBar";
 import { SongList } from "./SongList";
+import { useLocalization } from "../../localization/LocalizationContext";
 
 const LIST_ROW_FONT_SIZE_KEY = "pp-client-view-list-row-font-size";
 const LIST_ROW_FONT_SIZE_DEFAULT = 17;
@@ -43,6 +44,7 @@ function storeListRowFontSize(value: number): void {
 
 export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const state = useClientViewState();
   const contentRef = useRef<HTMLDivElement>(null);
   const pinchBaselineRowFontSize = useRef(LIST_ROW_FONT_SIZE_DEFAULT);
@@ -186,9 +188,9 @@ export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
         </div>
         {follower ? (
           <div className="cv-netdisplay-wrap">
-            <button type="button" className="cv-netdisplay-btn" title="Open net display" onClick={() => store.openNetDisplay()}>
+            <button type="button" className="cv-netdisplay-btn" title={t("CvOpenNetDisplay")} onClick={() => store.openNetDisplay()}>
               <img className="cv-netdisplay-icon" src={icon("netdisplay.png")} alt="" />
-              <span>Net display</span>
+              <span>{t("NetDisplay")}</span>
             </button>
           </div>
         ) : viewer && appWatching && !state.lockedToSession ? (

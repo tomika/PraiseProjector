@@ -25,6 +25,8 @@ import { markerStyle, TitleCell } from "./SongList";
 import { useWheelDragOpen, type WheelDragOpenPayload } from "./useWheelDragOpen";
 import { WheelPicker } from "./WheelPicker";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
+import { useLocalization } from "../../localization/LocalizationContext";
+import { foundTypeTitle } from "./foundTypeTitle";
 
 const SHARP = "♯";
 const FLAT = "♭";
@@ -44,6 +46,7 @@ const capoLabel = (v: number | undefined) => {
 };
 export function PlaylistEditor() {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const state = useClientViewState();
   const playlist = state.playlist;
   const playlistFilter = state.playlistFilterText.trim();
@@ -203,8 +206,8 @@ export function PlaylistEditor() {
   if (playlist.length === 0) {
     return (
       <div className="cv-playlist-empty">
-        <p className="cv-playlist-empty-title">Current playlist is empty</p>
-        <p className="cv-playlist-empty-hint">Switch to the database and tap ＋ to add songs.</p>
+        <p className="cv-playlist-empty-title">{t("CvPlaylistEmpty")}</p>
+        <p className="cv-playlist-empty-hint">{t("CvPlaylistEmptyHint")}</p>
       </div>
     );
   }
@@ -212,8 +215,8 @@ export function PlaylistEditor() {
   if (visibleRows.length === 0) {
     return (
       <div className="cv-playlist-empty">
-        <p className="cv-playlist-empty-title">No matching songs</p>
-        <p className="cv-playlist-empty-hint">Clear the filter to show the full playlist.</p>
+        <p className="cv-playlist-empty-title">{t("CvNoMatchingSongs")}</p>
+        <p className="cv-playlist-empty-hint">{t("CvClearFilterHint")}</p>
       </div>
     );
   }
@@ -312,7 +315,7 @@ export function PlaylistEditor() {
                         <input
                           className="cv-pl-title-edit"
                           autoFocus
-                          aria-label="Edit song title"
+                          aria-label={t("PlaylistEditTitle")}
                           value={editingTitle}
                           onChange={(e) => setEditingTitle(e.target.value)}
                           onClick={stopRowClick}
@@ -335,8 +338,8 @@ export function PlaylistEditor() {
                           type="button"
                           className="cv-pl-title-confirm"
                           onClick={confirmTitleEdit}
-                          title="Confirm changes"
-                          aria-label="Confirm title changes"
+                          title={t("ConfirmChanges")}
+                          aria-label={t("ConfirmChanges")}
                         >
                           ✓
                         </button>
@@ -346,7 +349,7 @@ export function PlaylistEditor() {
                     )}
                   </td>
                   {playlistFilter ? (
-                    <td className="cv-found-marker" style={markerStyle(found?.found)} title={found?.found.type} />
+                    <td className="cv-found-marker" style={markerStyle(found?.found)} title={foundTypeTitle(t, found?.found.type)} />
                   ) : (
                     <>
                       <td
@@ -362,7 +365,7 @@ export function PlaylistEditor() {
                         }}
                       >
                         <span ref={wheelOpenHere("transpose") ? setWheelSelectionAnchor : undefined}>{transposeLabel(transposeValue)}</span>
-                        {transposeValue === 0 ? <img className="cv-pl-select-icon btnImg" src={icon("transpose.svg")} alt="Transpose" /> : null}
+                        {transposeValue === 0 ? <img className="cv-pl-select-icon btnImg" src={icon("transpose.svg")} alt={t("Transpose")} /> : null}
                       </td>
                       <td
                         className="capoColumn"
@@ -375,7 +378,7 @@ export function PlaylistEditor() {
                         }}
                       >
                         <span ref={wheelOpenHere("capo") ? setWheelSelectionAnchor : undefined}>{capoLabel(capoValue)}</span>
-                        <img className="cv-pl-select-icon btnImg" src={icon("capo.svg")} alt="Capo" />
+                        <img className="cv-pl-select-icon btnImg" src={icon("capo.svg")} alt={t("Capo")} />
                       </td>
                     </>
                   )}
@@ -385,7 +388,7 @@ export function PlaylistEditor() {
           </tbody>
         </table>
         {playlistFilter && state.playlistSearching && (
-          <div className="cv-list-search-overlay" role="status" aria-label="Searching">
+          <div className="cv-list-search-overlay" role="status" aria-label={t("CvSearching")}>
             <span className="cv-list-search-spinner" aria-hidden="true" />
           </div>
         )}
@@ -409,7 +412,7 @@ export function PlaylistEditor() {
           finishDrop(true, null);
         }}
       >
-        <img src={icon("trashcan.svg")} alt="Remove from list" />
+        <img src={icon("trashcan.svg")} alt={t("CvRemoveFromList")} />
       </div>
 
       {wheel && wheelAnchor && wheelSelectionAnchor && (
@@ -417,7 +420,7 @@ export function PlaylistEditor() {
           values={wheel.kind === "transpose" ? TRANSPOSE_RANGE : CAPO_RANGE}
           value={pendingValue}
           format={wheel.kind === "transpose" ? transposeOption : (v) => (v >= 0 ? String(v) : "—")}
-          valueText={wheel.kind === "capo" ? (v) => (v >= 0 ? String(v) : "no capo") : undefined}
+          valueText={wheel.kind === "capo" ? (v) => (v >= 0 ? String(v) : t("CvNoCapo")) : undefined}
           onChange={(value) => {
             pendingValueRef.current = value;
             setPendingValue(value);
@@ -426,7 +429,7 @@ export function PlaylistEditor() {
           anchor={wheelAnchor}
           selectionAnchor={wheelSelectionAnchor}
           initialDrag={wheelDrag ?? undefined}
-          ariaLabel={wheel.kind === "transpose" ? "Transpose" : "Capo"}
+          ariaLabel={t(wheel.kind === "transpose" ? "Transpose" : "Capo")}
           dark={state.isDark}
         />
       )}

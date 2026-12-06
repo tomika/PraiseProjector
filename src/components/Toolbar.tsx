@@ -27,7 +27,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
   canLoadSong,
   canSaveSong,
 }) => {
-  const { tt } = useTooltips();
+  const { tt, tl } = useTooltips();
   const { t } = useLocalization();
   const { hasUpdate } = useUpdate();
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
@@ -43,7 +43,8 @@ const Toolbar: React.FC<ToolbarProps> = ({
       <button
         type="button"
         className="btn btn-light"
-        aria-label="Load Song"
+        data-tutorial-id="full-toolbar-load-song"
+        aria-label={tl("toolbar_reload_song")}
         title={tt("toolbar_reload_song")}
         disabled={loadDisabled}
         onClick={onLoadSong}
@@ -53,14 +54,21 @@ const Toolbar: React.FC<ToolbarProps> = ({
       <button
         type="button"
         className="btn btn-light"
-        aria-label="Save Song"
+        data-tutorial-id="full-toolbar-save-song"
+        aria-label={tl("toolbar_save_song")}
         title={tt("toolbar_save_song")}
         disabled={saveDisabled}
         onClick={onSaveSong}
       >
         <Icon type={IconType.SAVE} />
       </button>
-      <button className="btn btn-light" aria-label="New Song" title={tt("toolbar_new_song")} onClick={onNewSong}>
+      <button
+        className="btn btn-light"
+        data-tutorial-id="full-toolbar-new-song"
+        aria-label={tl("toolbar_new_song")}
+        title={tt("toolbar_new_song")}
+        onClick={onNewSong}
+      >
         <Icon type={IconType.NEW} />
       </button>
       <button
@@ -72,17 +80,30 @@ const Toolbar: React.FC<ToolbarProps> = ({
       >
         <Icon type={IconType.IMPORT} />
       </button>
-      <button className="btn btn-light" aria-label="Print" title={tt("toolbar_print")} onClick={onPrint}>
+      <button
+        className="btn btn-light"
+        data-tutorial-id="full-toolbar-print"
+        aria-label={tl("toolbar_print")}
+        title={tt("toolbar_print")}
+        onClick={onPrint}
+      >
         <Icon type={IconType.PRINT} />
       </button>
-      <button className="btn btn-light" aria-label="Mobile View" title={tt("toolbar_mobile_view")} onClick={handleMobileViewClick}>
+      <button
+        className="btn btn-light"
+        data-tutorial-id="full-toolbar-mobile-view"
+        aria-label={tl("toolbar_mobile_view")}
+        title={tt("toolbar_mobile_view")}
+        onClick={handleMobileViewClick}
+      >
         <Icon type={IconType.VIEWER} />
       </button>
       <button
         type="button"
         className="btn btn-light position-relative"
         ref={settingsButtonRef}
-        aria-label="Settings"
+        data-tutorial-id="full-toolbar-settings"
+        aria-label={tl("toolbar_settings")}
         title={tt("toolbar_settings")}
         onClick={onSettingsClick}
       >

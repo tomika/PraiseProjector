@@ -15,15 +15,17 @@ import { useClientViewState, useClientViewStore } from "../controller/ClientView
 import { LIST_MODES, type ListMode } from "../controller/ClientViewStore";
 import { icon } from "./assets";
 import { LeaderPlaylistControls } from "./LeaderPlaylistControls";
+import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 
-const LIST_MODE_META: Record<ListMode, { svg: string; label: string }> = {
-  database: { svg: "database.svg", label: "song database" },
-  playlist: { svg: "playlist.svg", label: "current playlist" },
-  leaderlists: { svg: "calendar.svg", label: "leader playlists" },
+const LIST_MODE_META: Record<ListMode, { svg: string; label: StringKey }> = {
+  database: { svg: "database.svg", label: "CvListModeDatabase" },
+  playlist: { svg: "playlist.svg", label: "CvListModePlaylist" },
+  leaderlists: { svg: "calendar.svg", label: "CvListModeLeaderLists" },
 };
 
 export function SearchBar() {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const state = useClientViewState();
 
   const canEdit = state.capabilities.canEditWorkingPlaylist;
@@ -58,14 +60,14 @@ export function SearchBar() {
           type="button"
           id="listModeToggle"
           className="cv-listmode-toggle"
-          title={`${current.label} — tap to show ${next.label}`}
-          aria-label={`${current.label} — tap to show ${next.label}`}
+          title={t("CvListModeToggle").replace("{current}", t(current.label)).replace("{next}", t(next.label))}
+          aria-label={t("CvListModeToggle").replace("{current}", t(current.label)).replace("{next}", t(next.label))}
           onClick={() => store.setListMode(nextMode)}
         >
           <img className="btnImg inverted" src={icon(current.svg)} alt="" />
         </button>
       ) : (
-        <img id="iconDatabase" className="btnImg inverted" src={icon("database.svg")} alt="Database" />
+        <img id="iconDatabase" className="btnImg inverted" src={icon("database.svg")} alt={t("CvSongDatabase")} />
       )}
 
       {showSearch ? (
@@ -73,7 +75,7 @@ export function SearchBar() {
           <input
             id="filter"
             type="text"
-            aria-label={playlistMode ? "Filter playlist" : "Search songs"}
+            aria-label={t(playlistMode ? "CvFilterPlaylist" : "CvSearchSongs")}
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
             onKeyDown={(e) => {
@@ -88,14 +90,20 @@ export function SearchBar() {
             type="button"
             id="clear-filter"
             className="cv-search-icon-btn"
-            title="Clear filter"
-            aria-label="Clear filter"
+            title={t("CvClearFilter")}
+            aria-label={t("CvClearFilter")}
             onClick={() => setFilterText("")}
           >
             <img className="btnImg" src={icon("cancel.svg")} alt="" />
           </button>
           {playlistMode && (
-            <button type="submit" id="playlist-search" className="cv-search-icon-btn" title="Search database" aria-label="Search database">
+            <button
+              type="submit"
+              id="playlist-search"
+              className="cv-search-icon-btn"
+              title={t("CvSearchDatabase")}
+              aria-label={t("CvSearchDatabase")}
+            >
               <img className="btnImg" src={icon("magnifier.svg")} alt="" />
             </button>
           )}

@@ -19,6 +19,8 @@ const tooltips: Record<Language, typeof enTooltips> = {
 interface TooltipContextType {
   getTooltip: (key: TooltipKey) => string | undefined;
   tt: (key: TooltipKey) => string | undefined; // Shorter alias
+  /** The tooltip text even when tooltips are switched off: accessible names (aria-label). */
+  tl: (key: TooltipKey) => string;
 }
 
 const TooltipContext = hotStableContext<TooltipContextType | undefined>(import.meta.hot, "tooltipContext", undefined);
@@ -37,8 +39,9 @@ export const TooltipProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Short alias for getTooltip
   const tt = getTooltip;
+  const tl = (key: TooltipKey): string => tooltips[language][key] || tooltips.en[key] || key;
 
-  return <TooltipContext.Provider value={{ getTooltip, tt }}>{children}</TooltipContext.Provider>;
+  return <TooltipContext.Provider value={{ getTooltip, tt, tl }}>{children}</TooltipContext.Provider>;
 };
 
 // Hook to use tooltips

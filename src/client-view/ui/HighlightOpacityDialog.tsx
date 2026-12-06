@@ -7,9 +7,11 @@
 
 import { useEffect, useRef } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
+import { useLocalization } from "../../localization/LocalizationContext";
 
 export function HighlightOpacityDialog() {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const state = useClientViewState();
   const opacity = state.highlightOpacity;
   const fillRef = useRef<HTMLDivElement>(null);
@@ -32,7 +34,7 @@ export function HighlightOpacityDialog() {
         min={0}
         max={100}
         step={1}
-        title="Highlight opacity"
+        title={t("CvHighlightOpacity")}
         value={Math.round(opacity * 100)}
         onChange={(e) => store.setHighlightOpacity(Number(e.target.value) / 100)}
         autoFocus

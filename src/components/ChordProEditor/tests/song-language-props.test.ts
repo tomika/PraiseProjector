@@ -124,8 +124,8 @@ test("the metadata key field uses the selected notation and writes the song's st
         if (found) return found;
       }
     } else if (node && typeof node === "object" && "props" in node) {
-      const { props } = node as { props: Field & { children?: unknown; "aria-label"?: string } };
-      if (props["aria-label"] === "MetaKey value") return props;
+      const { props } = node as { props: Field & { children?: unknown; "data-meta-tag"?: string } };
+      if (props["data-meta-tag"] === "key") return props;
       return findKey(props.children);
     }
   }

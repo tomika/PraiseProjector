@@ -21,6 +21,7 @@ import { canUseSessions, clientViewTodoBadge, hasBackgroundSessionsFound } from 
 import { TodoBadge } from "../../shared/TodoBadge";
 import { todoBadgeKind, type TodoBadgeKind } from "../../state/syncStatusStore";
 import { icon } from "./assets";
+import { useLocalization } from "../../localization/LocalizationContext";
 
 interface MenuItem {
   id: string;
@@ -36,6 +37,7 @@ interface MenuItem {
 
 export function MoreMenu({ onHome }: { onHome?: () => void }) {
   const store = useClientViewStore();
+  const { t } = useLocalization();
   const state = useClientViewState();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -56,10 +58,10 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
     // served client and the desktop embed).
     // Sign in anbd out disabled for now
     /*    
-    { id: "signin", label: "Sign in", image: "enter.svg", show: caps.canLogin && !state.authed, run: () => store.openLoginDialog() },
+    { id: "signin", label: t("CvSignIn"), image: "enter.svg", show: caps.canLogin && !state.authed, run: () => store.openLoginDialog() },
     {
       id: "signout",
-      label: state.leader ? `Sign out (${state.leader.name})` : "Sign out",
+      label: state.leader ? `${t("CvSignOut")} (${state.leader.name})` : t("CvSignOut"),
       image: "exit.svg",
       show: caps.canLogin && state.authed,
       run: () => void store.logout(),
@@ -67,7 +69,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
 */
     {
       id: "clear-list",
-      label: "Clear list",
+      label: t("CvClearList"),
       image: "clear.svg",
       show: caps.canEditWorkingPlaylist,
       disabled: state.playlist.length === 0,
@@ -77,7 +79,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
     // App-mode only: Client mode is a fixed-source follower with no sessions hub.
     {
       id: "sessions",
-      label: "Sessions",
+      label: t("CvSessions"),
       image: "wifi.svg",
       show: canUseSessions(state),
       dot: hasBackgroundSessionsFound(state) ? "other" : null,
@@ -85,7 +87,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
     },
     {
       id: "home",
-      label: "Switch UI",
+      label: t("CvSwitchUi"),
       image: "full-ui.svg",
       show: Boolean(onHome) || caps.canOpenFullEditor,
       dot: todoBadgeKind(state.syncStatus),
@@ -96,8 +98,8 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
         } else store.openFullEditor();
       },
     },
-    { id: "about", label: "About", image: "about.svg", show: true, run: () => store.openAbout() },
-    { id: "exit", label: "Exit", image: "power.svg", show: state.canExit, run: () => void store.exitApp() },
+    { id: "about", label: t("CvAbout"), image: "about.svg", show: true, run: () => store.openAbout() },
+    { id: "exit", label: t("CvExit"), image: "power.svg", show: state.canExit, run: () => void store.exitApp() },
   ];
   const visible = items.filter((item) => item.show);
   const moreBadge = clientViewTodoBadge(state);
@@ -115,13 +117,13 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
         type="button"
         data-tutorial-id="client-more-button"
         className="cv-iconbtn cv-more-btn"
-        title="More"
+        title={t("CvMore")}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        <img className="btnImg cv-opt-icon" src={icon("menu.svg")} alt="More" />
-        {moreBadge && <TodoBadge kind={moreBadge} label="Action needed" />}
+        <img className="btnImg cv-opt-icon" src={icon("menu.svg")} alt="" />
+        {moreBadge && <TodoBadge kind={moreBadge} label={t("CvActionNeeded")} />}
       </button>
       {open && (
         <div className="cv-more-menu" role="menu">

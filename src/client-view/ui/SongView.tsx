@@ -57,6 +57,7 @@ import type { DisplaySettings, NavEntry, NavigationMode, ZoomSizingMode } from "
 import { icon } from "./assets";
 import { shouldUsePagingLayout } from "../../utils/viewLayout";
 import { ZOOM_MODE_ROTATION, ZoomSizingModeGlyph, zoomSizingModeMeta, type ZoomSizingModeMeta } from "./zoomSizingModes";
+import { localizeChordSelectorLabels } from "../../shared/chordSelectorLabels";
 
 type BoundEditor = ReturnType<typeof chordProAPI.bind>;
 const fitGenerations = new WeakMap<HTMLDivElement, number>();
@@ -103,11 +104,11 @@ function visualFontSize(host: HTMLDivElement | null, api: BoundEditor | null): n
   return Number.isFinite(size) && size > 0 ? size : null;
 }
 
-const NAVIGATION_MODE_META: Record<NavigationMode, { icon: string; label: string }> = {
-  database: { icon: "database.svg", label: "Song database navigation" },
-  playlist: { icon: "playlist.svg", label: "Current playlist navigation" },
-  filter: { icon: "magnifier.svg", label: "Filtered database navigation" },
-  archive: { icon: "calendar.svg", label: "Archived playlist navigation" },
+const NAVIGATION_MODE_META: Record<NavigationMode, { icon: string }> = {
+  database: { icon: "database.svg" },
+  playlist: { icon: "playlist.svg" },
+  filter: { icon: "magnifier.svg" },
+  archive: { icon: "calendar.svg" },
 };
 
 const isWidePaneViewport = (): boolean => typeof window !== "undefined" && !shouldUsePagingLayout(window.innerWidth, window.innerHeight);
@@ -131,13 +132,13 @@ const CHORDSEL_MARKUP = `
   <div id="chordsel" class="chordSelector" style="display: none;">
     <table style="width: 100%">
       <tr>
-        <td>Base&nbsp;note</td><td><select id="baseNoteSel"></select></td>
-        <td>&nbsp;&nbsp;Bass&nbsp;note</td><td><select id="bassNoteSel"></select></td>
+        <td data-pp-label="ChordSelectorBaseNote">Base&nbsp;note</td><td><select id="baseNoteSel"></select></td>
+        <td data-pp-label="ChordSelectorBassNote" style="padding-left: 0.5em">Bass&nbsp;note</td><td><select id="bassNoteSel"></select></td>
       </tr>
-      <tr><td>Chord</td><td colspan="3"><div><label id="customSpan" for="modifier"></label><select id="modifier"></select></div></td></tr>
-      <tr><td>Symbol</td><td colspan="3"><input id="subscript" type="text" /></td></tr>
-      <tr><td>Steps</td><td colspan="3"><div><label for="steps">1-</label><input id="steps" type="text" /></div></td></tr>
-      <tr><td>Notes</td><td colspan="3"><div><label id="baseNoteSpan"></label><input id="notes" type="text" /></div></td></tr>
+      <tr><td data-pp-label="ChordSelectorChord">Chord</td><td colspan="3"><div><label id="customSpan" for="modifier"></label><select id="modifier"></select></div></td></tr>
+      <tr><td data-pp-label="ChordSelectorSymbol">Symbol</td><td colspan="3"><input id="subscript" type="text" /></td></tr>
+      <tr><td data-pp-label="ChordSelectorSteps">Steps</td><td colspan="3"><div><label for="steps">1-</label><input id="steps" type="text" /></div></td></tr>
+      <tr><td data-pp-label="ChordSelectorNotes">Notes</td><td colspan="3"><div><label id="baseNoteSpan"></label><input id="notes" type="text" /></div></td></tr>
     </table>
     <table style="width: 100%;">
       <tr>
@@ -569,11 +570,13 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     () => (JSON.parse(sectionRepeatCountsJson) as Display["sectionRepeatCounts"] | null) ?? undefined,
     [sectionRepeatCountsJson]
   );
-  const playlistReturnTitle = canUsePlaylistNavigation
-    ? "Return to current song in playlist navigation"
-    : state.playlist.length === 0
-      ? "Current playlist is empty"
-      : "Playlist navigation is unavailable";
+  const chordSelectorHostRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (chordSelectorHostRef.current) localizeChordSelectorLabels(chordSelectorHostRef.current, t);
+  }, [t]);
+  const playlistReturnTitle = t(
+    canUsePlaylistNavigation ? "CvReturnToPlaylist" : state.playlist.length === 0 ? "CvPlaylistEmpty" : "CvPlaylistNavUnavailable"
+  );
 
   const swipeRef = useRef<HTMLDivElement>(null);
   const romanKeyRef = useRef<HTMLDivElement>(null);
@@ -1545,8 +1548,8 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       </div>
       {!hasSongText && (
         <div className="cv-empty-state">
-          <p className="cv-empty-title">No song selected</p>
-          <p className="cv-empty-hint">Tap the options icon to search and pick a song.</p>
+          <p className="cv-empty-title">{t("NoSongSelected")}</p>
+          <p className="cv-empty-hint">{t("CvNoSongSelectedHint")}</p>
         </div>
       )}
       {zoomModeToast &&
@@ -1556,10 +1559,10 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
             className="cv-zoom-mode-toast"
             role="status"
             aria-live="polite"
-            aria-label={`Zoom mode: ${zoomModeToast.label}`}
+            aria-label={t("CvZoomMode").replace("{mode}", t(zoomModeToast.label))}
           >
             <ZoomSizingModeGlyph mode={zoomModeToast} className="cv-zoom-mode-toast-glyph" />
-            <span className="cv-zoom-mode-toast-label">{zoomModeToast.label}</span>
+            <span className="cv-zoom-mode-toast-label">{t(zoomModeToast.label)}</span>
           </div>,
           document.body
         )}
@@ -1584,8 +1587,8 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
             <button
               type="button"
               className="cv-navigation-mode cv-navigation-add-current cv-play-btn"
-              title="Add current song to playlist and project it"
-              aria-label="Add current song to playlist and project it"
+              title={t("CvAddAndProject")}
+              aria-label={t("CvAddAndProject")}
               onClick={() => void store.addCurrentSongToPlaylistAndProject()}
             >
               ▶
@@ -1599,7 +1602,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
         </div>
       )}
       {/* Hidden chord-selector host required by the guitar chord-box renderer. */}
-      <div dangerouslySetInnerHTML={{ __html: CHORDSEL_MARKUP }} />
+      <div ref={chordSelectorHostRef} dangerouslySetInnerHTML={{ __html: CHORDSEL_MARKUP }} />
     </div>
   );
 });
