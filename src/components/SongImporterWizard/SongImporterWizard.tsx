@@ -189,7 +189,7 @@ interface SongImporterWizardProps {
   onClose: () => void;
   onSongImported?: (song: Song) => void;
   initialFiles?: File[];
-  /** Closes the importer and opens Settings → Picture conversion; without it that page is only named. */
+  /** Closes the importer and opens Settings → New songs and importing. */
   onOpenPictureConversionSettings?: () => void;
 }
 
@@ -540,10 +540,10 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
     [format, startAbcImportFlow, startChordProNormalizationFlow, t]
   );
 
-  /** A text naming Settings → Picture conversion ({0}): a link to that page when the host can open it. */
+  /** A message linking to the import settings when the host can open that page. */
   const withPictureSettingsLink = useCallback(
     (key: StringKey): React.ReactNode => {
-      const page = `${t("Settings")} → ${t("SettingsPagePictureConversion")}`;
+      const page = `${t("Settings")} → ${t("SettingsGroupDatabase")} → ${t("SettingsPagePictureConversion")}`;
       const [before, after = ""] = t(key).split("{0}");
       if (!onOpenPictureConversionSettings) return `${before}${page}${after}`;
       return (

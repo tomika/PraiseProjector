@@ -42,15 +42,6 @@ const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting
   const beforePreviewCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const afterPreviewCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const isElectron = typeof window !== "undefined" && !!window.electronAPI;
-  const backgroundImageFitOptions: Array<{ value: Settings["backgroundImageFit"]; label: string }> = [
-    { value: "touchInner", label: t("BackgroundImageFitTouchInner") || "Touch Inner" },
-    { value: "touchOuter", label: t("BackgroundImageFitTouchOuter") || "Touch Outer" },
-    { value: "stretch", label: t("BackgroundImageFitStretch") || "Stretch" },
-    { value: "touchInnerMargins", label: t("BackgroundImageFitTouchInnerMargins") || "Touch Inner (Margins)" },
-    { value: "touchOuterMargins", label: t("BackgroundImageFitTouchOuterMargins") || "Touch Outer (Margins)" },
-    { value: "stretchMargins", label: t("BackgroundImageFitStretchMargins") || "Stretch (Margins)" },
-  ];
-
   const getImportOptions = (): ImageImportOptions | undefined => {
     if (!useImportCompression && !useImportResize) {
       return undefined;
@@ -306,29 +297,8 @@ const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting
 
   return (
     <div className="images-settings">
-      <div className="picture-settings-section">
-        <div className="form-group mb-3">
-          <label htmlFor="backgroundImageFit">{t("BackgroundImageFit") || "Background Image Fit"}</label>
-          <select
-            className="form-select"
-            id="backgroundImageFit"
-            value={settings.backgroundImageFit || "touchInner"}
-            onChange={(e) => updateSetting("backgroundImageFit", e.target.value as Settings["backgroundImageFit"])}
-          >
-            {backgroundImageFitOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <small className="form-text text-muted">
-            {t("BackgroundImageFitHelp") ||
-              "Touch Inner keeps the whole image visible, Touch Outer fills the screen by cropping, Stretch fills the screen by distorting the image. Margin variants apply the same fit inside the projection margins."}
-          </small>
-        </div>
-
-        {/* Picture folder setting - only visible in Electron mode */}
-        {isElectron && (
+      {isElectron && (
+        <div className="picture-settings-section">
           <div className="form-group mb-3">
             <label htmlFor="pictureFolder">{t("SettingsPictureFolder")}</label>
             <div className="input-group">
@@ -363,10 +333,9 @@ const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting
               {t("SettingsPictureFolderDescription") || "Path to folder containing background images (Electron only)"}
             </small>
           </div>
-        )}
-      </div>
-
-      <div className="picture-settings-divider" />
+          <div className="picture-settings-divider" />
+        </div>
+      )}
 
       {/* Internal Image Storage */}
       <div className="internal-images-section">

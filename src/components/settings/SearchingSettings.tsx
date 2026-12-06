@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { Settings } from "../../types";
 import { useLocalization } from "../../localization/LocalizationContext";
+import SongLanguageSelect from "../SongLanguageSelect";
 import "./SearchingSettings.css";
 import { TypesenseClient } from "../../../common/typesense-client";
 
@@ -69,6 +70,15 @@ const SearchingSettings: React.FC<SearchingSettingsProps> = ({ settings, updateS
       <div className="row mb-3">
         <div className="col-md-12">
           <h5>{t("CommonSearchSettings")}</h5>
+          <div className="song-language-settings-row">
+            <label htmlFor="songLanguageFilter">{t("SongLanguageFilter")}</label>
+            <SongLanguageSelect
+              id="songLanguageFilter"
+              multiple
+              value={settings.songLanguageFilter}
+              onChange={(value) => updateSetting("songLanguageFilter", value)}
+            />
+          </div>
           <div className="form-group">
             <label htmlFor="searchMaxResults">{t("MaximumResults")}</label>
             <input

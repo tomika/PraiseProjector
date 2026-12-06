@@ -41,7 +41,7 @@ function fill(text: string, ...args: string[]): string {
 }
 
 /**
- * Settings → Picture conversion, Electron only: finds Podman, Docker or wslc and installs
+ * Settings → New songs and importing, Electron only: finds Podman, Docker or wslc and installs
  * (builds and starts) pp-conv from its GitHub repository with the one the user picks; shows
  * the installed version against the latest one and the automatic start and stop option.
  */

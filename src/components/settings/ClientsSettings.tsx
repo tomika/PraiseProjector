@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { WebServerConnectedClient } from "../../../common/webserver-interface";
+import {
+  PPD_DEFAULT_WATCH_TIMEOUT_SECONDS,
+  PPD_MAX_WATCH_TIMEOUT_SECONDS,
+  PPD_MIN_WATCH_TIMEOUT_SECONDS,
+  normalizePpdWatchTimeoutSeconds,
+} from "../../../common/ppd-control";
 import type { Settings } from "../../types";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { buildManagedClients, getMatchingLeaderEntries, type ManagedClient, type ManagedClientProtocol } from "../../services/clientManagement";
@@ -94,6 +100,93 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
 
   return (
     <div className="container-fluid">
+      <h5>{t("SettingsSessionHosting")}</h5>
+      <div className="form-check">
+        <input
+          className="form-check-input"
+          type="checkbox"
+          id="enableExternalWebDisplay"
+          checked={settings.externalWebDisplayEnabled}
+          onChange={(e) => updateSetting("externalWebDisplayEnabled", e.target.checked)}
+        />
+        <label className="form-check-label" htmlFor="enableExternalWebDisplay">
+          {t("SettingsExternalWebDisplay")}
+        </label>
+      </div>
+
+      <div className="form-group mt-3">
+        <label className="form-label" htmlFor="remoteHighlightActivityTimeoutSeconds">
+          {t("SettingsRemoteHighlightActivityTimeout")}
+        </label>
+        <input
+          className="form-control"
+          type="number"
+          id="remoteHighlightActivityTimeoutSeconds"
+          min={1}
+          max={86400}
+          step={1}
+          value={settings.remoteHighlightActivityTimeoutSeconds}
+          onChange={(e) => {
+            const value = Number.parseInt(e.target.value, 10);
+            if (Number.isFinite(value)) {
+              updateSetting("remoteHighlightActivityTimeoutSeconds", Math.max(1, Math.min(86400, value)));
+            }
+          }}
+        />
+        <small className="text-muted d-block mt-1">{t("SettingsRemoteHighlightActivityTimeoutHelp")}</small>
+      </div>
+      <hr />
+      <h5>{t("ClientViewSessionSettings")}</h5>
+      <div className="form-group mt-2">
+        <label htmlFor="clientViewAutoScanSessions">{t("SettingsClientViewAutoScanSessions")}</label>
+        <select
+          id="clientViewAutoScanSessions"
+          className="form-control"
+          value={settings.clientViewAutoScanSessions}
+          onChange={(event) => updateSetting("clientViewAutoScanSessions", event.target.value as Settings["clientViewAutoScanSessions"])}
+        >
+          <option value="off">{t("SettingsClientViewAutoScanSessionsOff")}</option>
+          <option value="web">{t("SettingsClientViewAutoScanSessionsWeb")}</option>
+          <option value="local">{t("SettingsClientViewAutoScanSessionsLocal")}</option>
+          <option value="both">{t("SettingsClientViewAutoScanSessionsBoth")}</option>
+        </select>
+        <small className="form-text text-muted">{t("SettingsClientViewAutoScanSessionsDescription")}</small>
+      </div>
+      <div className="form-group mt-2">
+        <label htmlFor="clientViewSessionsFoundPopup">{t("SettingsClientViewSessionsFoundPopup")}</label>
+        <select
+          id="clientViewSessionsFoundPopup"
+          className="form-control"
+          value={settings.clientViewSessionsFoundPopup}
+          onChange={(event) => updateSetting("clientViewSessionsFoundPopup", event.target.value as Settings["clientViewSessionsFoundPopup"])}
+        >
+          <option value="off">{t("SettingsClientViewAutoScanSessionsOff")}</option>
+          <option value="web">{t("SettingsClientViewAutoScanSessionsWeb")}</option>
+          <option value="local">{t("SettingsClientViewAutoScanSessionsLocal")}</option>
+          <option value="both">{t("SettingsClientViewAutoScanSessionsBoth")}</option>
+        </select>
+        <small className="form-text text-muted">{t("SettingsClientViewSessionsFoundPopupDescription")}</small>
+      </div>
+      <div className="form-group mt-2">
+        <label htmlFor="ppdWatchTimeoutSeconds">{t("SettingsPpdWatchTimeout")}</label>
+        <input
+          id="ppdWatchTimeoutSeconds"
+          className="form-control"
+          type="number"
+          min={PPD_MIN_WATCH_TIMEOUT_SECONDS}
+          max={PPD_MAX_WATCH_TIMEOUT_SECONDS}
+          step={1}
+          value={settings.ppdWatchTimeoutSeconds}
+          onChange={(event) => {
+            const value = parseInt(event.target.value || String(PPD_DEFAULT_WATCH_TIMEOUT_SECONDS), 10);
+            updateSetting("ppdWatchTimeoutSeconds", normalizePpdWatchTimeoutSeconds(value));
+          }}
+        />
+        <small className="form-text text-muted">{t("SettingsPpdWatchTimeoutDescription")}</small>
+      </div>
+
+      <hr />
+      <h5>{t("SettingsClientPermissions")}</h5>
       <div className="form-check">
         <input
           className="form-check-input"

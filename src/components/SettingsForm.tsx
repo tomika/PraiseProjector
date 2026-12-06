@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useDialogResize } from "../hooks/useDialogResize";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
+import CloudSyncSettings from "./settings/CloudSyncSettings";
 import GeneralSettings from "./settings/GeneralSettings";
 import ProjectingSettings from "./settings/ProjectingSettings";
 import SearchingSettings from "./settings/SearchingSettings";
@@ -57,6 +58,7 @@ function normalizeSettingsTab(tab: string | undefined, hasWebServerRuntime: bool
     "picture-conversion",
     "clients",
     "about",
+    "cloud-sync",
     ...(hasWebServerRuntime ? ["webserver", "netdisplay"] : []),
     ...(isMcpRuntimeAvailable() ? ["mcp"] : []),
   ]);
@@ -83,6 +85,7 @@ type SettingsTabId =
   | "webserver"
   | "netdisplay"
   | "mcp"
+  | "cloud-sync"
   | "about";
 
 interface SettingsTabGroup {
@@ -106,9 +109,10 @@ const SETTINGS_TAB_GROUPS: readonly SettingsTabGroup[] = [
     id: "database",
     label: "SettingsGroupDatabase",
     tabs: [
+      { id: "leaders", label: "SettingsPageLeaders", icon: "fa-users" },
+      { id: "cloud-sync", label: "SettingsPageCloudSync", icon: "fa-cloud" },
       { id: "searching", label: "SettingsPageSearching", icon: "fa-search" },
       { id: "picture-conversion", label: "SettingsPagePictureConversion", icon: "fa-camera" },
-      { id: "leaders", label: "SettingsPageLeaders", icon: "fa-users" },
     ],
   },
   {
@@ -127,8 +131,8 @@ const SETTINGS_TAB_GROUPS: readonly SettingsTabGroup[] = [
     id: "network",
     label: "SettingsGroupNetwork",
     tabs: [
-      { id: "clients", label: "SettingsPageClients", icon: "fa-handshake-o" },
       { id: "webserver", label: "SettingsPageWebServer", icon: "fa-globe" },
+      { id: "clients", label: "SettingsPageClients", icon: "fa-handshake-o" },
       { id: "netdisplay", label: "SettingsPageNetDisplay", icon: "fa-desktop" },
       { id: "mcp", label: "SettingsPageMcp", icon: "fa-magic" },
     ],
@@ -462,6 +466,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
       webserver: <WebServerSettings settings={settings} updateSetting={updateSetting} />,
       netdisplay: <NetDisplaySettings settings={settings} updateSetting={updateSetting} />,
       mcp: <McpSettings settings={settings} updateSetting={updateSetting} />,
+      "cloud-sync": <CloudSyncSettings settings={settings} updateSetting={updateSetting} />,
       about: <AboutSettings />,
     };
 

@@ -7,6 +7,7 @@
  * profiles, score defaults, margins), secrets and the MCP switches themselves are left
  * out on purpose: an assistant must not be able to widen its own access.
  */
+import { PPD_MAX_WATCH_TIMEOUT_SECONDS, PPD_MIN_WATCH_TIMEOUT_SECONDS } from "../../../common/ppd-control";
 import type { Settings } from "../../types";
 import { McpToolError } from "./types";
 
@@ -45,6 +46,8 @@ const PAGE_LABEL_KEYS: Record<string, string> = {
   clients: "SettingsPageClients",
   webserver: "SettingsPageWebServer",
   netdisplay: "SettingsPageNetDisplay",
+  "cloud-sync": "SettingsPageCloudSync",
+  "picture-conversion": "SettingsPagePictureConversion",
   about: "SettingsPageAbout",
 };
 
@@ -90,7 +93,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   bool("showTooltips", "general", "SettingsShowTooltips"),
   { ...choice("language", "general", "Language", ["en", "hu", "auto"]), writable: false },
   { ...choice("theme", "general", "Theme", ["light", "dark", "auto"]), writable: false },
-  { key: "songLanguageFilter", page: "general", labelKey: "SongLanguageFilter", type: "stringList", nullable: true, writable: false },
+  { key: "songLanguageFilter", page: "searching", labelKey: "SongLanguageFilter", type: "stringList", nullable: true, writable: false },
   {
     key: "preferenceFilter",
     page: "song-tree",
@@ -100,17 +103,17 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
     writable: false,
   },
   choice("editorChordSystem", "general", "SettingsEditorChordSystem", ["G", "S"]),
-  { key: "defaultSongLanguage", page: "general", labelKey: "DefaultSongLanguage", type: "string" },
-  int("serverPeekIntervalMinutes", "general", "SettingsPeekIntervalMinutes", 1, 1440),
-  int("syncDeclineTimeoutMinutes", "general", "SettingsSyncDeclineTimeoutMinutes", 0, 1440),
-  bool("showHeldSongs", "general", "SettingsShowHeldSongs"),
-  bool("showCloudNetworkErrorToasts", "general", "SettingsShowCloudNetworkErrorToasts"),
+  { key: "defaultSongLanguage", page: "picture-conversion", labelKey: "DefaultSongLanguage", type: "string" },
+  int("serverPeekIntervalMinutes", "cloud-sync", "SettingsPeekIntervalMinutes", 1, 1440),
+  int("syncDeclineTimeoutMinutes", "cloud-sync", "SettingsSyncDeclineTimeoutMinutes", 0, 1440),
+  bool("showHeldSongs", "cloud-sync", "SettingsShowHeldSongs"),
+  bool("showCloudNetworkErrorToasts", "cloud-sync", "SettingsShowCloudNetworkErrorToasts"),
 
   choice("automaticViewSwitch", "client-view", "SettingsAutomaticViewSwitch", ["none", "portraitToClient", "orientation"]),
   bool("clientViewKeepOptionsOpenInLandscape", "client-view", "SettingsClientViewKeepOptionsOpenInLandscape"),
-  choice("clientViewAutoScanSessions", "client-view", "SettingsClientViewAutoScanSessions", SCAN),
-  choice("clientViewSessionsFoundPopup", "client-view", "SettingsClientViewSessionsFoundPopup", SCAN),
-  int("ppdWatchTimeoutSeconds", "client-view", "SettingsPpdWatchTimeout", 2, 600),
+  choice("clientViewAutoScanSessions", "clients", "SettingsClientViewAutoScanSessions", SCAN),
+  choice("clientViewSessionsFoundPopup", "clients", "SettingsClientViewSessionsFoundPopup", SCAN),
+  int("ppdWatchTimeoutSeconds", "clients", "SettingsPpdWatchTimeout", PPD_MIN_WATCH_TIMEOUT_SECONDS, PPD_MAX_WATCH_TIMEOUT_SECONDS),
 
   choice("fullViewChordProPageTurnMode", "performance", "PerformanceFullViewPageTurn", MODE),
   choice("clientViewPageTurnMode", "performance", "PerformanceClientViewPageTurn", MODE),
@@ -135,7 +138,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   bool("traditionalSearchCaseSensitive", "searching", "CaseSensitiveSearch"),
   bool("traditionalSearchWholeWords", "searching", "MatchWholeWordsOnly"),
 
-  bool("externalWebDisplayEnabled", "projecting", "SettingsExternalWebDisplay"),
+  bool("externalWebDisplayEnabled", "clients", "SettingsExternalWebDisplay"),
   bool("useNonSplittingWords", "projecting", "SettingsUseNonBreakingWords"),
   { key: "nonSplittingWordList", page: "projecting", label: "Non-breaking words", type: "stringList" },
   bool("displayTextShadowEnabled", "projecting", "SettingsTextShadowEnabled"),
@@ -145,9 +148,9 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   { key: "qrCodeY", page: "projecting", label: "QR code vertical position (% of image height)", type: "number", min: 0, max: 100 },
   bool("warningFlashInPreview", "projecting", "SettingsWarningFlash"),
   boolText("remoteHighlightControlEnabled", "projecting", "Allow authorized tablets to change the projected section"),
-  int("remoteHighlightActivityTimeoutSeconds", "projecting", "SettingsRemoteHighlightActivityTimeout", 1, 3600),
+  int("remoteHighlightActivityTimeoutSeconds", "clients", "SettingsRemoteHighlightActivityTimeout", 1, 86400),
 
-  choice("backgroundImageFit", "images", "BackgroundImageFit", [
+  choice("backgroundImageFit", "projecting", "BackgroundImageFit", [
     "touchInner",
     "touchOuter",
     "stretch",
@@ -196,8 +199,8 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   { key: "netDisplayImageScale", page: "netdisplay", labelKey: "NetDisplayImageScale", type: "number", min: 0.1, max: 1 },
   int("netDisplayTransient", "netdisplay", "NetDisplayTransient", 0, 10000),
 
-  { key: "updateChannel", page: "about", label: "Update channel", type: "enum", values: ["stable", "testing"] },
-  bool("suggestTutorialAtStartup", "about", "TutorialStartupSuggestCheckbox"),
+  { key: "updateChannel", page: "about", labelKey: "UpdateChannelLabel", type: "enum", values: ["stable", "testing"] },
+  bool("suggestTutorialAtStartup", "general", "TutorialStartupSuggestCheckbox"),
   { key: "logLevel", page: "about", label: "Log level (0 debug, 1 info, 2 warning, 3 error, 4 none)", type: "number", min: 0, max: 4, integer: true },
 
   { key: "displayFontName", page: "preview", label: "Projection font", type: "string" },

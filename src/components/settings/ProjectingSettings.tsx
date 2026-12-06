@@ -373,23 +373,19 @@ const ProjectingSettings: React.FC<ProjectingSettingsProps> = ({ settings, updat
     };
   }, [settings.qrCodeInPreview, settings.qrCodeSizePercent, updateQrSize]);
 
+  const backgroundImageFitOptions: Array<{ value: Settings["backgroundImageFit"]; label: string }> = [
+    { value: "touchInner", label: t("BackgroundImageFitTouchInner") || "Touch Inner" },
+    { value: "touchOuter", label: t("BackgroundImageFitTouchOuter") || "Touch Outer" },
+    { value: "stretch", label: t("BackgroundImageFitStretch") || "Stretch" },
+    { value: "touchInnerMargins", label: t("BackgroundImageFitTouchInnerMargins") || "Touch Inner (Margins)" },
+    { value: "touchOuterMargins", label: t("BackgroundImageFitTouchOuterMargins") || "Touch Outer (Margins)" },
+    { value: "stretchMargins", label: t("BackgroundImageFitStretchMargins") || "Stretch (Margins)" },
+  ];
+
   return (
     <div className="container-fluid general-settings-root">
       <div className="row">
         <div className="col-md-6 general-settings-left-col">
-          <div className="form-check mt-3 mt-md-0">
-            <input
-              className="form-check-input"
-              type="checkbox"
-              id="enableExternalWebDisplay"
-              checked={settings.externalWebDisplayEnabled}
-              onChange={(e) => updateSetting("externalWebDisplayEnabled", e.target.checked)}
-            />
-            <label className="form-check-label" htmlFor="enableExternalWebDisplay">
-              {t("SettingsExternalWebDisplay")}
-            </label>
-          </div>
-
           <div className="form-group mt-3 non-breaking-words-group">
             <div className="form-check">
               <input
@@ -499,6 +495,25 @@ const ProjectingSettings: React.FC<ProjectingSettingsProps> = ({ settings, updat
               </div>
             </div>
             <div className="margin-preview-help text-muted">{t("SettingsMarginPreviewHelp")}</div>
+          </div>
+          <div className="form-group mt-3">
+            <label htmlFor="backgroundImageFit">{t("BackgroundImageFit") || "Background Image Fit"}</label>
+            <select
+              className="form-select"
+              id="backgroundImageFit"
+              value={settings.backgroundImageFit || "touchInner"}
+              onChange={(e) => updateSetting("backgroundImageFit", e.target.value as Settings["backgroundImageFit"])}
+            >
+              {backgroundImageFitOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <small className="form-text text-muted">
+              {t("BackgroundImageFitHelp") ||
+                "Touch Inner keeps the whole image visible, Touch Outer fills the screen by cropping, Stretch fills the screen by distorting the image. Margin variants apply the same fit inside the projection margins."}
+            </small>
           </div>
         </div>
         <div className="col-12">
@@ -664,27 +679,6 @@ const ProjectingSettings: React.FC<ProjectingSettingsProps> = ({ settings, updat
             <label className="form-check-label" htmlFor="warningFlashInPreview">
               {t("SettingsWarningFlash")}
             </label>
-          </div>
-          <div className="form-group mt-3">
-            <label className="form-label" htmlFor="remoteHighlightActivityTimeoutSeconds">
-              {t("SettingsRemoteHighlightActivityTimeout")}
-            </label>
-            <input
-              className="form-control"
-              type="number"
-              id="remoteHighlightActivityTimeoutSeconds"
-              min={1}
-              max={86400}
-              step={1}
-              value={settings.remoteHighlightActivityTimeoutSeconds}
-              onChange={(e) => {
-                const value = Number.parseInt(e.target.value, 10);
-                if (Number.isFinite(value)) {
-                  updateSetting("remoteHighlightActivityTimeoutSeconds", Math.max(1, Math.min(86400, value)));
-                }
-              }}
-            />
-            <small className="text-muted d-block mt-1">{t("SettingsRemoteHighlightActivityTimeoutHelp")}</small>
           </div>
         </div>
       </div>

@@ -13,6 +13,11 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
     songLanguageFilter: { hu: ["dalszűrés nyelv szerint"], en: ["filter songs by language"] },
     keepAwake: { hu: ["ne aludjon el", "képernyő ébren tartása"], en: ["prevent sleep", "keep screen on"] },
     fullscreen: { hu: ["teljes képernyős mód"], en: ["full screen"] },
+    editorChordSystem: {
+      hu: ["német akkordok", "nemzetközi akkordok", "akkordrendszer"],
+      en: ["German chords", "international chords", "chord system"],
+    },
+    SettingsPicturePdfImport: { hu: ["képkonvertálás", "kottafelismerés"], en: ["picture conversion", "score recognition"] },
     hideChordsInEditor: { hu: ["csak dalszöveg a szerkesztőben"], en: ["lyrics only in editor"] },
     showTooltips: { hu: ["súgóbuborék", "lebegő súgó"], en: ["hover tips", "hover help"] },
     showCloudNetworkErrorToasts: { hu: ["kapcsolati hibajelzések"], en: ["connection error popups"] },
@@ -32,6 +37,10 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
     netDisplayTransient: { hu: ["hálózati kijelző áttűnése"], en: ["network display fade"] },
     netDisplayJpegQuality: { hu: ["JPEG tömörítés erőssége"], en: ["JPEG compression level"] },
     autoShrinkFont: { hu: ["kifutó szöveg kicsinyítése", "férjen ki a dalszöveg"], en: ["fit lyrics on slide", "shrink overflowing text"] },
+    playlistProjectionCheckMode: {
+      hu: ["lejátszási lista frissítési sebessége", "betűméret újraszámítása", "műsorlista ellenőrzési sebessége"],
+      en: ["playlist update speed", "font size recalculation", "playlist check interval"],
+    },
     realSectionPreview: { hu: ["dia bélyegképe", "szakasz miniatűrje"], en: ["slide thumbnail", "section thumbnail"] },
     useSectionColoring: { hu: ["szakaszok színkódolása"], en: ["color code song sections"] },
     chorusColor: { hu: ["refrén színjelölése"], en: ["refrain color"] },

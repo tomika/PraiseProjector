@@ -5,6 +5,8 @@ import { usePpConvService } from "../../hooks/usePpConvService";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { ppConvStatusText } from "../../services/ppConv/ppConvStatusText";
 import { Settings } from "../../types";
+import SongLanguageSelect from "../SongLanguageSelect";
+import { frequentSongLanguagesOf } from "../../../common/song-language";
 import PictureConversionInstaller from "./PictureConversionInstaller";
 
 interface PictureConversionSettingsProps {
@@ -15,7 +17,7 @@ interface PictureConversionSettingsProps {
 
 const CHECK_DELAY_MS = 600;
 
-/** Settings → Picture conversion: the address (and token) of the pp-conv service. */
+/** Settings → New songs and importing, including setup of the pp-conv service. */
 const PictureConversionSettings: React.FC<PictureConversionSettingsProps> = ({ settings, updateSetting, isActive }) => {
   const { t } = useLocalization();
   const { showMessage } = useMessageBox();
@@ -35,6 +37,18 @@ const PictureConversionSettings: React.FC<PictureConversionSettingsProps> = ({ s
 
   return (
     <div className="settings-page">
+      <div className="song-language-settings-row">
+        <label htmlFor="defaultSongLanguage">{t("DefaultSongLanguage")}</label>
+        <SongLanguageSelect
+          id="defaultSongLanguage"
+          label={t("DefaultSongLanguage")}
+          value={settings.defaultSongLanguage}
+          frequent={frequentSongLanguagesOf(settings)}
+          onChange={(value) => updateSetting("defaultSongLanguage", value)}
+        />
+      </div>
+      <hr />
+      <h5 data-settings-search-id="SettingsPicturePdfImport">{t("SettingsPicturePdfImport")}</h5>
       <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
         <p className="text-muted small mb-0">{t("PpConvIntro")}</p>
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => showMessage(t("PpConvInfoTitle"), t("PpConvInfo"))}>

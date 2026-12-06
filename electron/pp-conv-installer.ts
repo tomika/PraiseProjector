@@ -602,7 +602,7 @@ function declineUpdate(commit: unknown): void {
 
 let stopOnQuit = false;
 
-/** Settings → Picture conversion: the app starts the service when it needs it and stops it at exit. */
+/** Settings → New songs and importing: the app starts the service when it needs it and stops it at exit. */
 export function setPpConvAutoStart(enabled: boolean): void {
   stopOnQuit = enabled;
 }

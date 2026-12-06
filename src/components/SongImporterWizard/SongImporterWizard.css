@@ -1051,7 +1051,7 @@
   border-color: var(--pp-border-color);
 }
 
-/* "Settings → Picture conversion" inside a sentence (also in the importer's MessageBox): a link in the text's own size. */
+/* The import settings link inside a sentence (also in the importer's MessageBox): a link in the text's own size. */
 .song-importer-settings-link.btn {
   padding: 0;
   border: 0;

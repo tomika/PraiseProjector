@@ -23,7 +23,7 @@ interface ServiceFlowOptions {
   status: PpConvStatus;
   /** Asks the service again (after it was started or updated). */
   check: () => Promise<PpConvStatus>;
-  /** Settings → Picture conversion: start the installed service without asking. */
+  /** Settings → New songs and importing: start the installed service without asking. */
   autoStart: boolean;
   enableAutoStart: () => void;
   ask: (prompt: ServicePrompt) => Promise<ServicePromptAnswer>;

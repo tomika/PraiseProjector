@@ -304,8 +304,8 @@ const ImageSelector: React.FC<ImageSelectorProps> = ({ selectedImageId, onSelect
               className="empty-images-action empty-images-action-icon"
               onClick={onOpenImageSettings}
               disabled={!onOpenImageSettings}
-              title={t("ImportImagesInSettings") || "Import images in Settings → Images"}
-              aria-label={t("ImportImagesInSettings") || "Import images in Settings → Images"}
+              title={t("ImportImagesInSettings") || "Import images in Settings → Image library"}
+              aria-label={t("ImportImagesInSettings") || "Import images in Settings → Image library"}
             >
               <i className="fa fa-image fa-2x d-block opacity-50"></i>
             </button>
@@ -314,9 +314,9 @@ const ImageSelector: React.FC<ImageSelectorProps> = ({ selectedImageId, onSelect
               className="empty-images-action empty-images-action-text small"
               onClick={onOpenImageSettings}
               disabled={!onOpenImageSettings}
-              title={t("ImportImagesInSettings") || "Import images in Settings → Images"}
+              title={t("ImportImagesInSettings") || "Import images in Settings → Image library"}
             >
-              {t("ImportImagesInSettings") || "Import images in Settings → Images"}
+              {t("ImportImagesInSettings") || "Import images in Settings → Image library"}
             </button>
           </div>
         )}
