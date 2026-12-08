@@ -611,10 +611,10 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
       setMissingTarget(false);
       setTargetRect(null);
       if (!resolved.step.target) return;
-      if (!detailSurface) registerCleanup(resolved.primary.prepare?.());
+      if (!detailSurface) registerCleanup(resolved.primary.prepare?.(resolved.step));
       await nextFrame();
       if (cancelled) return;
-      if (resolved.detailIndex !== null) registerCleanup(resolved.step.prepare?.());
+      if (resolved.detailIndex !== null) registerCleanup(resolved.step.prepare?.(resolved.step));
       await nextFrame();
       if (cancelled) return;
       const target = await waitForTarget(resolved.step, targetAbort.signal);

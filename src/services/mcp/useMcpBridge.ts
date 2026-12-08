@@ -121,10 +121,11 @@ async function spotlight(targetId: string): Promise<McpShowResult> {
   // surface (e.g. a control inside the Sessions dialog) opens that surface
   // instead of running the primary step's own preparation.
   const [primary, ...details] = found.steps;
+  const activeStep = found.steps[found.steps.length - 1];
   const detailSurface = details.length ? primary.detailSurface : undefined;
   if (detailSurface) keep(openTutorialDetailSurface(view, detailSurface));
-  else keep(primary.prepare?.());
-  for (const step of details) keep(step.prepare?.());
+  else keep(primary.prepare?.(activeStep));
+  for (const step of details) keep(step.prepare?.(activeStep));
   // The preparation switches panels through React state, and a surface can be
   // a lazily loaded dialog: wait for the render, then poll briefly for the target.
   const findElement = () =>

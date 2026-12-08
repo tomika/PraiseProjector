@@ -14,6 +14,10 @@ import { useCallback, useLayoutEffect, useRef } from "react";
 const LONG_PRESS_MS = 650;
 /** Movement beyond this is a drag/scroll, not a hold — the press is voided. */
 const MOVE_SLOP_PX = 10;
+/** A platform contextmenu trails our own hold timer by at most the OS hold delay
+ *  (up to ~1.5 s with Android's accessibility setting). Only within this window
+ *  after a press is a contextmenu treated as that press's echo. */
+const TRAILING_CONTEXTMENU_MS = 2000;
 
 export interface LongPressHandlers {
   onPointerDown: (e: React.PointerEvent) => void;
@@ -43,9 +47,13 @@ export function useLongPress(onShortPress: () => void, onLongPress: () => void):
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** True once THIS interaction has long-fired (or was voided): suppresses the
-   *  short press on release and the OS contextmenu that can trail our own timer
-   *  by up to the platform's (accessibility-adjustable) hold delay. */
+   *  short press on release. */
   const fired = useRef(false);
+  /** Until this time a contextmenu is the OS echo of the press that just
+   *  long-fired through our timer or was voided, and must not fire again. It
+   *  expires, so a later contextmenu without a pointerdown before it (context
+   *  menu key, the tutorial opening the panel) is never swallowed by an old press. */
+  const ignoreContextMenuUntil = useRef(0);
   const pressing = useRef(false);
   const startX = useRef(0);
   const startY = useRef(0);
@@ -55,32 +63,42 @@ export function useLongPress(onShortPress: () => void, onLongPress: () => void):
     longRef.current();
   }, []);
 
+  const endPressWithoutShortPress = useCallback(() => {
+    pressing.current = false;
+    clearTimeout(timer.current);
+    fired.current = true;
+    ignoreContextMenuUntil.current = performance.now() + TRAILING_CONTEXTMENU_MS;
+  }, []);
+
   const onPointerDown = useCallback(
     (e: React.PointerEvent) => {
       // Reset per interaction — for EVERY button, so a genuine right-click's
-      // contextmenu is never swallowed by a stale `fired` from a previous press.
+      // contextmenu is never swallowed by a previous press.
       fired.current = false;
+      ignoreContextMenuUntil.current = 0;
       if (e.button !== 0) return;
       e.preventDefault();
       pressing.current = true;
       startX.current = e.clientX;
       startY.current = e.clientY;
       clearTimeout(timer.current);
-      timer.current = setTimeout(fireLong, LONG_PRESS_MS);
+      timer.current = setTimeout(() => {
+        ignoreContextMenuUntil.current = performance.now() + TRAILING_CONTEXTMENU_MS;
+        fireLong();
+      }, LONG_PRESS_MS);
     },
     [fireLong]
   );
 
   // A press that wanders past the slop is a drag (page swipe, scroll) — neither
   // short nor long may fire from it.
-  const onPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!pressing.current) return;
-    if (Math.hypot(e.clientX - startX.current, e.clientY - startY.current) > MOVE_SLOP_PX) {
-      pressing.current = false;
-      clearTimeout(timer.current);
-      fired.current = true;
-    }
-  }, []);
+  const onPointerMove = useCallback(
+    (e: React.PointerEvent) => {
+      if (!pressing.current) return;
+      if (Math.hypot(e.clientX - startX.current, e.clientY - startY.current) > MOVE_SLOP_PX) endPressWithoutShortPress();
+    },
+    [endPressWithoutShortPress]
+  );
 
   const onPointerUp = useCallback((e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -89,20 +107,20 @@ export function useLongPress(onShortPress: () => void, onLongPress: () => void):
     if (!fired.current) shortRef.current();
   }, []);
 
+  // Leaving the button only voids a press in progress: a mouse merely passing
+  // over it must not affect the next contextmenu.
   const cancel = useCallback(() => {
-    pressing.current = false;
-    clearTimeout(timer.current);
-    fired.current = true;
-  }, []);
+    if (pressing.current) endPressWithoutShortPress();
+  }, [endPressWithoutShortPress]);
 
   const onContextMenu = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
       clearTimeout(timer.current);
-      // This press already long-fired via our timer — the OS contextmenu may
-      // still trail it (Android fires it at the user's hold-delay setting, which
-      // can be 1.5 s); don't fire twice.
-      if (fired.current) return;
+      // This press already long-fired via our timer (or was voided) — the OS
+      // contextmenu may still trail it (Android fires it at the user's
+      // hold-delay setting, which can be 1.5 s); don't fire twice.
+      if (performance.now() < ignoreContextMenuUntil.current) return;
       fireLong();
     },
     [fireLong]

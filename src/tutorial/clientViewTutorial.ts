@@ -1,5 +1,5 @@
 import { sessionsTutorial } from "./sessionsTutorial";
-import type { TutorialDefinition } from "./tutorialTypes";
+import type { TutorialDefinition, TutorialStep } from "./tutorialTypes";
 import {
   closeClientTutorialPopovers,
   closeClientZoomPanel,
@@ -17,6 +17,14 @@ const song = () => ensureClientOptions(false);
 const options = () => {
   ensureClientOptions(true);
   closeClientZoomPanel();
+};
+// The display options' preparation also runs before each of its details. It
+// leaves the zoom panel open for the details that show the panel's controls, so
+// the panel stays open while the tour walks through them instead of closing and
+// reopening (or failing to reopen) at every step.
+const displayOptions = (activeStep: TutorialStep) => {
+  ensureClientOptions(true);
+  if (activeStep.prepare !== openClientZoomPanel) closeClientZoomPanel();
 };
 const databaseList = () => {
   options();
@@ -582,7 +590,7 @@ export const clientViewTutorial: TutorialDefinition = {
         "Control how chords, highlights, zoom and theme appear on this device."
       ),
       {
-        prepare: options,
+        prepare: displayOptions,
         details: [
           s(
             "display-chord-box",

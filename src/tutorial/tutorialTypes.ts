@@ -38,7 +38,13 @@ export interface TutorialStep {
   helpIcons?: readonly HelpIcon[];
   /** Additional targets that share one tutorial spotlight with the primary target. */
   highlightTargets?: readonly string[];
-  prepare?: () => void | TutorialCleanup;
+  /**
+   * Brings the application into the state the step needs. A primary step's
+   * preparation also runs for each of its details; `activeStep` is the step
+   * being shown (the primary itself or one of its details), so the primary can
+   * leave alone what a detail is about to open.
+   */
+  prepare?: (activeStep: TutorialStep) => void | TutorialCleanup;
   /** Application surface kept open while visiting this step's details. */
   detailSurface?: TutorialDetailSurface;
   details?: readonly TutorialStep[];
