@@ -506,17 +506,26 @@ body,
   visibility: hidden;
 }
 
-/* Full-width SCROLL mode: fit the width and scroll vertically for tall songs
-   (toggled per page by SongView.fitAndZoom). */
+/* A page whose fitted song is taller than the pane scrolls vertically (full width
+   and manual modes). SongView.fitAndZoom decides it per page and lays the song
+   out for the width beside the scrollbar, so the gutter stays reserved while the
+   page scrolls. A song that fits keeps its page clipped and uses the full width. */
 .cv-page.cv-scroll {
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-gutter: stable; /* Safari doesn't support this yet, so we use a ::-webkit-scrollbar instead. */
 }
 
-/* Wrapped scroll content should use the full width until it actually needs a scrollbar. */
-.cv-page.cv-scroll.cv-line-wrap {
-  scrollbar-gutter: auto;
+/* The hidden page SongView measures the pane on (measurePane). A page in every
+   respect but content, it always shows a vertical scrollbar: its border box is the
+   width of a page that fits, its content box that of a page that scrolls. It
+   never takes part in a page turn. */
+.cv-page.cv-pane-probe {
+  z-index: -2;
+  visibility: hidden;
+  pointer-events: none;
+  overflow-x: hidden;
+  overflow-y: scroll;
 }
 
 #swipe-handler .cv-empty-state {

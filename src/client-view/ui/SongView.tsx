@@ -32,7 +32,6 @@ import { recordChordProRenderDuration } from "../../shared/clientPerformanceProf
 import { resolvePerformanceFeature } from "../../shared/performanceSettings";
 import { UnicodeSymbol } from "../../../common/symbols";
 import { chordProAPI } from "../../../chordpro/chordProApi";
-import { findLargestLargerFittingFontSize, scaleFitWidthMetric } from "../../../chordpro/layout/auto-font-size";
 import { PageFlip } from "../../../chordpro/pageFlip";
 import {
   CHORDFORMAT_BB,
@@ -57,6 +56,7 @@ import type { DisplaySettings, NavEntry, NavigationMode, ZoomSizingMode } from "
 import { icon } from "./assets";
 import { shouldUsePagingLayout } from "../../utils/viewLayout";
 import { ZOOM_MODE_ROTATION, ZoomSizingModeGlyph, zoomSizingModeMeta, type ZoomSizingModeMeta } from "./zoomSizingModes";
+import { planSongFit, usesVerticalScroll, type FitLayoutState, type FitPane, type SongFit } from "./songFit";
 import { localizeChordSelectorLabels } from "../../shared/chordSelectorLabels";
 
 type BoundEditor = ReturnType<typeof chordProAPI.bind>;
@@ -72,7 +72,20 @@ interface FitVisualState {
   readonly transform: string;
   readonly transformOrigin: string;
   readonly marginBottom: string;
+  /** The page scrolls (`cv-scroll`): the fit laid the song out beside the scrollbar gutter. */
+  readonly scrolls: boolean;
   readonly scrollTop: number;
+}
+
+/** What one fit applies, shared by every page. */
+interface FitRequest {
+  readonly sizingMode: ZoomSizingMode;
+  /** MANUAL's font size. */
+  readonly requestedFontSize: number;
+  readonly autoWrap: boolean;
+  readonly showInstructions: boolean;
+  /** The hidden page the pane is measured on (see {@link measurePane}). */
+  readonly paneProbe: HTMLElement | null;
 }
 
 interface PendingTurnFit {
@@ -209,6 +222,7 @@ function clearFit(host: HTMLDivElement): number {
   host.style.removeProperty("margin-bottom");
   host.style.removeProperty("visibility");
   host.style.removeProperty("opacity");
+  host.parentElement?.classList.remove("cv-scroll");
   fitScales.delete(host);
   return generation;
 }
@@ -219,6 +233,7 @@ function captureFitVisualState(host: HTMLDivElement): FitVisualState {
     transform: host.style.transform,
     transformOrigin: host.style.transformOrigin,
     marginBottom: host.style.marginBottom,
+    scrolls: !!host.parentElement?.classList.contains("cv-scroll"),
     scrollTop: host.parentElement?.scrollTop ?? 0,
   };
 }
@@ -228,14 +243,33 @@ function applyFitVisualState(host: HTMLDivElement, state: FitVisualState): void 
   host.style.transform = state.transform;
   host.style.transformOrigin = state.transformOrigin;
   host.style.marginBottom = state.marginBottom;
-  if (host.parentElement) host.parentElement.scrollTop = state.scrollTop;
+  const page = host.parentElement;
+  if (!page) return;
+  page.classList.toggle("cv-scroll", state.scrolls);
+  page.scrollTop = state.scrollTop;
+}
+
+/**
+ * The pane every song page fits into, read from the hidden probe page rather
+ * than from a song page. A song page may be lifted and unclipped by a page turn,
+ * and whether it shows a scrollbar depends on its own song; the probe is a page
+ * in every respect but content, never takes part in a turn and always shows a
+ * vertical scrollbar. Pages have no border or padding, so the probe's border box
+ * is the width of a page that does not scroll and its content box the width of
+ * one that does.
+ */
+function measurePane(probe: HTMLElement | null, page: HTMLElement | null): FitPane {
+  if (probe?.offsetWidth) return { width: probe.offsetWidth, scrollWidth: probe.clientWidth, height: probe.clientHeight || 1 };
+  const width = page?.clientWidth || 1;
+  return { width, scrollWidth: width, height: page?.clientHeight || 1 };
 }
 
 /**
  * Scale the whole editor (song + title/meta overlays) as ONE unit so it fits the
  * pane and the overlays stay aligned with the song and it top-aligns like the
  * original. FIT (full page) fits both dimensions; SCROLL (full width) fits the
- * width and lets the pane scroll vertically.
+ * width and lets the pane scroll vertically. Which layout is scaled, and whether
+ * the page scrolls, is planned by `planSongFit` (songFit.ts).
  *
  * A HOST IS NEVER PAINTED UNFITTED. The DOM backend settles asynchronously
  * (measurement, web fonts, ABC) but makes its root visible on its FIRST commit,
@@ -243,10 +277,10 @@ function applyFitVisualState(host: HTMLDivElement, state: FitVisualState): void 
  * of the song at natural size — the page-turn flash. Two rules prevent it:
  * the previous transform is KEPT until the new one is computed (unlike the old
  * canvas path, this cannot affect the measurement: the size comes from the
- * renderer's logical snapshot, and `cw`/`ch` come from a `.cv-page`, which either
- * clips or reserves a stable scrollbar gutter), and a host with no transform to
- * keep is hidden until its first fit lands. `visibility` (not `display`) so the
- * renderer still measures a real viewport width.
+ * renderer's logical snapshot, and the pane from the probe page, see
+ * `measurePane`), and a host with no transform to keep is hidden until its first
+ * fit lands. `visibility` (not `display`) so the renderer still measures a real
+ * viewport width.
  *
  * We scale with `transform: scale()`, NOT `zoom`. `zoom` scales the layout box in
  * Chromium but not in Firefox (which keeps the box at its unzoomed size and paints
@@ -284,20 +318,11 @@ async function snapshotAfterUpdate(api: BoundEditor, update: () => void) {
   return after.settled ? after : api.whenLayoutSettled(before.revision);
 }
 
-async function fitAndZoom(
-  host: HTMLDivElement,
-  api: BoundEditor,
-  sizingMode: ZoomSizingMode,
-  requestedFontSize: number,
-  autoWrap: boolean,
-  showInstructions: boolean,
-  fitViewport?: HTMLElement | null,
-  retryOnFailure = true
-): Promise<number | null> {
+async function fitAndZoom(host: HTMLDivElement, api: BoundEditor, request: FitRequest, retryOnFailure = true): Promise<number | null> {
   const generation = advanceFitGeneration(host);
   let applied = false;
   try {
-    applied = await fitAndZoomInternal(host, api, sizingMode, requestedFontSize, autoWrap, showInstructions, generation, fitViewport);
+    applied = await fitAndZoomInternal(host, api, request, generation);
   } catch {
     // A disposed editor can reject while its asynchronous DOM layout settles.
   }
@@ -319,160 +344,85 @@ async function fitAndZoom(
     // of waiting for PageFlip's safety timeout.
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     if (fitGenerations.get(host) !== generation || !host.isConnected) return null;
-    return fitAndZoom(host, api, sizingMode, requestedFontSize, autoWrap, showInstructions, fitViewport, false);
+    return fitAndZoom(host, api, request, false);
   }
   return null;
 }
 
-/**
- * FIT_WIDTH always preserves the width scale and scrolls vertically when the
- * song is taller than the pane. Auto wrap may grow a short song to also fill
- * the height, but it must not turn a tall FIT_WIDTH song into FIT_PAGE.
- */
-function usesVerticalScroll(sizingMode: ZoomSizingMode): boolean {
-  return sizingMode !== "FIT_PAGE";
-}
-
-/** The FIT_PAGE composite scale of a layout: the largest that fits it in both pane dimensions. */
-function fitPageScale(snapshot: { readonly width: number; readonly height: number }, cw: number, ch: number): number {
-  return snapshot.width && snapshot.height ? Math.min(cw / snapshot.width, ch / snapshot.height) : 0;
-}
-
-/** Rounding slack when comparing the font size of two fit trials, so equal sizes compare equal. */
-const SAME_FONT_SIZE_TOLERANCE = 0.001;
-
-async function fitAndZoomInternal(
-  host: HTMLDivElement,
-  api: BoundEditor,
-  sizingMode: ZoomSizingMode,
-  requestedFontSize: number,
-  autoWrap: boolean,
-  showInstructions: boolean,
-  generation: number,
-  fitViewport?: HTMLElement | null
-): Promise<boolean> {
+async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, request: FitRequest, generation: number): Promise<boolean> {
+  const { sizingMode, autoWrap, showInstructions } = request;
   const scrollMode = usesVerticalScroll(sizingMode);
   const manualFontSize = sizingMode === "MANUAL";
-  const automaticFontGrowth = autoWrap && !manualFontSize;
-  const container = host.parentElement;
-  if (container) {
-    container.classList.toggle("cv-scroll", scrollMode);
-    container.classList.toggle("cv-line-wrap", autoWrap);
-  }
-  if (fitViewport && fitViewport !== container && fitViewport.classList.contains("cv-page")) {
-    fitViewport.classList.toggle("cv-scroll", scrollMode);
-    fitViewport.classList.toggle("cv-line-wrap", autoWrap);
-  }
-  // The current page is temporarily lifted and unclipped while it turns. Measure
-  // against an unlifted sibling page so the scrollbar gutter and content box are
-  // identical before and after the page swap.
-  const cw = fitViewport?.clientWidth || container?.clientWidth || 1;
-  const ch = fitViewport?.clientHeight || container?.clientHeight || 1;
-  // Wrapped layout always needs the pane width as its line-breaking boundary,
-  // including FIT_PAGE where the final composite may subsequently scale down.
-  if (scrollMode || autoWrap) host.style.width = `${cw}px`;
-  else host.style.removeProperty("width");
+  const isCancelled = () => fitGenerations.get(host) !== generation;
+  const pane = measurePane(request.paneProbe, host.parentElement);
   // Instructions show every repeated section in full when the page scrolls. A full
   // page collapses a repeat to its first line, unless the full expansion fits at the
-  // same font size too: that trial runs below, once the collapsed layout is known.
+  // same font size too: planSongFit tries it once the collapsed layout is known.
   api.enableInstructionRendering(showInstructions ? (scrollMode ? "FULL" : "FIRST_LINE") : "", false);
-  const expansionTrial = showInstructions && !scrollMode && api.hasCollapsedRepeats();
+  const collapsedRepeats = showInstructions && !scrollMode && api.hasCollapsedRepeats();
   // Opacity is enough in desktop Chromium, but Android WebView can composite
   // child render layers between async font trials. Cover the whole page as well;
   // unlike the editor host, no renderer-owned child style can undo this guard.
-  const trialLayouts = automaticFontGrowth || expansionTrial;
+  // MANUAL re-wraps once it turns out to scroll, unless its scrollbar takes no room.
+  const trialLayouts = (autoWrap && !manualFontSize) || collapsedRepeats || (manualFontSize && autoWrap && pane.scrollWidth < pane.width);
   if (trialLayouts || !host.style.transform) coverFitPage(host, true);
   if (trialLayouts) host.style.opacity = "0";
   else if (!host.style.transform) host.style.visibility = "hidden";
-  // Automatic modes first need the unwrapped natural layout to establish the
-  // existing FIT_WIDTH visual font. MANUAL can apply its independent wrapping
-  // immediately because its requested font size must never be changed.
-  api.setLineWrapping(manualFontSize && autoWrap, manualFontSize && autoWrap, false);
-  api.setContentFontSize(manualFontSize ? requestedFontSize : null, false);
-  api.fitToPane(scrollMode, { width: cw, height: ch });
-  let finalSnapshot = await settledSnapshot(api);
-  // A resize and the React display effect can start two fits in the same frame.
-  // They share one mutable editor, so a superseded fit must stop before it
-  // switches auto wrapping/font size below. Otherwise the stale fit can
-  // overwrite the active fit's state, leaving the host hidden with its previous
-  // transform (or revealing that stale, over-large transform).
-  if (fitGenerations.get(host) !== generation) return false;
+  // The automatic modes start from the theme's font size.
+  if (!manualFontSize) api.setContentFontSize(null, false);
+  const themeFontSize = api.getContentFontSize();
+  const paneSize = { width: pane.width, height: pane.height };
 
-  const scaledFitWidthHeight = (snapshot: ReturnType<BoundEditor["getLayoutSnapshot"]>) => scaleFitWidthMetric(snapshot.height, cw, snapshot.width);
+  const fit = await planSongFit({
+    mode: sizingMode,
+    autoWrap,
+    pane,
+    manualFontSize: request.requestedFontSize,
+    themeFontSize,
+    maxFontSize: MAX_AUTO_FONT_SIZE,
+    collapsedRepeats,
+    isCancelled,
+    layout: (state: FitLayoutState) => {
+      // A resize and the React display effect can start two fits in the same frame.
+      // They share one mutable editor, so a superseded fit must not switch its
+      // wrapping/font size. Otherwise the stale fit can overwrite the active fit's
+      // state, leaving the host hidden with its previous transform (or revealing
+      // that stale, over-large transform).
+      if (isCancelled()) return Promise.resolve(null);
+      // The width is the wrap boundary. A full page that does not wrap keeps the
+      // song's natural width instead.
+      api.setViewportWidth(scrollMode || autoWrap ? state.width : null);
+      api.setLineWrapping(state.wrap !== "none", state.wrap === "shrink", false);
+      api.setContentFontSize(state.fontSize, false);
+      api.enableInstructionRendering(showInstructions ? (state.expandRepeats ? "FULL" : "FIRST_LINE") : "", false);
+      // Only a wrapping layout can be left without any line width to commit.
+      if (state.wrap !== "none") return snapshotAfterUpdate(api, () => api.fitToPane(scrollMode, paneSize));
+      api.fitToPane(scrollMode, paneSize);
+      return settledSnapshot(api);
+    },
+  });
+  // A failed fit leaves its cover in place: fitAndZoom restores the transform the
+  // host already owns (a page turn hands over the revealed neighbour's) or retries
+  // once, rather than let the renderer's first commit paint the song unfitted.
+  if (!fit || isCancelled()) return false;
+  applyFit(host, api, fit, manualFontSize);
+  return true;
+}
 
-  if (automaticFontGrowth) {
-    const naturalFontSize = api.getContentFontSize();
-    const fitWidthFontSize = Math.max(6, Math.ceil(scaleFitWidthMetric(naturalFontSize, cw, finalSnapshot.width)));
-    api.setLineWrapping(true, false, false);
-    api.setContentFontSize(fitWidthFontSize, false);
-    api.update();
-    const wrappedFitWidthSnapshot = await settledSnapshot(api);
-    if (fitGenerations.get(host) !== generation) return false;
-    finalSnapshot = wrappedFitWidthSnapshot;
-
-    if (scaledFitWidthHeight(wrappedFitWidthSnapshot) <= ch - 1) {
-      const fittedFontSize = await findLargestLargerFittingFontSize({
-        base: fitWidthFontSize,
-        max: Math.max(MAX_AUTO_FONT_SIZE, fitWidthFontSize),
-        isCancelled: () => fitGenerations.get(host) !== generation,
-        fits: async (candidate) => {
-          const snapshot = await snapshotAfterUpdate(api, () => {
-            api.setContentFontSize(candidate, false);
-            api.update();
-          });
-          return snapshot !== null && scaledFitWidthHeight(snapshot) <= ch - 1;
-        },
-      });
-      if (fitGenerations.get(host) !== generation) return false;
-      api.setContentFontSize(fittedFontSize ?? fitWidthFontSize, false);
-      api.update();
-      finalSnapshot = await settledSnapshot(api);
-    }
-  }
-  if (expansionTrial) {
-    if (fitGenerations.get(host) !== generation) return false;
-    // Same content font size in both layouts, so the composite scale alone compares
-    // the font size on screen. Equal or larger keeps the full expansion.
-    const collapsedScale = fitPageScale(finalSnapshot, cw, ch);
-    const expanded = await snapshotAfterUpdate(api, () => {
-      api.enableInstructionRendering("FULL", false);
-      api.update();
-    });
-    if (fitGenerations.get(host) !== generation) return false;
-    if (expanded && collapsedScale > 0 && fitPageScale(expanded, cw, ch) >= collapsedScale * (1 - SAME_FONT_SIZE_TOLERANCE)) {
-      finalSnapshot = expanded;
-    } else {
-      api.enableInstructionRendering("FIRST_LINE", false);
-      api.update();
-      finalSnapshot = await settledSnapshot(api);
-    }
-  }
-  const applySnapshot = (snapshot: ReturnType<BoundEditor["getLayoutSnapshot"]>) => {
-    // A same-generation zero-size snapshot is a failed fit. Leave its cover in
-    // place; fitAndZoom will restore a prior transform or schedule one retry.
-    if (fitGenerations.get(host) !== generation || !snapshot.width || !snapshot.height) return false;
-    const ew = snapshot.width;
-    const eh = snapshot.height;
-    const z = manualFontSize ? 1 : scrollMode ? cw / ew : fitPageScale(snapshot, cw, ch);
-    fitScales.set(host, z);
-    const tx = (cw - ew * z) / 2;
-    api.setViewportAlignedTitleGeometry(cw / z, tx / z);
-    host.style.transformOrigin = "top left";
-    host.style.transform = `translateX(${tx}px) scale(${z})`;
-    if (manualFontSize) host.style.removeProperty("margin-bottom");
-    else host.style.marginBottom = `${eh * (z - 1)}px`;
-    coverFitPage(host, false);
-    host.style.removeProperty("visibility");
-    host.style.removeProperty("opacity");
-    return true;
-  };
-
-  if (fitGenerations.get(host) !== generation) return false;
-  // Nothing to scale from yet. Keep whatever transform is already on the host —
-  // a page turn hands over the revealed neighbour's, a re-fit keeps its own — and
-  // hide the host outright if it has none, rather than let the renderer's first
-  // commit paint the song at natural size.
-  return applySnapshot(finalSnapshot);
+/** Put a planned fit on screen: the page's scroll state, the transform and the scaled block size. */
+function applyFit(host: HTMLDivElement, api: BoundEditor, fit: SongFit, manualFontSize: boolean): void {
+  const { size, paneWidth: cw, scale: z } = fit;
+  fitScales.set(host, z);
+  const tx = (cw - size.width * z) / 2;
+  api.setViewportAlignedTitleGeometry(cw / z, tx / z);
+  host.parentElement?.classList.toggle("cv-scroll", fit.scrolls);
+  host.style.transformOrigin = "top left";
+  host.style.transform = `translateX(${tx}px) scale(${z})`;
+  if (manualFontSize) host.style.removeProperty("margin-bottom");
+  else host.style.marginBottom = `${size.height * (z - 1)}px`;
+  coverFitPage(host, false);
+  host.style.removeProperty("visibility");
+  host.style.removeProperty("opacity");
 }
 
 /** A neighbour page's instructions, as its display will carry them once a turn selects it. */
@@ -499,7 +449,7 @@ function renderSong(
   instructions: NeighbourInstructions,
   language: string | undefined,
   system: Display["system"],
-  fitViewport?: HTMLElement | null
+  paneProbe: HTMLElement | null
 ): void {
   // suppressDraw: apply settings + transpose before the first paint; fitAndZoom()
   // below issues the single draw. Keeps preloaded neighbour pages flash-free too.
@@ -525,7 +475,7 @@ function renderSong(
   if (shift !== 0) api.transpose(shift);
   api.darkMode(dark);
   api.applyInstructions(instructions.text ?? "", false, instructions.transitionVisible);
-  void fitAndZoom(host, api, sizingMode, settings.zoomFontSize, autoWrap, instructions.shown, fitViewport);
+  void fitAndZoom(host, api, { sizingMode, requestedFontSize: settings.zoomFontSize, autoWrap, showInstructions: instructions.shown, paneProbe });
 }
 
 function getDisplayChordProStyles(display: Display): ChordProStylesSettings | null {
@@ -586,6 +536,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const hostRef = useRef<HTMLDivElement>(null);
   const prevHostRef = useRef<HTMLDivElement>(null);
   const nextHostRef = useRef<HTMLDivElement>(null);
+  const paneProbeRef = useRef<HTMLDivElement>(null);
 
   const apiRef = useRef<BoundEditor | null>(null);
   const prevApiRef = useRef<BoundEditor | null>(null);
@@ -1157,37 +1108,16 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     const scheduleFit = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        const fitViewport = prevPageRef.current ?? nextPageRef.current ?? pane;
-        if (apiRef.current && hostRef.current)
-          void fitAndZoom(
-            hostRef.current,
-            apiRef.current,
-            sizingModeRef.current,
-            zoomFontSizeRef.current,
-            autoWrapRef.current,
-            showInstructionsRef.current,
-            fitViewport
-          ).then(syncRomanKeyFont);
-        if (prevApiRef.current && prevHostRef.current)
-          void fitAndZoom(
-            prevHostRef.current,
-            prevApiRef.current,
-            sizingModeRef.current,
-            zoomFontSizeRef.current,
-            autoWrapRef.current,
-            showInstructionsRef.current,
-            fitViewport
-          );
-        if (nextApiRef.current && nextHostRef.current)
-          void fitAndZoom(
-            nextHostRef.current,
-            nextApiRef.current,
-            sizingModeRef.current,
-            zoomFontSizeRef.current,
-            autoWrapRef.current,
-            showInstructionsRef.current,
-            fitViewport
-          );
+        const request: FitRequest = {
+          sizingMode: sizingModeRef.current,
+          requestedFontSize: zoomFontSizeRef.current,
+          autoWrap: autoWrapRef.current,
+          showInstructions: showInstructionsRef.current,
+          paneProbe: paneProbeRef.current,
+        };
+        if (apiRef.current && hostRef.current) void fitAndZoom(hostRef.current, apiRef.current, request).then(syncRomanKeyFont);
+        if (prevApiRef.current && prevHostRef.current) void fitAndZoom(prevHostRef.current, prevApiRef.current, request);
+        if (nextApiRef.current && nextHostRef.current) void fitAndZoom(nextHostRef.current, nextApiRef.current, request);
       });
     };
     const observer = new ResizeObserver(() => {
@@ -1346,15 +1276,13 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     if (carriedFit) applyFitVisualState(host, carriedFit);
     // Scale only after all geometry/decorations for this display have been
     // submitted, so settlement represents the exact page that will be revealed.
-    const settledFit = fitAndZoom(
-      host,
-      api,
+    const settledFit = fitAndZoom(host, api, {
       sizingMode,
-      settings.zoomFontSize,
+      requestedFontSize: settings.zoomFontSize,
       autoWrap,
       showInstructions,
-      prevPageRef.current ?? nextPageRef.current ?? swipeRef.current
-    );
+      paneProbe: paneProbeRef.current,
+    });
     // Keep the revealed neighbour in place until the incoming current page has
     // its final transform. Swapping earlier exposed a second, slightly larger fit
     // after every completed turn. fitAndZoom returns the exact generation that
@@ -1476,7 +1404,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
           { text: instructions, shown: showInstructions, transitionVisible: (transition) => store.neighbourTransitionVisible(entry, transition) },
           data.language,
           data.system,
-          prevPageRef.current ?? nextPageRef.current ?? swipeRef.current
+          paneProbeRef.current
         );
       } catch {
         /* a neighbour that fails to load simply won't reveal during a flip */
@@ -1529,6 +1457,8 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
           {romanKey.endsWith("*") && <span className="cv-song-key-description"> {t("ClientViewEstimatedKeyMarker")}</span>}
         </div>
       )}
+      {/* The hidden page every fit measures the pane on (see measurePane). */}
+      <div className="cv-page cv-pane-probe" ref={paneProbeRef} aria-hidden="true" />
       {/* Prev/next pages sit behind the current page and are revealed as it
           rotates away during a page turn (mirrors praiseprojector.ts). */}
       <div className="cv-page cv-page-prev" ref={prevPageRef}>
@@ -1539,7 +1469,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       </div>
       {/* Keep this className literal stable. It installs the pre-first-paint
           guard; after mount coverFitPage owns the class imperatively, just as
-          fitAndZoom owns cv-scroll/cv-line-wrap on the same page. */}
+          fitAndZoom owns cv-scroll on the same page. */}
       <div className="cv-page cv-page-current cv-fit-pending" ref={currentPageRef}>
         {/* Keep opacity as a second paint guard. The page-level cover above is
             what makes this reliable in Android WebView, where renderer child

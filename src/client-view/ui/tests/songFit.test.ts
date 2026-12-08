@@ -1,0 +1,200 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { planSongFit, type FitLayoutSize, type FitLayoutState, type FitPane, type SongFit, type SongFitInput } from "../songFit";
+
+const THEME_FONT = 20;
+const LINE_HEIGHT = 1.5;
+const PANE: FitPane = { width: 1000, scrollWidth: 985, height: 600 };
+
+/**
+ * A song as line widths per pixel of font size. A wrapped line takes as many
+ * rows as the wrap width needs; a `fill` layout is as wide as the wrap width.
+ */
+interface FakeSong {
+  readonly lines: readonly number[];
+  /** The lines with every repeat shown in full, when they differ. */
+  readonly expanded?: readonly number[];
+}
+
+function fakeLayout(song: FakeSong, log: FitLayoutState[]) {
+  return async (state: FitLayoutState): Promise<FitLayoutSize | null> => {
+    log.push(state);
+    const font = state.fontSize ?? THEME_FONT;
+    const lines = state.expandRepeats && song.expanded ? song.expanded : song.lines;
+    const widths = lines.map((width) => width * font);
+    const widest = Math.max(...widths);
+    if (state.wrap === "none") return { width: widest, height: lines.length * LINE_HEIGHT * font };
+    const rows = widths.reduce((total, width) => total + Math.max(1, Math.ceil(width / state.width)), 0);
+    return { width: state.wrap === "fill" ? state.width : Math.min(state.width, widest), height: rows * LINE_HEIGHT * font };
+  };
+}
+
+async function plan(song: FakeSong, input: Partial<SongFitInput> & Pick<SongFitInput, "mode">) {
+  const log: FitLayoutState[] = [];
+  const fit = await planSongFit({
+    autoWrap: false,
+    pane: PANE,
+    manualFontSize: 30,
+    themeFontSize: THEME_FONT,
+    maxFontSize: 256,
+    collapsedRepeats: false,
+    layout: fakeLayout(song, log),
+    isCancelled: () => false,
+    ...input,
+  });
+  assert.ok(fit, "the fit succeeds");
+  // The renderer is left in the planned state: the last layout was made for it.
+  assert.deepEqual(log[log.length - 1], fit.state);
+  return { fit, log };
+}
+
+const onScreenHeight = (fit: SongFit) => fit.size.height * fit.scale;
+
+/** 30 lines, 400 × 900 at the theme font: taller than the pane at any width-filling scale. */
+const TALL_SONG: FakeSong = { lines: Array.from({ length: 30 }, () => 20) };
+/** 4 lines, 800 × 120 at the theme font: shorter than the pane at the width-filling scale. */
+const SHORT_SONG: FakeSong = { lines: [40, 20, 20, 20] };
+
+test("a full page limited by its height keeps the unwrapped layout even with auto wrap", async () => {
+  const { fit, log } = await plan(TALL_SONG, { mode: "FIT_PAGE", autoWrap: true });
+
+  assert.deepEqual(fit.state, { width: PANE.width, wrap: "none", fontSize: null, expandRepeats: false });
+  assert.ok(
+    log.every((state) => state.wrap === "none"),
+    "no wrapped layout is tried: every larger font is taller still"
+  );
+  assert.equal(fit.scale, PANE.height / 900);
+  assert.equal(fit.scrolls, false);
+});
+
+test("a full page limited by its width wraps to grow the font until the height is filled", async () => {
+  const { fit } = await plan(SHORT_SONG, { mode: "FIT_PAGE", autoWrap: true });
+
+  // The unwrapped song fills the width at 20 × 1000 / 800 = 25 px. At 50 px its long
+  // line takes two rows (300 px high in all); at 51 px every line wraps (688 px).
+  assert.equal(fit.state.wrap, "fill");
+  assert.equal(fit.state.fontSize, 50);
+  assert.equal(fit.scale, 1);
+  assert.ok(onScreenHeight(fit) <= PANE.height - 1);
+  assert.equal(fit.scrolls, false);
+});
+
+test("a full page without auto wrap never wraps", async () => {
+  const { fit, log } = await plan(SHORT_SONG, { mode: "FIT_PAGE" });
+
+  assert.ok(log.every((state) => state.wrap === "none"));
+  assert.equal(fit.scale, PANE.width / 800);
+});
+
+test("a tall full-width song scrolls at the unwrapped layout, fitted beside the scrollbar", async () => {
+  const { fit, log } = await plan(TALL_SONG, { mode: "FIT_WIDTH", autoWrap: true });
+
+  assert.equal(fit.scrolls, true);
+  assert.equal(fit.paneWidth, PANE.scrollWidth);
+  assert.deepEqual(fit.state, { width: PANE.scrollWidth, wrap: "none", fontSize: null, expandRepeats: true });
+  assert.equal(fit.scale, PANE.scrollWidth / 400);
+  assert.ok(
+    log.every((state) => state.wrap === "none"),
+    "auto wrap does not wrap a song that scrolls anyway"
+  );
+});
+
+test("a full-width song that fits uses the full width and does not scroll", async () => {
+  for (const autoWrap of [false, true]) {
+    const { fit, log } = await plan(SHORT_SONG, { mode: "FIT_WIDTH", autoWrap });
+
+    assert.equal(fit.scrolls, false);
+    assert.equal(fit.paneWidth, PANE.width);
+    assert.ok(log.every((state) => state.width === PANE.width));
+    assert.ok(onScreenHeight(fit) <= PANE.height - 1);
+  }
+});
+
+test("a short full-width song grows with auto wrap like a full page", async () => {
+  const { fit } = await plan(SHORT_SONG, { mode: "FIT_WIDTH", autoWrap: true });
+
+  assert.equal(fit.state.wrap, "fill");
+  assert.equal(fit.state.fontSize, 50);
+  assert.equal(fit.scale, 1);
+});
+
+test("a wrapped manual song that scrolls re-wraps for the width beside the scrollbar", async () => {
+  // 990 px lines at 30 px fit 1000 px on one row each, but take two rows at 985 px.
+  const song: FakeSong = { lines: Array.from({ length: 30 }, () => 33) };
+  const { fit } = await plan(song, { mode: "MANUAL", autoWrap: true });
+
+  assert.equal(fit.scrolls, true);
+  assert.deepEqual(fit.state, { width: PANE.scrollWidth, wrap: "shrink", fontSize: 30, expandRepeats: true });
+  assert.equal(fit.size.height, 60 * LINE_HEIGHT * 30);
+  assert.equal(fit.scale, 1);
+});
+
+test("a manual song that fits keeps the full width", async () => {
+  const { fit, log } = await plan(SHORT_SONG, { mode: "MANUAL", autoWrap: true });
+
+  assert.equal(fit.scrolls, false);
+  assert.equal(fit.paneWidth, PANE.width);
+  assert.equal(log.length, 1);
+});
+
+test("overlay scrollbars take no width, so a scrolling song needs no second layout", async () => {
+  const pane = { ...PANE, scrollWidth: PANE.width };
+  const { fit, log } = await plan(TALL_SONG, { mode: "FIT_WIDTH", pane });
+
+  assert.equal(fit.scrolls, true);
+  assert.equal(fit.paneWidth, PANE.width);
+  assert.equal(log.length, 1);
+});
+
+test("a full page shows repeats in full only when the expansion fits at the same font size", async () => {
+  const limitedByHeight = await plan(
+    { lines: Array.from({ length: 10 }, () => 20), expanded: Array.from({ length: 12 }, () => 20) },
+    { mode: "FIT_PAGE", collapsedRepeats: true }
+  );
+  assert.equal(limitedByHeight.fit.state.expandRepeats, false);
+  assert.equal(limitedByHeight.fit.scale, PANE.height / 300);
+
+  const limitedByWidth = await plan({ lines: [40, 40, 40], expanded: [40, 40, 40, 40, 40] }, { mode: "FIT_PAGE", collapsedRepeats: true });
+  assert.equal(limitedByWidth.fit.state.expandRepeats, true);
+  assert.equal(limitedByWidth.fit.scale, PANE.width / 800);
+});
+
+test("a cancelled fit stops and plans nothing", async () => {
+  const log: FitLayoutState[] = [];
+  let cancelled = false;
+  const layout = fakeLayout(SHORT_SONG, log);
+  const fit = await planSongFit({
+    mode: "FIT_PAGE",
+    autoWrap: true,
+    pane: PANE,
+    manualFontSize: 30,
+    themeFontSize: THEME_FONT,
+    maxFontSize: 256,
+    collapsedRepeats: false,
+    isCancelled: () => cancelled,
+    layout: async (state) => {
+      const size = await layout(state);
+      cancelled = true;
+      return size;
+    },
+  });
+
+  assert.equal(fit, null);
+  assert.equal(log.length, 1);
+});
+
+test("a layout without geometry fails the fit", async () => {
+  const fit = await planSongFit({
+    mode: "FIT_WIDTH",
+    autoWrap: false,
+    pane: PANE,
+    manualFontSize: 30,
+    themeFontSize: THEME_FONT,
+    maxFontSize: 256,
+    collapsedRepeats: false,
+    isCancelled: () => false,
+    layout: async () => null,
+  });
+
+  assert.equal(fit, null);
+});
