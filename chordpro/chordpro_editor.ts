@@ -41,10 +41,12 @@ import {
   type AbcDisplayMode,
   type CommentDisplayMode,
   type DisplaySequence,
+  type MusicMetaPlacement,
 } from "./render/display-plan";
 import { buildChordVisualModel } from "./render/chord-visual";
 import { collectChordDiagramLabels } from "./render/diagram-chords";
 import { safeMetaAlignment } from "./layout/meta-alignment";
+import type { ColumnBreak } from "./layout/column-split";
 import {
   hitTestChord,
   hitTestDiagram,
@@ -561,6 +563,13 @@ export type InstructionsRenderMode = "" | "COMMENT" | "FIRST_LINE" | "FULL";
 export type HighlightingParams = { lyrics: string; from: number; to: number; section?: number; abcRange?: AbcRange };
 export type SectionRepeatCount = SharedSectionRepeatCount;
 export type ChordProSelectionState = { commentBlockedByChords: boolean };
+export type { MusicMetaPlacement };
+/** Read-only flow options; see `ChordProEditor.setFlowOptions`. */
+export interface ChordProFlowOptions {
+  readonly inlineTags?: boolean;
+  readonly mergeSectionLines?: boolean;
+  readonly musicMeta?: MusicMetaPlacement;
+}
 
 export interface ChordProEditorEventHandlers {
   UpdateChordProData?: (text: string) => void;
@@ -880,6 +889,10 @@ export class ChordProEditor extends ChordDrawer {
   private inlineTags = false;
   /** Read-only flow option: each section's lines re-wrapped as paragraphs. */
   private mergeSectionLines = false;
+  /** Read-only flow option: where key, time and tempo show (see `setFlowOptions`). */
+  private musicMeta: MusicMetaPlacement = "stacked";
+  /** Read-only flow option: the body in side-by-side columns (see `setColumns`). */
+  private columns: { readonly count: number; readonly breakAt: ColumnBreak } | null = null;
   private autoSplitLines = false;
   private shrinkWrappedContent = false;
   private displayNormalizedChord = false;
@@ -1724,14 +1737,32 @@ export class ChordProEditor extends ChordDrawer {
    * above their rows instead of a lane beside them, leaving the lyrics the full
    * width. `mergeSectionLines` joins each section's lines into paragraphs that
    * re-wrap to the layout width; it needs line wrapping on to take effect.
-   * Editing, Compare and the instruction panes keep the plain layout.
+   * `musicMeta` places the key, time and tempo (`MusicMetaPlacement`; omitted
+   * = among the other metadata). Editing, Compare and the instruction panes
+   * keep the plain layout.
    */
-  setFlowOptions(options: { readonly inlineTags?: boolean; readonly mergeSectionLines?: boolean }, draw = true) {
+  setFlowOptions(options: ChordProFlowOptions, draw = true) {
     const inlineTags = !!options.inlineTags;
     const mergeSectionLines = !!options.mergeSectionLines;
-    if (this.inlineTags === inlineTags && this.mergeSectionLines === mergeSectionLines) return;
+    const musicMeta = options.musicMeta ?? "stacked";
+    if (this.inlineTags === inlineTags && this.mergeSectionLines === mergeSectionLines && this.musicMeta === musicMeta) return;
     this.inlineTags = inlineTags;
     this.mergeSectionLines = mergeSectionLines;
+    this.musicMeta = musicMeta;
+    this.invalidateDisplaySemantics();
+    if (draw) this.draw();
+  }
+
+  /**
+   * Read-only flow option: lay the body out in up to `count` side-by-side
+   * columns, breaking at section boundaries or (preferring those) at any line.
+   * 1 or less is the single column. Like the other flow options it applies only
+   * to plain read-only views, and a song showing a score stays in one column.
+   */
+  setColumns(count: number, breakAt: ColumnBreak = "section", draw = true) {
+    const columns = count > 1 ? { count: Math.floor(count), breakAt } : null;
+    if (this.columns?.count === columns?.count && this.columns?.breakAt === columns?.breakAt) return;
+    this.columns = columns;
     this.invalidateDisplaySemantics();
     if (draw) this.draw();
   }
@@ -1952,6 +1983,8 @@ export class ChordProEditor extends ChordDrawer {
       abbreviateTags: this.abbrevTag,
       inlineTags: this.inlineTags,
       mergeSectionLines: this.mergeSectionLines,
+      musicMeta: this.musicMeta,
+      columns: this.columns,
       readOnly: this.readOnly,
       differential: this.differentialDisplay,
       instructionsMode: this.instructionsRenderMode,
@@ -1967,6 +2000,7 @@ export class ChordProEditor extends ChordDrawer {
       metaInputs: this.readOnly ? null : this.getDomMetaInputHost(),
       chordStrip: this.createDomChordStripInput(),
       keyAnalysis: this.displayKeyAnalysis(),
+      musicMetaKeyAnalysis: this.musicMetaKeyAnalysis(),
       localize: (key) => this.localize(key),
       language: this.songLanguage,
       overlayRevMoveCost: Settings.current.chordRevMoveCost,
@@ -5948,6 +5982,12 @@ export class ChordProEditor extends ChordDrawer {
   private analyzeKeys(doc: ChordProDocument) {
     if (this.keyAnalysisCache?.document !== doc) this.keyAnalysisCache = { document: doc, analysis: analyzeDocumentKeys(doc) };
     return this.keyAnalysisCache.analysis;
+  }
+
+  /** The corner's key estimate: always computed, sharing the display analysis when there is one. */
+  private musicMetaKeyAnalysis() {
+    if (this.musicMeta !== "corner" || !this.readOnly || !this.chordPro || this.chordPro.key) return undefined;
+    return this.displayKeyAnalysis() ?? this.analyzeKeys(this.chordPro);
   }
 
   private displayKeyAnalysis() {

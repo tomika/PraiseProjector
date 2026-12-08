@@ -10,7 +10,7 @@ import {
   HighlightingParams,
   InstructionsRenderMode,
 } from "./chordpro_editor";
-import type { SectionRepeatCount } from "./chordpro_editor";
+import type { ChordProFlowOptions, SectionRepeatCount } from "./chordpro_editor";
 import { getChordSystem, ChordSystem, ChordProDocument } from "./chordpro_base";
 import { ChordSelector } from "./chord_selector";
 import { getAllKnownChordModifier as collectKnownChordModifiers, getChordFindAndSplitPattern as collectChordPattern } from "./praiseprojector";
@@ -21,6 +21,7 @@ import { NoteHitBox } from "./ui_base";
 import type { ChordProStylesSettings } from "./chordpro_styles";
 import type { AbcDisplayMode, CommentDisplayMode } from "./render/display-plan";
 import { setHostLayoutWidth } from "./render/dom-song-renderer";
+import type { ColumnBreak } from "./layout/column-split";
 import type { AbcRange } from "../common/pp-types";
 
 const NOTE_SYSTEM_CODE: NoteSystemCode = "G";
@@ -421,9 +422,14 @@ function bindEditor(editorDiv: HTMLDivElement) {
       if (instance) instance.setLineWrapping(autoSplitLines, shrinkWrappedContent, draw);
     },
     /** Read-only flow options; see `ChordProEditor.setFlowOptions`. */
-    setFlowOptions: (options: { readonly inlineTags?: boolean; readonly mergeSectionLines?: boolean }, draw = true) => {
+    setFlowOptions: (options: ChordProFlowOptions, draw = true) => {
       const instance = getBoundEditor();
       if (instance) instance.setFlowOptions(options, draw);
+    },
+    /** Read-only side-by-side columns; see `ChordProEditor.setColumns`. */
+    setColumns: (count: number, breakAt: ColumnBreak = "section", draw = true) => {
+      const instance = getBoundEditor();
+      if (instance) instance.setColumns(count, breakAt, draw);
     },
     /**
      * Re-layout the song to its pane (mirrors praiseprojector.ts updateEditor).

@@ -10,7 +10,7 @@ import { createAbcChordNotation, usesRomanAbcChords } from "./abc-chord-notation
 import { ChordProAbc, type ChordProChord, type ChordProDocument, type ChordProLine, type ChordSystem } from "../chordpro_base";
 import type { ChordProDirectiveStyles, ChordProDisplayProperties } from "../chordpro_styles";
 import { safeMetaAlignment } from "../layout/meta-alignment";
-import { commentChipInset, layoutSong, type LayoutLyricRun, type SongLayoutResult, type SongWidthPolicy } from "../layout/song-layout";
+import { commentChipInset, layoutSong, META_PART_GAP, type LayoutLyricRun, type SongLayoutResult, type SongWidthPolicy } from "../layout/song-layout";
 import { segmentVisualUnits } from "../layout/text-units";
 import type { ChordVisualModel } from "./chord-visual";
 import { createChordNode, createDifferentialTextNode, createLyricRunNode, createTagNode } from "./dom-nodes";
@@ -21,6 +21,7 @@ import {
   type DisplayInstructionsMode,
   type DisplayMeta,
   type DisplayPlan,
+  type MusicMetaPlacement,
   type DisplaySequence,
   type InstructionsPane,
 } from "./display-plan";
@@ -39,6 +40,7 @@ import {
 } from "./dom-interaction";
 import { DomTextMeasurer } from "./dom-text-measurer";
 import { mergeSectionLines } from "./merge-section-lines";
+import type { ColumnBreak } from "../layout/column-split";
 import { tagChipStyle } from "../../common/chordpro-styles";
 import { hyphenationRevision } from "../../common/hyphenation/syllables";
 
@@ -394,6 +396,15 @@ export interface DomSongRendererInput extends SemanticRevisions {
    * honoured only where `flowOptionsApply`.
    */
   readonly mergeSectionLines?: boolean;
+  /** Key, time and tempo placement (`MusicMetaPlacement`); honoured only where `flowOptionsApply`. */
+  readonly musicMeta?: MusicMetaPlacement;
+  /**
+   * Lay the body out in this many side-by-side columns (`planColumns`), broken
+   * at section boundaries or, preferring those, at any line. Honoured only where
+   * `flowOptionsApply`, and never for a song showing a score: abcjs sizes the
+   * staff from the song's width, which a column would have to share.
+   */
+  readonly columns?: { readonly count: number; readonly breakAt: ColumnBreak } | null;
   readonly readOnly: boolean;
   readonly differential: boolean;
   readonly instructionsMode: DisplayInstructionsMode;
@@ -420,6 +431,8 @@ export interface DomSongRendererInput extends SemanticRevisions {
   /** Chord-template strip; null/absent when the strip is not shown. */
   readonly chordStrip?: DomChordStripInput | null;
   readonly keyAnalysis?: DocumentKeyAnalysis;
+  /** See `BuildDisplayPlanOptions.musicMetaKeyAnalysis`. */
+  readonly musicMetaKeyAnalysis?: DocumentKeyAnalysis;
   readonly localize?: (key: string) => string;
   /** The song's language: where its words may be split into syllables. */
   readonly language?: string;
@@ -509,6 +522,16 @@ function fitAbcSvgBounds(node: HTMLElement) {
  */
 export function flowOptionsApply(input: Pick<DomSongRendererInput, "readOnly" | "differential" | "instructionsPane">) {
   return input.readOnly && !input.differential && !input.instructionsPane;
+}
+
+/** The column request the layout honours: none outside plain read-only views or for a song showing a score. */
+export function effectiveColumns(
+  input: Pick<DomSongRendererInput, "readOnly" | "differential" | "instructionsPane" | "columns">,
+  plan: Pick<DisplayPlan, "occurrences">
+) {
+  const columns = input.columns;
+  if (!columns || columns.count <= 1 || !flowOptionsApply(input)) return null;
+  return plan.occurrences.some((occurrence) => occurrence.kind === "abc") ? null : columns;
 }
 
 function revisionsKey(input: DomSongRendererInput) {
@@ -983,12 +1006,14 @@ export class DomSongRenderer {
       abbreviateTags: input.abbreviateTags,
       inlineTags: !!input.inlineTags && flowOptionsApply(input),
       tagChips: flowOptionsApply(input) && tagChipStyle(input.display, input.inlineTags ? "inline" : "lane").show,
+      musicMeta: flowOptionsApply(input) ? input.musicMeta : undefined,
       readOnly: input.readOnly,
       differential: input.differential,
       instructionsMode: input.instructionsMode,
       instructionsPane: input.instructionsPane,
       sequence: input.sequence ?? undefined,
       keyAnalysis: input.keyAnalysis,
+      musicMetaKeyAnalysis: input.musicMetaKeyAnalysis,
       localize: input.localize,
       language: input.language,
     });
@@ -1008,7 +1033,9 @@ export class DomSongRenderer {
     );
     const tagWidths = new Map(tagResults.map((result) => [result.id, result.size.width] as const));
     const tagHeights = plan.tagPlacement === "inline" ? new Map(tagResults.map((result) => [result.id, result.size.height] as const)) : undefined;
+    const columns = effectiveColumns(input, plan);
     const layoutOptions = {
+      ...(columns ? { columns: columns.count, columnBreak: columns.breakAt } : {}),
       tagWidths,
       ...(tagHeights ? { tagHeights } : {}),
       overlayRevMoveCost: input.overlayRevMoveCost,
@@ -1391,8 +1418,22 @@ export class DomSongRenderer {
 
     const geometry = buildGeometryIndex(plan, layout, songOffsetX + stripWidth);
     body.appendChild(this.buildHighlightRoot(plan, geometry, layout, bodyLeft));
+    // Multi-column: the occurrences go into absolutely placed column boxes, so
+    // the body takes the tallest column's height explicitly.
+    const columnNodes = (layout.columns ?? []).map((column) => {
+      const node = this.doc.createElement("div");
+      node.className = "chp-dom-column";
+      node.style.left = `${column.left}px`;
+      node.style.width = `${layout.columnWidth ?? 0}px`;
+      node.style.height = `${column.height}px`;
+      body.appendChild(node);
+      return { column, node };
+    });
+    body.classList.toggle("chp-dom-columns", columnNodes.length > 0);
+    if (columnNodes.length) body.style.height = `${Math.max(...columnNodes.map(({ column }) => column.height))}px`;
+    const parentFor = (index: number) => columnNodes.find(({ column }) => column.start <= index && index < column.end)?.node ?? body;
 
-    for (const occurrenceLayout of layout.occurrences) {
+    for (const [occurrenceIndex, occurrenceLayout] of layout.occurrences.entries()) {
       const occurrence = occurrenceLayout.source;
       const occurrenceNode = this.doc.createElement("div");
       occurrenceNode.className = "chp-dom-occurrence";
@@ -1465,7 +1506,7 @@ export class DomSongRenderer {
         for (const row of occurrenceLayout.rows)
           this.renderRow(plan, row, occurrence, lineNode, layout.bodyWidth, selectionSpans?.get(occurrence.id) ?? null, editing);
       else this.renderBlock(plan, occurrenceLayout, lineNode, selectionSpans?.get(occurrence.id) ?? null);
-      body.appendChild(occurrenceNode);
+      parentFor(occurrenceIndex).appendChild(occurrenceNode);
     }
 
     // Swap ONLY the rebuilt sections. The persistent meta root and caret stay
@@ -1555,7 +1596,7 @@ export class DomSongRenderer {
       }
       row.dataset.metaId = entry.id;
       row.style.height = `${entry.height}px`;
-      row.style.lineHeight = `${entry.height}px`;
+      row.style.lineHeight = `${entry.lineHeight ?? entry.height}px`;
       row.style.font = entry.font;
       row.style.color = entry.color;
       row.style.paddingLeft = `${entry.indent}px`;
@@ -1580,7 +1621,17 @@ export class DomSongRenderer {
         row.style.removeProperty("overflow");
         row.style.textAlign = entry.align;
       }
-      if (host) host.mount(entry, row);
+      if (entry.parts) {
+        row.replaceChildren();
+        entry.parts.forEach((part, index) => {
+          const span = this.doc.createElement("span");
+          span.className = "chp-dom-meta-part";
+          span.dataset.metaName = part.name;
+          if (index) span.style.marginLeft = `${META_PART_GAP}px`;
+          this.appendDifferentialText(span, part.textUnits, { font: part.font, color: part.color });
+          row.appendChild(span);
+        });
+      } else if (host) host.mount(entry, row);
       else {
         row.replaceChildren();
         this.appendDifferentialText(row, entry.textUnits, { font: entry.font, color: entry.color });
@@ -1882,13 +1933,14 @@ export class DomSongRenderer {
       };
 
       const full = `${band.radius}px`;
+      // A multi-column song bands each column over its own extent.
       if (!decoration.segment) {
-        addBand(decoration.left, decoration.width, decoration.opacity, full);
+        addBand(band.left, band.width, decoration.opacity, full);
         continue;
       }
-      addBand(decoration.left, decoration.width, decoration.opacity * 0.5, full);
-      const segmentWidth = decoration.width / decoration.segment.total;
-      const segmentLeft = decoration.left + (decoration.segment.index - 1) * segmentWidth;
+      addBand(band.left, band.width, decoration.opacity * 0.5, full);
+      const segmentWidth = band.width / decoration.segment.total;
+      const segmentLeft = band.left + (decoration.segment.index - 1) * segmentWidth;
       const leftMost = decoration.segment.index <= 1;
       const rightMost = decoration.segment.index >= decoration.segment.total;
       const radius = [leftMost ? full : "0", rightMost ? full : "0", rightMost ? full : "0", leftMost ? full : "0"].join(" ");

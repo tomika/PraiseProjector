@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { ChordProDocument, getChordSystem } from "../chordpro_base";
+import { defaultDisplayProperties, defaultStyles } from "../chordpro_styles";
+import { layoutSong, META_PART_GAP } from "../layout/song-layout";
+import { buildDisplayPlan, DisplayIdentityRegistry, projectDisplaySequence, type MusicMetaPlacement } from "../render/display-plan";
+import type { TextMeasurer } from "../render/text-measurer";
+import { analyzeDocumentKeys } from "../key-analysis";
+import { UnicodeSymbol } from "../../common/symbols";
+
+const measurer: TextMeasurer = {
+  styleRevision: 0,
+  measure: (requests) => requests.map((request) => ({ id: request.id, size: { width: request.text.length * 10, height: 10 } })),
+};
+
+const SONG = `{title: Song}
+{subtitle: Sub}
+{key: G}
+{time: 3/4}
+{tempo: 96}
+{start_of_verse: Verse 1}
+[G]Line
+{end_of_verse}`;
+
+function plan(
+  musicMeta: MusicMetaPlacement | undefined,
+  options: { showMeta?: boolean; readOnly?: boolean; song?: string; estimateKey?: boolean } = {}
+) {
+  const system = getChordSystem("G");
+  const document = new ChordProDocument(system, options.song ?? SONG);
+  const display = defaultDisplayProperties();
+  const readOnly = options.readOnly ?? true;
+  return buildDisplayPlan({
+    document,
+    identities: new DisplayIdentityRegistry(),
+    system,
+    display,
+    directives: defaultStyles(display.lyricsFont),
+    chordFormat: 0,
+    showTitle: true,
+    showMeta: options.showMeta ?? true,
+    showTags: true,
+    abbreviateTags: false,
+    musicMeta,
+    musicMetaKeyAnalysis: options.estimateKey ? analyzeDocumentKeys(document) : undefined,
+    readOnly,
+    sequence: projectDisplaySequence({ document, readOnly, instructionsMode: "" }),
+  });
+}
+
+test("stacked keeps key and tempo among the other metadata rows", () => {
+  const names = plan(undefined).meta.map((entry) => entry.name);
+  assert.ok(names.includes("key"));
+  assert.ok(names.includes("tempo"));
+  assert.ok(!names.includes("music"));
+});
+
+test("corner puts key, time and tempo side by side in one right-aligned row under the title", () => {
+  const meta = plan("corner").meta;
+  assert.deepEqual(
+    meta.map((entry) => entry.name),
+    ["title", "music", "subtitle"]
+  );
+  const corner = meta[1];
+  assert.equal(corner.align, "right");
+  assert.deepEqual(
+    corner.parts?.map((part) => part.name),
+    ["key", "time", "tempo"]
+  );
+  // Bare values: no "Key:" prefix, a plain tempo gets a quarter note; time shows although its style is hidden.
+  assert.match(corner.parts![0].text, /^G/);
+  assert.equal(corner.parts![1].text, "3/4");
+  assert.equal(corner.parts![2].text, "♩=96");
+});
+
+test("the corner row ignores the other-metadata switch", () => {
+  const meta = plan("corner", { showMeta: false }).meta;
+  assert.deepEqual(
+    meta.map((entry) => entry.name),
+    ["title", "music"]
+  );
+});
+
+test("the corner row overlays the metadata under the title and reserves only the height they do not cover", () => {
+  const withSubtitle = plan("corner").meta;
+  const corner = withSubtitle.find((entry) => entry.name === "music")!;
+  assert.equal(corner.height, 0, "the subtitle row covers the corner row");
+  assert.equal(corner.lineHeight, 14);
+  const alone = plan("corner", { showMeta: false }).meta.find((entry) => entry.name === "music")!;
+  assert.equal(alone.height, 14, "with nothing under the title the corner row keeps its own height");
+});
+
+test("hidden drops key, time and tempo but keeps the other metadata", () => {
+  const names = plan("hidden").meta.map((entry) => entry.name);
+  assert.deepEqual(names, ["title", "subtitle"]);
+});
+
+test("a song naming no key shows the estimated key with the robot mark", () => {
+  const song = "{title: Song}\n{tempo: 80}\n[G]Line [C]of a [D]song [G]here\n[Em]and [C]more [D]of [G]it";
+  const corner = plan("corner", { song, estimateKey: true }).meta.find((entry) => entry.name === "music")!;
+  assert.equal(corner.parts![0].name, "key");
+  assert.match(corner.parts![0].text, /^G/);
+  assert.ok(corner.parts![0].text.endsWith(UnicodeSymbol.robot));
+});
+
+test("a song with none of the values gets no corner row", () => {
+  const names = plan("corner", { song: "{title: Song}\n[C]Line" }).meta.map((entry) => entry.name);
+  assert.deepEqual(names, ["title"]);
+});
+
+test("editing views keep the stacked metadata", () => {
+  const names = plan("corner", { readOnly: false }).meta.map((entry) => entry.name);
+  assert.ok(names.includes("key"));
+  assert.ok(!names.includes("music"));
+});
+
+test("the corner row's width is its values plus the gaps between them", () => {
+  const result = plan("corner");
+  const layout = layoutSong(result, measurer, { tagWidths: new Map(), tagHeights: new Map(), overlayRevMoveCost: 1, overlayFwdMoveCost: 1 });
+  const corner = result.meta.find((entry) => entry.name === "music")!;
+  const expected = corner.parts!.reduce((sum, part) => sum + part.text.length * 10, 0) + 2 * META_PART_GAP;
+  assert.equal(layout.meta.find((entry) => entry.id === corner.id)?.width, expected);
+});

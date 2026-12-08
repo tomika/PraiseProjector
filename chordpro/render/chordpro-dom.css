@@ -311,6 +311,18 @@
 }
 
 /*
+ * Multi-column layout (`SongLayoutResult.columns`): each column is a box at its
+ * layout offset inside the body, which the renderer sizes to the tallest one.
+ * The occurrences stack in it as in a single-column body.
+ */
+.chp-dom-column {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  z-index: 1;
+}
+
+/*
  * Retained chord-diagram canvases. These are explicitly NOT the song surface and
  * are never targeted by broad canvas cleanup.
  */

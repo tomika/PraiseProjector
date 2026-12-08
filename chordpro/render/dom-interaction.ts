@@ -93,6 +93,19 @@ export interface OccurrenceGeometry {
    * as the tag column does for labels in a lane.
    */
   readonly labelBand?: { readonly top: number; readonly bottom: number };
+  /** Multi-column layouts only: the index of the occurrence's column in `SongGeometryIndex.columns`. */
+  readonly column?: number;
+}
+
+/** Root-local extent of one body column of a multi-column layout. */
+export interface ColumnGeometry {
+  readonly left: number;
+  readonly right: number;
+  /** The column's own tag-lane boundary; see `SongGeometryIndex.tagBoundary`. */
+  readonly tagBoundary: number;
+  /** Where the column's highlight bands start, and its rightmost content edge. */
+  readonly highlightLeft: number;
+  readonly maxRight: number;
 }
 
 export interface SongGeometryIndex {
@@ -119,6 +132,12 @@ export interface SongGeometryIndex {
   readonly stripWidth: number;
   readonly width: number;
   readonly height: number;
+  /**
+   * Present only for a multi-column layout (`SongLayoutResult.columns`). The
+   * single-column fields above (`tagBoundary`, `highlightLeft`, `songMaxRight`)
+   * then describe the first column and the whole song respectively.
+   */
+  readonly columns?: readonly ColumnGeometry[];
 }
 
 /**
@@ -134,21 +153,33 @@ export interface SongGeometryIndex {
  */
 export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, leftOffset = 0): SongGeometryIndex {
   const metaHeight = layout.meta.reduce((total, entry) => total + entry.height, 0);
-  const tagBoundary = leftOffset + plan.display.horizontalMargin + layout.tagLaneWidth;
-  const contentLeft = tagBoundary + layout.tagGap;
+  const firstTagBoundary = leftOffset + plan.display.horizontalMargin + layout.tagLaneWidth;
   // Keep the trailing label caret reachable without covering lyric clicks.
   const tagHitExtension = Math.min(layout.tagGap, plan.display.lyricsLineHeight / 2);
   const occurrences: OccurrenceGeometry[] = [];
   const chords: ChordGeometry[] = [];
   const gridChords: GridChordGeometry[] = [];
-  let y = plan.display.verticalMargin + metaHeight;
-  let songMaxRight = contentLeft;
+  const bodyTop = plan.display.verticalMargin + metaHeight;
+  let y = bodyTop;
+  let songMaxRight = firstTagBoundary + layout.tagGap;
+  // Multi-column: each column restarts at the body's top, shifted by its left offset.
+  const columnOf: number[] = [];
+  layout.columns?.forEach((column, index) => {
+    for (let i = column.start; i < column.end; ++i) columnOf[i] = index;
+  });
+  const columnMaxRight = (layout.columns ?? []).map((column) => firstTagBoundary + layout.tagGap + column.left);
 
-  for (const entry of layout.occurrences) {
+  for (const [occurrenceIndex, entry] of layout.occurrences.entries()) {
+    const columnIndex = layout.columns ? (columnOf[occurrenceIndex] ?? 0) : undefined;
+    const column = columnIndex !== undefined ? layout.columns?.[columnIndex] : undefined;
+    if (column && column.start === occurrenceIndex) y = bodyTop;
+    const tagBoundary = firstTagBoundary + (column?.left ?? 0);
+    const contentLeft = tagBoundary + layout.tagGap;
     const top = y;
     const bottom = y + entry.height;
     const contentRight = contentLeft + entry.contentWidth;
     songMaxRight = Math.max(songMaxRight, contentRight);
+    if (columnIndex !== undefined) columnMaxRight[columnIndex] = Math.max(columnMaxRight[columnIndex], contentRight);
 
     // Chord boxes: each starts one `chordBorder` LEFT of the drawn text and is
     // `2 * chordBorder` wider and
@@ -287,6 +318,7 @@ export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, 
       ...(rowGeometry.length > 0 ? { rows: rowGeometry } : {}),
       ...(tag ? { tag } : {}),
       ...(labelBand ? { labelBand } : {}),
+      ...(columnIndex !== undefined ? { column: columnIndex } : {}),
     });
     y = bottom;
   }
@@ -294,20 +326,45 @@ export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, 
   const highlightPadding = Math.max(2, Math.round(plan.display.lyricsLineHeight * 0.2));
   const leftPadding = layout.tagLaneWidth > 0 ? Math.min(layout.tagGap, highlightPadding) : highlightPadding;
   const width = layout.width + leftOffset;
+  const highlightLeftAt = (tagBoundary: number) => Math.max(0, Math.min(tagBoundary + layout.tagGap - leftPadding, width));
+  const columnWidth = layout.columnWidth ?? 0;
+  const columns = layout.columns?.map((column, index) => {
+    const left = leftOffset + plan.display.horizontalMargin + column.left;
+    const tagBoundary = firstTagBoundary + column.left;
+    return { left, right: left + columnWidth, tagBoundary, highlightLeft: highlightLeftAt(tagBoundary), maxRight: columnMaxRight[index] };
+  });
 
   return {
     occurrences,
     chords,
     gridChords,
     diagrams: [],
-    tagBoundary,
-    highlightLeft: Math.max(0, Math.min(contentLeft - leftPadding, width)),
+    tagBoundary: firstTagBoundary,
+    highlightLeft: highlightLeftAt(firstTagBoundary),
     songMaxRight,
     highlightPadding,
     stripWidth: leftOffset,
     width,
     height: layout.height,
+    ...(columns ? { columns } : {}),
   };
+}
+
+/**
+ * The column a root-local x belongs to: the one containing it, otherwise the
+ * nearest (a point in the gap between two columns goes to the closer one).
+ */
+export function columnAtPoint(columns: readonly ColumnGeometry[], x: number) {
+  let best = 0;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  columns.forEach((column, index) => {
+    const distance = x < column.left ? column.left - x : x >= column.right ? x - column.right : 0;
+    if (distance < bestDistance) {
+      best = index;
+      bestDistance = distance;
+    }
+  });
+  return best;
 }
 
 function contains(box: { left: number; top: number; width: number; height: number }, point: Point) {
@@ -410,7 +467,9 @@ export function normalizeClientPoint(root: HTMLElement, clientX: number, clientY
 
 /** Resolves the occurrence under a root-local point, mirroring `HitTestLine`. */
 export function hitTestOccurrence(index: SongGeometryIndex, point: Point): OccurrenceGeometry | null {
-  for (const entry of index.occurrences) if (entry.top <= point.y && point.y < entry.bottom) return entry;
+  const column = index.columns ? columnAtPoint(index.columns, point.x) : undefined;
+  for (const entry of index.occurrences)
+    if ((column === undefined || entry.column === column) && entry.top <= point.y && point.y < entry.bottom) return entry;
   return null;
 }
 
@@ -454,8 +513,12 @@ export function resolveSectionReferenceDrop(index: SongGeometryIndex, lines: rea
 
 /** True when a readonly pointer completion lands in the tag column, or on an inline label's band. */
 export function isTagColumnPoint(index: SongGeometryIndex, point: Point) {
-  if (point.x < index.tagBoundary) return true;
-  return index.occurrences.some((entry) => !!entry.labelBand && entry.labelBand.top <= point.y && point.y < entry.labelBand.bottom);
+  const column = index.columns ? columnAtPoint(index.columns, point.x) : undefined;
+  if (point.x < (column === undefined ? index.tagBoundary : index.columns![column].tagBoundary)) return true;
+  return index.occurrences.some(
+    (entry) =>
+      (column === undefined || entry.column === column) && !!entry.labelBand && entry.labelBand.top <= point.y && point.y < entry.labelBand.bottom
+  );
 }
 
 /**
@@ -663,9 +726,13 @@ export interface HighlightBand {
   readonly top: number;
   readonly bottom: number;
   readonly radius: number;
+  /** The band's horizontal extent: the decoration's own, or its column's in a multi-column layout. */
+  readonly left: number;
+  readonly width: number;
 }
 
 export interface HighlightDecoration {
+  /** Horizontal extent of a single-column song's bands (the first column's otherwise); every band carries its own. */
   readonly left: number;
   readonly width: number;
   readonly bands: readonly HighlightBand[];
@@ -719,25 +786,32 @@ export function computeHighlightDecoration(
 
   const ranges = index.occurrences
     .filter((entry) => isHighlightedOccurrence(entry.occurrence, highlight, groups))
-    .map((entry) => rangeForOccurrence?.(entry) ?? { top: entry.top, bottom: entry.bottom });
+    .map((entry) => ({ ...(rangeForOccurrence?.(entry) ?? { top: entry.top, bottom: entry.bottom }), column: entry.column ?? 0 }));
   if (ranges.length === 0) return null;
 
-  const right = Math.max(index.highlightLeft + 1, Math.min(index.width, index.songMaxRight + index.highlightPadding));
-  const width = right - index.highlightLeft;
-  if (width <= 0) return null;
+  // Each column bands from its own tag column to its own widest content edge.
+  const extentOf = (column: number) => {
+    const geometry = index.columns?.[column];
+    const left = geometry?.highlightLeft ?? index.highlightLeft;
+    const right = Math.max(left + 1, Math.min(index.width, (geometry?.maxRight ?? index.songMaxRight) + index.highlightPadding));
+    return { left, width: right - left };
+  };
+  const first = extentOf(0);
+  if (first.width <= 0) return null;
 
-  const merged: { top: number; bottom: number }[] = [];
-  for (const range of ranges.sort((a, b) => a.top - b.top)) {
+  const merged: { top: number; bottom: number; column: number }[] = [];
+  for (const range of ranges.sort((a, b) => a.column - b.column || a.top - b.top)) {
     const last = merged[merged.length - 1];
-    if (!last || range.top > last.bottom + 0.5) merged.push({ ...range });
+    if (!last || last.column !== range.column || range.top > last.bottom + 0.5) merged.push({ ...range });
     else last.bottom = Math.max(last.bottom, range.bottom);
   }
 
   const bands: HighlightBand[] = [];
   for (const band of merged) {
     const height = Math.max(0, band.bottom - band.top);
-    if (height <= 0) continue;
-    bands.push({ top: band.top, bottom: band.bottom, radius: Math.max(2, Math.min(10, height * 0.35, width * 0.2)) });
+    const { left, width } = extentOf(band.column);
+    if (height <= 0 || width <= 0) continue;
+    bands.push({ top: band.top, bottom: band.bottom, radius: Math.max(2, Math.min(10, height * 0.35, width * 0.2)), left, width });
   }
   if (bands.length === 0) return null;
 
@@ -745,8 +819,8 @@ export function computeHighlightDecoration(
   const activeIndex = highlight.repeatIndex ?? 1;
   const segmentMode = total > 1 && activeIndex > 0;
   return {
-    left: index.highlightLeft,
-    width,
+    left: first.left,
+    width: first.width,
     bands,
     opacity,
     segment: segmentMode ? { index: activeIndex, total } : null,

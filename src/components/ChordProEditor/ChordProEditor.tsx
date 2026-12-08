@@ -14,7 +14,7 @@ import { chordProAPI } from "../../../chordpro/chordProApi";
 import { PageFlip } from "../../../chordpro/pageFlip";
 import { getClientPerformanceSnapshot, recordChordProRenderDuration, subscribeClientPerformance } from "../../shared/clientPerformanceProfile";
 import "./ChordProEditor.css";
-import type { ChordProEditorEventHandlers, ChordProEditorOptions } from "../../../chordpro/chordpro_editor";
+import type { ChordProEditorEventHandlers, ChordProEditorOptions, ChordProFlowOptions } from "../../../chordpro/chordpro_editor";
 import type { CommentDisplayMode } from "../../../chordpro/render/display-plan";
 import { resolvePerformanceFeature } from "../../shared/performanceSettings";
 import type { PerformanceFeatureMode } from "../../types";
@@ -203,7 +203,7 @@ type ChordProAPIBound = {
   darkMode: (dark: boolean) => void;
   refreshDisplayProps: () => void;
   setStyles: (styles: Settings["chordProStyles"] | null, draw?: boolean) => void;
-  setFlowOptions: (options: { readonly inlineTags?: boolean; readonly mergeSectionLines?: boolean }, draw?: boolean) => void;
+  setFlowOptions: (options: ChordProFlowOptions, draw?: boolean) => void;
   handleExternalChordBoxTouch: (event: MouseEvent, down: boolean, showChordDialog?: boolean) => boolean;
   isReadOnly: () => boolean;
   isInMarkingState: () => boolean;

@@ -8,6 +8,7 @@ import { DEFAULT_WORD_STRETCH, MAX_CHORD_ALIGN } from "../chordpro_styles";
 import { layoutRow, wordStretchWeight, type RowCaretStop, type RowGlyphRequest } from "./row-layout";
 import { segmentVisualUnits } from "./text-units";
 import { buildWordSources, computeBreakCosts, computeWordMetrics, isWhitespaceText, type WordSource } from "./word-metrics";
+import { planColumns, type ColumnBreak, type ColumnSplitItem } from "./column-split";
 
 export type SongWidthPolicy = "FIT_PAGE" | "FIT_WIDTH" | "WRAP_CONTENT" | "PRINT";
 
@@ -34,6 +35,21 @@ export interface SongLayoutOptions {
   readonly clipMetaToSongWidth?: boolean;
   /** Keep the full editor's title out of the song body's natural width. */
   readonly viewportAlignedTitle?: boolean;
+  /**
+   * Lay the body out in up to this many side-by-side columns (see
+   * `planColumns`). A constrained width is shared by the columns and their gaps.
+   * Absent or 1 keeps the single stacked column.
+   */
+  readonly columns?: number;
+  readonly columnBreak?: ColumnBreak;
+}
+
+/** One body column: the occurrences `[start, end)`, `left` relative to the body's left edge. */
+export interface LayoutColumn {
+  readonly start: number;
+  readonly end: number;
+  readonly left: number;
+  readonly height: number;
 }
 
 export interface LayoutMeta {
@@ -161,6 +177,38 @@ export interface SongLayoutResult {
   readonly tagGap: number;
   readonly meta: readonly LayoutMeta[];
   readonly occurrences: readonly LayoutOccurrence[];
+  /**
+   * Present only when more than one column was requested. `bodyWidth`,
+   * `tagLaneWidth` and `tagGap` then describe each column.
+   */
+  readonly columns?: readonly LayoutColumn[];
+  /** With `columns`: the width of one column, its tag lane included. */
+  readonly columnWidth?: number;
+}
+
+/** Horizontal space between two body columns. */
+export function columnGap(display: { readonly lyricsLineHeight: number }) {
+  return Math.round(1.5 * display.lyricsLineHeight);
+}
+
+/** An empty lyric line, the stanza break a column split may follow but never start with. */
+function isBlankOccurrence(occurrence: DisplayOccurrence) {
+  return occurrence.kind === "lyrics" && occurrence.chords.length === 0 && !occurrence.text.trim();
+}
+
+/** Where each occurrence may start a column: see `planColumns`. */
+function columnSplitItems(occurrences: readonly LayoutOccurrence[]): ColumnSplitItem[] {
+  return occurrences.map((entry, index) => {
+    const occurrence = entry.source;
+    const previous = occurrences[index - 1]?.source;
+    const sectionStart =
+      !!previous &&
+      (!!occurrence.tag?.visible ||
+        occurrence.instructionItemId !== previous.instructionItemId ||
+        occurrence.repeatOrdinal !== previous.repeatOrdinal ||
+        (occurrence.origin ?? occurrence.source).getSectionInfo() !== (previous.origin ?? previous.source).getSectionInfo());
+    return { height: entry.height, sectionStart, blank: isBlankOccurrence(occurrence) };
+  });
 }
 
 type GlyphIdentity = { readonly type: "lyric" | "chord"; readonly id: string };
@@ -304,9 +352,15 @@ function layoutLyricSpacing(
   return hyphens;
 }
 
+/** Gap between the values of a metadata row that holds several (`DisplayMeta.parts`), in CSS pixels. */
+export const META_PART_GAP = 10;
+
 function measurementRequests(plan: DisplayPlan): MeasurementRequest[] {
   const requests: MeasurementRequest[] = [];
-  for (const meta of plan.meta) requests.push({ id: `${meta.id}:text`, text: meta.text, role: "lyric", font: meta.font });
+  for (const meta of plan.meta) {
+    if (!meta.parts) requests.push({ id: `${meta.id}:text`, text: meta.text, role: "lyric", font: meta.font });
+    else meta.parts.forEach((part, index) => requests.push({ id: `${meta.id}:part${index}`, text: part.text, role: "lyric", font: part.font }));
+  }
   for (const occurrence of plan.occurrences) {
     if (occurrence.kind === "lyrics") {
       for (const unit of occurrence.textUnits)
@@ -676,8 +730,10 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
   // against.
   const metaDrivesWidth = !options.clipMetaToSongWidth || plan.occurrences.length === 0;
   for (const entry of plan.meta) {
-    const size = measured.get(`${entry.id}:text`) ?? { width: 0, height: 0 };
-    const width = entry.indent + size.width;
+    const textWidth = entry.parts
+      ? entry.parts.reduce((sum, _part, index) => sum + (index ? META_PART_GAP : 0) + (measured.get(`${entry.id}:part${index}`)?.width ?? 0), 0)
+      : (measured.get(`${entry.id}:text`)?.width ?? 0);
+    const width = entry.indent + textWidth;
     meta.push({ id: entry.id, width, height: entry.height });
     metaHeight += entry.height;
     const viewportTitle = options.viewportAlignedTitle && !options.clipMetaToSongWidth && entry.name === "title";
@@ -687,7 +743,15 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
   const occurrences: LayoutOccurrence[] = [];
   let bodyHeight = 0;
   let pending = false;
-  const bodyMeasure = constrainedWidth - 2 * plan.display.horizontalMargin - tagLaneWidth - tagGap;
+  const columnCount = Math.max(1, Math.floor(options.columns ?? 1));
+  const gap = columnCount > 1 ? columnGap(plan.display) : 0;
+  // A constrained width is shared by the columns and the gaps between them.
+  const bodyMeasure =
+    columnCount > 1
+      ? (constrainedWidth - 2 * plan.display.horizontalMargin - (columnCount - 1) * gap) / columnCount - tagLaneWidth - tagGap
+      : constrainedWidth - 2 * plan.display.horizontalMargin - tagLaneWidth - tagGap;
+  // The widest occurrence beside its tag lane: one column's natural width.
+  let columnContentWidth = 0;
   for (const occurrence of plan.occurrences) {
     const tagWidth = lineTagWidth(plan, occurrence, options.tagWidths);
     const noChordSeparation = (plan.chordFormat & CHORDFORMAT_NOCHORDS) === CHORDFORMAT_NOCHORDS ? Math.max(2, plan.display.chordLineHeight / 2) : 0;
@@ -714,6 +778,7 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
       });
       bodyHeight += height;
       maximumWidth = Math.max(maximumWidth, 2 * plan.display.horizontalMargin + tagLaneWidth + tagGap + contentWidth);
+      columnContentWidth = Math.max(columnContentWidth, tagLaneWidth + tagGap + contentWidth);
       continue;
     }
 
@@ -755,7 +820,26 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
     });
     bodyHeight += height;
     maximumWidth = Math.max(maximumWidth, 2 * plan.display.horizontalMargin + tagLaneWidth + tagGap + Math.max(blockWidth, labelWidth));
+    columnContentWidth = Math.max(columnContentWidth, tagLaneWidth + tagGap + Math.max(blockWidth, labelWidth));
   }
+
+  if (columnCount > 1)
+    return layoutColumns(plan, options, {
+      pending,
+      columnCount,
+      gap,
+      constrainedWidth,
+      fillsConstrainedWidth,
+      widthPolicy,
+      bodyMeasure,
+      columnContentWidth,
+      metaWidth: maximumWidth,
+      metaHeight,
+      tagLaneWidth,
+      tagGap,
+      meta,
+      occurrences,
+    });
 
   const width = Math.max(1, Math.ceil(maximumWidth));
   return {
@@ -770,5 +854,58 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
     tagGap,
     meta,
     occurrences,
+  };
+}
+
+interface ColumnLayoutInput {
+  readonly pending: boolean;
+  readonly columnCount: number;
+  readonly gap: number;
+  readonly constrainedWidth: number;
+  readonly fillsConstrainedWidth: boolean;
+  readonly widthPolicy: SongWidthPolicy;
+  readonly bodyMeasure: number;
+  readonly columnContentWidth: number;
+  /** The single-column width so far, which the metadata may widen. */
+  readonly metaWidth: number;
+  readonly metaHeight: number;
+  readonly tagLaneWidth: number;
+  readonly tagGap: number;
+  readonly meta: readonly LayoutMeta[];
+  readonly occurrences: readonly LayoutOccurrence[];
+}
+
+/** The multi-column result: the occurrences split by `planColumns`, the metadata above all columns. */
+function layoutColumns(plan: DisplayPlan, options: SongLayoutOptions, input: ColumnLayoutInput): SongLayoutResult {
+  const margin = plan.display.horizontalMargin;
+  const lane = input.tagLaneWidth + input.tagGap;
+  // A filled width gives every column its share; otherwise a column is as wide
+  // as its widest occurrence. A row that cannot break widens every column alike.
+  const constrainedColumn = Number.isFinite(input.bodyMeasure) ? input.bodyMeasure + lane : 0;
+  const columnWidth = input.fillsConstrainedWidth ? Math.max(constrainedColumn, input.columnContentWidth) : input.columnContentWidth;
+  const split = planColumns(columnSplitItems(input.occurrences), input.columnCount, options.columnBreak);
+  const columns: LayoutColumn[] = split.starts.map((start, index) => ({
+    start,
+    end: split.starts[index + 1] ?? input.occurrences.length,
+    left: index * (columnWidth + input.gap),
+    height: split.heights[index],
+  }));
+  const columnsWidth = 2 * margin + columns.length * columnWidth + (columns.length - 1) * input.gap;
+  const filled = input.fillsConstrainedWidth && input.constrainedWidth > 0 ? input.constrainedWidth : 0;
+  // Metadata spans the columns, so it widens the song only beyond all of them.
+  const width = Math.max(1, Math.ceil(Math.max(filled, columnsWidth, input.metaWidth)));
+  const bodyHeight = columns.reduce((maximum, column) => Math.max(maximum, column.height), 0);
+  return {
+    pending: input.pending,
+    width,
+    height: Math.max(1, Math.ceil(2 * plan.display.verticalMargin + input.metaHeight + bodyHeight)),
+    bodyWidth:
+      Number.isFinite(input.bodyMeasure) && input.widthPolicy !== "WRAP_CONTENT" ? Math.max(0, input.bodyMeasure) : Math.max(0, columnWidth - lane),
+    tagLaneWidth: input.tagLaneWidth,
+    tagGap: input.tagGap,
+    meta: input.meta,
+    occurrences: input.occurrences,
+    columns,
+    columnWidth,
   };
 }
