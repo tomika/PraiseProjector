@@ -63,7 +63,53 @@ export type ChordProDisplayProperties = {
    * extra (so space opens between the words instead).
    */
   avoidWordOverhang: boolean;
+  /**
+   * The chip behind a section label, separately for labels shown above their
+   * rows (`inlineTagChip*`) and labels in the lane beside them (`laneTagChip*`):
+   * whether it is drawn, background colour, border colour, border width and
+   * corner radius in pixels, and the opacity (0–100) of background and border
+   * together; the label's text stays opaque. Read-only views only.
+   */
+  inlineTagChipShow: boolean;
+  inlineTagChipBg: string;
+  inlineTagChipBorderColor: string;
+  inlineTagChipBorderWidth: number;
+  inlineTagChipRadius: number;
+  inlineTagChipOpacity: number;
+  laneTagChipShow: boolean;
+  laneTagChipBg: string;
+  laneTagChipBorderColor: string;
+  laneTagChipBorderWidth: number;
+  laneTagChipRadius: number;
+  laneTagChipOpacity: number;
 };
+
+/** The section-label chip fields of one placement; see `tagChipStyle`. */
+export type TagChipPlacement = "inline" | "lane";
+
+export interface TagChipStyle {
+  readonly show: boolean;
+  readonly bg: string;
+  readonly borderColor: string;
+  readonly borderWidth: number;
+  readonly radius: number;
+  readonly opacity: number;
+}
+
+/** The chip style of one label placement, read from the flat display fields. */
+export function tagChipStyle(display: ChordProDisplayProperties, placement: TagChipPlacement): TagChipStyle {
+  const inline = placement === "inline";
+  const bg = (inline ? display.inlineTagChipBg : display.laneTagChipBg) ?? "grey";
+  return {
+    show: (inline ? display.inlineTagChipShow : display.laneTagChipShow) ?? inline,
+    bg,
+    // No visible frame by default: the border takes the background colour.
+    borderColor: (inline ? display.inlineTagChipBorderColor : display.laneTagChipBorderColor) ?? bg,
+    borderWidth: (inline ? display.inlineTagChipBorderWidth : display.laneTagChipBorderWidth) ?? 1,
+    radius: (inline ? display.inlineTagChipRadius : display.laneTagChipRadius) ?? 5,
+    opacity: (inline ? display.inlineTagChipOpacity : display.laneTagChipOpacity) ?? 100,
+  };
+}
 
 export type ChordProDirectiveStyle = {
   prefix?: string;

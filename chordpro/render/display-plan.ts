@@ -32,6 +32,7 @@ import {
   prefixDifferentialTextUnits,
   type DifferentialTextUnit,
 } from "./differential";
+import type { MergedLine } from "./merge-section-lines";
 
 export type DisplayLineKind = "lyrics" | "comment" | "grid" | "abc";
 
@@ -159,6 +160,13 @@ export interface DisplayOccurrence {
   readonly gridRuns: readonly DisplayGridRun[];
   readonly suppressChords: boolean;
   readonly instructionsAdapter: InstructionsOccurrenceAdapter | null;
+  /**
+   * A paragraph of several source lines (`mergeSectionLines`): each line and its
+   * range in `text`. `source` is then the first of them. Absent for one line.
+   */
+  readonly mergedLines?: readonly MergedLine[];
+  /** Paragraphs only: where a joined line starts in `text`, the preferred breaks. */
+  readonly seamOffsets?: readonly number[];
 }
 
 export interface DisplayPlan {
@@ -171,6 +179,14 @@ export interface DisplayPlan {
   readonly noteSystemCode: string;
   readonly key?: string;
   readonly showTags: boolean;
+  /**
+   * Where visible section labels go: beside the rows in a lane (absent, the
+   * default) or `inline`, in a band above the section's first row, which leaves
+   * the lyrics the full width.
+   */
+  readonly tagPlacement?: "inline";
+  /** Visible section labels sit on a chip (`tagChipStyle` of their placement). */
+  readonly tagChips?: true;
   readonly instructionsPane: InstructionsPane | null;
   /** Present only for an instructed projection. */
   readonly sectionGroups?: readonly number[];
@@ -353,7 +369,26 @@ export function isHighlightedOccurrence(
     const hlGroup = groups?.[hlSection] ?? hlSection;
     if (lineGroup !== hlGroup) return false;
   }
+  // A paragraph is lit when any of its lines is (see `highlightedMergedSpan`).
+  const lines = occurrence.mergedLines?.map((entry) => entry.line) ?? [line];
+  return lines.some((candidate) => isHighlightedLine(candidate, highlight));
+}
+
+function isHighlightedLine(line: ChordProLine, highlight: DisplayHighlight) {
   return line.sourceLineNumber >= highlight.from && line.sourceLineNumber < highlight.to && matchesAbcRange(line, highlight.abcRange);
+}
+
+/**
+ * The `[start, end)` text range of a paragraph's highlighted lines, or null when
+ * every line is lit (or the occurrence is no paragraph), so the whole occurrence
+ * is. The projector pages a long section, so a page can light part of one.
+ */
+export function highlightedMergedSpan(occurrence: DisplayOccurrence, highlight: DisplayHighlight | null): { start: number; end: number } | null {
+  const merged = occurrence.mergedLines;
+  if (!merged || !highlight) return null;
+  const lit = merged.filter((entry) => isHighlightedLine(entry.line, highlight));
+  if (lit.length === 0 || lit.length === merged.length) return null;
+  return { start: lit[0].start, end: lit[lit.length - 1].end };
 }
 
 /** One row of the resolved display sequence, before any measurement exists. */
@@ -732,6 +767,10 @@ export interface BuildDisplayPlanOptions {
   readonly showMeta: boolean;
   readonly showTags: boolean;
   readonly abbreviateTags: boolean;
+  /** Section labels above their rows instead of in a lane; see `DisplayPlan.tagPlacement`. */
+  readonly inlineTags?: boolean;
+  /** Section labels on a chip; see `DisplayPlan.tagChips`. */
+  readonly tagChips?: boolean;
   readonly readOnly: boolean;
   /** Enables explicit before/after coordinates for the Compare middle pane. */
   readonly differential?: boolean;
@@ -1101,6 +1140,8 @@ export function buildDisplayPlan(options: BuildDisplayPlanOptions): DisplayPlan 
     noteSystemCode: options.system.systemCode,
     key: options.document.key || options.keyAnalysis?.key || undefined,
     showTags: options.showTags,
+    ...(options.inlineTags ? { tagPlacement: "inline" as const } : {}),
+    ...(options.tagChips ? { tagChips: true as const } : {}),
     instructionsPane: options.instructionsPane ?? null,
     sectionGroups: sequence.groups,
     sectionLabels: sequence.labels,

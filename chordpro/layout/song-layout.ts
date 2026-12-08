@@ -7,12 +7,14 @@ import { breakLine, truncateLine } from "./line-break";
 import { DEFAULT_WORD_STRETCH, MAX_CHORD_ALIGN } from "../chordpro_styles";
 import { layoutRow, wordStretchWeight, type RowCaretStop, type RowGlyphRequest } from "./row-layout";
 import { segmentVisualUnits } from "./text-units";
-import { buildWordSources, computeWordMetrics, isWhitespaceText, type WordSource } from "./word-metrics";
+import { buildWordSources, computeBreakCosts, computeWordMetrics, isWhitespaceText, type WordSource } from "./word-metrics";
 
 export type SongWidthPolicy = "FIT_PAGE" | "FIT_WIDTH" | "WRAP_CONTENT" | "PRINT";
 
 export interface SongLayoutOptions {
   readonly tagWidths: ReadonlyMap<string, number>;
+  /** Measured label heights by occurrence id; only inline labels (`DisplayPlan.tagPlacement`) use them. */
+  readonly tagHeights?: ReadonlyMap<string, number>;
   readonly overlayRevMoveCost: number;
   readonly overlayFwdMoveCost: number;
   readonly moveChordsOnly?: boolean;
@@ -111,7 +113,13 @@ export interface LayoutOccurrence {
   readonly height: number;
   readonly contentWidth: number;
   readonly tagWidth: number;
+  /**
+   * Space before the first row: the section separation plus, for an inline
+   * label, the label band ({@link labelHeight}) at its end.
+   */
   readonly tagSeparation: number;
+  /** Inline labels only: height of the label band that ends `tagSeparation`. */
+  readonly labelHeight?: number;
   readonly rows?: readonly LayoutRow[];
   readonly grid?: LayoutGrid;
   readonly blockCaretStops?: readonly RowCaretStop[];
@@ -372,7 +380,29 @@ export function commentChipInset(display: { readonly lyricsLineHeight: number })
 
 function lineTagWidth(plan: DisplayPlan, occurrence: DisplayOccurrence, tagWidths: ReadonlyMap<string, number>) {
   if (!occurrence.tag?.visible) return 0;
-  return (tagWidths.get(occurrence.id) ?? 0) + (occurrence.tag.reference ? 2 * commentChipInset(plan.display) : 0);
+  // A reference label, and every label of a plan with chips, sits on a chip with an inset.
+  const chip = occurrence.tag.reference || plan.tagChips;
+  return (tagWidths.get(occurrence.id) ?? 0) + (chip ? 2 * commentChipInset(plan.display) : 0);
+}
+
+/** Height of an inline label band: at least one lyric line, so it reads like a row. */
+function inlineLabelHeight(plan: DisplayPlan, occurrence: DisplayOccurrence, tagHeights: ReadonlyMap<string, number> | undefined) {
+  if (plan.tagPlacement !== "inline" || !plan.showTags || !occurrence.tag?.visible) return 0;
+  return Math.ceil(Math.max(plan.display.lyricsLineHeight, tagHeights?.get(occurrence.id) ?? 0));
+}
+
+/** A seam's break cost: as cheap as a break after a comma, so a re-wrapped paragraph keeps a song line together where it fits. */
+export const SEAM_BREAK_COST = 1;
+
+/**
+ * Break costs of a merged paragraph (`DisplayOccurrence.seamOffsets`): the
+ * ordinary ones, with every seam where a source line started made cheap.
+ */
+function paragraphBreakCosts(occurrence: DisplayOccurrence) {
+  if (!occurrence.seamOffsets?.length) return undefined;
+  const costs = new Map(computeBreakCosts(occurrence.text));
+  for (const offset of occurrence.seamOffsets) costs.set(offset, Math.min(costs.get(offset) ?? SEAM_BREAK_COST, SEAM_BREAK_COST));
+  return costs;
 }
 
 function layoutLyrics(
@@ -402,7 +432,7 @@ function layoutLyrics(
       return { id, width: measured.get(id)?.width ?? 0 };
     },
     occurrence.chords.map((chord) => ({ id: chord.id, anchor: chord.anchor, width: chordWidths.get(chord.id) ?? 0 })),
-    undefined,
+    paragraphBreakCosts(occurrence),
     occurrence.textUnits
   );
   const words = sources.map((source) => ({ source, metrics: computeWordMetrics(source) }));
@@ -628,9 +658,11 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
   const widthPolicy = options.widthPolicy ?? "FIT_PAGE";
   const constrainedWidth = widthPolicy === "FIT_PAGE" ? Number.POSITIVE_INFINITY : (options.contentWidth ?? 0);
   const fillsConstrainedWidth = widthPolicy === "FIT_WIDTH" || widthPolicy === "PRINT";
-  const tagLaneWidth = plan.showTags
-    ? plan.occurrences.reduce((maximum, occurrence) => Math.max(maximum, lineTagWidth(plan, occurrence, options.tagWidths)), 0)
-    : 0;
+  // Inline labels sit above their rows, so they need no lane beside them.
+  const tagLaneWidth =
+    plan.showTags && plan.tagPlacement !== "inline"
+      ? plan.occurrences.reduce((maximum, occurrence) => Math.max(maximum, lineTagWidth(plan, occurrence, options.tagWidths)), 0)
+      : 0;
   const tagGap = tagLaneWidth > 0 ? Math.max(0, plan.display.tagLyricsGap) : 0;
   const meta: LayoutMeta[] = [];
   let metaHeight = 0;
@@ -659,14 +691,27 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
   for (const occurrence of plan.occurrences) {
     const tagWidth = lineTagWidth(plan, occurrence, options.tagWidths);
     const noChordSeparation = (plan.chordFormat & CHORDFORMAT_NOCHORDS) === CHORDFORMAT_NOCHORDS ? Math.max(2, plan.display.chordLineHeight / 2) : 0;
-    const tagSeparation = (occurrence.tag?.visible ? 10 : 0) + noChordSeparation;
+    const labelHeight = inlineLabelHeight(plan, occurrence, options.tagHeights);
+    const tagSeparation = (occurrence.tag?.visible ? 10 : 0) + noChordSeparation + labelHeight;
+    // An inline label occupies the content column, so the song is at least as wide as it.
+    const labelWidth = labelHeight > 0 ? tagWidth : 0;
+    const labelFields = labelHeight > 0 ? { labelHeight } : {};
     if (occurrence.kind === "lyrics") {
       const lyricLayout = layoutLyrics(plan, occurrence, measured, options, bodyMeasure - occurrence.style.indent);
       pending ||= lyricLayout.pending;
       const rowsHeight = lyricLayout.rows.reduce((total, row) => total + row.height, 0);
-      const contentWidth = lyricLayout.rows.reduce((maximum, row) => Math.max(maximum, row.width), occurrence.style.indent);
+      const contentWidth = lyricLayout.rows.reduce((maximum, row) => Math.max(maximum, row.width), Math.max(occurrence.style.indent, labelWidth));
       const height = tagSeparation + rowsHeight;
-      occurrences.push({ id: occurrence.id, source: occurrence, height, contentWidth, tagWidth, tagSeparation, rows: lyricLayout.rows });
+      occurrences.push({
+        id: occurrence.id,
+        source: occurrence,
+        height,
+        contentWidth,
+        tagWidth,
+        tagSeparation,
+        ...labelFields,
+        rows: lyricLayout.rows,
+      });
       bodyHeight += height;
       maximumWidth = Math.max(maximumWidth, 2 * plan.display.horizontalMargin + tagLaneWidth + tagGap + contentWidth);
       continue;
@@ -691,9 +736,10 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
       id: occurrence.id,
       source: occurrence,
       height,
-      contentWidth: blockWidth,
+      contentWidth: Math.max(blockWidth, labelWidth),
       tagWidth,
       tagSeparation,
+      ...labelFields,
       ...(grid ? { grid } : {}),
       ...(comment
         ? {
@@ -708,7 +754,7 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
       blockHeight,
     });
     bodyHeight += height;
-    maximumWidth = Math.max(maximumWidth, 2 * plan.display.horizontalMargin + tagLaneWidth + tagGap + blockWidth);
+    maximumWidth = Math.max(maximumWidth, 2 * plan.display.horizontalMargin + tagLaneWidth + tagGap + Math.max(blockWidth, labelWidth));
   }
 
   const width = Math.max(1, Math.ceil(maximumWidth));

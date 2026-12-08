@@ -420,6 +420,11 @@ function bindEditor(editorDiv: HTMLDivElement) {
       const instance = getBoundEditor();
       if (instance) instance.setLineWrapping(autoSplitLines, shrinkWrappedContent, draw);
     },
+    /** Read-only flow options; see `ChordProEditor.setFlowOptions`. */
+    setFlowOptions: (options: { readonly inlineTags?: boolean; readonly mergeSectionLines?: boolean }, draw = true) => {
+      const instance = getBoundEditor();
+      if (instance) instance.setFlowOptions(options, draw);
+    },
     /**
      * Re-layout the song to its pane (mirrors praiseprojector.ts updateEditor).
      * scrollMode false = FULL PAGE: lay the song out to the pane's aspect ratio so

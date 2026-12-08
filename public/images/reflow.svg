@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A section's lines joined into one paragraph that fills the width (PraiseProjector). -->
+<svg width="800px" height="800px" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+  <rect width="48" height="48" fill="none"/>
+  <path d="M4,11H44a2,2,0,0,0,0-4H4a2,2,0,0,0,0,4Z"/>
+  <path d="M4,21H44a2,2,0,0,0,0-4H4a2,2,0,0,0,0,4Z"/>
+  <path d="M4,31H44a2,2,0,0,0,0-4H4a2,2,0,0,0,0,4Z"/>
+  <path d="M4,41H24a2,2,0,0,0,0-4H4a2,2,0,0,0,0,4Z"/>
+</svg>

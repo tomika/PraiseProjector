@@ -189,10 +189,16 @@ export interface DisplaySettings {
   zoomHideMeta: boolean;
   zoomAbcMode: ZoomAbcMode;
   zoomTagMode: ZoomTagMode;
+  /** Section labels in a band above their rows instead of a column beside
+   *  them, so the lyrics take the full width. Ignored while tags are hidden. */
+  zoomTagInline: boolean;
   zoomSizingMode: ZoomSizingMode;
   /** Wrap over-wide lyrics lines. Automatic sizing modes may only grow the
    *  fitted font after wrapping; MANUAL always preserves zoomFontSize. */
   zoomAutoWrap: boolean;
+  /** Join each section's lines into a paragraph re-wrapped to the page, instead
+   *  of keeping the song's line breaks. Implies wrapping. */
+  zoomReflow: boolean;
   /** User-selected lyrics size for MANUAL mode, in CSS pixels. */
   zoomFontSize: number;
 }
@@ -211,8 +217,10 @@ const defaultDisplaySettings: DisplaySettings = {
   zoomHideMeta: true,
   zoomAbcMode: "NOTATION",
   zoomTagMode: "ABBREV",
+  zoomTagInline: false,
   zoomSizingMode: "FIT_PAGE",
   zoomAutoWrap: false,
+  zoomReflow: false,
   zoomFontSize: 20,
 };
 

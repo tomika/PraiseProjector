@@ -38,6 +38,22 @@ export function clampChordAlign(value: number): number {
   return Math.max(0, Math.min(MAX_CHORD_ALIGN, Math.round(value)));
 }
 
+export const MAX_TAG_CHIP_BORDER_WIDTH = 10;
+export const MAX_TAG_CHIP_RADIUS = 30;
+export const MAX_TAG_CHIP_OPACITY = 100;
+
+export function clampTagChipBorderWidth(value: number): number {
+  return Math.max(0, Math.min(MAX_TAG_CHIP_BORDER_WIDTH, Math.round(value)));
+}
+
+export function clampTagChipRadius(value: number): number {
+  return Math.max(0, Math.min(MAX_TAG_CHIP_RADIUS, Math.round(value)));
+}
+
+export function clampTagChipOpacity(value: number): number {
+  return Math.max(0, Math.min(MAX_TAG_CHIP_OPACITY, Math.round(value)));
+}
+
 export function defaultDisplayProperties(darkMode?: boolean): ChordProDisplayProperties {
   // Read the current UI font size set by ResponsiveFontSizeManager (default is 16px).
   // Prefer computed style so this still works even when font size comes from CSS, not inline style.
@@ -87,6 +103,20 @@ export function defaultDisplayProperties(darkMode?: boolean): ChordProDisplayPro
     wordStretch: DEFAULT_WORD_STRETCH,
     chordAlign: DEFAULT_CHORD_ALIGN,
     avoidWordOverhang: false,
+    // Section labels get a rounded background without a visible frame (the
+    // border takes the background colour): by default only above their rows.
+    inlineTagChipShow: true,
+    inlineTagChipBg: "grey",
+    inlineTagChipBorderColor: "grey",
+    inlineTagChipBorderWidth: 1,
+    inlineTagChipRadius: 5,
+    inlineTagChipOpacity: 100,
+    laneTagChipShow: false,
+    laneTagChipBg: "grey",
+    laneTagChipBorderColor: "grey",
+    laneTagChipBorderWidth: 1,
+    laneTagChipRadius: 5,
+    laneTagChipOpacity: 100,
   };
 
   if (darkMode) {
@@ -297,7 +327,13 @@ function normalizeDisplayProperties(value: unknown, fallback: ChordProDisplayPro
             ? clampWordStretch(fieldValue)
             : key === "chordAlign"
               ? clampChordAlign(fieldValue)
-              : fieldValue;
+              : key.endsWith("TagChipBorderWidth")
+                ? clampTagChipBorderWidth(fieldValue)
+                : key.endsWith("TagChipRadius")
+                  ? clampTagChipRadius(fieldValue)
+                  : key.endsWith("TagChipOpacity")
+                    ? clampTagChipOpacity(fieldValue)
+                    : fieldValue;
   }
 
   for (const key of ["guitarChordSize", "pianoChordSize"] as const) {

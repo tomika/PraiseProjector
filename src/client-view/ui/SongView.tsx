@@ -82,6 +82,8 @@ interface FitRequest {
   /** MANUAL's font size. */
   readonly requestedFontSize: number;
   readonly autoWrap: boolean;
+  /** Sections laid out as re-wrapped paragraphs (see `planSongFit`). */
+  readonly reflow: boolean;
   readonly showInstructions: boolean;
   /** The hidden page the pane is measured on (see {@link measurePane}). */
   readonly paneProbe: HTMLElement | null;
@@ -346,7 +348,7 @@ async function fitAndZoom(host: HTMLDivElement, api: BoundEditor, request: FitRe
 }
 
 async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, request: FitRequest, generation: number): Promise<boolean> {
-  const { sizingMode, autoWrap, showInstructions } = request;
+  const { sizingMode, autoWrap, reflow, showInstructions } = request;
   const scrollMode = usesVerticalScroll(sizingMode);
   const manualFontSize = sizingMode === "MANUAL";
   const isCancelled = () => fitGenerations.get(host) !== generation;
@@ -372,6 +374,7 @@ async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, reques
   const fit = await planSongFit({
     mode: sizingMode,
     autoWrap,
+    reflow,
     pane,
     manualFontSize: request.requestedFontSize,
     themeFontSize,
@@ -457,7 +460,7 @@ function renderSong(
   const tagMode = maxText ? settings.zoomTagMode : "VISIBLE";
   const boxType = settings.chordBoxType === "NO_CHORDS" ? "" : settings.chordBoxType;
   const flags = buildChordFlags(settings);
-  const autoWrap = maxText && settings.zoomAutoWrap;
+  const autoWrap = wrapsLines(settings);
   api.setAbcDisplayMode(abcDisplayMode(settings), false);
   api.setDisplayMode(
     maxText ? !settings.zoomHideTitle : true,
@@ -469,10 +472,33 @@ function renderSong(
     boxType,
     autoWrap && sizingMode === "MANUAL"
   );
+  api.setFlowOptions(flowOptions(settings), false);
   if (shift !== 0) api.transpose(shift);
   api.darkMode(dark);
   api.applyInstructions(instructions.text ?? "", false, instructions.transitionVisible);
-  void fitAndZoom(host, api, { sizingMode, requestedFontSize: settings.zoomFontSize, autoWrap, showInstructions: instructions.shown, paneProbe });
+  void fitAndZoom(host, api, {
+    sizingMode,
+    requestedFontSize: settings.zoomFontSize,
+    autoWrap,
+    reflow: reflows(settings),
+    showInstructions: instructions.shown,
+    paneProbe,
+  });
+}
+
+/** The zoom preset re-wraps each section as one paragraph; plain view keeps the song's lines. */
+function reflows(settings: DisplaySettings) {
+  return settings.maxText && settings.zoomReflow;
+}
+
+/** The zoom preset wraps over-wide lines; reflowed paragraphs always wrap. */
+function wrapsLines(settings: DisplaySettings) {
+  return settings.maxText && (settings.zoomAutoWrap || settings.zoomReflow);
+}
+
+/** The zoom preset's read-only flow options; plain view keeps the default layout. */
+function flowOptions(settings: DisplaySettings) {
+  return { inlineTags: settings.maxText && settings.zoomTagMode !== "HIDDEN" && settings.zoomTagInline, mergeSectionLines: reflows(settings) };
 }
 
 function getDisplayChordProStyles(display: Display): ChordProStylesSettings | null {
@@ -557,6 +583,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const sizingModeRef = useRef<ZoomSizingMode>("FIT_PAGE");
   const zoomFontSizeRef = useRef(settings.zoomFontSize);
   const autoWrapRef = useRef(false);
+  const reflowRef = useRef(false);
   const showInstructionsRef = useRef(showInstructions);
   const pinchActiveRef = useRef(false);
   const pinchSuppressPointerRef = useRef(false);
@@ -714,14 +741,16 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   // Closed wide-pane layout (toolbar on the right) forces full-width geometry;
   // otherwise honour the selected zoom sizing mode while maxText is on.
   const sizingMode: ZoomSizingMode = toolbarOnRight ? "FIT_WIDTH" : settings.maxText ? settings.zoomSizingMode : "FIT_PAGE";
-  const autoWrap = settings.maxText && settings.zoomAutoWrap;
+  const autoWrap = wrapsLines(settings);
+  const reflow = reflows(settings);
   // Mirror into a ref the once-bound ResizeObserver can read.
   useEffect(() => {
     sizingModeRef.current = sizingMode;
     zoomFontSizeRef.current = settings.zoomFontSize;
     autoWrapRef.current = autoWrap;
+    reflowRef.current = reflow;
     showInstructionsRef.current = showInstructions;
-  }, [autoWrap, settings.zoomFontSize, showInstructions, sizingMode]);
+  }, [autoWrap, reflow, settings.zoomFontSize, showInstructions, sizingMode]);
 
   useEffect(() => {
     const el = swipeRef.current;
@@ -1109,6 +1138,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
           sizingMode: sizingModeRef.current,
           requestedFontSize: zoomFontSizeRef.current,
           autoWrap: autoWrapRef.current,
+          reflow: reflowRef.current,
           showInstructions: showInstructionsRef.current,
           paneProbe: paneProbeRef.current,
         };
@@ -1240,6 +1270,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       boxType,
       autoWrap && sizingMode === "MANUAL"
     );
+    api.setFlowOptions(flowOptions(settings), false);
     api.darkMode(dark);
     // Instructions: set the text on the editor here. fitAndZoom picks their render
     // mode (legacy displayChanged → enableInstructionRendering), since in full page
@@ -1277,6 +1308,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       sizingMode,
       requestedFontSize: settings.zoomFontSize,
       autoWrap,
+      reflow,
       showInstructions,
       paneProbe: paneProbeRef.current,
     });
@@ -1336,6 +1368,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     commentDisplay,
     sizingMode,
     autoWrap,
+    reflow,
     store,
     syncRomanKeyFont,
   ]);

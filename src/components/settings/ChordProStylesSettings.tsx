@@ -7,9 +7,15 @@ import {
   DEFAULT_CHORD_ALIGN,
   DEFAULT_WORD_STRETCH,
   MAX_TAG_LYRICS_GAP,
+  MAX_TAG_CHIP_BORDER_WIDTH,
+  MAX_TAG_CHIP_OPACITY,
+  MAX_TAG_CHIP_RADIUS,
   MAX_CHORD_ALIGN,
   MAX_WORD_STRETCH,
   clampTagLyricsGap,
+  clampTagChipBorderWidth,
+  clampTagChipOpacity,
+  clampTagChipRadius,
   clampChordAlign,
   clampWordStretch,
   cloneDirectiveStyles,
@@ -18,6 +24,7 @@ import {
   defaultDisplayProperties,
 } from "../../../chordpro/chordpro_styles";
 import { Settings } from "../../types";
+import { tagChipStyle, type TagChipPlacement } from "../../../common/chordpro-styles";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { useMessageBox } from "../../contexts/MessageBoxContext";
 import { useTheme } from "../../contexts/ThemeContext";
@@ -592,6 +599,10 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
         "commentFg",
         "commentBorder",
         "markUnderscoreColor",
+        "inlineTagChipBg",
+        "inlineTagChipBorderColor",
+        "laneTagChipBg",
+        "laneTagChipBorderColor",
       ];
       const targetDisplay = theme.display as unknown as Record<string, unknown>;
       const sourceDisplay = defaults.display as unknown as Record<string, unknown>;
@@ -1013,6 +1024,99 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
     </label>
   );
 
+  // Which label placement the section-label chip card edits; the preview shows it.
+  const [tagChipPlacement, setTagChipPlacement] = React.useState<TagChipPlacement>("lane");
+  const chipKey = <S extends string>(suffix: S) => `${tagChipPlacement}TagChip${suffix}` as `${TagChipPlacement}TagChip${S}`;
+  const chip = tagChipStyle(selectedThemeStyles.display, tagChipPlacement);
+
+  const resetTagChip = () => {
+    updateBothThemes((light, dark) => {
+      for (const [theme, defaults] of [
+        [light, defaultStyles.light.display],
+        [dark, defaultStyles.dark.display],
+      ] as const) {
+        for (const suffix of ["Show", "Bg", "BorderColor", "BorderWidth", "Radius", "Opacity"] as const) {
+          const key = chipKey(suffix);
+          (theme.display as Record<string, unknown>)[key] = defaults[key];
+        }
+      }
+    });
+  };
+
+  // The chip behind a section label, separately for labels above their rows
+  // (client view zoom option) and labels in the column beside them. Colours
+  // follow the edited theme; visibility, width, radius and opacity are shared.
+  const tagChipSection = (
+    <section className="card chordpro-styles-card" data-settings-search-id="ChordProStylesTagChipSection">
+      <div className="card-body">
+        <div className="chordpro-styles-section-header">
+          <div>
+            <h6 className="mb-1">{t("ChordProStylesTagChipSection")}</h6>
+            <p className="text-muted mb-0">{t("ChordProStylesTagChipHelp")}</p>
+          </div>
+          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => confirmFactoryDefaultsReset(resetTagChip)}>
+            {t("ChordProStylesResetTagChip")}
+          </button>
+        </div>
+        <div className="btn-group btn-group-sm mb-2" role="group" data-settings-search-id="ChordProStylesTagChipPlacement">
+          {(["lane", "inline"] as const).map((placement) => (
+            <button
+              key={placement}
+              type="button"
+              className={`btn ${tagChipPlacement === placement ? "btn-primary" : "btn-outline-secondary"}`}
+              aria-pressed={tagChipPlacement === placement}
+              data-tag-chip-placement={placement}
+              onClick={() => setTagChipPlacement(placement)}
+            >
+              {t(placement === "inline" ? "ChordProStylesTagChipInline" : "ChordProStylesTagChipLane")}
+            </button>
+          ))}
+        </div>
+        <label className="form-check chordpro-styles-field">
+          <input
+            type="checkbox"
+            className="form-check-input"
+            checked={chip.show}
+            onChange={(e) => updateDisplayCommon(chipKey("Show"), e.target.checked)}
+          />
+          <span className="form-check-label">{t("ChordProStylesTagChipShow")}</span>
+        </label>
+        <fieldset className="chordpro-styles-grid" disabled={!chip.show}>
+          <ColorPickerField label={t("ChordProStylesTagChipBg")} value={chip.bg} onChange={(value) => updateDisplayColor(chipKey("Bg"), value)} />
+          <ColorPickerField
+            label={t("ChordProStylesTagChipBorderColor")}
+            value={chip.borderColor}
+            onChange={(value) => updateDisplayColor(chipKey("BorderColor"), value)}
+          />
+          <SliderField
+            label={t("ChordProStylesTagChipBorderWidth")}
+            searchId="ChordProStylesTagChipBorderWidth"
+            value={chip.borderWidth}
+            min={0}
+            max={MAX_TAG_CHIP_BORDER_WIDTH}
+            onChange={(value) => updateDisplayCommon(chipKey("BorderWidth"), clampTagChipBorderWidth(value))}
+          />
+          <SliderField
+            label={t("ChordProStylesTagChipRadius")}
+            searchId="ChordProStylesTagChipRadius"
+            value={chip.radius}
+            min={0}
+            max={MAX_TAG_CHIP_RADIUS}
+            onChange={(value) => updateDisplayCommon(chipKey("Radius"), clampTagChipRadius(value))}
+          />
+          <SliderField
+            label={t("ChordProStylesTagChipOpacity")}
+            searchId="ChordProStylesTagChipOpacity"
+            value={chip.opacity}
+            min={0}
+            max={MAX_TAG_CHIP_OPACITY}
+            onChange={(value) => updateDisplayCommon(chipKey("Opacity"), clampTagChipOpacity(value))}
+          />
+        </fieldset>
+      </div>
+    </section>
+  );
+
   const chordAlignField = (
     <PreferenceSliderField
       label={t("ChordProStylesChordAlign")}
@@ -1086,6 +1190,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
                       settings={previewSettings}
                       previewOnly={true}
                       forceThemeMode={themeMode}
+                      inlineTags={tagChipPlacement === "inline"}
                     />
                     <div className="chordpro-styles-preview-overlay" aria-hidden="true">
                       <div className="chordpro-styles-preview-canvas-border"></div>
@@ -1252,6 +1357,8 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
                   </div>
                 </div>
               </section>
+
+              {tagChipSection}
             </>
           )}
 
@@ -1398,6 +1505,8 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
                   </div>
                 </div>
               </section>
+
+              {tagChipSection}
 
               <section className="card chordpro-styles-card">
                 <div className="card-body">

@@ -29,6 +29,7 @@ import {
   computeHighlightDecoration,
   computeRowSelectionBands,
   computeSelectionSpans,
+  mergedHighlightRange,
   resolveCaretGeometry,
   resolveChordTextBox,
   resolveTagTextBox,
@@ -37,6 +38,8 @@ import {
   type SongGeometryIndex,
 } from "./dom-interaction";
 import { DomTextMeasurer } from "./dom-text-measurer";
+import { mergeSectionLines } from "./merge-section-lines";
+import { tagChipStyle } from "../../common/chordpro-styles";
 import { hyphenationRevision } from "../../common/hyphenation/syllables";
 
 export type InvalidationCategory = "structure" | "metrics" | "layout" | "decoration" | "interaction";
@@ -380,6 +383,17 @@ export interface DomSongRendererInput extends SemanticRevisions {
   readonly showMeta: boolean;
   readonly showTags: boolean;
   readonly abbreviateTags: boolean;
+  /**
+   * Section labels in a band above their rows instead of a lane beside them.
+   * Honoured only by plain read-only instances; see `flowOptionsApply`.
+   */
+  readonly inlineTags?: boolean;
+  /**
+   * Join each section's lines into paragraphs that the layout re-wraps to its
+   * width (`mergeSectionLines`). Only useful with a wrapping width policy;
+   * honoured only where `flowOptionsApply`.
+   */
+  readonly mergeSectionLines?: boolean;
   readonly readOnly: boolean;
   readonly differential: boolean;
   readonly instructionsMode: DisplayInstructionsMode;
@@ -486,6 +500,15 @@ function fitAbcSvgBounds(node: HTMLElement) {
     svg.setAttribute("viewBox", `${left} ${y} ${right - left} ${viewHeight}`);
     svg.setAttribute("width", String((width * (right - left)) / viewWidth));
   }
+}
+
+/**
+ * The read-only flow options (inline labels, merged paragraphs) change only plain read-only
+ * views. Editing, the Compare diff and the instruction panes keep the lane,
+ * whose label geometry their caret, drag and collapse handling rely on.
+ */
+export function flowOptionsApply(input: Pick<DomSongRendererInput, "readOnly" | "differential" | "instructionsPane">) {
+  return input.readOnly && !input.differential && !input.instructionsPane;
 }
 
 function revisionsKey(input: DomSongRendererInput) {
@@ -958,6 +981,8 @@ export class DomSongRenderer {
       showMeta: input.showMeta,
       showTags: input.showTags,
       abbreviateTags: input.abbreviateTags,
+      inlineTags: !!input.inlineTags && flowOptionsApply(input),
+      tagChips: flowOptionsApply(input) && tagChipStyle(input.display, input.inlineTags ? "inline" : "lane").show,
       readOnly: input.readOnly,
       differential: input.differential,
       instructionsMode: input.instructionsMode,
@@ -967,7 +992,8 @@ export class DomSongRenderer {
       localize: input.localize,
       language: input.language,
     });
-    const plan = this.applyInstructionCollapse(fullPlan);
+    const collapsedPlan = this.applyInstructionCollapse(fullPlan);
+    const plan = input.mergeSectionLines && flowOptionsApply(input) ? mergeSectionLines(collapsedPlan) : collapsedPlan;
 
     // Pass one: canonical hidden tag nodes establish the lane for the whole plan.
     const tagResults = this.measurer.measureTags(
@@ -981,8 +1007,10 @@ export class DomSongRenderer {
         }))
     );
     const tagWidths = new Map(tagResults.map((result) => [result.id, result.size.width] as const));
+    const tagHeights = plan.tagPlacement === "inline" ? new Map(tagResults.map((result) => [result.id, result.size.height] as const)) : undefined;
     const layoutOptions = {
       tagWidths,
+      ...(tagHeights ? { tagHeights } : {}),
       overlayRevMoveCost: input.overlayRevMoveCost,
       overlayFwdMoveCost: input.overlayFwdMoveCost,
       moveChordsOnly: input.moveChordsOnly,
@@ -1349,6 +1377,16 @@ export class DomSongRenderer {
     body.style.width = `${Math.max(0, layout.width - 2 * plan.display.horizontalMargin)}px`;
     body.style.setProperty("--chp-tag-lane", `${layout.tagLaneWidth}px`);
     body.style.setProperty("--chp-tag-gap", `${layout.tagGap}px`);
+    const inlineTags = plan.tagPlacement === "inline";
+    body.classList.toggle("chp-dom-tags-inline", inlineTags);
+    const tagChips = !!plan.tagChips;
+    if (tagChips) {
+      const chip = tagChipStyle(plan.display, inlineTags ? "inline" : "lane");
+      body.style.setProperty("--chp-tag-chip-bg", chip.bg);
+      body.style.setProperty("--chp-tag-chip-border", `${chip.borderWidth}px solid ${chip.borderColor}`);
+      body.style.setProperty("--chp-tag-chip-radius", `${chip.radius}px`);
+      body.style.setProperty("--chp-tag-chip-opacity", String(chip.opacity / 100));
+    }
     body.style.setProperty("--chp-comment-border", plan.display.commentBorder);
 
     const geometry = buildGeometryIndex(plan, layout, songOffsetX + stripWidth);
@@ -1365,13 +1403,17 @@ export class DomSongRenderer {
 
       const tagNode = this.doc.createElement("div");
       tagNode.className = "chp-dom-tag";
+      const labelHeight = occurrenceLayout.labelHeight ?? 0;
       const firstLyricsY = occurrenceLayout.rows?.[0]?.lyricsY ?? occurrenceLayout.blockTextTop ?? 0;
       const firstLyricsTop = occurrenceLayout.tagSeparation + firstLyricsY;
       // Section separation belongs before the first row. The tag then shares
       // the exact top and line-height of that row's lyrics, so different tag
-      // and lyric fonts cannot acquire unrelated CSS line boxes.
-      tagNode.style.paddingTop = `${firstLyricsTop}px`;
-      tagNode.style.lineHeight = `${plan.display.lyricsLineHeight}px`;
+      // and lyric fonts cannot acquire unrelated CSS line boxes. An inline
+      // label instead fills the band that ends the separation, above the rows.
+      const tagLineHeight = labelHeight > 0 ? labelHeight : plan.display.lyricsLineHeight;
+      tagNode.style.paddingTop = `${labelHeight > 0 ? occurrenceLayout.tagSeparation - labelHeight : firstLyricsTop}px`;
+      tagNode.style.lineHeight = `${tagLineHeight}px`;
+      if (labelHeight > 0) tagNode.style.height = `${occurrenceLayout.tagSeparation}px`;
       if (instructionsAdapter && occurrence.tag?.visible) {
         tagNode.dataset.instructionsCollapseId = occurrence.id;
         tagNode.dataset.instructionsDragTag = instructionsAdapter.dragTagName;
@@ -1388,10 +1430,18 @@ export class DomSongRenderer {
           label.style.backgroundColor = plan.display.commentBg;
           label.style.paddingInline = `${commentChipInset(plan.display)}px`;
           tagNode.appendChild(label);
-        } else tagNode.appendChild(createTagNode(this.doc, occurrence.tag.text, { font: plan.display.tagFont, color: plan.display.tagColor }));
+        } else {
+          const label = createTagNode(this.doc, occurrence.tag.text, { font: plan.display.tagFont, color: plan.display.tagColor });
+          // A label on a chip: the layout counts the chip's inset in its width.
+          if (tagChips) {
+            label.classList.add("chp-dom-tag-chip");
+            label.style.paddingInline = `${commentChipInset(plan.display)}px`;
+          }
+          tagNode.appendChild(label);
+        }
       }
       for (const child of Array.from(tagNode.children)) {
-        (child as HTMLElement).style.lineHeight = `${plan.display.lyricsLineHeight}px`;
+        (child as HTMLElement).style.lineHeight = `${tagLineHeight}px`;
       }
       occurrenceNode.appendChild(tagNode);
 
@@ -1811,7 +1861,7 @@ export class DomSongRenderer {
     const decoration = computeHighlightDecoration(geometry, this.input.highlight, plan.sectionGroups, this.input.highlightOpacity, (entry) =>
       entry.occurrence.source instanceof ChordProAbc && this.input.highlight?.abcRange
         ? this.getAbcHighlightRange(entry.occurrence.source, this.input.highlight.abcRange, geometry)
-        : null
+        : mergedHighlightRange(entry, layout, this.input.highlight)
     );
     if (!decoration) return root;
 

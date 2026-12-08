@@ -47,7 +47,7 @@ const leaderLists = () => {
 
 export const clientViewTutorial: TutorialDefinition = {
   view: "client",
-  version: 14,
+  version: 15,
   cleanup: closeClientTutorialPopovers,
   steps: [
     s(
@@ -754,15 +754,26 @@ export const clientViewTutorial: TutorialDefinition = {
                   { helpIcons: ["images/wrap.svg"], prepare: openClientZoomPanel }
                 ),
                 s(
+                  "display-reflow",
+                  "[data-tutorial-id='client-zoom-reflow']",
+                  tx(
+                    "Újratördelés",
+                    "A bekezdés ikonja a szakaszokon belül összevonja a dal sorait, és a szöveget a képernyő szélességéhez igazodva újratördeli; ha lehet, továbbra is az eredeti sorvégeknél tör. Bekapcsolva a sortörés is mindig aktív. Teljes oldal módban az a legnagyobb betűméret választódik, amellyel az újratördelt dal kifér, Szélesség módban a téma betűmérete marad, csak egy rövid dalnál nő, hogy a magasságot is kitöltse. Az akkordos, üres és megjegyzéssorok, valamint a kották változatlanok maradnak. Kiemelésnél és koppintásnál egy összevont bekezdés egy egységként viselkedik.",
+                    "Reflow",
+                    "The paragraph icon joins the song's lines within each section and re-wraps the text to the screen width, still breaking at the original line ends where it can. While it is on, wrapping is always active. Fit page chooses the largest font at which the reflowed song fits; Fit width keeps the theme's font size and grows it only for a short song, to fill the height too. Chord-only, empty and comment lines and scores stay as they are. A joined paragraph acts as one unit when it is highlighted or tapped."
+                  ),
+                  { helpIcons: ["images/reflow.svg"], prepare: openClientZoomPanel }
+                ),
+                s(
                   "display-section-labels",
-                  "[data-tutorial-id='client-zoom-sections']",
+                  ["[data-tutorial-id='client-zoom-sections']", "[data-tutorial-id='client-zoom-section-inline']"],
                   tx(
                     "Szakaszcímkék",
-                    "A gomb a teljes szakaszcímke, a rövidítés és az elrejtés között vált. Ez a megjelenítést módosítja ezen az eszközön, a dalban tárolt szakaszneveket nem.",
+                    "A gomb a teljes szakaszcímke, a rövidítés és az elrejtés között vált. A mellette lévő kapcsolóval a címkék a dalszöveg melletti oszlop helyett a szakasz első sora fölé kerülnek, így a dalszöveg a teljes szélességet kitölti. Ilyenkor a címke lekerekített háttéren jelenik meg; ennek kinézetét a teljes nézet Beállítások → Stílusok lapján, a Szakaszcímke háttere részben szabhatod testre. Ez a megjelenítést módosítja ezen az eszközön, a dalban tárolt szakaszneveket nem.",
                     "Section labels",
-                    "Cycle between full section labels, abbreviations and hidden labels. This changes this device's display without editing the song's stored section names."
+                    "Cycle between full section labels, abbreviations and hidden labels. The switch beside it moves the labels from the column next to the lyrics to above each section's first line, so the lyrics fill the full width. There each label sits on a rounded background, which you can customize in full view under Settings → Styles, Section label background. This changes this device's display without editing the song's stored section names."
                   ),
-                  { helpIcons: [{ label: "Verse" }, { label: "V" }, { label: "—" }], prepare: openClientZoomPanel }
+                  { helpIcons: [{ label: "Verse" }, { label: "V" }, { label: "—" }, "images/section-inline.svg"], prepare: openClientZoomPanel }
                 ),
               ],
             }

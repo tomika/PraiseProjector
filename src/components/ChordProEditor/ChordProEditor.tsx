@@ -125,6 +125,7 @@ interface ChordProEditorProps {
   compareBase?: string; // For diff view - pass the base song text to compare against
   previewOnly?: boolean; // Hide tabs and toolbar, like C# PreviewOnly()
   forceThemeMode?: "light" | "dark"; // Optional forced theme for embedded previews
+  inlineTags?: boolean; // Read-only only: section labels above their rows (the styles preview shows that placement)
   // Called before entering edit mode - return Promise<boolean> to allow/cancel, or just await for sync confirmation
   onBeforeEnterEditMode?: () => Promise<boolean>;
   // Called after leaving edit mode with the current text - parent can decide to prompt save.
@@ -202,6 +203,7 @@ type ChordProAPIBound = {
   darkMode: (dark: boolean) => void;
   refreshDisplayProps: () => void;
   setStyles: (styles: Settings["chordProStyles"] | null, draw?: boolean) => void;
+  setFlowOptions: (options: { readonly inlineTags?: boolean; readonly mergeSectionLines?: boolean }, draw?: boolean) => void;
   handleExternalChordBoxTouch: (event: MouseEvent, down: boolean, showChordDialog?: boolean) => boolean;
   isReadOnly: () => boolean;
   isInMarkingState: () => boolean;
@@ -450,7 +452,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
 
     // Check if hideChordsInReadonlyEditor setting changed
     const hideChordsSetting = prevProps.settings?.hideChordsInReadonlyEditor !== this.props.settings?.hideChordsInReadonlyEditor;
-    if (hideChordsSetting && !this.isEditable) {
+    if ((hideChordsSetting || prevProps.inlineTags !== this.props.inlineTags) && !this.isEditable) {
       // Only update if we're in readonly mode (edit mode always shows chords)
       this.updateDisplay();
     }
@@ -1121,6 +1123,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     const shouldHideChords = !this.isEditable && (this.props.settings?.hideChordsInReadonlyEditor ?? false);
 
     api.setDisplay(true, true, false, false, "Am", "Full", 1.0, shouldHideChords);
+    api.setFlowOptions({ inlineTags: !!this.props.inlineTags });
   }
 
   private applyControlledEditMode(enable: boolean) {

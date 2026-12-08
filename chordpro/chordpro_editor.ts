@@ -876,6 +876,10 @@ export class ChordProEditor extends ChordDrawer {
   private showMeta = true;
   private showTag = true;
   private abbrevTag = false;
+  /** Read-only flow option: section labels above their rows (see `setFlowOptions`). */
+  private inlineTags = false;
+  /** Read-only flow option: each section's lines re-wrapped as paragraphs. */
+  private mergeSectionLines = false;
   private autoSplitLines = false;
   private shrinkWrappedContent = false;
   private displayNormalizedChord = false;
@@ -1715,6 +1719,23 @@ export class ChordProEditor extends ChordDrawer {
     return this.contentFontSizePx ?? this.fontSizeFromCssFont(this.displayProps.lyricsFont) ?? 14;
   }
 
+  /**
+   * Read-only flow options. `inlineTags` puts the section labels in a band
+   * above their rows instead of a lane beside them, leaving the lyrics the full
+   * width. `mergeSectionLines` joins each section's lines into paragraphs that
+   * re-wrap to the layout width; it needs line wrapping on to take effect.
+   * Editing, Compare and the instruction panes keep the plain layout.
+   */
+  setFlowOptions(options: { readonly inlineTags?: boolean; readonly mergeSectionLines?: boolean }, draw = true) {
+    const inlineTags = !!options.inlineTags;
+    const mergeSectionLines = !!options.mergeSectionLines;
+    if (this.inlineTags === inlineTags && this.mergeSectionLines === mergeSectionLines) return;
+    this.inlineTags = inlineTags;
+    this.mergeSectionLines = mergeSectionLines;
+    this.invalidateDisplaySemantics();
+    if (draw) this.draw();
+  }
+
   /** Change only the line-wrapping policy while preserving every display flag. */
   setLineWrapping(autoSplitLines: boolean, shrinkWrappedContent = false, draw = true) {
     if (this.autoSplitLines === autoSplitLines && this.shrinkWrappedContent === shrinkWrappedContent) return;
@@ -1929,6 +1950,8 @@ export class ChordProEditor extends ChordDrawer {
       showMeta: this.showMeta,
       showTags: this.showTag,
       abbreviateTags: this.abbrevTag,
+      inlineTags: this.inlineTags,
+      mergeSectionLines: this.mergeSectionLines,
       readOnly: this.readOnly,
       differential: this.differentialDisplay,
       instructionsMode: this.instructionsRenderMode,
@@ -2850,6 +2873,7 @@ export class ChordProEditor extends ChordDrawer {
 
           if (this.onLyricsHit && line_obj && !line_obj.isInstrumental) {
             const mp = this.normalizeMousePos(e);
+            const paragraph = this.hitParagraph(mp);
             if (this.isTagColumnHit(mp)) {
               let lineIndex = this.displayedLines.indexOf(line_obj);
               const tag = line_obj.getTagInfo().tag;
@@ -2875,6 +2899,14 @@ export class ChordProEditor extends ChordDrawer {
                       to: (this.displayedLines[to].abcRow ?? line_obj.abcRow ?? 0) + 1,
                     }
                   : undefined,
+              });
+            } else if (paragraph) {
+              // A re-wrapped paragraph shows its lines as one unit, so a tap selects them all.
+              this.onLyricsHit({
+                lyrics: paragraph.map((entry) => entry.line.lyrics.trim()).join("\n"),
+                from: paragraph[0].line.sourceLineNumber,
+                to: paragraph[paragraph.length - 1].line.sourceLineNumber + 1,
+                section: line_obj.instructedSectionIndex,
               });
             } else
               this.onLyricsHit({
@@ -4660,6 +4692,12 @@ export class ChordProEditor extends ChordDrawer {
     return null;
   }
 
+  /** The merged lines of the paragraph under a point, if a paragraph is there. */
+  private hitParagraph(mp: Point) {
+    const geometry = this.domRenderer?.getGeometryIndex();
+    return (geometry && hitTestOccurrence(geometry, mp)?.occurrence.mergedLines) || null;
+  }
+
   /**
    * Whole-section tag-column test, resolved from the renderer's geometry index.
    */
@@ -5109,7 +5147,9 @@ export class ChordProEditor extends ChordDrawer {
     }
     const geometry = this.domRenderer?.getGeometryIndex();
     if (!geometry) return null;
-    const entry = geometry.occurrences.find((candidate) => candidate.occurrence.source === line);
+    const entry = geometry.occurrences.find(
+      (candidate) => candidate.occurrence.source === line || !!candidate.occurrence.mergedLines?.some((merged) => merged.line === line)
+    );
     return entry ? { top: entry.top, bottom: entry.bottom } : null;
   }
 

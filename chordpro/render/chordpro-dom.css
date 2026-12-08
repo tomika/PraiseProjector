@@ -54,6 +54,45 @@
   white-space: pre;
 }
 
+/*
+ * Inline labels: the lane is 0px wide and the label spans both columns in the
+ * band at the end of the section separation (its height is set inline). The
+ * line shares the same grid row; its margin-top already clears the band.
+ */
+.chp-dom-tags-inline .chp-dom-tag {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  align-self: start;
+  text-align: left;
+}
+
+/*
+ * The chip behind a section label. Background and border are painted by a
+ * pseudo-element, so their opacity leaves the text opaque and the border adds
+ * nothing to the measured geometry.
+ */
+.chp-dom-tag-chip {
+  position: relative;
+  isolation: isolate;
+}
+
+.chp-dom-tag-chip::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  box-sizing: border-box;
+  background: var(--chp-tag-chip-bg, grey);
+  border: var(--chp-tag-chip-border, 1px solid currentColor);
+  border-radius: var(--chp-tag-chip-radius, 0);
+  opacity: var(--chp-tag-chip-opacity, 1);
+}
+
+.chp-dom-tags-inline .chp-dom-line {
+  grid-row: 1;
+  grid-column: 2;
+}
+
 .chp-dom-tag-text,
 .chp-dom-run,
 .chp-dom-chord-token,

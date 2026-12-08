@@ -11,13 +11,18 @@
  *   width at scale 1, so a wrapped layout that the composite scale later shrinks
  *   (FIT_PAGE limited by the height) would break rows that have room on screen.
  *   Any other fit keeps the unwrapped layout and scales it with the transform.
+ * - With reflow (each section's lines joined into paragraphs) the song has no
+ *   useful unwrapped layout: a section would be one endless row. Every automatic
+ *   fit then starts from the layout wrapped at the pane width. FIT_PAGE looks
+ *   for the largest font whose wrapped layout fits the pane, smaller than the
+ *   theme's too; FIT_WIDTH keeps the theme's font unless the song fits and can grow.
  * - Whether the page scrolls is decided here, from the fitted height, not left
  *   to CSS. A page that scrolls loses its scrollbar gutter, so the song is laid
  *   out for that narrower width; a song that fits uses the full width.
  */
 
 import type { ZoomSizingMode } from "../controller/ClientViewStore";
-import { findLargestLargerFittingFontSize, scaleFitWidthMetric } from "../../../chordpro/layout/auto-font-size";
+import { findLargestFittingFontSize, findLargestLargerFittingFontSize, scaleFitWidthMetric } from "../../../chordpro/layout/auto-font-size";
 
 /** Logical size of a committed song layout, before the composite scale. */
 export interface FitLayoutSize {
@@ -55,6 +60,8 @@ export interface FitLayoutState {
 export interface SongFitInput {
   readonly mode: ZoomSizingMode;
   readonly autoWrap: boolean;
+  /** Sections are laid out as paragraphs, which only make sense wrapped; implies `autoWrap`. */
+  readonly reflow?: boolean;
   readonly pane: FitPane;
   /** MANUAL's requested font size. */
   readonly manualFontSize: number;
@@ -62,6 +69,8 @@ export interface SongFitInput {
   readonly themeFontSize: number;
   /** The largest font size the automatic growth may choose. */
   readonly maxFontSize: number;
+  /** The smallest font size a reflowed FIT_PAGE may choose before it scales the song down instead. */
+  readonly minFontSize?: number;
   /** FIT_PAGE with instructions collapses repeats that a full expansion would show. */
   readonly collapsedRepeats: boolean;
   /**
@@ -94,6 +103,9 @@ export function usesVerticalScroll(mode: ZoomSizingMode): boolean {
   return mode !== "FIT_PAGE";
 }
 
+/** The smallest font a reflowed full page chooses before it scales the song down instead. */
+export const DEFAULT_MIN_REFLOW_FONT_SIZE = 8;
+
 /** Rounding slack when comparing the font size of two fit trials, so equal sizes compare equal. */
 const SAME_FONT_SIZE_TOLERANCE = 0.001;
 
@@ -105,6 +117,8 @@ export async function planSongFit(input: SongFitInput): Promise<SongFit | null> 
   const { pane, isCancelled } = input;
   const scrollMode = usesVerticalScroll(input.mode);
   const manual = input.mode === "MANUAL";
+  const reflow = !!input.reflow;
+  const autoWrap = input.autoWrap || reflow;
   // A pixel of slack, so a song whose scaled height rounds up to the pane's still fits.
   const fitsHeight = (height: number) => height <= pane.height - 1;
   const scaleAt = (size: FitLayoutSize, width: number) =>
@@ -117,15 +131,32 @@ export async function planSongFit(input: SongFitInput): Promise<SongFit | null> 
 
   // Every fit starts from the full width; it narrows only once the page turns out to scroll.
   let state: FitLayoutState = manual
-    ? { width: pane.width, wrap: input.autoWrap ? "shrink" : "none", fontSize: input.manualFontSize, expandRepeats: true }
-    : { width: pane.width, wrap: "none", fontSize: null, expandRepeats: scrollMode };
+    ? { width: pane.width, wrap: autoWrap ? "shrink" : "none", fontSize: input.manualFontSize, expandRepeats: true }
+    : { width: pane.width, wrap: reflow ? "fill" : "none", fontSize: null, expandRepeats: scrollMode };
   let size = await request(state);
   if (!size) return null;
 
-  // Growth applies only when the unwrapped song, scaled to the pane width, also
-  // fits its height. Otherwise every larger font is taller still: FIT_WIDTH
-  // scrolls and FIT_PAGE is limited by the height, both at the unwrapped layout.
-  if (!manual && input.autoWrap && fitsHeight(scaleFitWidthMetric(size.height, pane.width, size.width))) {
+  if (!manual && !scrollMode && reflow) {
+    // A reflowed full page: the largest font whose wrapped layout fits, either
+    // side of the theme's. When even the smallest does not, the scale shrinks it.
+    const wrappedState = state;
+    const fontSize = await findLargestFittingFontSize({
+      min: Math.min(input.minFontSize ?? DEFAULT_MIN_REFLOW_FONT_SIZE, input.maxFontSize),
+      max: input.maxFontSize,
+      isCancelled,
+      fits: async (fontSize) => {
+        const trial = await request({ ...wrappedState, fontSize });
+        return !!trial && fitsHeight(scaleFitWidthMetric(trial.height, pane.width, trial.width));
+      },
+    });
+    if (isCancelled() || fontSize === null) return null;
+    state = { ...wrappedState, fontSize };
+    size = await request(state);
+    if (!size) return null;
+  } else if (!manual && autoWrap && fitsHeight(scaleFitWidthMetric(size.height, pane.width, size.width))) {
+    // Growth applies only when the unwrapped song (with reflow: the wrapped one),
+    // scaled to the pane width, also fits its height. Otherwise every larger font
+    // is taller still: FIT_WIDTH scrolls and FIT_PAGE is limited by the height.
     const naturalState = state;
     const unwrappedFontSize = scaleFitWidthMetric(input.themeFontSize, pane.width, size.width);
     const grownFontSize = await findLargestLargerFittingFontSize({

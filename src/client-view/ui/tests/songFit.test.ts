@@ -198,3 +198,63 @@ test("a layout without geometry fails the fit", async () => {
 
   assert.equal(fit, null);
 });
+
+/** Three reflowed paragraphs, each 4000 px wide at the theme font: no unwrapped layout is usable. */
+const PARAGRAPHS: FakeSong = { lines: [200, 200, 200] };
+/** Ten such paragraphs: taller than the pane at the theme font even when wrapped. */
+const LONG_PARAGRAPHS: FakeSong = { lines: Array.from({ length: 10 }, () => 200) };
+
+test("a reflowed full page wraps from the start and grows the font to fill the height", async () => {
+  const { fit, log } = await plan(PARAGRAPHS, { mode: "FIT_PAGE", reflow: true });
+
+  assert.ok(
+    log.every((state) => state.wrap === "fill" && state.width === PANE.width),
+    "a reflowed song is never laid out unwrapped"
+  );
+  // At 25 px each paragraph takes 5 rows (562.5 px in all); at 26 px six rows (702 px).
+  assert.equal(fit.state.fontSize, 25);
+  assert.equal(fit.scale, 1);
+  assert.equal(fit.scrolls, false);
+});
+
+test("a reflowed full page shrinks the font below the theme's to fit", async () => {
+  const { fit, log } = await plan(LONG_PARAGRAPHS, { mode: "FIT_PAGE", reflow: true });
+
+  assert.ok(log.every((state) => state.wrap === "fill"));
+  // 13 px: 30 rows of 19.5 px (585 px); 14 px: 30 rows of 21 px (630 px).
+  assert.equal(fit.state.fontSize, 13);
+  assert.equal(fit.scale, 1);
+  assert.ok(onScreenHeight(fit) <= PANE.height - 1);
+});
+
+test("a reflowed full page smaller than the smallest font is scaled down instead", async () => {
+  const { fit } = await plan({ lines: Array.from({ length: 200 }, () => 200) }, { mode: "FIT_PAGE", reflow: true, minFontSize: 8 });
+
+  assert.equal(fit.state.fontSize, 8);
+  assert.ok(fit.scale < 1);
+  assert.ok(onScreenHeight(fit) <= PANE.height);
+});
+
+test("a tall reflowed full-width song keeps the theme font, wrapped beside the scrollbar", async () => {
+  const { fit, log } = await plan(LONG_PARAGRAPHS, { mode: "FIT_WIDTH", reflow: true });
+
+  assert.ok(log.every((state) => state.wrap === "fill"));
+  assert.equal(fit.scrolls, true);
+  assert.deepEqual(fit.state, { width: PANE.scrollWidth, wrap: "fill", fontSize: null, expandRepeats: true });
+  assert.equal(fit.scale, 1);
+});
+
+test("a short reflowed full-width song grows like a full page", async () => {
+  const { fit } = await plan(PARAGRAPHS, { mode: "FIT_WIDTH", reflow: true });
+
+  assert.equal(fit.state.wrap, "fill");
+  assert.equal(fit.state.fontSize, 25);
+  assert.equal(fit.scrolls, false);
+});
+
+test("a reflowed manual song wraps at the chosen font", async () => {
+  const { fit } = await plan(PARAGRAPHS, { mode: "MANUAL", reflow: true });
+
+  assert.equal(fit.state.wrap, "shrink");
+  assert.equal(fit.state.fontSize, 30);
+});

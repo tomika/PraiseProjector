@@ -7,6 +7,12 @@
  * Changes are applied immediately (no OK button). The panel is opened by
  * long-pressing / right-clicking the zoom button and closed by clicking outside.
  *
+ * Reflow (reflow.svg) joins each section's lines into a paragraph that wraps to
+ * the page; it implies line wrapping.
+ *
+ * The label-position toggle (section-inline.svg) beside the section-tag cycle
+ * puts the labels above their rows; it is disabled while tags are hidden.
+ *
  * Title and Meta labels use a strikethrough + blue glow when their hide-option is
  * on, matching the original `input:checked + label { text-shadow: … }` style; the ♪
  * (ABC block) button toggles notation / lyrics and chords in the same look. Auto
@@ -80,6 +86,12 @@ export function ZoomPanel() {
           <img className="cv-zoom-wrap-icon" src={icon("wrap.svg")} alt={t("CvAutoWrap")} />
         </span>
       </label>
+      <label className="cv-zoom-toggle cv-zoom-wrap-toggle" data-tutorial-id="client-zoom-reflow" title={t("CvReflow")}>
+        <input type="checkbox" checked={s.zoomReflow} onChange={(e) => store.setDisplaySetting("zoomReflow", e.target.checked)} />
+        <span className="cv-zoom-label">
+          <img className="cv-zoom-wrap-icon" src={icon("reflow.svg")} alt={t("CvReflow")} />
+        </span>
+      </label>
 
       <div className="cv-zoom-row">
         <button
@@ -91,6 +103,21 @@ export function ZoomPanel() {
         >
           {tagLabel}
         </button>
+        <label
+          className={`cv-zoom-toggle cv-zoom-wrap-toggle cv-zoom-tag-inline-toggle${s.zoomTagMode === "HIDDEN" ? " disabled" : ""}`}
+          data-tutorial-id="client-zoom-section-inline"
+          title={t("CvSectionTagsInline")}
+        >
+          <input
+            type="checkbox"
+            checked={s.zoomTagInline}
+            disabled={s.zoomTagMode === "HIDDEN"}
+            onChange={(e) => store.setDisplaySetting("zoomTagInline", e.target.checked)}
+          />
+          <span className="cv-zoom-label">
+            <img className="cv-zoom-wrap-icon" src={icon("section-inline.svg")} alt={t("CvSectionTagsInline")} />
+          </span>
+        </label>
       </div>
 
       <div className="cv-zoom-row cv-zoom-sizing-row" aria-label={t("CvTextSizingMode")}>

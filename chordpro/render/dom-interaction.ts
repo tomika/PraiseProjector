@@ -1,7 +1,7 @@
 import type { ChordProChord, ChordProLine } from "../chordpro_base";
 import type { RowCaretStop } from "../layout/row-layout";
 import type { SongLayoutResult } from "../layout/song-layout";
-import { isHighlightedOccurrence, type DisplayHighlight, type DisplayOccurrence, type DisplayPlan } from "./display-plan";
+import { highlightedMergedSpan, isHighlightedOccurrence, type DisplayHighlight, type DisplayOccurrence, type DisplayPlan } from "./display-plan";
 
 export interface Point {
   readonly x: number;
@@ -87,6 +87,12 @@ export interface OccurrenceGeometry {
   readonly rows?: readonly RowGeometry[];
   /** Present only where the section label renders. */
   readonly tag?: TagGeometry;
+  /**
+   * Inline labels only: the root-local vertical band above the first row that
+   * holds the label. A readonly pointer completion in it selects the section,
+   * as the tag column does for labels in a lane.
+   */
+  readonly labelBand?: { readonly top: number; readonly bottom: number };
 }
 
 export interface SongGeometryIndex {
@@ -244,19 +250,32 @@ export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, 
     }
     // The label is right-aligned in the tag lane (CSS `text-align: right` over a
     // fixed lane column) and shares the exact top/line-height of the first
-    // row's lyrics.
+    // row's lyrics. An inline label is left-aligned in the band that ends the
+    // section separation.
+    const labelHeight = entry.labelHeight ?? 0;
+    const labelBand = labelHeight > 0 ? { top: top + entry.tagSeparation - labelHeight, bottom: top + entry.tagSeparation } : null;
     const tag =
-      plan.showTags && entry.source.tag?.visible
+      plan.showTags && entry.source.tag?.visible && labelBand
         ? {
-            left: tagBoundary - entry.tagWidth,
-            top: top + entry.tagSeparation + (entry.rows?.[0]?.lyricsY ?? entry.blockTextTop ?? 0),
+            left: contentLeft,
+            top: labelBand.top,
             width: entry.tagWidth,
-            hitWidth: entry.tagWidth + tagHitExtension,
-            height: plan.display.lyricsLineHeight,
+            hitWidth: entry.tagWidth,
+            height: labelHeight,
             name: entry.source.tag.name,
             text: entry.source.tag.text,
           }
-        : null;
+        : plan.showTags && entry.source.tag?.visible
+          ? {
+              left: tagBoundary - entry.tagWidth,
+              top: top + entry.tagSeparation + (entry.rows?.[0]?.lyricsY ?? entry.blockTextTop ?? 0),
+              width: entry.tagWidth,
+              hitWidth: entry.tagWidth + tagHitExtension,
+              height: plan.display.lyricsLineHeight,
+              name: entry.source.tag.name,
+              text: entry.source.tag.text,
+            }
+          : null;
 
     occurrences.push({
       id: entry.id,
@@ -267,6 +286,7 @@ export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, 
       contentRight,
       ...(rowGeometry.length > 0 ? { rows: rowGeometry } : {}),
       ...(tag ? { tag } : {}),
+      ...(labelBand ? { labelBand } : {}),
     });
     y = bottom;
   }
@@ -432,9 +452,10 @@ export function resolveSectionReferenceDrop(index: SongGeometryIndex, lines: rea
   return null;
 }
 
-/** True when a readonly pointer completion lands in the tag column. */
+/** True when a readonly pointer completion lands in the tag column, or on an inline label's band. */
 export function isTagColumnPoint(index: SongGeometryIndex, point: Point) {
-  return point.x < index.tagBoundary;
+  if (point.x < index.tagBoundary) return true;
+  return index.occurrences.some((entry) => !!entry.labelBand && entry.labelBand.top <= point.y && point.y < entry.labelBand.bottom);
 }
 
 /**
@@ -651,6 +672,34 @@ export interface HighlightDecoration {
   readonly opacity: number;
   /** Repeat-segment mode: the whole band is faded and the active segment solid. */
   readonly segment: { readonly index: number; readonly total: number } | null;
+}
+
+/**
+ * The band of a partly highlighted paragraph (`DisplayOccurrence.mergedLines`):
+ * the rows showing any of its highlighted lines, the label above it included
+ * when its first line is lit. Null lights the whole occurrence as usual.
+ */
+export function mergedHighlightRange(
+  entry: OccurrenceGeometry,
+  layout: SongLayoutResult,
+  highlight: DisplayHighlight | null
+): { top: number; bottom: number } | null {
+  const span = highlightedMergedSpan(entry.occurrence, highlight);
+  const rows = span ? layout.occurrences.find((candidate) => candidate.id === entry.id)?.rows : undefined;
+  if (!span || !rows || !entry.rows) return null;
+  let top = Number.POSITIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  rows.forEach((row, index) => {
+    const geometry = entry.rows?.[index];
+    if (!geometry || row.lyricRuns.length === 0) return;
+    const start = Math.min(...row.lyricRuns.map((run) => run.sourceStart));
+    const end = Math.max(...row.lyricRuns.map((run) => run.sourceEnd));
+    if (start >= span.end || end <= span.start) return;
+    // The label above the paragraph belongs to its first line.
+    top = Math.min(top, index === 0 && span.start === 0 ? entry.top : geometry.top);
+    bottom = Math.max(bottom, geometry.bottom);
+  });
+  return top < bottom ? { top, bottom } : null;
 }
 
 /**

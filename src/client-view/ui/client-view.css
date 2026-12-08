@@ -1581,6 +1581,18 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   filter: var(--cv-icon-invert) drop-shadow(0 0 0.18em #6bf) drop-shadow(0 0 0.36em rgba(255, 255, 255, 0.45));
 }
 
+/* The label-position toggle sits beside the section-tag cycle button; it has
+   nothing to place while tags are hidden. */
+.cv-zoom-tag-inline-toggle {
+  flex: 0 0 auto;
+  padding-inline: 4px;
+}
+
+.cv-zoom-tag-inline-toggle.disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
 .cv-zoom-row {
   display: flex;
   gap: 8px;
