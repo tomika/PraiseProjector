@@ -19,6 +19,7 @@ import {
   nextTutorialCursor,
   previousTutorialCursor,
   resolveTutorialCursor,
+  siblingTutorialSteps,
 } from "./tutorialState";
 import { clearTutorialProgress, loadTutorialProgress, saveTutorialProgress } from "./tutorialStorage";
 import type {
@@ -114,7 +115,10 @@ function findTutorialCursorForElement(definition: TutorialDefinition, sourceElem
 
   definition.steps.forEach((primary) => {
     collect(primary, { primaryId: primary.id }, 0);
-    primary.details?.forEach((detail) => collect(detail, { primaryId: primary.id, detailId: detail.id }, 1));
+    primary.details?.forEach((detail) => {
+      collect(detail, { primaryId: primary.id, detailId: detail.id }, 1);
+      detail.details?.forEach((subDetail) => collect(subDetail, { primaryId: primary.id, parentDetailId: detail.id, detailId: subDetail.id }, 2));
+    });
   });
 
   candidates.sort(
@@ -239,6 +243,10 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
   const commandRef = useRef(onCommand);
   const [phase, setPhase] = useState<TutorialPhase>("closed");
   const [cursor, setCursor] = useState<TutorialCursor | null>(null);
+  // The step on screen. It follows `cursor` once the new step's target is ready
+  // (or known to be missing), so the spotlight and the wizard stay on the
+  // previous step meanwhile instead of blanking out and jumping around.
+  const [shownCursor, setShownCursor] = useState<TutorialCursor | null>(null);
   const [resumeCursor, setResumeCursor] = useState<TutorialCursor | null>(null);
   const [resumeFocusCursor, setResumeFocusCursor] = useState<TutorialCursor | null>(null);
   const [missingTarget, setMissingTarget] = useState(false);
@@ -289,7 +297,9 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
     () => (resumeFocusCursor ? resolveTutorialCursor(definition, resumeFocusCursor) : null),
     [definition, resumeFocusCursor]
   );
-  const localized = resolved?.step.text[language];
+  const shownResolved = useMemo(() => (shownCursor ? resolveTutorialCursor(definition, shownCursor) : null), [definition, shownCursor]);
+  const pending = phase === "tour" && shownCursor !== cursor;
+  const localized = shownResolved?.step.text[language];
   const activeStepId = phase === "tour" ? resolved?.step.id : undefined;
   const detailSurface = phase === "tour" && cursor?.detailId && !cursor.branchId ? resolved?.primary.detailSurface : undefined;
 
@@ -344,6 +354,7 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
       setMissingTarget(false);
       setTargetRect(null);
       setCursor(null);
+      setShownCursor(null);
       setResumeCursor(null);
       setResumeFocusCursor(null);
       updatePhase("closed");
@@ -419,32 +430,34 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
     return true;
   }, [begin, clearStartBlocked, definition, hostIsVisible, notifyStartBlocked, updatePhase]);
 
+  // Navigation acts on the step on screen and waits while the next one is
+  // still being prepared, so a quick double click cannot skip a step.
   const goNext = useCallback(() => {
-    if (!resolved) return;
-    const next = nextTutorialCursor(definition, resolved);
+    if (!shownResolved || pending) return;
+    const next = nextTutorialCursor(definition, shownResolved);
     if (next) setCursor(next);
     else closeTutorial(true);
-  }, [closeTutorial, definition, resolved]);
+  }, [closeTutorial, definition, pending, shownResolved]);
 
   const goBack = useCallback(() => {
-    if (!resolved) return;
-    const previous = previousTutorialCursor(definition, resolved);
+    if (!shownResolved || pending) return;
+    const previous = previousTutorialCursor(definition, shownResolved);
     if (previous) setCursor(previous);
-  }, [definition, resolved]);
+  }, [definition, pending, shownResolved]);
 
   const showDetails = useCallback(() => {
-    if (!resolved) return;
-    const detail = firstDetailCursor(resolved);
+    if (!shownResolved || pending) return;
+    const detail = firstDetailCursor(shownResolved);
     if (detail) setCursor(detail);
-  }, [resolved]);
+  }, [pending, shownResolved]);
 
   const showBranch = useCallback(
     (branchId: string) => {
-      if (!resolved) return;
-      const branch = firstBranchCursor(resolved, branchId);
+      if (!shownResolved || pending) return;
+      const branch = firstBranchCursor(shownResolved, branchId);
       if (branch) setCursor(branch);
     },
-    [resolved]
+    [pending, shownResolved]
   );
 
   const runCommand = useCallback(
@@ -613,21 +626,30 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
           for (let index = stepCleanups.length - 1; index >= 0; index -= 1) stepCleanups[index]();
         };
       };
+      // The previous spotlight stays (detached from its target) until this
+      // step settles; then the spotlight, the wizard and its text change together.
       targetRef.current = null;
       targetRecoveryUsedRef.current = false;
-      setMissingTarget(false);
-      setTargetRect(null);
-      if (!resolved.step.target) return;
+      const show = (rect: Rect | null, missing: boolean) => {
+        setTargetRect(rect);
+        setMissingTarget(missing);
+        setShownCursor(cursor);
+      };
+      if (!resolved.step.target) {
+        show(null, false);
+        return;
+      }
       if (!detailSurface) registerCleanup(resolved.primary.prepare?.(resolved.step));
       await nextFrame();
       if (cancelled) return;
+      if (resolved.parentDetail) registerCleanup(resolved.parentDetail.prepare?.(resolved.step));
       if (resolved.detailIndex !== null) registerCleanup(resolved.step.prepare?.(resolved.step));
       await nextFrame();
       if (cancelled) return;
       const target = await waitForTarget(resolved.step, targetAbort.signal);
       if (cancelled) return;
       if (!target) {
-        setMissingTarget(true);
+        show(null, true);
         return;
       }
       target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" });
@@ -635,7 +657,7 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
       if (cancelled) return;
       targetRef.current = target;
       highlightTargetsRef.current = findHighlightTargets(resolved.step, target);
-      setTargetRect(paddedBounds(highlightTargetsRef.current));
+      show(paddedBounds(highlightTargetsRef.current), false);
     };
 
     void prepareTarget();
@@ -650,7 +672,7 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
   // spotlight, next to a note on why the control is missing; the user moves on
   // with Next as usual. A target that turns up shortly afterwards is adopted.
   useEffect(() => {
-    if (phase !== "tour" || !missingTarget || !resolved) return;
+    if (phase !== "tour" || !missingTarget || !resolved || shownCursor !== cursor) return;
     const timer = window.setTimeout(() => {
       const recoveredTarget = findTarget(resolved.step);
       if (!recoveredTarget || targetRecoveryUsedRef.current) return;
@@ -664,7 +686,7 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
       setMissingTarget(false);
     }, MISSING_TARGET_RECHECK_MS);
     return () => window.clearTimeout(timer);
-  }, [missingTarget, phase, resolved]);
+  }, [cursor, missingTarget, phase, resolved, shownCursor]);
 
   useLayoutEffect(() => {
     if (phase !== "tour" || !targetRect || !wizardRef.current) return;
@@ -734,15 +756,25 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
     if (phase === "closed") return;
     const frame = requestAnimationFrame(() => wizardRef.current?.querySelector<HTMLElement>(".pp-tutorial-primary-action")?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [cursor, phase]);
+  }, [shownCursor, phase]);
 
-  const dots = resolved?.detailIndex === null ? definition.steps : (resolved?.branch?.steps ?? resolved?.primary.details);
-  const dotIndex = resolved?.detailIndex ?? resolved?.primaryIndex ?? 0;
-  const hasBack = !!(resolved && previousTutorialCursor(definition, resolved));
-  const hasNext = !!(resolved && nextTutorialCursor(definition, resolved));
-  const hasDetails = resolved?.detailIndex === null && !!resolved.primary.details?.length;
-  const branches = resolved?.detailIndex === null ? resolved.primary.branches : undefined;
-  const stepActions = resolved?.step.actions;
+  const dots = shownResolved ? siblingTutorialSteps(definition, shownResolved) : undefined;
+  const dotIndex = shownResolved?.detailIndex ?? shownResolved?.primaryIndex ?? 0;
+  const hasBack = !!(shownResolved && previousTutorialCursor(definition, shownResolved));
+  const hasNext = !!(shownResolved && nextTutorialCursor(definition, shownResolved));
+  const hasDetails = !!(shownResolved && firstDetailCursor(shownResolved));
+  const branches = shownResolved?.detailIndex === null ? shownResolved.primary.branches : undefined;
+  const stepActions = shownResolved?.step.actions;
+  const unavailable = shownResolved?.step.unavailable;
+  const unavailableReason = typeof unavailable === "function" ? unavailable() : unavailable;
+  const layerLabel =
+    shownResolved?.detailIndex === null
+      ? ui.overview
+      : shownResolved?.branch
+        ? shownResolved.branch.label[language]
+        : shownResolved?.parentDetail
+          ? shownResolved.parentDetail.text[language].title
+          : ui.detailsLayer;
 
   const overlay =
     phase === "closed"
@@ -761,135 +793,137 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
                 aria-hidden="true"
               />
             )}
-            <div
-              ref={wizardRef}
-              className={`pp-tutorial-wizard${phase === "resume" ? " pp-tutorial-resume" : ""}${phase === "tour" && !targetRect ? " pp-tutorial-waiting" : ""}`}
-              style={phase === "tour" && targetRect ? wizardPosition : undefined}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="pp-tutorial-title"
-            >
-              <button type="button" className="pp-tutorial-exit" onClick={() => closeTutorial(false)} aria-label={ui.exit} title={ui.exit}>
-                <span>{ui.exit}</span>
-                <span aria-hidden="true">×</span>
-              </button>
-              {phase === "resume" ? (
-                <>
-                  <h2 id="pp-tutorial-title">{ui.resumeTitle}</h2>
-                  <p>{ui.resumeBody}</p>
-                  <div className="pp-tutorial-actions pp-tutorial-resume-actions">
-                    <button
-                      type="button"
-                      className="pp-tutorial-button pp-tutorial-secondary"
-                      onClick={() => {
-                        clearTutorialProgress(definition);
-                        const initial = initialTutorialCursor(definition);
-                        if (initial) {
-                          setResumeCursor(null);
-                          setResumeFocusCursor(null);
-                          setCursor(initial);
-                          updatePhase("tour");
-                        }
-                      }}
-                    >
-                      {ui.restart}
-                    </button>
-                    <button
-                      type="button"
-                      className="pp-tutorial-button pp-tutorial-primary pp-tutorial-primary-action"
-                      onClick={() => {
-                        if (resumeCursor) {
-                          setResumeFocusCursor(null);
-                          setCursor(resumeCursor);
-                          updatePhase("tour");
-                        }
-                      }}
-                    >
-                      {ui.resume}
-                    </button>
-                    {resumeFocusCursor && resumeFocusResolved && (
+            {/* Until the first step settles there is nothing to show but the blocker. */}
+            {(phase === "resume" || shownResolved) && (
+              <div
+                ref={wizardRef}
+                aria-busy={pending}
+                className={`pp-tutorial-wizard${phase === "resume" ? " pp-tutorial-resume" : ""}${phase === "tour" && !targetRect ? " pp-tutorial-waiting" : ""}`}
+                style={phase === "tour" && targetRect ? wizardPosition : undefined}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="pp-tutorial-title"
+              >
+                <button type="button" className="pp-tutorial-exit" onClick={() => closeTutorial(false)} aria-label={ui.exit} title={ui.exit}>
+                  <span>{ui.exit}</span>
+                  <span aria-hidden="true">×</span>
+                </button>
+                {phase === "resume" ? (
+                  <>
+                    <h2 id="pp-tutorial-title">{ui.resumeTitle}</h2>
+                    <p>{ui.resumeBody}</p>
+                    <div className="pp-tutorial-actions pp-tutorial-resume-actions">
                       <button
                         type="button"
-                        className="pp-tutorial-button pp-tutorial-secondary pp-tutorial-resume-from-focus"
+                        className="pp-tutorial-button pp-tutorial-secondary"
                         onClick={() => {
-                          setResumeCursor(null);
-                          setResumeFocusCursor(null);
-                          setCursor(resumeFocusCursor);
-                          updatePhase("tour");
+                          clearTutorialProgress(definition);
+                          const initial = initialTutorialCursor(definition);
+                          if (initial) {
+                            setResumeCursor(null);
+                            setResumeFocusCursor(null);
+                            setCursor(initial);
+                            updatePhase("tour");
+                          }
                         }}
                       >
-                        {ui.resumeFromFocus.replace("{item}", resumeFocusResolved.step.text[language].title)}
+                        {ui.restart}
                       </button>
+                      <button
+                        type="button"
+                        className="pp-tutorial-button pp-tutorial-primary pp-tutorial-primary-action"
+                        onClick={() => {
+                          if (resumeCursor) {
+                            setResumeFocusCursor(null);
+                            setCursor(resumeCursor);
+                            updatePhase("tour");
+                          }
+                        }}
+                      >
+                        {ui.resume}
+                      </button>
+                      {resumeFocusCursor && resumeFocusResolved && (
+                        <button
+                          type="button"
+                          className="pp-tutorial-button pp-tutorial-secondary pp-tutorial-resume-from-focus"
+                          onClick={() => {
+                            setResumeCursor(null);
+                            setResumeFocusCursor(null);
+                            setCursor(resumeFocusCursor);
+                            updatePhase("tour");
+                          }}
+                        >
+                          {ui.resumeFromFocus.replace("{item}", resumeFocusResolved.step.text[language].title)}
+                        </button>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="pp-tutorial-layer-label">{layerLabel}</div>
+                    <h2 id="pp-tutorial-title">{localized?.title}</h2>
+                    <p aria-live="polite">{localized?.body}</p>
+                    {missingTarget && (
+                      <p className="pp-tutorial-unavailable" role="note">
+                        {unavailableReason?.[language] ?? ui.missingTarget}
+                      </p>
                     )}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="pp-tutorial-layer-label">
-                    {resolved?.detailIndex === null ? ui.overview : resolved?.branch ? resolved.branch.label[language] : ui.detailsLayer}
-                  </div>
-                  <h2 id="pp-tutorial-title">{localized?.title}</h2>
-                  <p aria-live="polite">{localized?.body}</p>
-                  {missingTarget && (
-                    <p className="pp-tutorial-unavailable" role="note">
-                      {resolved?.step.unavailable?.[language] ?? ui.missingTarget}
-                    </p>
-                  )}
-                  {!!stepActions?.length && (
-                    <div className="pp-tutorial-command-actions">
-                      {stepActions.map((action) => (
-                        <button
-                          key={action.id}
-                          type="button"
-                          className="pp-tutorial-button pp-tutorial-command"
-                          onClick={() => runCommand(action.command)}
-                        >
-                          {action.label[language]}
-                        </button>
-                      ))}
+                    {!!stepActions?.length && (
+                      <div className="pp-tutorial-command-actions">
+                        {stepActions.map((action) => (
+                          <button
+                            key={action.id}
+                            type="button"
+                            className="pp-tutorial-button pp-tutorial-command"
+                            onClick={() => runCommand(action.command)}
+                          >
+                            {action.label[language]}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {dots && dots.length > 1 && (
+                      <div className="pp-tutorial-progress" aria-label={`${dotIndex + 1}/${dots.length}`}>
+                        {dots.map((step, index) => (
+                          <span key={step.id} className={`pp-tutorial-dot${index === dotIndex ? " active" : ""}`} aria-hidden="true" />
+                        ))}
+                      </div>
+                    )}
+                    <div className="pp-tutorial-actions">
+                      <div className="pp-tutorial-actions-left">
+                        {hasBack && (
+                          <button type="button" className="pp-tutorial-button pp-tutorial-secondary" onClick={goBack}>
+                            {ui.back}
+                          </button>
+                        )}
+                        {hasDetails && (
+                          <button type="button" className="pp-tutorial-button pp-tutorial-secondary" onClick={showDetails}>
+                            {ui.details}
+                          </button>
+                        )}
+                      </div>
+                      <button type="button" className="pp-tutorial-button pp-tutorial-primary pp-tutorial-primary-action" onClick={goNext}>
+                        {hasNext ? ui.next : ui.finish}
+                      </button>
                     </div>
-                  )}
-                  {dots && dots.length > 1 && (
-                    <div className="pp-tutorial-progress" aria-label={`${dotIndex + 1}/${dots.length}`}>
-                      {dots.map((step, index) => (
-                        <span key={step.id} className={`pp-tutorial-dot${index === dotIndex ? " active" : ""}`} aria-hidden="true" />
-                      ))}
-                    </div>
-                  )}
-                  <div className="pp-tutorial-actions">
-                    <div className="pp-tutorial-actions-left">
-                      {hasBack && (
-                        <button type="button" className="pp-tutorial-button pp-tutorial-secondary" onClick={goBack}>
-                          {ui.back}
-                        </button>
-                      )}
-                      {hasDetails && (
-                        <button type="button" className="pp-tutorial-button pp-tutorial-secondary" onClick={showDetails}>
-                          {ui.details}
-                        </button>
-                      )}
-                    </div>
-                    <button type="button" className="pp-tutorial-button pp-tutorial-primary pp-tutorial-primary-action" onClick={goNext}>
-                      {hasNext ? ui.next : ui.finish}
-                    </button>
-                  </div>
-                  {!!branches?.length && (
-                    <div className="pp-tutorial-branch-actions">
-                      {branches.map((branch) => (
-                        <button
-                          key={branch.id}
-                          type="button"
-                          className="pp-tutorial-button pp-tutorial-secondary pp-tutorial-branch"
-                          onClick={() => showBranch(branch.id)}
-                        >
-                          {branch.label[language]}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+                    {!!branches?.length && (
+                      <div className="pp-tutorial-branch-actions">
+                        {branches.map((branch) => (
+                          <button
+                            key={branch.id}
+                            type="button"
+                            className="pp-tutorial-button pp-tutorial-secondary pp-tutorial-branch"
+                            onClick={() => showBranch(branch.id)}
+                          >
+                            {branch.label[language]}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </div>,
           document.body
         );

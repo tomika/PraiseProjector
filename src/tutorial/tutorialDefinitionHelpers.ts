@@ -1,3 +1,4 @@
+import { shouldUsePagingLayout } from "../utils/viewLayout";
 import type { LocalizedTutorialLabel, LocalizedTutorialText, TutorialStep } from "./tutorialTypes";
 
 export function tutorialText(huTitle: string, huBody: string, enTitle: string, enBody: string): LocalizedTutorialText {
@@ -53,6 +54,15 @@ export function activateEditorTab(index: number): void {
   if (!id) return;
   const tab = visibleElement(`[data-tutorial-id='full-editor-tab-${id}']`);
   if (tab && !tab.classList.contains("active")) tab.click();
+}
+
+/** The wide two-pane client layout, where the options panel sits beside the song instead of covering it. */
+export function isClientSplitLayout(): boolean {
+  return !shouldUsePagingLayout(window.innerWidth, window.innerHeight);
+}
+
+export function isClientOptionsOpen(): boolean {
+  return !!document.querySelector<HTMLElement>("#options")?.classList.contains("open");
 }
 
 export function ensureClientOptions(open: boolean): void {

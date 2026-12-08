@@ -79,12 +79,15 @@ export function buildHelpTopics(sources: HelpSources, language: HelpLanguage, { 
         title: step.text[language].title,
         text: lines.map(({ prefix, text }) => prefix + text).join("\n"),
         ...(includeIcons ? { lines } : {}),
-        targets: [step, ...(step.details ?? [])]
-          .filter((part) => part.target)
-          .map((part) => ({
-            id: part === step ? `${tutorial.view}/${step.id}` : `${tutorial.view}/${step.id}/${part.id}`,
-            title: part.text[language].title,
-          })),
+        targets: [
+          { path: [step.id], part: step },
+          ...(step.details ?? []).flatMap((detail) => [
+            { path: [step.id, detail.id], part: detail },
+            ...(detail.details ?? []).map((subDetail) => ({ path: [step.id, detail.id, subDetail.id], part: subDetail })),
+          ]),
+        ]
+          .filter(({ part }) => part.target)
+          .map(({ path, part }) => ({ id: [tutorial.view, ...path].join("/"), title: part.text[language].title })),
       });
     }
   }
@@ -110,14 +113,19 @@ export function renderHelpMarkdown(topics: readonly HelpTopic[]): string {
   return topics.map((topic) => `## ${topic.title}\n(${topic.area}, id: ${topic.id})\n\n${topic.text}`).join("\n\n");
 }
 
-/** The tutorial steps behind a target id ("full/step" or "full/step/detail"), outermost first. */
+/** The tutorial steps behind a target id ("full/step", "full/step/detail" or
+ *  "client/step/detail/subdetail"), outermost first. */
 export function findTutorialSteps(tutorials: readonly TutorialDefinition[], id: string): { view: string; steps: TutorialStep[] } | null {
-  const [view, stepId, detailId] = id.split("/");
+  const [view, stepId, ...detailIds] = id.split("/");
   const step = tutorials.find((tutorial) => tutorial.view === view)?.steps.find((candidate) => candidate.id === stepId);
-  if (!step) return null;
-  if (!detailId) return { view, steps: [step] };
-  const detail = step.details?.find((candidate) => candidate.id === detailId);
-  return detail ? { view, steps: [step, detail] } : null;
+  if (!step || detailIds.length > 2) return null;
+  const steps = [step];
+  for (const detailId of detailIds) {
+    const detail = steps[steps.length - 1].details?.find((candidate) => candidate.id === detailId);
+    if (!detail) return null;
+    steps.push(detail);
+  }
+  return { view, steps };
 }
 
 /** Lower case without diacritics, so "lejatszasi" finds "lejátszási". */

@@ -37,21 +37,23 @@ export interface TutorialStep {
   /** Application icons or visible control symbols shown beside this step in the web help. */
   helpIcons?: readonly HelpIcon[];
   /**
-   * When the control can be absent, says when it appears. The tour shows it in
-   * place of the generic note if no target is visible.
+   * When the control can be absent, says why. The tour shows it in place of the
+   * generic note if no target is visible. A function names the reason that holds
+   * right now, or returns undefined for the generic note.
    */
-  unavailable?: LocalizedTutorialLabel;
+  unavailable?: LocalizedTutorialLabel | (() => LocalizedTutorialLabel | undefined);
   /** Additional targets that share one tutorial spotlight with the primary target. */
   highlightTargets?: readonly string[];
   /**
-   * Brings the application into the state the step needs. A primary step's
-   * preparation also runs for each of its details; `activeStep` is the step
-   * being shown (the primary itself or one of its details), so the primary can
-   * leave alone what a detail is about to open.
+   * Brings the application into the state the step needs. A step's preparation
+   * also runs for each of its details (and a detail's for its own details);
+   * `activeStep` is the step being shown, so an outer step can leave alone what
+   * the shown step is about to open.
    */
   prepare?: (activeStep: TutorialStep) => void | TutorialCleanup;
   /** Application surface kept open while visiting this step's details. */
   detailSurface?: TutorialDetailSurface;
+  /** Further steps behind the Details button: allowed on primary steps and on their details. */
   details?: readonly TutorialStep[];
   branches?: readonly TutorialBranch[];
   actions?: readonly TutorialAction[];
@@ -68,6 +70,8 @@ export interface TutorialCursor {
   primaryId: string;
   detailId?: string;
   branchId?: string;
+  /** The primary's detail whose own details `detailId` belongs to. */
+  parentDetailId?: string;
 }
 
 export interface TutorialProgress {

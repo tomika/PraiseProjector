@@ -29,6 +29,7 @@ import { UNIFORM_BUTTON_BORDERS } from "./uiConfig";
 import { useClientViewHardwareTarget } from "../input/useClientViewHardwareTarget";
 import { TutorialHost } from "../../tutorial/TutorialHost";
 import { registerTutorialDetailSurfaceOpener } from "../../tutorial/tutorialDetailSurfaces";
+import { isClientSplitLayout } from "../../tutorial/tutorialDefinitionHelpers";
 import type { TutorialCommand, TutorialDetailSurface } from "../../tutorial/tutorialTypes";
 import { catalogFamily } from "../../../common/hardware-action-catalog";
 import { useLocalization } from "../../localization/LocalizationContext";
@@ -125,7 +126,8 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
     store.closeLoginDialog();
     store.closeSessionsDialog();
     store.closeZoomDialog();
-    store.toggleOptions(false);
+    // The split layout shows the options panel beside the song: keep it as it is.
+    if (!isClientSplitLayout()) store.toggleOptions(false);
     return () => {
       store.restoreListViewState(previousListViewState);
       store.toggleOptions(previousOptionsOpen);

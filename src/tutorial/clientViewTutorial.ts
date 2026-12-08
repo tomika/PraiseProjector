@@ -5,6 +5,8 @@ import {
   closeClientZoomPanel,
   ensureClientOptions,
   ensureClientListMode,
+  isClientOptionsOpen,
+  isClientSplitLayout,
   openClientMoreMenu,
   openClientTutorialValuePicker,
   openClientZoomPanel,
@@ -13,15 +15,19 @@ import {
   tutorialText as tx,
 } from "./tutorialDefinitionHelpers";
 
-const song = () => ensureClientOptions(false);
+// The split layout shows the options panel beside the song, so only the
+// overlay layout has to close it for the song's steps.
+const song = () => {
+  if (!isClientSplitLayout()) ensureClientOptions(false);
+};
 const options = () => {
   ensureClientOptions(true);
   closeClientZoomPanel();
 };
-// The display options' preparation also runs before each of its details. It
-// leaves the zoom panel open for the details that show the panel's controls, so
-// the panel stays open while the tour walks through them instead of closing and
-// reopening (or failing to reopen) at every step.
+// The display options' preparation also runs before each of its details and
+// the zoom button's own details. It leaves the zoom panel open for the steps
+// that show the panel's controls, so the panel stays open while the tour walks
+// through them instead of closing and reopening (or failing to reopen) at every step.
 const displayOptions = (activeStep: TutorialStep) => {
   ensureClientOptions(true);
   if (activeStep.prepare !== openClientZoomPanel) closeClientZoomPanel();
@@ -41,7 +47,7 @@ const leaderLists = () => {
 
 export const clientViewTutorial: TutorialDefinition = {
   view: "client",
-  version: 13,
+  version: 14,
   cleanup: closeClientTutorialPopovers,
   steps: [
     s(
@@ -167,7 +173,13 @@ export const clientViewTutorial: TutorialDefinition = {
               "Which song comes next?",
               "The icon shows which order you’re following. It may be the whole song library, your search results, the current playlist or a worship leader’s saved playlist. If you can control the projection and the current playlist contains a song, tap the icon to return to that playlist’s order."
             ),
-            { helpIcons: ["images/database.svg", "images/playlist.svg", "images/magnifier.svg", "images/calendar.svg"] }
+            {
+              helpIcons: ["images/database.svg", "images/playlist.svg", "images/magnifier.svg", "images/calendar.svg"],
+              unavailable: tl(
+                "Az ikon rejtve van például akkor, amikor más vetítését követed: ilyenkor a dalt a vetítés irányítója választja.",
+                "The icon is hidden, for example, while you follow another projection: then the person running it chooses the song."
+              ),
+            }
           ),
           s(
             "song-add",
@@ -369,7 +381,17 @@ export const clientViewTutorial: TutorialDefinition = {
         "Options and lists",
         "Open display settings, search and, with sufficient permission, the playlist here."
       ),
-      { helpIcons: ["images/options.svg"], prepare: song }
+      {
+        helpIcons: ["images/options.svg"],
+        prepare: song,
+        unavailable: () =>
+          isClientSplitLayout() && isClientOptionsOpen()
+            ? tl(
+                "Széles képernyőn a beállítások panel a dal mellett jelenik meg. Most is nyitva van, ezért a megnyitó gombja el van rejtve. Ha a panel bezáró gombjával becsukod, a gomb visszakerül az eszköztárra.",
+                "On a wide screen the options panel appears beside the song. It is open now, so its button is hidden. Close the panel with its close button and the button returns to the toolbar."
+              )
+            : undefined,
+      }
     ),
     s(
       "search",
@@ -695,51 +717,55 @@ export const clientViewTutorial: TutorialDefinition = {
               "Zoom",
               "A short click or tap toggles zoom. Hold or right-click to open the detailed zoom panel."
             ),
-            { helpIcons: ["images/zoom.svg"] }
-          ),
-          s(
-            "display-zoom-panel",
-            [".cv-zoom-panel", "[data-tutorial-id='client-zoom']", ".cv-options-bar"],
-            tx(
-              "Nagyítási panel",
-              "Itt választhatod ki, hogy látszódjon-e a cím, a dalhoz tartozó többi adat, a versszakok és refrének felirata, illetve a kotta. Beállíthatod a hosszú sorok tördelését is. Kézi nagyításnál a csúszkával adhatod meg a betűméretet. A változást rögtön látod a saját képernyődön.",
-              "Zoom panel",
-              "Control title, metadata, section labels, notation and auto wrap separately. Choose a sizing mode; Manual shows a font-size slider. Changes apply immediately on this device."
-            ),
-            { helpIcons: ["images/fitpage.svg", "images/scrollpage.svg", { label: "M" }, "images/wrap.svg"], prepare: openClientZoomPanel }
-          ),
-          s(
-            "display-score-mode",
-            "[data-tutorial-id='client-zoom-abc']",
-            tx(
-              "Kotta vagy dalszöveg és akkordok",
-              "Bekapcsolt nagyításnál a ♪ gomb vált a teljes kotta és az abból előállított dalszöveg/akkord nézet között. Szöveg nélküli kottából akkordrács készülhet; nem átalakítható kottánál megmarad a kottanézet. Az eredeti dal változatlan marad.",
-              "Notation or lyrics and chords",
-              "With zoom enabled, the ♪ button switches between full notation and lyrics/chords derived from it. Instrumental notation may become a chord grid; unsupported scores retain notation. The original song is unchanged."
-            ),
-            { helpIcons: [{ label: "♪" }, { label: "♪ᶜ" }], prepare: openClientZoomPanel }
-          ),
-          s(
-            "display-wrap",
-            "[data-tutorial-id='client-zoom-wrap']",
-            tx(
-              "Automatikus sortörés",
-              "A sortörés ikonja külön kapcsolja a hosszú sorok tördelését; az aktív ikont kék kiemelés jelzi. A Szélesség mód hosszabb tartalomnál görgethető marad, a Kézi mód a választott betűméretet tartja meg.",
-              "Auto wrap",
-              "The wrap icon separately enables wrapping long lines; blue highlighting marks it as active. Fit width remains scrollable for long content, and Manual preserves the selected font size."
-            ),
-            { helpIcons: ["images/wrap.svg"], prepare: openClientZoomPanel }
-          ),
-          s(
-            "display-section-labels",
-            "[data-tutorial-id='client-zoom-sections']",
-            tx(
-              "Szakaszcímkék",
-              "A gomb a teljes szakaszcímke, a rövidítés és az elrejtés között vált. Ez a megjelenítést módosítja ezen az eszközön, a dalban tárolt szakaszneveket nem.",
-              "Section labels",
-              "Cycle between full section labels, abbreviations and hidden labels. This changes this device's display without editing the song's stored section names."
-            ),
-            { helpIcons: [{ label: "Verse" }, { label: "V" }, { label: "—" }], prepare: openClientZoomPanel }
+            {
+              helpIcons: ["images/zoom.svg"],
+              details: [
+                s(
+                  "display-zoom-panel",
+                  [".cv-zoom-panel", "[data-tutorial-id='client-zoom']", ".cv-options-bar"],
+                  tx(
+                    "Nagyítási panel",
+                    "Itt választhatod ki, hogy látszódjon-e a cím, a dalhoz tartozó többi adat, a versszakok és refrének felirata, illetve a kotta. Beállíthatod a hosszú sorok tördelését is. Kézi nagyításnál a csúszkával adhatod meg a betűméretet. A változást rögtön látod a saját képernyődön.",
+                    "Zoom panel",
+                    "Control title, metadata, section labels, notation and auto wrap separately. Choose a sizing mode; Manual shows a font-size slider. Changes apply immediately on this device."
+                  ),
+                  { helpIcons: ["images/fitpage.svg", "images/scrollpage.svg", { label: "M" }, "images/wrap.svg"], prepare: openClientZoomPanel }
+                ),
+                s(
+                  "display-score-mode",
+                  "[data-tutorial-id='client-zoom-abc']",
+                  tx(
+                    "Kotta vagy dalszöveg és akkordok",
+                    "Bekapcsolt nagyításnál a ♪ gomb vált a teljes kotta és az abból előállított dalszöveg/akkord nézet között. Szöveg nélküli kottából akkordrács készülhet; nem átalakítható kottánál megmarad a kottanézet. Az eredeti dal változatlan marad.",
+                    "Notation or lyrics and chords",
+                    "With zoom enabled, the ♪ button switches between full notation and lyrics/chords derived from it. Instrumental notation may become a chord grid; unsupported scores retain notation. The original song is unchanged."
+                  ),
+                  { helpIcons: [{ label: "♪" }, { label: "♪ᶜ" }], prepare: openClientZoomPanel }
+                ),
+                s(
+                  "display-wrap",
+                  "[data-tutorial-id='client-zoom-wrap']",
+                  tx(
+                    "Automatikus sortörés",
+                    "A sortörés ikonja külön kapcsolja a hosszú sorok tördelését; az aktív ikont kék kiemelés jelzi. A Szélesség mód hosszabb tartalomnál görgethető marad, a Kézi mód a választott betűméretet tartja meg.",
+                    "Auto wrap",
+                    "The wrap icon separately enables wrapping long lines; blue highlighting marks it as active. Fit width remains scrollable for long content, and Manual preserves the selected font size."
+                  ),
+                  { helpIcons: ["images/wrap.svg"], prepare: openClientZoomPanel }
+                ),
+                s(
+                  "display-section-labels",
+                  "[data-tutorial-id='client-zoom-sections']",
+                  tx(
+                    "Szakaszcímkék",
+                    "A gomb a teljes szakaszcímke, a rövidítés és az elrejtés között vált. Ez a megjelenítést módosítja ezen az eszközön, a dalban tárolt szakaszneveket nem.",
+                    "Section labels",
+                    "Cycle between full section labels, abbreviations and hidden labels. This changes this device's display without editing the song's stored section names."
+                  ),
+                  { helpIcons: [{ label: "Verse" }, { label: "V" }, { label: "—" }], prepare: openClientZoomPanel }
+                ),
+              ],
+            }
           ),
           s(
             "display-theme",
