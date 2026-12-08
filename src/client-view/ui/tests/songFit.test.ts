@@ -72,7 +72,7 @@ test("a full page limited by its width wraps to grow the font until the height i
 
   // The unwrapped song fills the width at 20 × 1000 / 800 = 25 px. At 50 px its long
   // line takes two rows (300 px high in all); at 51 px every line wraps (688 px).
-  assert.equal(fit.state.wrap, "fill");
+  assert.equal(fit.state.wrap, "shrink");
   assert.equal(fit.state.fontSize, 50);
   assert.equal(fit.scale, 1);
   assert.ok(onScreenHeight(fit) <= PANE.height - 1);
@@ -111,11 +111,44 @@ test("a full-width song that fits uses the full width and does not scroll", asyn
 });
 
 test("a short full-width song grows with auto wrap like a full page", async () => {
-  const { fit } = await plan(SHORT_SONG, { mode: "FIT_WIDTH", autoWrap: true });
+  const { fit, log } = await plan(SHORT_SONG, { mode: "FIT_WIDTH", autoWrap: true });
 
-  assert.equal(fit.state.wrap, "fill");
+  assert.ok(
+    log.some((state) => state.wrap === "fill" && state.fontSize === 50),
+    "the growth is planned filling the width"
+  );
+  assert.equal(fit.state.wrap, "shrink");
   assert.equal(fit.state.fontSize, 50);
   assert.equal(fit.scale, 1);
+});
+
+test("a wrapped automatic fit keeps its content's width on screen, so the page centres it", async () => {
+  for (const mode of ["FIT_PAGE", "FIT_WIDTH"] as const) {
+    // Word breaks leave the widest wrapped row 100 px short of the wrap width.
+    const log: FitLayoutState[] = [];
+    const layout = fakeLayout(SHORT_SONG, log);
+    const fit = await planSongFit({
+      mode,
+      autoWrap: true,
+      pane: PANE,
+      manualFontSize: 30,
+      themeFontSize: THEME_FONT,
+      maxFontSize: 256,
+      collapsedRepeats: false,
+      isCancelled: () => false,
+      layout: async (state) => {
+        const size = await layout(state);
+        return size && state.wrap === "shrink" ? { ...size, width: state.width - 100 } : size;
+      },
+    });
+
+    assert.ok(fit, mode);
+    assert.deepEqual(log[log.length - 1], fit.state, mode);
+    assert.equal(fit.state.wrap, "shrink", mode);
+    assert.equal(fit.state.fontSize, 50, `${mode}: the font planned filling the width`);
+    assert.equal(fit.size.width, PANE.width - 100, `${mode}: the host is as wide as the rows`);
+    assert.equal(fit.scale, 1, `${mode}: the scale still fits the wrap width`);
+  }
 });
 
 test("a wrapped manual song that scrolls re-wraps for the width beside the scrollbar", async () => {
@@ -208,7 +241,7 @@ test("a reflowed full page wraps from the start and grows the font to fill the h
   const { fit, log } = await plan(PARAGRAPHS, { mode: "FIT_PAGE", reflow: true });
 
   assert.ok(
-    log.every((state) => state.wrap === "fill" && state.width === PANE.width),
+    log.every((state) => state.wrap !== "none" && state.width === PANE.width),
     "a reflowed song is never laid out unwrapped"
   );
   // At 25 px each paragraph takes 5 rows (562.5 px in all); at 26 px six rows (702 px).
@@ -220,7 +253,7 @@ test("a reflowed full page wraps from the start and grows the font to fill the h
 test("a reflowed full page shrinks the font below the theme's to fit", async () => {
   const { fit, log } = await plan(LONG_PARAGRAPHS, { mode: "FIT_PAGE", reflow: true });
 
-  assert.ok(log.every((state) => state.wrap === "fill"));
+  assert.ok(log.every((state) => state.wrap !== "none"));
   // 13 px: 30 rows of 19.5 px (585 px); 14 px: 30 rows of 21 px (630 px).
   assert.equal(fit.state.fontSize, 13);
   assert.equal(fit.scale, 1);
@@ -238,16 +271,16 @@ test("a reflowed full page smaller than the smallest font is scaled down instead
 test("a tall reflowed full-width song keeps the theme font, wrapped beside the scrollbar", async () => {
   const { fit, log } = await plan(LONG_PARAGRAPHS, { mode: "FIT_WIDTH", reflow: true });
 
-  assert.ok(log.every((state) => state.wrap === "fill"));
+  assert.ok(log.every((state) => state.wrap !== "none"));
   assert.equal(fit.scrolls, true);
-  assert.deepEqual(fit.state, { width: PANE.scrollWidth, wrap: "fill", fontSize: null, expandRepeats: true });
+  assert.deepEqual(fit.state, { width: PANE.scrollWidth, wrap: "shrink", fontSize: null, expandRepeats: true });
   assert.equal(fit.scale, 1);
 });
 
 test("a short reflowed full-width song grows like a full page", async () => {
   const { fit } = await plan(PARAGRAPHS, { mode: "FIT_WIDTH", reflow: true });
 
-  assert.equal(fit.state.wrap, "fill");
+  assert.equal(fit.state.wrap, "shrink");
   assert.equal(fit.state.fontSize, 25);
   assert.equal(fit.scrolls, false);
 });
@@ -257,4 +290,69 @@ test("a reflowed manual song wraps at the chosen font", async () => {
 
   assert.equal(fit.state.wrap, "shrink");
   assert.equal(fit.state.fontSize, 30);
+});
+
+/** An unwrapped song in `columns` equal columns side by side, without gaps. */
+function fakeColumnLayout(song: FakeSong, log: FitLayoutState[]) {
+  const single = fakeLayout(song, []);
+  return async (state: FitLayoutState): Promise<FitLayoutSize | null> => {
+    log.push(state);
+    const columns = state.columns ?? 1;
+    if (columns === 1 || state.wrap !== "none") return single(state);
+    const font = state.fontSize ?? THEME_FONT;
+    const widest = Math.max(...song.lines) * font;
+    return { width: columns * widest, height: Math.ceil(song.lines.length / columns) * LINE_HEIGHT * font };
+  };
+}
+
+async function planColumns(song: FakeSong, input: Partial<SongFitInput> & Pick<SongFitInput, "mode">) {
+  const log: FitLayoutState[] = [];
+  const fit = await planSongFit({
+    autoWrap: false,
+    pane: PANE,
+    manualFontSize: 30,
+    themeFontSize: THEME_FONT,
+    maxFontSize: 256,
+    collapsedRepeats: false,
+    layout: fakeColumnLayout(song, log),
+    isCancelled: () => false,
+    ...input,
+  });
+  assert.ok(fit, "the fit succeeds");
+  assert.deepEqual(log[log.length - 1], fit.state);
+  return { fit, log };
+}
+
+test("a full page with columns picks the count that shows the largest font", async () => {
+  // One column: 400 × 900, scale 2/3 (13.3 px). Two: 800 × 450, scale 1.25 (25 px).
+  // Three: 1200 × 300, scale 0.83 (16.7 px): smaller, so the search stops there.
+  const { fit, log } = await planColumns(TALL_SONG, { mode: "FIT_PAGE", columns: { max: 3 } });
+
+  assert.equal(fit.state.columns, 2);
+  assert.equal(fit.scale, 1.25);
+  assert.ok(log.some((state) => state.columns === 3));
+});
+
+test("more columns are tried only while each count shows a larger font", async () => {
+  // One column scales to 1.25; two halve the scale, so three are never tried.
+  const { fit, log } = await planColumns(SHORT_SONG, { mode: "FIT_PAGE", columns: { max: 3 } });
+
+  assert.equal(fit.state.columns, undefined);
+  assert.equal(fit.scale, 1.25);
+  assert.ok(!log.some((state) => state.columns === 3));
+});
+
+test("columns are ignored outside the full page", async () => {
+  for (const mode of ["FIT_WIDTH", "MANUAL"] as const) {
+    const { log } = await planColumns(TALL_SONG, { mode, columns: { max: 3 } });
+    assert.ok(
+      log.every((state) => state.columns === undefined),
+      mode
+    );
+  }
+});
+
+test("a full page without columns lays out one column only", async () => {
+  const { log } = await planColumns(TALL_SONG, { mode: "FIT_PAGE" });
+  assert.ok(log.every((state) => state.columns === undefined));
 });

@@ -47,7 +47,7 @@ const leaderLists = () => {
 
 export const clientViewTutorial: TutorialDefinition = {
   view: "client",
-  version: 15,
+  version: 21,
   cleanup: closeClientTutorialPopovers,
   steps: [
     s(
@@ -136,21 +136,21 @@ export const clientViewTutorial: TutorialDefinition = {
             "song-two-finger",
             "#swipe-handler",
             tx(
-              "Kétujjas koppintás",
-              "Koppints egyszerre két ujjal a dalra. Minden koppintás a következő nagyítási módra vált. A sorrend kikapcsolt nagyítás, Teljes oldal, Szélesség, majd Kézi. A választott mód neve rövid időre megjelenik.",
-              "Two-finger tap",
-              "Tap with two fingers without moving. Modes cycle Off → Fit page → Fit width → Manual, and the new mode briefly appears."
+              "Kétujjas koppintás és tartás",
+              "Koppints egyszerre két ujjal a dalra. Minden koppintás a következő nagyítási módra vált. A sorrend kikapcsolt nagyítás, Teljes oldal, Szélesség, majd Kézi. A választott mód néhány másodpercig látható a képernyő alján. Ha rákoppintasz vagy rákattintasz, megnyílik a nagyítási panel. Ha a két ujjadat mozdulatlanul a dalon tartod, a panel a mód váltása nélkül nyílik meg.",
+              "Two-finger tap and hold",
+              "Tap with two fingers without moving. Modes cycle Off → Fit page → Fit width → Manual, and the new mode shows at the bottom of the screen for a few seconds. Tap or click it to open the zoom panel. Hold two fingers still on the song to open the panel without changing the mode."
             ),
-            { helpIcons: ["images/zoom.svg", "images/fitpage.svg", "images/scrollpage.svg", { label: "M" }] }
+            { helpIcons: ["images/zoom.svg", "images/fitpage.svg", "images/scrollpage.svg", { label: "M" }, "images/gear.svg"] }
           ),
           s(
             "song-zoom-modes",
             "#swipe-handler",
             tx(
               "Nagyítási módok",
-              "A Teljes oldal a teljes dalt a rendelkezésre álló területre illeszti. A Szélesség a szélességet tölti ki, és hosszabb dalnál függőlegesen görgethető marad. A Kézi megadott betűméretet használ. Bekapcsolt instrukcióknál a Szélesség és a Kézi mód minden ismétlődő szakaszt teljes egészében mutat; a Teljes oldal csak az első sorát, kivéve ha a teljes kifejtés ugyanakkora betűmérettel is kifér. Az Automatikus sortörés külön kapcsolható; rövid dalnál az illesztés nagyobb betűméretet is választhat. Kétujjas koppintás vagy Ctrl+Shift+görgő váltja a módot.",
+              "A Teljes oldal a teljes dalt a rendelkezésre álló területre illeszti. A Szélesség a szélességet tölti ki, és hosszabb dalnál függőlegesen görgethető marad. A Kézi megadott betűméretet használ. Bekapcsolt instrukcióknál a Szélesség és a Kézi mód minden ismétlődő szakaszt teljes egészében mutat; a Teljes oldal csak az első sorát, kivéve ha a teljes kifejtés ugyanakkora betűmérettel is kifér. A sortörés módját a nagyítási panelen választhatod; rövid dalnál az illesztés nagyobb betűméretet is választhat. Kétujjas koppintás vagy Ctrl+Shift+görgő váltja a módot.",
               "Zoom modes",
-              "Fit page fits the entire song into the available area. Fit width fills the width and keeps longer songs vertically scrollable. Manual uses an explicit font size. With instructions on, Fit width and Manual show every repeated section in full; Fit page shows only its first line, unless the full expansion also fits at the same font size. Auto wrap is a separate option; fitting may choose a larger font for short songs. A two-finger tap or Ctrl+Shift+wheel cycles modes."
+              "Fit page fits the entire song into the available area. Fit width fills the width and keeps longer songs vertically scrollable. Manual uses an explicit font size. With instructions on, Fit width and Manual show every repeated section in full; Fit page shows only its first line, unless the full expansion also fits at the same font size. Line wrapping is chosen in the zoom panel; fitting may choose a larger font for short songs. A two-finger tap or Ctrl+Shift+wheel cycles modes."
             ),
             { helpIcons: ["images/fitpage.svg", "images/scrollpage.svg", { label: "M" }, "images/wrap.svg", "images/wand.svg"] }
           ),
@@ -713,67 +713,96 @@ export const clientViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='client-zoom']",
             tx(
               "Nagyítás",
-              "Rövid kattintás vagy koppintás be- vagy kikapcsolja a nagyítást. Hosszú nyomás vagy jobb kattintás nyitja meg a részletes nagyítási panelt.",
+              "Rövid kattintás vagy koppintás be- vagy kikapcsolja a nagyítást. Hosszú nyomás vagy jobb kattintás nyitja meg a nagyítási panelt, ahol a nagyított és a nagyítás nélküli nézetet is beállíthatod. Zárt opciópanelnél a nagyítási panel a dal tetején nyílik meg. A háttere áttetsző, így a dal nagy része látszik mögötte. Bárhol megfogva máshová húzhatod. A megnyitáshoz tartsd mozdulatlanul két ujjadat a dalon, vagy koppints a nagyítási mód feliratára, amikor megjelenik. Billentyűhöz vagy MIDI-gombhoz is hozzárendelheted a teljes nézet Beállítások → Hardveres vezérlés lapján, a Nagyítási beállítások panel paranccsal. Ez alapból nincs hozzárendelve.",
               "Zoom",
-              "A short click or tap toggles zoom. Hold or right-click to open the detailed zoom panel."
+              "A short click or tap toggles zoom. Hold or right-click to open the zoom panel, where you can set up both the zoomed view and the view without zoom. With the options panel closed, the zoom panel opens at the top of the song. Its background is translucent, so most of the song stays visible behind it. Drag it by any part to move it. To open it, hold two fingers still on the song, or tap the zoom mode label when it appears. You can also assign it to a key or MIDI button under Settings → Hardware control in full view, with the Zoom settings panel command. It has no default assignment."
             ),
             {
-              helpIcons: ["images/zoom.svg"],
+              helpIcons: ["images/zoom.svg", "images/gear.svg"],
               details: [
                 s(
                   "display-zoom-panel",
                   [".cv-zoom-panel", "[data-tutorial-id='client-zoom']", ".cv-options-bar"],
                   tx(
                     "Nagyítási panel",
-                    "Itt választhatod ki, hogy látszódjon-e a cím, a dalhoz tartozó többi adat, a versszakok és refrének felirata, illetve a kotta. Beállíthatod a hosszú sorok tördelését is. Kézi nagyításnál a csúszkával adhatod meg a betűméretet. A változást rögtön látod a saját képernyődön.",
+                    "Felül a nagyítás három módja látható: Teljes oldal, Szélesség és Kézi méret. Bármelyiket választod, a nagyítás bekapcsol abban a módban. Kikapcsolt nagyításnál a legutóbb használt mód halványan kiemelve marad. Kézi méretnél a panelen csúszka jelenik meg a betűmérethez. A változást rögtön látod a saját képernyődön.",
                     "Zoom panel",
-                    "Control title, metadata, section labels, notation and auto wrap separately. Choose a sizing mode; Manual shows a font-size slider. Changes apply immediately on this device."
+                    "The top row holds the three zoom modes: Fit page, Fit width and Manual size. Picking one turns zoom on in that mode. While zoom is off, the last used mode stays dimly highlighted. With Manual size, a font-size slider appears in the panel. Changes apply immediately on this device."
                   ),
-                  { helpIcons: ["images/fitpage.svg", "images/scrollpage.svg", { label: "M" }, "images/wrap.svg"], prepare: openClientZoomPanel }
+                  { helpIcons: ["images/fitpage.svg", "images/scrollpage.svg", { label: "M" }], prepare: openClientZoomPanel }
+                ),
+                s(
+                  "display-zoom-tabs",
+                  "[data-tutorial-id='client-zoom-tabs']",
+                  tx(
+                    "Zoom ki és Zoom be",
+                    "A két fül két külön beállításkészletet tartalmaz: az egyik a nagyítás nélküli, a másik a nagyított nézetre vonatkozik. A panel mindig az aktuális állapot fülén nyílik meg, és a fülek váltása a nagyítást is ki- vagy bekapcsolja, így mindig azt állítod, amit látsz. A Zoom be fül az utoljára használt nagyítási módot kapcsolja vissza.",
+                    "Zoom off and Zoom on",
+                    "The two tabs hold two separate sets of settings: one for the view without zoom and one for the zoomed view. The panel opens on the tab of the current state, and switching tabs also turns zoom off or on, so you always adjust what you see. The Zoom on tab restores the last used zoom mode."
+                  ),
+                  { helpIcons: ["images/zoom-out.svg", "images/zoom-in.svg"], prepare: openClientZoomPanel }
+                ),
+                s(
+                  "display-visible",
+                  "[data-tutorial-id='client-zoom-visible']",
+                  tx(
+                    "Cím és adatok",
+                    "A Cím gomb a dal címét jeleníti meg vagy rejti el. A Hangnem, ütem, tempó gomb a dal hangnemét, ütemét és tempóját a jobb felső sarokban, a cím alatt, egymás mellett mutatja; kikapcsolva ezek nem látszanak. Az Egyéb meta gomb a dalhoz tartozó többi adatot, például a szerzőt jeleníti meg vagy rejti el. A bekapcsolt gombot kék keret és kitöltés jelzi.",
+                    "Title and details",
+                    "The Title button shows or hides the song title. The Key, time, tempo button shows the song's key, time signature and tempo side by side in the top right corner, under the title; when it is off, they are not shown. Other meta shows or hides the song's other details, such as its author. A blue frame and fill mark a button that is on."
+                  ),
+                  { helpIcons: [{ label: "T" }, "images/meta-music.svg", "images/meta-info.svg"], prepare: openClientZoomPanel }
+                ),
+                s(
+                  "display-wrap",
+                  "[data-tutorial-id='client-zoom-wrap']",
+                  tx(
+                    "Sortörés",
+                    "Nincs törés: a dal sorai változatlanok maradnak. Hosszú sorok törése: Teljes oldal és Szélesség módban csak akkor tördel, ha így nagyobb betűméret fér ki; a rövid dal a magasságot is kitöltheti, a hosszabb tördelés nélkül marad, Szélesség módban görgethetően. A Kézi méret a választott betűmérettel a képernyő szélességére tördel. Nagyítás nélkül a dal a teljes oldalhoz igazodik, ezért ott a Teljes oldal szerint tördel. Szakasz összevonása: a szakaszokon belül összevonja a sorokat, és a szöveget a képernyő szélességéhez igazodva újratördeli; ha lehet, továbbra is az eredeti sorvégeknél tör. Az akkordos, üres és megjegyzéssorok, valamint a kották változatlanok maradnak, kiemelésnél és koppintásnál pedig egy összevont bekezdés egy egységként viselkedik. Az ismétlést jelző, „...”-ra végződő sor sosem törik: ha nem fér ki, szóhatáron rövidül.",
+                    "Line wrapping",
+                    "No wrapping: the song's lines stay as they are. Wrap long lines: Fit page and Fit width wrap only where that allows a larger font: a short song can also fill the height, while a longer one stays unwrapped and, in Fit width, scrollable. Manual size wraps to the screen width at the selected font size. Without zoom the song fits the page, so it wraps as in Fit page. Join sections: joins the song's lines within each section and re-wraps the text to the screen width, still breaking at the original line ends where it can. Chord-only, empty and comment lines and scores stay as they are, and a joined paragraph acts as one unit when it is highlighted or tapped. A row ending in “...” that marks a repeat never wraps: if it does not fit, it is shortened at a word."
+                  ),
+                  { helpIcons: ["images/wrap-none.svg", "images/wrap.svg", "images/wrap-reflow.svg"], prepare: openClientZoomPanel }
+                ),
+                s(
+                  "display-section-labels",
+                  "[data-tutorial-id='client-zoom-sections']",
+                  tx(
+                    "Szakaszcímkék",
+                    "Választhatsz a teljes szakaszcímke, a rövidítés és a címke nélküli megjelenítés közül. A Címke a szakaszok felett kapcsolóval a címkék a dalszöveg melletti oszlop helyett a szakasz első sora fölé kerülnek, így a dalszöveg a teljes szélességet kitölti. Ilyenkor a címke lekerekített háttéren jelenik meg; ennek kinézetét a teljes nézet Beállítások → Stílusok lapján, a Szakaszcímke háttere részben szabhatod testre. Ez a megjelenítést módosítja ezen az eszközön, a dalban tárolt szakaszneveket nem.",
+                    "Section labels",
+                    "Choose between full section labels, abbreviations and no labels. The Label above sections switch moves the labels from the column next to the lyrics to above each section's first line, so the lyrics fill the full width. There each label sits on a rounded background, which you can customize in full view under Settings → Styles, Section label background. This changes this device's display without editing the song's stored section names."
+                  ),
+                  { helpIcons: [{ label: "Verse" }, { label: "V" }, { label: "—" }, "images/section-inline.svg"], prepare: openClientZoomPanel }
+                ),
+                s(
+                  "display-columns",
+                  "[data-tutorial-id='client-zoom-columns']",
+                  tx(
+                    "Oszlopok",
+                    "A csúszkával megadhatod, legfeljebb hány egymás melletti oszlopba kerülhet egy hosszú dal; az 1 kikapcsolja az oszlopokat. Ezen belül az oszlopok számát a program választja ki: azt, amelyikkel a dal a legnagyobb betűvel fér ki, így egy rövid dal egy oszlopban marad. Alapesetben az oszlopok csak szakaszhatáron törnek. A Törés szakaszon belül is kapcsolóval egy szakasz is folytatódhat a következő oszlopban, de csak akkor, ha így az oszlopok érezhetően kiegyensúlyozottabbak. Oszlopok csak akkor lehetnek, ha a dal a teljes oldalhoz igazodik: nagyítás nélkül vagy Teljes oldal módban. A kottát tartalmazó dal egy oszlopban marad.",
+                    "Columns",
+                    "Use the slider to set the most columns side by side that a long song may spread over; 1 turns columns off. Within that, the app picks the number of columns: whichever shows the song with the largest font, so a short song stays in one column. By default the columns break only between sections. The Break inside sections too switch lets a section continue in the next column, but only when that balances the columns noticeably better. Columns are used only when the song fits the page: without zoom or in Fit page mode. A song that shows a score stays in one column."
+                  ),
+                  {
+                    helpIcons: [{ label: "1–4" }, "images/column-break-line.svg"],
+                    prepare: openClientZoomPanel,
+                    unavailable: tl(
+                      "Az oszlopok beállítása rejtve van, ha a Zoom be fülön a Szélesség vagy a Kézi mód van kiválasztva. Nagyítás nélkül vagy Teljes oldal módban újra megjelenik.",
+                      "The column settings are hidden while Fit width or Manual is selected on the Zoom on tab. They return without zoom or in Fit page mode."
+                    ),
+                  }
                 ),
                 s(
                   "display-score-mode",
                   "[data-tutorial-id='client-zoom-abc']",
                   tx(
                     "Kotta vagy dalszöveg és akkordok",
-                    "Bekapcsolt nagyításnál a ♪ gomb vált a teljes kotta és az abból előállított dalszöveg/akkord nézet között. Szöveg nélküli kottából akkordrács készülhet; nem átalakítható kottánál megmarad a kottanézet. Az eredeti dal változatlan marad.",
+                    "A Kotta helyett szöveg és akkordok kapcsoló a teljes kotta helyett az abból előállított dalszöveget és akkordokat mutatja. Szöveg nélküli kottából akkordrács készülhet; nem átalakítható kottánál megmarad a kottanézet. Az eredeti dal változatlan marad.",
                     "Notation or lyrics and chords",
-                    "With zoom enabled, the ♪ button switches between full notation and lyrics/chords derived from it. Instrumental notation may become a chord grid; unsupported scores retain notation. The original song is unchanged."
+                    "The Lyrics and chords instead of notation switch shows the lyrics and chords derived from a score instead of the full notation. Instrumental notation may become a chord grid; unsupported scores retain notation. The original song is unchanged."
                   ),
-                  { helpIcons: [{ label: "♪" }, { label: "♪ᶜ" }], prepare: openClientZoomPanel }
-                ),
-                s(
-                  "display-wrap",
-                  "[data-tutorial-id='client-zoom-wrap']",
-                  tx(
-                    "Automatikus sortörés",
-                    "A sortörés ikonja külön kapcsolja a hosszú sorok tördelését; az aktív ikont kék kiemelés jelzi. Teljes oldal és Szélesség módban csak akkor tördel, ha így nagyobb betűméret fér ki: a rövid dal a magasságot is kitöltheti, a hosszabb tördelés nélkül marad, Szélesség módban görgethetően. A Kézi mód a választott betűmérettel a képernyő szélességére tördel. Az ismétlést jelző, „...”-ra végződő sor sosem törik: ha nem fér ki, szóhatáron rövidül.",
-                    "Auto wrap",
-                    "The wrap icon separately enables wrapping long lines; blue highlighting marks it as active. Fit page and Fit width wrap only where that allows a larger font: a short song can also fill the height, while a longer one stays unwrapped and, in Fit width, scrollable. Manual wraps to the screen width at the selected font size. A row ending in “...” that marks a repeat never wraps: if it does not fit, it is shortened at a word."
-                  ),
-                  { helpIcons: ["images/wrap.svg"], prepare: openClientZoomPanel }
-                ),
-                s(
-                  "display-reflow",
-                  "[data-tutorial-id='client-zoom-reflow']",
-                  tx(
-                    "Újratördelés",
-                    "A bekezdés ikonja a szakaszokon belül összevonja a dal sorait, és a szöveget a képernyő szélességéhez igazodva újratördeli; ha lehet, továbbra is az eredeti sorvégeknél tör. Bekapcsolva a sortörés is mindig aktív. Teljes oldal módban az a legnagyobb betűméret választódik, amellyel az újratördelt dal kifér, Szélesség módban a téma betűmérete marad, csak egy rövid dalnál nő, hogy a magasságot is kitöltse. Az akkordos, üres és megjegyzéssorok, valamint a kották változatlanok maradnak. Kiemelésnél és koppintásnál egy összevont bekezdés egy egységként viselkedik.",
-                    "Reflow",
-                    "The paragraph icon joins the song's lines within each section and re-wraps the text to the screen width, still breaking at the original line ends where it can. While it is on, wrapping is always active. Fit page chooses the largest font at which the reflowed song fits; Fit width keeps the theme's font size and grows it only for a short song, to fill the height too. Chord-only, empty and comment lines and scores stay as they are. A joined paragraph acts as one unit when it is highlighted or tapped."
-                  ),
-                  { helpIcons: ["images/reflow.svg"], prepare: openClientZoomPanel }
-                ),
-                s(
-                  "display-section-labels",
-                  ["[data-tutorial-id='client-zoom-sections']", "[data-tutorial-id='client-zoom-section-inline']"],
-                  tx(
-                    "Szakaszcímkék",
-                    "A gomb a teljes szakaszcímke, a rövidítés és az elrejtés között vált. A mellette lévő kapcsolóval a címkék a dalszöveg melletti oszlop helyett a szakasz első sora fölé kerülnek, így a dalszöveg a teljes szélességet kitölti. Ilyenkor a címke lekerekített háttéren jelenik meg; ennek kinézetét a teljes nézet Beállítások → Stílusok lapján, a Szakaszcímke háttere részben szabhatod testre. Ez a megjelenítést módosítja ezen az eszközön, a dalban tárolt szakaszneveket nem.",
-                    "Section labels",
-                    "Cycle between full section labels, abbreviations and hidden labels. The switch beside it moves the labels from the column next to the lyrics to above each section's first line, so the lyrics fill the full width. There each label sits on a rounded background, which you can customize in full view under Settings → Styles, Section label background. This changes this device's display without editing the song's stored section names."
-                  ),
-                  { helpIcons: [{ label: "Verse" }, { label: "V" }, { label: "—" }, "images/section-inline.svg"], prepare: openClientZoomPanel }
+                  { helpIcons: [{ label: "♪ᶜ" }], prepare: openClientZoomPanel }
                 ),
               ],
             }

@@ -117,9 +117,12 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
     };
   }, [state.highlightOpacityDialogOpen, store]);
 
-  // Close the zoom panel when the user clicks/taps outside the zoom wrapper.
+  // Close the zoom panel when the user clicks/taps outside the zoom wrapper. With
+  // the options panel closed the panel floats over the song instead
+  // (FloatingZoomPanel), which owns its own outside-click handling.
+  const anchoredZoomOpen = state.zoomDialogOpen && optionsOpen;
   useEffect(() => {
-    if (!state.zoomDialogOpen) return;
+    if (!anchoredZoomOpen) return;
     const onOutside = (e: PointerEvent) => {
       if (!zoomWrapRef.current?.contains(e.target as Node)) {
         store.closeZoomDialog();
@@ -130,7 +133,7 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
       clearTimeout(timerId);
       document.removeEventListener("pointerdown", onOutside);
     };
-  }, [state.zoomDialogOpen, store]);
+  }, [anchoredZoomOpen, store]);
 
   const lampClickCount = useRef(0);
   const lampLastClick = useRef(0);
@@ -303,7 +306,7 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
           >
             <img className="btnImg cv-opt-icon cv-toggle-icon" src={icon("zoom.svg")} alt={t("CvZoom")} />
           </button>
-          {state.zoomDialogOpen && <ZoomPanel />}
+          {anchoredZoomOpen && <ZoomPanel />}
         </div>
 
         <button

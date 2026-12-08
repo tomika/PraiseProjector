@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long lines kept whole, running past the right edge (PraiseProjector). -->
+<svg width="800px" height="800px" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+  <rect width="48" height="48" fill="none"/>
+  <path d="M4,13H34a2,2,0,0,0,0-4H4a2,2,0,0,0,0,4Z"/>
+  <path d="M4,25H44a2,2,0,0,0,0-4H4a2,2,0,0,0,0,4Z"/>
+  <path d="M4,37H22a2,2,0,0,0,0-4H4a2,2,0,0,0,0,4Z"/>
+  <rect x="37" y="4" width="2" height="40" opacity="0.55"/>
+</svg>

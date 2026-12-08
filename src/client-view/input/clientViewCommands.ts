@@ -71,6 +71,12 @@ export function decideClientRow(
     // Only with something to do, so a key shared with a song-view row is not swallowed.
     return !isFollowerView(state) && preselectionPlan(state, row.command) ? "yes" : "no";
   }
+  if (row.command.action === "zoom-settings") {
+    if (state.highlightOpacityDialogOpen) return "protected";
+    // Only with something to do, so a key shared with another row is not swallowed.
+    const { op } = row.command;
+    return op === "toggle" || (op === "on") !== state.zoomDialogOpen ? "yes" : "no";
+  }
   if (state.zoomDialogOpen && !["zoom", "zoom-mode", "zoom-font"].includes(row.command.action)) return "protected";
   if (state.highlightOpacityDialogOpen) return "protected";
   if (row.command.action === "transpose" && isViewingRemoteDisplay(state)) return "no";
@@ -88,6 +94,8 @@ export function executeClientRow(deps: ClientCommandDeps, row: HardwareActionRow
   if (!isLegacyClientRow(row)) {
     if (decideClientRow(store.getSnapshot(), row, context.source) !== "yes") return;
     if (isPreselectionCommand(row.command)) return store.executePreselectionCommand(row.command, context.isCurrent);
+    // The panel itself is the feedback: no status toast.
+    if (row.command.action === "zoom-settings") return store.zoomSettingsCommand(row.command.op);
     return store.executeDirectInputCommand(row.command as DirectClientCommand, context.isCurrent);
   }
   switch (row.command.action as ClientViewInputAction) {

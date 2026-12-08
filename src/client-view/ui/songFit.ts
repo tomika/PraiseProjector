@@ -16,9 +16,15 @@
  *   fit then starts from the layout wrapped at the pane width. FIT_PAGE looks
  *   for the largest font whose wrapped layout fits the pane, smaller than the
  *   theme's too; FIT_WIDTH keeps the theme's font unless the song fits and can grow.
+ * - Columns (FIT_PAGE only): the song is fitted in one, two, … columns side by
+ *   side, and the count that shows the largest font on screen wins; a tie keeps
+ *   fewer columns. The layout shares the fitted width among the columns.
  * - Whether the page scrolls is decided here, from the fitted height, not left
  *   to CSS. A page that scrolls loses its scrollbar gutter, so the song is laid
  *   out for that narrower width; a song that fits uses the full width.
+ * - The automatic modes plan a wrapped layout as wide as its wrap width (`fill`),
+ *   but put it on screen at its content's width (`shrink`, same rows, same scale),
+ *   so a wrapped song is centred like an unwrapped or a MANUAL one.
  */
 
 import type { ZoomSizingMode } from "../controller/ClientViewStore";
@@ -41,8 +47,9 @@ export interface FitPane {
 
 /**
  * - `none`: natural width, no wrapping.
- * - `fill`: wraps at `width` and fills it (the automatic modes' font growth).
- * - `shrink`: wraps at `width` and keeps the content's own width (MANUAL).
+ * - `fill`: wraps at `width` and fills it (the automatic modes' font growth trials).
+ * - `shrink`: wraps at `width` and keeps the content's own width (MANUAL, and the
+ *   automatic modes' final wrapped layout).
  */
 export type FitWrap = "none" | "fill" | "shrink";
 
@@ -55,6 +62,8 @@ export interface FitLayoutState {
   readonly fontSize: number | null;
   /** With instructions on: show every repeat in full instead of collapsed to its first line. */
   readonly expandRepeats: boolean;
+  /** Side-by-side body columns; absent is one. */
+  readonly columns?: number;
 }
 
 export interface SongFitInput {
@@ -73,6 +82,8 @@ export interface SongFitInput {
   readonly minFontSize?: number;
   /** FIT_PAGE with instructions collapses repeats that a full expansion would show. */
   readonly collapsedRepeats: boolean;
+  /** FIT_PAGE may lay the song out in up to `max` columns; absent keeps one. Ignored by the other modes. */
+  readonly columns?: { readonly max: number };
   /**
    * Lays the song out in `state` and resolves with its settled size. Null when
    * the state yields no geometry, e.g. a font so large that no wrap width is left.
@@ -129,57 +140,92 @@ export async function planSongFit(input: SongFitInput): Promise<SongFit | null> 
     return isCancelled() || !size || !size.width || !size.height ? null : size;
   };
 
-  // Every fit starts from the full width; it narrows only once the page turns out to scroll.
-  let state: FitLayoutState = manual
-    ? { width: pane.width, wrap: autoWrap ? "shrink" : "none", fontSize: input.manualFontSize, expandRepeats: true }
-    : { width: pane.width, wrap: reflow ? "fill" : "none", fontSize: null, expandRepeats: scrollMode };
-  let size = await request(state);
-  if (!size) return null;
+  /**
+   * The fit's layout before the repeat expansion and the scrollbar: the
+   * unwrapped song, the grown wrapped one, or (reflow, full page) the largest
+   * font that fits. `columns` > 1 lays it out in that many columns.
+   */
+  const fitAt = async (columns: number): Promise<{ state: FitLayoutState; size: FitLayoutSize } | null> => {
+    const columnField = columns > 1 ? { columns } : {};
+    // Every fit starts from the full width; it narrows only once the page turns out to scroll.
+    let state: FitLayoutState = manual
+      ? { width: pane.width, wrap: autoWrap ? "shrink" : "none", fontSize: input.manualFontSize, expandRepeats: true, ...columnField }
+      : { width: pane.width, wrap: reflow ? "fill" : "none", fontSize: null, expandRepeats: scrollMode, ...columnField };
+    let size = await request(state);
+    if (!size) return null;
 
-  if (!manual && !scrollMode && reflow) {
-    // A reflowed full page: the largest font whose wrapped layout fits, either
-    // side of the theme's. When even the smallest does not, the scale shrinks it.
-    const wrappedState = state;
-    const fontSize = await findLargestFittingFontSize({
-      min: Math.min(input.minFontSize ?? DEFAULT_MIN_REFLOW_FONT_SIZE, input.maxFontSize),
-      max: input.maxFontSize,
-      isCancelled,
-      fits: async (fontSize) => {
-        const trial = await request({ ...wrappedState, fontSize });
-        return !!trial && fitsHeight(scaleFitWidthMetric(trial.height, pane.width, trial.width));
-      },
-    });
-    if (isCancelled() || fontSize === null) return null;
-    state = { ...wrappedState, fontSize };
-    size = await request(state);
-    if (!size) return null;
-  } else if (!manual && autoWrap && fitsHeight(scaleFitWidthMetric(size.height, pane.width, size.width))) {
-    // Growth applies only when the unwrapped song (with reflow: the wrapped one),
-    // scaled to the pane width, also fits its height. Otherwise every larger font
-    // is taller still: FIT_WIDTH scrolls and FIT_PAGE is limited by the height.
-    const naturalState = state;
-    const unwrappedFontSize = scaleFitWidthMetric(input.themeFontSize, pane.width, size.width);
-    const grownFontSize = await findLargestLargerFittingFontSize({
-      base: unwrappedFontSize,
-      max: input.maxFontSize,
-      isCancelled,
-      fits: async (fontSize) => {
-        const trial = await request({ ...naturalState, wrap: "fill", fontSize });
-        // A row that cannot be broken widens the layout, and the scale shrinks the
-        // whole song back to the pane: the grown font must still be the larger one.
-        return (
-          !!trial &&
-          fitsHeight(scaleFitWidthMetric(trial.height, pane.width, trial.width)) &&
-          scaleFitWidthMetric(fontSize, pane.width, trial.width) > unwrappedFontSize
-        );
-      },
-    });
-    if (isCancelled()) return null;
-    if (grownFontSize !== null) state = { ...naturalState, wrap: "fill", fontSize: grownFontSize };
-    // The search ends on its last trial, not necessarily on the chosen state.
-    size = await request(state);
-    if (!size) return null;
+    if (!manual && !scrollMode && reflow) {
+      // A reflowed full page: the largest font whose wrapped layout fits, either
+      // side of the theme's. When even the smallest does not, the scale shrinks it.
+      const wrappedState = state;
+      const fontSize = await findLargestFittingFontSize({
+        min: Math.min(input.minFontSize ?? DEFAULT_MIN_REFLOW_FONT_SIZE, input.maxFontSize),
+        max: input.maxFontSize,
+        isCancelled,
+        fits: async (fontSize) => {
+          const trial = await request({ ...wrappedState, fontSize });
+          return !!trial && fitsHeight(scaleFitWidthMetric(trial.height, pane.width, trial.width));
+        },
+      });
+      if (isCancelled() || fontSize === null) return null;
+      state = { ...wrappedState, fontSize };
+      size = await request(state);
+      if (!size) return null;
+    } else if (!manual && autoWrap && fitsHeight(scaleFitWidthMetric(size.height, pane.width, size.width))) {
+      // Growth applies only when the unwrapped song (with reflow: the wrapped one),
+      // scaled to the pane width, also fits its height. Otherwise every larger font
+      // is taller still: FIT_WIDTH scrolls and FIT_PAGE is limited by the height.
+      const naturalState = state;
+      const unwrappedFontSize = scaleFitWidthMetric(input.themeFontSize, pane.width, size.width);
+      const grownFontSize = await findLargestLargerFittingFontSize({
+        base: unwrappedFontSize,
+        max: input.maxFontSize,
+        isCancelled,
+        fits: async (fontSize) => {
+          const trial = await request({ ...naturalState, wrap: "fill", fontSize });
+          // A row that cannot be broken widens the layout, and the scale shrinks the
+          // whole song back to the pane: the grown font must still be the larger one.
+          return (
+            !!trial &&
+            fitsHeight(scaleFitWidthMetric(trial.height, pane.width, trial.width)) &&
+            scaleFitWidthMetric(fontSize, pane.width, trial.width) > unwrappedFontSize
+          );
+        },
+      });
+      if (isCancelled()) return null;
+      if (grownFontSize !== null) state = { ...naturalState, wrap: "fill", fontSize: grownFontSize };
+      // The search ends on its last trial, not necessarily on the chosen state.
+      size = await request(state);
+      if (!size) return null;
+    }
+    return { state, size };
+  };
+
+  let fitted = await fitAt(1);
+  if (!fitted) return null;
+  if (!manual && !scrollMode && input.columns && input.columns.max > 1) {
+    // The column count that shows the largest font on screen; more columns only
+    // while each one is larger still, so a tie keeps fewer.
+    const screenFont = (fit: { state: FitLayoutState; size: FitLayoutSize }) =>
+      (fit.state.fontSize ?? input.themeFontSize) * scaleAt(fit.size, pane.width);
+    let restore = false;
+    for (let columns = 2; columns <= input.columns.max; ++columns) {
+      const trial = await fitAt(columns);
+      if (isCancelled()) return null;
+      restore = true;
+      if (!trial || screenFont(trial) <= screenFont(fitted) * (1 + SAME_FONT_SIZE_TOLERANCE)) break;
+      fitted = trial;
+      restore = false;
+    }
+    // A rejected trial left the renderer in its own state: return to the chosen one.
+    if (restore) {
+      const size = await request(fitted.state);
+      if (!size) return null;
+      fitted = { state: fitted.state, size };
+    }
   }
+  let state = fitted.state;
+  let size: FitLayoutSize | null = fitted.size;
 
   // A full page shows a collapsed repeat in full when the expansion fits at the
   // same font size too. Same content font in both layouts, so the composite
@@ -200,12 +246,18 @@ export async function planSongFit(input: SongFitInput): Promise<SongFit | null> 
 
   const scrolls = scrollMode && !fitsHeight(size.height * scaleAt(size, pane.width));
   const paneWidth = scrolls ? pane.scrollWidth : pane.width;
-  if (paneWidth !== state.width) {
+  // An automatic wrapped layout is planned filling its wrap width, which leaves
+  // the free width right of the rows. On screen it keeps only its content's width
+  // (as MANUAL does), so the host centres the song. The rows break at the same
+  // width, and the scale still treats the wrap width as the song's width.
+  const shrinks = state.wrap === "fill";
+  if (paneWidth !== state.width || shrinks) {
     // A wrapping layout re-wraps for the narrower width. An unwrapped one keeps
     // its geometry; only the renderer's viewport follows the page.
-    state = { ...state, width: paneWidth };
+    state = { ...state, width: paneWidth, ...(shrinks ? { wrap: "shrink" as const } : {}) };
     size = await request(state);
     if (!size) return null;
   }
-  return { state, size, paneWidth, scale: scaleAt(size, paneWidth), scrolls };
+  const scale = scaleAt(shrinks ? { width: Math.max(state.width, size.width), height: size.height } : size, paneWidth);
+  return { state, size, paneWidth, scale, scrolls };
 }

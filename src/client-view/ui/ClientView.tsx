@@ -26,6 +26,7 @@ import { StartupScanIndicator } from "./StartupScanIndicator";
 import { PullRefreshSpinner } from "../../shared/PullRefreshSpinner";
 import { usePullToRefresh } from "../../shared/usePullToRefresh";
 import { UNIFORM_BUTTON_BORDERS } from "./uiConfig";
+import { FloatingZoomPanel } from "./ZoomDialog";
 import { useClientViewHardwareTarget } from "../input/useClientViewHardwareTarget";
 import { TutorialHost } from "../../tutorial/TutorialHost";
 import { registerTutorialDetailSurfaceOpener } from "../../tutorial/tutorialDetailSurfaces";
@@ -202,6 +203,7 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
         <PullRefreshSpinner phase={pull.phase} offset={pull.offset} progress={pull.progress} level={pull.level} />
         <SongView ref={songViewRef} display={state.display} settings={state.displaySettings} dark={state.isDark} />
       </div>
+      <FloatingZoomPanel />
       {state.loginDialogOpen && state.capabilities.canLogin && <LoginDialog />}
       {state.sessionsDialogOpen && canUseSessions(state) && <SessionsDialog />}
       {state.instructionsEditorOpen && <InstructionsEditorDialog />}

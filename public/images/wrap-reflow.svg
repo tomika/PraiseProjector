@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-line wrapping (wrap.svg) with an "A" over its top-left corner: a section's lines joined and re-wrapped (PraiseProjector). -->
+<svg width="800px" height="800px" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+  <rect width="48" height="48" fill="none"/>
+  <path d="M4,13H44a2,2,0,0,0,0-4H4a2,2,0,0,0,0,4Z"/>
+  <path d="M18,33H4a2,2,0,0,0,0,4H18a2,2,0,0,0,0-4Z"/>
+  <path d="M38,21H4a2,2,0,0,0,0,4H38a4,4,0,0,1,0,8H30.8l2.6-2.6a2,2,0,0,0-2.8-2.8l-6,6a1.9,1.9,0,0,0,0,2.8l6,6a1.9,1.9,0,0,0,2.8,0,1.9,1.9,0,0,0,0-2.8L30.8,37H38a8,8,0,0,0,0-16Z"/>
+  <!-- The white halo keeps the letter readable where it covers the lines (the panel inverts the icon in dark mode). -->
+  <path d="M1,25L9,1H16L24,25H18.4L16.8,19.6H8.2L6.6,25ZM9.6,14.8H15.4L12.5,5.6Z" fill="#000" fill-rule="evenodd" stroke="#fff" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/>
+</svg>

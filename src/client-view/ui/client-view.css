@@ -137,6 +137,8 @@
 }
 
 #mainView:not(.dark) .cv-dialog,
+/* The zoom panel floating over the song follows the view, like the dialogs. */
+#mainView:not(.dark) .cv-zoom-floating,
 /* The chord-selector popover lives in #swipe-handler (not a .cv-dialog and not
    #options), so it needs its own light-token re-point or it stays dark — the
    panel tokens default to dark on :root — even while the view is in light mode. */
@@ -1470,9 +1472,9 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   position: relative;
 }
 
-/* Inline panel — always dark (matches the options panel), floats over the song
-   list below it. Anchored to the right edge of the zoom wrap so it never
-   overflows the panel on narrow screens (same pattern as .cv-more-menu). */
+/* The panel follows the theme's popover colours and floats over the song list
+   below it. Anchored to the right edge of the zoom wrap so it never overflows
+   the panel on narrow screens (same pattern as .cv-more-menu). */
 .cv-zoom-panel {
   position: absolute;
   top: calc(100% + 4px);
@@ -1480,9 +1482,11 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   z-index: 200;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-width: 210px;
-  padding: 14px;
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
   border: 1px solid var(--cv-panel-border);
   border-radius: 8px;
   background: var(--cv-panel-solid);
@@ -1490,113 +1494,282 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
 }
 
-/* Title / Meta toggles: plain when the option is off; strikethrough + blue glow
-   when on (= that element is hidden during zoom). Mirrors the original
-   `input:checked + label { text-shadow: … }` neon-glow pattern. */
-.cv-zoom-toggle {
+/* Not enough room below the zoom button but more above it: open upwards
+   (useAnchoredPanelFit, which also sets the max-height to the room it has). */
+.cv-zoom-panel.cv-zp-up {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+/* The same panel while the options panel is closed (FloatingZoomPanel): over
+   the song, on a translucent background so that as much of the song as possible
+   stays visible. placeFloatingFrame sets left/top inside the song area (top
+   centre until the user drags it) and lets it grow to the area's full height. */
+.cv-zoom-floating {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1045;
+  cursor: move;
+}
+
+.cv-zoom-floating.dragging,
+.cv-zoom-floating.dragging * {
+  cursor: grabbing;
+}
+
+.cv-zoom-floating .cv-zoom-panel {
+  position: static;
+  background: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+/* Only the panel's background lets the song through: the controls on it stay
+   opaque. Their dimmed states fade the content, not the control. */
+.cv-zoom-floating .cv-zp-tile,
+.cv-zoom-floating .cv-zp-tab {
+  background: var(--cv-panel-solid);
+}
+
+.cv-zoom-floating .cv-zp-tile.on {
+  background: linear-gradient(rgba(47, 123, 255, 0.18), rgba(47, 123, 255, 0.18)), var(--cv-panel-solid);
+}
+
+.cv-zoom-floating .cv-zp-tab,
+.cv-zoom-floating .cv-zp-tile:disabled,
+.cv-zoom-floating .cv-zp-tile.on.dim {
+  opacity: 1;
+}
+
+.cv-zoom-floating .cv-zp-tab:not(.active) {
+  color: color-mix(in srgb, var(--cv-panel-fg) 65%, var(--cv-panel-solid));
+}
+
+.cv-zoom-floating .cv-zp-tab:not(.active) .cv-zp-tab-icon {
+  opacity: 0.65;
+}
+
+.cv-zoom-floating .cv-zp-tile:disabled > * {
+  opacity: 0.35;
+}
+
+.cv-zoom-floating .cv-zp-tile.on.dim > * {
+  opacity: 0.5;
+}
+
+/* The translucent fill sits on the (non-scrolling) frame behind the panel, so
+   only the background lets the song through, not the tiles and captions. */
+.cv-zoom-floating::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 8px;
+  background: var(--cv-panel-solid);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+.cv-zp-section {
+  padding: 10px;
+}
+
+.cv-zp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cv-zp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+/* A group of related controls on a slightly raised background. */
+.cv-zp-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.14);
+}
+
+/* A block that is itself a row of three tiles keeps the grid. */
+.cv-zp-block.cv-zp-grid {
+  display: grid;
+}
+
+.cv-zp-tabs {
+  display: flex;
+  border-top: 1px solid var(--cv-panel-border);
+  border-bottom: 1px solid var(--cv-panel-border);
+}
+
+.cv-zp-tab {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0.65;
+  cursor: pointer;
+}
+
+.cv-zp-tab.active {
+  border-bottom-color: #2f7bff;
+  opacity: 1;
+}
+
+/* The magnifier with − / + before the tab's label. */
+.cv-zp-tab-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  filter: var(--cv-icon-invert);
+}
+
+/* An icon (or symbol) with its caption; "on" is a blue frame and fill. */
+.cv-zp-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 60px;
+  padding: 6px 3px;
+  border: 1px solid var(--cv-panel-border);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  text-align: center;
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
 }
 
-.cv-zoom-toggle input[type="checkbox"] {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.cv-zoom-label {
-  font-size: 15px;
-  opacity: 0.6;
-  margin: auto;
-  transition:
-    opacity 0.1s,
-    text-shadow 0.1s,
-    color 0.1s;
-}
-
-.cv-zoom-toggle input:checked ~ .cv-zoom-label,
-.cv-zoom-abc-toggle:not([data-mode="NOTATION"]) .cv-zoom-label {
-  opacity: 1;
+.cv-zp-tile.on {
+  border-color: #2f7bff;
+  background: rgba(47, 123, 255, 0.18);
   color: var(--cv-checked-fg);
-  text-decoration: line-through;
-  text-shadow:
-    0 0 0.1em #fff,
-    0 0 0.2em #fff,
-    0 0 0.3em #05e,
-    0 0 0.4em #05e,
-    0 0 0.5em #05e,
-    0 0 0.6em #05e,
-    0 0 0.7em #05e;
 }
 
-/* The ABC toggle is a button switching two states on a single ♪ glyph
-   (enlarged so the chord mark stays legible): plain = notation, glow + a small
-   chord mark = converted lyrics and chords (a grid for instrumental scores). */
-.cv-zoom-abc-toggle {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
+/* The zoom mode remembered while zoom is off. */
+.cv-zp-tile.on.dim {
+  opacity: 0.5;
 }
 
-.cv-zoom-abc-toggle .cv-zoom-label {
-  font-size: 20px;
-  line-height: 1;
-}
-
-.cv-zoom-abc-toggle[data-mode="CHORDS"] .cv-zoom-label {
-  text-decoration: none;
-}
-
-.cv-zoom-abc-chord {
-  margin-left: 1px;
-  font-size: 0.6em;
-  font-weight: bold;
-}
-
-/* Auto wrap carries no word — it is the wrap.svg glyph. Unlike Title / Meta it
-   ENABLES a feature rather than hiding one, so the checked state keeps the neon
-   glow (as a drop-shadow, the icon equivalent of the labels' text-shadow) and
-   never strikes anything out. */
-.cv-zoom-wrap-toggle input:checked ~ .cv-zoom-label {
-  text-decoration: none;
-}
-
-.cv-zoom-wrap-icon {
-  display: block;
-  width: auto;
-  height: 22px;
-  filter: var(--cv-icon-invert);
-}
-
-.cv-zoom-wrap-toggle input:checked ~ .cv-zoom-label .cv-zoom-wrap-icon {
-  filter: var(--cv-icon-invert) drop-shadow(0 0 0.18em #6bf) drop-shadow(0 0 0.36em rgba(255, 255, 255, 0.45));
-}
-
-/* The label-position toggle sits beside the section-tag cycle button; it has
-   nothing to place while tags are hidden. */
-.cv-zoom-tag-inline-toggle {
-  flex: 0 0 auto;
-  padding-inline: 4px;
-}
-
-.cv-zoom-tag-inline-toggle.disabled {
+.cv-zp-tile:disabled {
   cursor: default;
   opacity: 0.35;
 }
 
-.cv-zoom-row {
+.cv-zp-wide {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.cv-zp-caption {
+  overflow-wrap: anywhere;
+}
+
+.cv-zp-glyph {
   display: flex;
-  gap: 8px;
+  align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
+  min-width: 24px;
+  height: 24px;
+}
+
+.cv-zp-icon,
+.cv-zp-glyph .btnImg {
+  display: block;
+  width: 24px;
+  height: 24px;
+  filter: var(--cv-icon-invert);
+}
+
+.cv-zp-glyph .cv-zoom-font-symbol {
+  font-size: 18px;
+}
+
+.cv-zp-text {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cv-zp-abc {
+  font-size: 20px;
+  font-weight: 400;
+}
+
+.cv-zp-abc sup {
+  font-size: 0.5em;
+  font-weight: 700;
+}
+
+.cv-zp-slider-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.cv-zp-slider-label output {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--cv-checked-fg);
+}
+
+.cv-zp-block input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  accent-color: #2f7bff;
+}
+
+/* Under the column slider: 1–4 little columns, one glyph per step. */
+.cv-zp-column-ticks {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 1px;
+  opacity: 0.6;
+}
+
+.cv-zp-column-tick {
+  display: flex;
+  gap: 2px;
+}
+
+.cv-zp-column-tick i {
+  display: block;
+  width: 5px;
+  height: 12px;
+  border-radius: 1px;
+  background: currentColor;
 }
 
 .cv-zoom-btn {
@@ -1612,36 +1785,15 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   color: inherit;
   cursor: pointer;
 }
-
 .cv-zoom-btn.active {
   border-color: #2f7bff;
   box-shadow: 0 0 0 2px rgba(47, 123, 255, 0.4);
 }
-
-.cv-zoom-cycle-btn {
-  gap: 8px;
-}
-
-.cv-zoom-panel .cv-zoom-btn .btnImg {
-  width: 1.7em;
-  height: 1.7em;
-}
-
-.cv-zoom-sizing-row {
-  gap: 6px;
-}
-
-.cv-zoom-mode-btn {
-  min-width: 40px;
-  padding-inline: 6px;
-}
-
 .cv-zoom-font-symbol {
   font-size: 1.45em;
   line-height: 1;
   font-weight: 700;
 }
-
 .cv-zoom-mode-glyph {
   display: inline-flex;
   align-items: center;
@@ -1667,8 +1819,45 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   background: var(--cv-panel-solid);
   color: var(--cv-panel-fg);
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.38);
-  pointer-events: none;
-  animation: cv-zoom-mode-toast-in 1s ease both;
+  /* Keep in sync with ZOOM_MODE_TOAST_MS in SongView.tsx. */
+  animation: cv-zoom-mode-toast-in 3s ease both;
+}
+
+/* The pointer on the toast keeps it (SongView also stops its fallback timer). */
+.cv-zoom-mode-toast:hover {
+  animation-play-state: paused;
+}
+
+/* The whole toast is one button that opens the zoom settings panel. */
+.cv-zoom-mode-toast-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cv-zoom-mode-toast-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--cv-panel-border);
+  border-radius: 999px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cv-zoom-mode-toast-more > .btnImg {
+  width: 14px;
+  height: 14px;
+  filter: var(--cv-icon-invert);
 }
 
 .cv-zoom-mode-toast-glyph {
@@ -1697,31 +1886,15 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
     opacity: 0;
     transform: translate(-50%, 8px) scale(0.92);
   }
-  15%,
-  75% {
-    opacity: 0.7;
+  6%,
+  85% {
+    opacity: 0.85;
     transform: translate(-50%, 0) scale(1);
   }
   100% {
     opacity: 0;
     transform: translate(-50%, 0) scale(1);
   }
-}
-
-.cv-zoom-font-row {
-  display: grid;
-  grid-template-columns: minmax(120px, 1fr) 42px;
-  align-items: center;
-  gap: 8px;
-}
-
-.cv-zoom-font-row input[type="range"] {
-  min-width: 0;
-}
-
-.cv-zoom-font-row output {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Playlist editor (working-list) ----------------------------------------- */

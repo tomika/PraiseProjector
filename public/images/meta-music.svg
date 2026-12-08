@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A metronome: key, time signature and tempo of a song (PraiseProjector). -->
+<svg width="800px" height="800px" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M8.5 3h7l3.5 18H5z"/>
+  <path d="M12 17l4.5-11"/>
+  <path d="M7 15h10"/>
+</svg>

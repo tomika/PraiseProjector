@@ -26,7 +26,7 @@ import {
   useClientViewState,
   useClientViewStore,
 } from "../controller/ClientViewContext";
-import { isViewingRemoteDisplay } from "../controller/ClientViewStore";
+import { activeSongView, isViewingRemoteDisplay } from "../controller/ClientViewStore";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { recordChordProRenderDuration } from "../../shared/clientPerformanceProfile";
 import { resolvePerformanceFeature } from "../../shared/performanceSettings";
@@ -52,11 +52,11 @@ import type { ChordProStylesSettings } from "../../../chordpro/chordpro_styles";
 import { CHORDFORMAT_ROMAN_MASK } from "../../../chordpro/render/chord-visual";
 import type { AbcDisplayMode, CommentDisplayMode } from "../../../chordpro/render/display-plan";
 import type { Display } from "../api/ClientApi";
-import type { DisplaySettings, NavEntry, NavigationMode, ZoomSizingMode } from "../controller/ClientViewStore";
+import type { DisplaySettings, NavEntry, NavigationMode, SongViewOptions, ZoomSizingMode } from "../controller/ClientViewStore";
 import { icon } from "./assets";
-import { shouldUsePagingLayout } from "../../utils/viewLayout";
 import { ZOOM_MODE_ROTATION, ZoomSizingModeGlyph, zoomSizingModeMeta, type ZoomSizingModeMeta } from "./zoomSizingModes";
 import { planSongFit, usesVerticalScroll, type FitLayoutState, type FitPane, type SongFit } from "./songFit";
+import type { ColumnBreak } from "../../../chordpro/layout/column-split";
 import { localizeChordSelectorLabels } from "../../shared/chordSelectorLabels";
 
 type BoundEditor = ReturnType<typeof chordProAPI.bind>;
@@ -84,9 +84,17 @@ interface FitRequest {
   readonly autoWrap: boolean;
   /** Sections laid out as re-wrapped paragraphs (see `planSongFit`). */
   readonly reflow: boolean;
+  /** FIT_PAGE may split the song into up to `max` columns, broken at `breakAt`; null keeps one column. */
+  readonly columns: ColumnLayout | null;
   readonly showInstructions: boolean;
   /** The hidden page the pane is measured on (see {@link measurePane}). */
   readonly paneProbe: HTMLElement | null;
+}
+
+/** A full page's column choice: the most columns tried and where they may break. */
+interface ColumnLayout {
+  readonly max: number;
+  readonly breakAt: ColumnBreak;
 }
 
 interface PendingTurnFit {
@@ -100,6 +108,14 @@ interface PendingTurnFit {
 // overflows) or the gesture is simply inert. See the pointer-plumbing effect.
 const GESTURE_SLOP_PX = 8;
 const ZOOM_PINCH_PIXELS_PER_STEP = 28;
+/** Two fingers resting this long without moving open the zoom settings panel. */
+const ZOOM_PANEL_HOLD_MS = 600;
+/** How far a finger may wander during that hold. */
+const ZOOM_PANEL_HOLD_SLOP_PX = 12;
+/** Must match the cv-zoom-mode-toast-in animation. The toast leaves on
+ *  animationend (paused while hovered); the timer is only the fallback where
+ *  animations do not run. */
+const ZOOM_MODE_TOAST_MS = 3000;
 const MAX_AUTO_FONT_SIZE = 256;
 // The manual font-size range (matches the store's own clamp and the zoom panel's
 // slider bounds).
@@ -124,8 +140,6 @@ const NAVIGATION_MODE_META: Record<NavigationMode, { icon: string }> = {
   filter: { icon: "magnifier.svg" },
   archive: { icon: "calendar.svg" },
 };
-
-const isWidePaneViewport = (): boolean => typeof window !== "undefined" && !shouldUsePagingLayout(window.innerWidth, window.innerHeight);
 
 function isInsideChordSelector(target: EventTarget | null, root: HTMLElement): boolean {
   return target instanceof Element && !!target.closest(".chordSelector") && root.contains(target);
@@ -175,10 +189,9 @@ function buildChordFlags(s: DisplaySettings): number {
   return flags;
 }
 
-/** A zoom sub-setting: like the other zoom* options it applies only while maxText
- *  is on; otherwise ABC blocks always render as notation. */
+/** Notation, or the lyrics and chords derived from it, as the active view set chooses. */
 function abcDisplayMode(s: DisplaySettings): AbcDisplayMode {
-  return s.maxText ? s.zoomAbcMode : "NOTATION";
+  return activeSongView(s).abcMode;
 }
 
 /**
@@ -348,7 +361,7 @@ async function fitAndZoom(host: HTMLDivElement, api: BoundEditor, request: FitRe
 }
 
 async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, request: FitRequest, generation: number): Promise<boolean> {
-  const { sizingMode, autoWrap, reflow, showInstructions } = request;
+  const { sizingMode, autoWrap, reflow, showInstructions, columns } = request;
   const scrollMode = usesVerticalScroll(sizingMode);
   const manualFontSize = sizingMode === "MANUAL";
   const isCancelled = () => fitGenerations.get(host) !== generation;
@@ -362,7 +375,8 @@ async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, reques
   // child render layers between async font trials. Cover the whole page as well;
   // unlike the editor host, no renderer-owned child style can undo this guard.
   // MANUAL re-wraps once it turns out to scroll, unless its scrollbar takes no room.
-  const trialLayouts = (autoWrap && !manualFontSize) || collapsedRepeats || (manualFontSize && autoWrap && pane.scrollWidth < pane.width);
+  const trialLayouts =
+    (autoWrap && !manualFontSize) || collapsedRepeats || !!columns || (manualFontSize && autoWrap && pane.scrollWidth < pane.width);
   if (trialLayouts || !host.style.transform) coverFitPage(host, true);
   if (trialLayouts) host.style.opacity = "0";
   else if (!host.style.transform) host.style.visibility = "hidden";
@@ -380,6 +394,7 @@ async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, reques
     themeFontSize,
     maxFontSize: MAX_AUTO_FONT_SIZE,
     collapsedRepeats,
+    ...(columns ? { columns: { max: columns.max } } : {}),
     isCancelled,
     layout: (state: FitLayoutState) => {
       // A resize and the React display effect can start two fits in the same frame.
@@ -394,6 +409,7 @@ async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, reques
       api.setViewportWidth(state.width);
       api.setLineWrapping(state.wrap !== "none", state.wrap === "shrink", false);
       api.setContentFontSize(state.fontSize, false);
+      api.setColumns(state.columns ?? 1, columns?.breakAt ?? "section", false);
       api.enableInstructionRendering(showInstructions ? (state.expandRepeats ? "FULL" : "FIRST_LINE") : "", false);
       // Only a wrapping layout can be left without any line width to commit.
       if (state.wrap !== "none") return snapshotAfterUpdate(api, () => api.fitToPane(scrollMode, paneSize));
@@ -456,15 +472,15 @@ function renderSong(
   api.load(text, false, undefined, undefined, true, { ...CLIENT_VIEW_EDITOR_OPTIONS, language, system });
   api.setStyles(chordProStyles, false);
   api.setCommentDisplay(commentDisplay, false);
-  const maxText = settings.maxText;
-  const tagMode = maxText ? settings.zoomTagMode : "VISIBLE";
+  const view = activeSongView(settings);
+  const tagMode = view.tagMode;
   const boxType = settings.chordBoxType === "NO_CHORDS" ? "" : settings.chordBoxType;
   const flags = buildChordFlags(settings);
   const autoWrap = wrapsLines(settings);
   api.setAbcDisplayMode(abcDisplayMode(settings), false);
   api.setDisplayMode(
-    maxText ? !settings.zoomHideTitle : true,
-    maxText ? !settings.zoomHideMeta : true,
+    !view.hideTitle,
+    !view.hideMeta,
     tagMode !== "HIDDEN",
     tagMode === "ABBREV",
     autoWrap,
@@ -481,24 +497,37 @@ function renderSong(
     requestedFontSize: settings.zoomFontSize,
     autoWrap,
     reflow: reflows(settings),
+    columns: columnLayout(activeSongView(settings), sizingMode),
     showInstructions: instructions.shown,
     paneProbe,
   });
 }
 
-/** The zoom preset re-wraps each section as one paragraph; plain view keeps the song's lines. */
+/** The active view set re-wraps each section as one paragraph. */
 function reflows(settings: DisplaySettings) {
-  return settings.maxText && settings.zoomReflow;
+  return activeSongView(settings).wrapMode === "REFLOW";
 }
 
-/** The zoom preset wraps over-wide lines; reflowed paragraphs always wrap. */
+/** How a full page may split the song into columns; null keeps one column (one allowed, or another sizing mode). */
+function columnLayout(view: Pick<SongViewOptions, "maxColumns" | "columnBreak">, sizingMode: ZoomSizingMode): ColumnLayout | null {
+  if (view.maxColumns <= 1 || sizingMode !== "FIT_PAGE") return null;
+  return { max: view.maxColumns, breakAt: view.columnBreak === "LINE" ? "line" : "section" };
+}
+
+/** The active view set wraps over-wide lines; reflowed paragraphs always wrap. */
 function wrapsLines(settings: DisplaySettings) {
-  return settings.maxText && (settings.zoomAutoWrap || settings.zoomReflow);
+  return activeSongView(settings).wrapMode !== "NONE";
 }
 
-/** The zoom preset's read-only flow options; plain view keeps the default layout. */
+/** The active view set's read-only flow options. */
 function flowOptions(settings: DisplaySettings) {
-  return { inlineTags: settings.maxText && settings.zoomTagMode !== "HIDDEN" && settings.zoomTagInline, mergeSectionLines: reflows(settings) };
+  const view = activeSongView(settings);
+  return {
+    inlineTags: view.tagMode !== "HIDDEN" && view.tagInline,
+    mergeSectionLines: view.wrapMode === "REFLOW",
+    // Key, time and tempo have their own switch, so "other meta" never hides them.
+    musicMeta: view.hideMusicMeta ? ("hidden" as const) : ("corner" as const),
+  };
 }
 
 function getDisplayChordProStyles(display: Display): ChordProStylesSettings | null {
@@ -518,7 +547,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const performancePreferences = useClientPerformancePreferences();
   const pageTurnEnabled = resolvePerformanceFeature(performancePreferences.clientViewPageTurnMode, performanceProfile.chordProSlow);
   const neighbourPreloadingEnabled = pageTurnEnabled;
-  const { optionsOpen, showInstructions, showSongComments, highlightOn, highlightControl, highlightOpacity } = state;
+  const { showInstructions, showSongComments, highlightOn, highlightControl, highlightOpacity } = state;
   const visibleTransitionLines = display.instructions?.includes(TRANSITION_INSTRUCTION_PREFIX)
     ? splitInstructionLines(display.instructions)
         .filter((line) => {
@@ -584,6 +613,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const zoomFontSizeRef = useRef(settings.zoomFontSize);
   const autoWrapRef = useRef(false);
   const reflowRef = useRef(false);
+  const columnsRef = useRef<ColumnLayout | null>(null);
   const showInstructionsRef = useRef(showInstructions);
   const pinchActiveRef = useRef(false);
   const pinchSuppressPointerRef = useRef(false);
@@ -594,16 +624,32 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   // and re-hidden the neighbours. Two things depend on it: the navigation actions
   // fade out, and neighbour preloading waits (see the neighbour effect).
   const [flipActive, setFlipActive] = useState(false);
-  const [zoomModeToast, setZoomModeToast] = useState<ZoomSizingModeMeta | null>(null);
+  // `seq` restarts the toast's animation even when the same mode is shown again.
+  const [zoomModeToast, setZoomModeToast] = useState<{ mode: ZoomSizingModeMeta; seq: number } | null>(null);
 
-  const showZoomModeToast = useCallback((mode: ZoomSizingModeMeta) => {
+  const clearZoomModeToastTimer = useCallback(() => {
     if (zoomModeToastTimerRef.current !== null) window.clearTimeout(zoomModeToastTimerRef.current);
-    setZoomModeToast(mode);
-    zoomModeToastTimerRef.current = window.setTimeout(() => {
-      zoomModeToastTimerRef.current = null;
-      setZoomModeToast(null);
-    }, 1000);
+    zoomModeToastTimerRef.current = null;
   }, []);
+  const hideZoomModeToast = useCallback(() => {
+    clearZoomModeToastTimer();
+    setZoomModeToast(null);
+  }, [clearZoomModeToastTimer]);
+  const armZoomModeToastTimer = useCallback(() => {
+    clearZoomModeToastTimer();
+    zoomModeToastTimerRef.current = window.setTimeout(hideZoomModeToast, ZOOM_MODE_TOAST_MS + 500);
+  }, [clearZoomModeToastTimer, hideZoomModeToast]);
+  const showZoomModeToast = useCallback(
+    (mode: ZoomSizingModeMeta) => {
+      setZoomModeToast((previous) => ({ mode, seq: (previous?.seq ?? 0) + 1 }));
+      armZoomModeToastTimer();
+    },
+    [armZoomModeToastTimer]
+  );
+  const openZoomSettingsFromToast = useCallback(() => {
+    hideZoomModeToast();
+    store.openZoomDialog();
+  }, [hideZoomModeToast, store]);
 
   const rotateZoomMode = useCallback(
     (direction: -1 | 1) => {
@@ -641,12 +687,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     return baseline;
   }, [showZoomModeToast, store]);
 
-  useEffect(
-    () => () => {
-      if (zoomModeToastTimerRef.current !== null) window.clearTimeout(zoomModeToastTimerRef.current);
-    },
-    []
-  );
+  useEffect(() => clearZoomModeToastTimer, [clearZoomModeToastTimer]);
 
   // The shared page-turn controller (chordpro/pageFlip), the same one the desktop
   // ChordProEditor drives. Created in an effect so its config closures — which
@@ -720,37 +761,27 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     [pageTurnEnabled, store]
   );
 
-  // Track the shared paging/pane breakpoint. In closed wide-pane layout the main toolbar sits as a
-  // vertical bar on the RIGHT (see client-view.css) and the song pane is
-  // wide-and-short, where fit-page would shrink the song to nothing — so that
-  // layout forces full-width SCROLL mode (see the display effect below).
-  const [widePane, setWidePane] = useState(isWidePaneViewport);
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const onViewportChange = () => setWidePane(isWidePaneViewport());
-    onViewportChange();
-    window.addEventListener("resize", onViewportChange);
-    window.addEventListener("orientationchange", onViewportChange);
-    return () => {
-      window.removeEventListener("resize", onViewportChange);
-      window.removeEventListener("orientationchange", onViewportChange);
-    };
-  }, []);
-  // "Toolbar on the right" means wide-pane layout AND options closed.
-  const toolbarOnRight = widePane && !optionsOpen;
-  // Closed wide-pane layout (toolbar on the right) forces full-width geometry;
-  // otherwise honour the selected zoom sizing mode while maxText is on.
-  const sizingMode: ZoomSizingMode = toolbarOnRight ? "FIT_WIDTH" : settings.maxText ? settings.zoomSizingMode : "FIT_PAGE";
+  // Honour the selected zoom sizing mode while maxText is on, in every layout:
+  // a wide-and-short landscape pane no longer needs forced FIT_WIDTH, because
+  // FIT_PAGE can spread the song over several columns there.
+  const sizingMode: ZoomSizingMode = settings.maxText ? settings.zoomSizingMode : "FIT_PAGE";
   const autoWrap = wrapsLines(settings);
   const reflow = reflows(settings);
+  const { maxColumns, columnBreak: columnBreakSetting } = activeSongView(settings);
+  // Memoized on its primitives: the display effect lists it as a dependency.
+  const columns = useMemo(
+    () => columnLayout({ maxColumns, columnBreak: columnBreakSetting }, sizingMode),
+    [maxColumns, columnBreakSetting, sizingMode]
+  );
   // Mirror into a ref the once-bound ResizeObserver can read.
   useEffect(() => {
     sizingModeRef.current = sizingMode;
     zoomFontSizeRef.current = settings.zoomFontSize;
     autoWrapRef.current = autoWrap;
     reflowRef.current = reflow;
+    columnsRef.current = columns;
     showInstructionsRef.current = showInstructions;
-  }, [autoWrap, reflow, settings.zoomFontSize, showInstructions, sizingMode]);
+  }, [autoWrap, reflow, columns, settings.zoomFontSize, showInstructions, sizingMode]);
 
   useEffect(() => {
     const el = swipeRef.current;
@@ -786,10 +817,50 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       pinchPreviewHost = null;
       pinchPreviewTransform = "";
     };
+    // Two-finger hold (both gesture paths): two fingers resting without moving
+    // open the zoom settings panel, like the long press of the zoom button. A
+    // held gesture neither cycles the mode on release nor changes the font size.
+    let holdTimer: number | null = null;
+    let holdStart = new Map<number, { x: number; y: number }>();
+    let held = false;
+    const cancelHold = () => {
+      if (holdTimer !== null) window.clearTimeout(holdTimer);
+      holdTimer = null;
+    };
+    const startHold = (points: Iterable<[number, { x: number; y: number }]>, onHold?: () => void) => {
+      cancelHold();
+      held = false;
+      holdStart = new Map(points);
+      holdTimer = window.setTimeout(() => {
+        holdTimer = null;
+        held = true;
+        onHold?.();
+        try {
+          if ("vibrate" in navigator) navigator.vibrate(15);
+        } catch {
+          // Haptics are optional.
+        }
+        store.openZoomDialog();
+      }, ZOOM_PANEL_HOLD_MS);
+    };
+    const checkHoldSlop = (id: number, x: number, y: number) => {
+      const start = holdStart.get(id);
+      if (start && Math.hypot(x - start.x, y - start.y) > ZOOM_PANEL_HOLD_SLOP_PX) cancelHold();
+    };
+    const endHold = () => {
+      cancelHold();
+      const wasHeld = held;
+      held = false;
+      holdStart.clear();
+      return wasHeld;
+    };
+
     const finishPinch = (cancelled: boolean) => {
-      const cycleMode = pinchGestureActive && !pinchMoved && !cancelled;
+      const wasHeld = endHold();
+      const cycleMode = pinchGestureActive && !pinchMoved && !cancelled && !wasHeld;
       const finalFontSize = clampManualFontSize(pinchBaselineFontSize + lastPinchSteps);
-      const commitFontSize = pinchGestureActive && pinchAdjustsFont && pinchMoved && !cancelled && finalFontSize !== pinchBaselineFontSize;
+      const commitFontSize =
+        pinchGestureActive && pinchAdjustsFont && pinchMoved && !cancelled && !wasHeld && finalFontSize !== pinchBaselineFontSize;
       restorePinchPreview();
       pinchGestureActive = false;
       pinchStartDistance = null;
@@ -823,11 +894,20 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       pinchActiveRef.current = true;
       pinchSuppressPointerRef.current = true;
       flipRef.current?.cancel();
+      startHold(
+        touches.map((touch): [number, { x: number; y: number }] => [touch.identifier, { x: touch.pageX, y: touch.pageY }]),
+        restorePinchPreview
+      );
     };
     const onTouchMove = (event: TouchEvent) => {
       if (!pinchGestureActive || pinchStartDistance == null) return;
       const touches = trackedTouches(event.touches);
       if (touches.length !== 2) return;
+      if (held) {
+        if (event.cancelable) event.preventDefault();
+        return;
+      }
+      for (const touch of touches) checkHoldSlop(touch.identifier, touch.pageX, touch.pageY);
       const fontDelta = (touchDistance(touches) - pinchStartDistance) / ZOOM_PINCH_PIXELS_PER_STEP;
       const steps = Math.round(fontDelta);
       if (pinchPreviewHost && pinchBaselineFontSize > 0) {
@@ -838,6 +918,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       }
       if (steps !== lastPinchSteps) {
         pinchMoved = true;
+        cancelHold();
         lastPinchSteps = steps;
       }
       if (event.cancelable) event.preventDefault();
@@ -871,7 +952,8 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       }
     };
     const finishPointerPinch = (cancelled: boolean) => {
-      const cycleMode = pointerPinchActive && !pointerPinchMoved && !cancelled;
+      const wasHeld = endHold();
+      const cycleMode = pointerPinchActive && !pointerPinchMoved && !cancelled && !wasHeld;
       releasePointerCaptures();
       pointerTouches.clear();
       pointerPinchActive = false;
@@ -889,6 +971,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       pinchActiveRef.current = true;
       pinchSuppressPointerRef.current = true;
       flipRef.current?.cancel();
+      startHold(pointerTouches.entries());
       for (const id of pointerTouches.keys()) {
         try {
           el.setPointerCapture(id);
@@ -901,9 +984,15 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       if (!pointerTouches.has(event.pointerId)) return;
       pointerTouches.set(event.pointerId, { x: event.clientX, y: event.clientY });
       if (!pointerPinchActive || pointerTouches.size !== 2) return;
+      if (held) {
+        event.preventDefault();
+        return;
+      }
+      checkHoldSlop(event.pointerId, event.clientX, event.clientY);
       const steps = Math.round((pointerDistance() - pointerPinchStartDistance) / ZOOM_PINCH_PIXELS_PER_STEP);
       if (steps !== pointerPinchLastSteps) {
         pointerPinchMoved = true;
+        cancelHold();
         const delta = steps - pointerPinchLastSteps;
         pointerPinchLastSteps = steps;
         // Switch out of an automatic fit lazily, at the FIRST detent — doing it on
@@ -939,6 +1028,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       window.addEventListener("touchcancel", onTouchCancel, true);
     }
     return () => {
+      endHold();
       restorePinchPreview();
       releasePointerCaptures();
       pinchActiveRef.current = false;
@@ -1139,6 +1229,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
           requestedFontSize: zoomFontSizeRef.current,
           autoWrap: autoWrapRef.current,
           reflow: reflowRef.current,
+          columns: columnsRef.current,
           showInstructions: showInstructionsRef.current,
           paneProbe: paneProbeRef.current,
         };
@@ -1252,17 +1343,17 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       api.transpose(shiftDelta);
       appliedTransposeRef.current = wantShift;
     }
-    // maxText (zoom) applies the user's zoom preset; otherwise show full title /
-    // meta / tags. Mirrors praiseprojector.ts displayChanged().
-    const maxText = settings.maxText;
-    const tagMode = maxText ? settings.zoomTagMode : "VISIBLE";
+    // The view set of the current zoom state decides title / meta / tags
+    // (praiseprojector.ts displayChanged() had a fixed plain view).
+    const view = activeSongView(settings);
+    const tagMode = view.tagMode;
     // NO_CHORDS is a pseudo box-type: hide chords entirely with an empty box.
     const boxType = settings.chordBoxType === "NO_CHORDS" ? "" : settings.chordBoxType;
     const flags = buildChordFlags(settings);
     api.setAbcDisplayMode(abcDisplayMode(settings), false);
     api.setDisplayMode(
-      maxText ? !settings.zoomHideTitle : true,
-      maxText ? !settings.zoomHideMeta : true,
+      !view.hideTitle,
+      !view.hideMeta,
       tagMode !== "HIDDEN",
       tagMode === "ABBREV",
       autoWrap,
@@ -1309,6 +1400,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       requestedFontSize: settings.zoomFontSize,
       autoWrap,
       reflow,
+      columns,
       showInstructions,
       paneProbe: paneProbeRef.current,
     });
@@ -1369,6 +1461,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     sizingMode,
     autoWrap,
     reflow,
+    columns,
     store,
     syncRomanKeyFont,
   ]);
@@ -1514,15 +1607,28 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       )}
       {zoomModeToast &&
         createPortal(
+          // Hovering pauses the animation (CSS) and the fallback timer, so the
+          // toast stays while the pointer is on it; a click opens the settings.
           <div
-            key={zoomModeToast.value ?? "OFF"}
+            key={zoomModeToast.seq}
             className="cv-zoom-mode-toast"
             role="status"
             aria-live="polite"
-            aria-label={t("CvZoomMode").replace("{mode}", t(zoomModeToast.label))}
+            aria-label={t("CvZoomMode").replace("{mode}", t(zoomModeToast.mode.label))}
+            onAnimationEnd={(event) => {
+              if (event.target === event.currentTarget) hideZoomModeToast();
+            }}
+            onPointerEnter={clearZoomModeToastTimer}
+            onPointerLeave={armZoomModeToastTimer}
           >
-            <ZoomSizingModeGlyph mode={zoomModeToast} className="cv-zoom-mode-toast-glyph" />
-            <span className="cv-zoom-mode-toast-label">{t(zoomModeToast.label)}</span>
+            <button type="button" className="cv-zoom-mode-toast-btn" onClick={openZoomSettingsFromToast}>
+              <ZoomSizingModeGlyph mode={zoomModeToast.mode} className="cv-zoom-mode-toast-glyph" />
+              <span className="cv-zoom-mode-toast-label">{t(zoomModeToast.mode.label)}</span>
+              <span className="cv-zoom-mode-toast-more">
+                <img className="btnImg" src={icon("gear.svg")} alt="" />
+                {t("CvZoomSettings")}
+              </span>
+            </button>
           </div>,
           document.body
         )}

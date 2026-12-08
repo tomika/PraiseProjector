@@ -74,9 +74,137 @@ export type DarkMode = "auto" | "light" | "dark";
 
 /** maxText section-tag display: full word, abbreviation, or hidden. */
 export type ZoomTagMode = "VISIBLE" | "ABBREV" | "HIDDEN";
+/** Where an automatic column layout may break a song: only between sections, or at any line (still preferring sections). */
+export type ZoomColumnBreak = "SECTION" | "LINE";
 /** maxText ABC-block display: notation, or converted lyrics/instrumental grid. */
 export type ZoomAbcMode = "NOTATION" | "CHORDS";
 export type ZoomSizingMode = "FIT_PAGE" | "FIT_WIDTH" | "MANUAL";
+/** Line handling: keep the song's lines, wrap over-wide ones, or join each
+ *  section's lines into a paragraph re-wrapped to the page (which also wraps). */
+export type SongWrapMode = "NONE" | "WRAP" | "REFLOW";
+/** The most columns a full page may split a song into. */
+export const MAX_SONG_COLUMNS = 4;
+
+/** One set of song view options. The client view keeps one set for the plain
+ *  view and one for zoom; the zoom panel edits the set of the current state. */
+export interface SongViewOptions {
+  hideTitle: boolean;
+  /** The metadata other than key, time and tempo. */
+  hideMeta: boolean;
+  /** Key, time and tempo; shown side by side in the top right corner under the title. */
+  hideMusicMeta: boolean;
+  wrapMode: SongWrapMode;
+  tagMode: ZoomTagMode;
+  /** Section labels in a band above their rows instead of a column beside
+   *  them, so the lyrics take the full width. Ignored while tags are hidden. */
+  tagInline: boolean;
+  /** A page-fitted song may be laid out in up to this many columns, whichever
+   *  count gives the largest font (1 = one column). Only the full-page fit (the
+   *  plain view, or zoom's FIT_PAGE) uses it, and a song showing a score keeps one column. */
+  maxColumns: number;
+  columnBreak: ZoomColumnBreak;
+  abcMode: ZoomAbcMode;
+}
+
+const defaultPlainView: SongViewOptions = {
+  hideTitle: false,
+  hideMeta: false,
+  hideMusicMeta: false,
+  wrapMode: "NONE",
+  tagMode: "VISIBLE",
+  tagInline: false,
+  maxColumns: 1,
+  columnBreak: "SECTION",
+  abcMode: "NOTATION",
+};
+
+const defaultZoomView: SongViewOptions = {
+  hideTitle: true,
+  hideMeta: true,
+  hideMusicMeta: true,
+  wrapMode: "NONE",
+  tagMode: "ABBREV",
+  tagInline: false,
+  maxColumns: 1,
+  columnBreak: "SECTION",
+  abcMode: "NOTATION",
+};
+
+/** The view options in effect: the zoom set while zoom (maxText) is on, the plain set otherwise. */
+export function activeSongView(settings: DisplaySettings): SongViewOptions {
+  return settings.maxText ? settings.zoomView : settings.plainView;
+}
+
+/** A persisted view set with every field checked, falling back to `defaults`. */
+function normalizeSongView(raw: unknown, defaults: SongViewOptions): SongViewOptions {
+  const v = (raw && typeof raw === "object" ? raw : {}) as Partial<Record<keyof SongViewOptions, unknown>>;
+  const pick = <T>(value: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(value as T) ? (value as T) : fallback);
+  const columns = typeof v.maxColumns === "number" && Number.isFinite(v.maxColumns) ? Math.round(v.maxColumns) : defaults.maxColumns;
+  return {
+    hideTitle: typeof v.hideTitle === "boolean" ? v.hideTitle : defaults.hideTitle,
+    hideMeta: typeof v.hideMeta === "boolean" ? v.hideMeta : defaults.hideMeta,
+    // A set saved before the key/time/tempo switch showed them with the other metadata.
+    hideMusicMeta: typeof v.hideMusicMeta === "boolean" ? v.hideMusicMeta : typeof v.hideMeta === "boolean" ? v.hideMeta : defaults.hideMusicMeta,
+    wrapMode: pick<SongWrapMode>(v.wrapMode, ["NONE", "WRAP", "REFLOW"], defaults.wrapMode),
+    tagMode: pick<ZoomTagMode>(v.tagMode, ["VISIBLE", "ABBREV", "HIDDEN"], defaults.tagMode),
+    tagInline: typeof v.tagInline === "boolean" ? v.tagInline : defaults.tagInline,
+    maxColumns: Math.max(1, Math.min(MAX_SONG_COLUMNS, columns)),
+    columnBreak: pick<ZoomColumnBreak>(v.columnBreak, ["SECTION", "LINE"], defaults.columnBreak),
+    abcMode: pick<ZoomAbcMode>(v.abcMode, ["NOTATION", "CHORDS"], defaults.abcMode),
+  };
+}
+
+/** The flat zoom fields an older snapshot stored before the two view sets. */
+interface LegacyZoomFields {
+  zoomHideTitle?: boolean;
+  zoomHideMeta?: boolean;
+  zoomAbcMode?: ZoomAbcMode | "HIDDEN";
+  zoomHideAbc?: boolean;
+  zoomTagMode?: ZoomTagMode;
+  zoomTagInline?: boolean;
+  zoomAutoWrap?: boolean;
+  zoomReflow?: boolean;
+  zoomColumns?: boolean;
+  zoomColumnBreak?: ZoomColumnBreak;
+  zoomScrollable?: boolean;
+  zoomSizingMode?: ZoomSizingMode | "AUTO_HEIGHT";
+}
+
+const LEGACY_ZOOM_KEYS: readonly (keyof LegacyZoomFields)[] = [
+  "zoomHideTitle",
+  "zoomHideMeta",
+  "zoomAbcMode",
+  "zoomHideAbc",
+  "zoomTagMode",
+  "zoomTagInline",
+  "zoomAutoWrap",
+  "zoomReflow",
+  "zoomColumns",
+  "zoomColumnBreak",
+  "zoomScrollable",
+];
+
+/** The zoom view set an older snapshot's flat zoom fields describe. */
+function legacyZoomView(legacy: LegacyZoomFields): SongViewOptions {
+  const autoWrap =
+    typeof legacy.zoomAutoWrap === "boolean" ? legacy.zoomAutoWrap : legacy.zoomSizingMode === "AUTO_HEIGHT" || legacy.zoomSizingMode === "MANUAL";
+  return normalizeSongView(
+    {
+      hideTitle: legacy.zoomHideTitle,
+      hideMeta: legacy.zoomHideMeta,
+      wrapMode: legacy.zoomReflow ? "REFLOW" : autoWrap ? "WRAP" : "NONE",
+      tagMode: legacy.zoomTagMode,
+      tagInline: legacy.zoomTagInline,
+      // The retired automatic column switch tried up to three columns.
+      maxColumns: legacy.zoomColumns ? 3 : 1,
+      columnBreak: legacy.zoomColumnBreak,
+      // The retired "hidden" choice asked for text instead of notation: the
+      // converted lyrics/grid mode is its closest remaining equivalent.
+      abcMode: legacy.zoomAbcMode === "HIDDEN" || legacy.zoomHideAbc ? "CHORDS" : legacy.zoomAbcMode,
+    },
+    defaultZoomView
+  );
+}
 
 /** Which collection the options-panel song list shows: the full database
  *  (searchable), the editable working playlist, or the leader-playlists picker
@@ -182,23 +310,16 @@ export interface DisplaySettings {
   /** Enable capo handling (legacy chkUseCapo). The toolbar control remains
    *  visible; when off, capo value selection is disabled. */
   useCapo: boolean;
-  /** Maximise text: hide title/meta, abbreviate tags, fit more per page. */
+  /** Zoom: the song is sized by `zoomSizingMode` and shown with `zoomView`;
+   *  off, it fits the page and is shown with `plainView`. */
   maxText: boolean;
-  /** maxText (zoom) sub-settings — applied only while maxText is on. */
-  zoomHideTitle: boolean;
-  zoomHideMeta: boolean;
-  zoomAbcMode: ZoomAbcMode;
-  zoomTagMode: ZoomTagMode;
-  /** Section labels in a band above their rows instead of a column beside
-   *  them, so the lyrics take the full width. Ignored while tags are hidden. */
-  zoomTagInline: boolean;
+  /** View options used while zoom is off. */
+  plainView: SongViewOptions;
+  /** View options used while zoom is on. */
+  zoomView: SongViewOptions;
+  /** Zoom's sizing mode, remembered while zoom is off. Automatic modes may only
+   *  grow the fitted font after wrapping; MANUAL always preserves zoomFontSize. */
   zoomSizingMode: ZoomSizingMode;
-  /** Wrap over-wide lyrics lines. Automatic sizing modes may only grow the
-   *  fitted font after wrapping; MANUAL always preserves zoomFontSize. */
-  zoomAutoWrap: boolean;
-  /** Join each section's lines into a paragraph re-wrapped to the page, instead
-   *  of keeping the song's line breaks. Implies wrapping. */
-  zoomReflow: boolean;
   /** User-selected lyrics size for MANUAL mode, in CSS pixels. */
   zoomFontSize: number;
 }
@@ -213,14 +334,9 @@ const defaultDisplaySettings: DisplaySettings = {
   chordBoxType: "",
   useCapo: true,
   maxText: false,
-  zoomHideTitle: true,
-  zoomHideMeta: true,
-  zoomAbcMode: "NOTATION",
-  zoomTagMode: "ABBREV",
-  zoomTagInline: false,
+  plainView: defaultPlainView,
+  zoomView: defaultZoomView,
   zoomSizingMode: "FIT_PAGE",
-  zoomAutoWrap: false,
-  zoomReflow: false,
   zoomFontSize: 20,
 };
 
@@ -947,32 +1063,23 @@ export class ClientViewStore {
     const patch: Partial<ClientViewState> = {};
     if (persisted.displaySettings && typeof persisted.displaySettings === "object") {
       // Merge over defaults so a snapshot missing newer keys still validates.
-      const legacy = persisted.displaySettings as Omit<Partial<DisplaySettings>, "zoomSizingMode" | "zoomAbcMode"> & {
-        zoomScrollable?: boolean;
-        zoomSizingMode?: ZoomSizingMode | "AUTO_HEIGHT";
-        zoomAbcMode?: ZoomAbcMode | "HIDDEN";
-        zoomHideAbc?: boolean;
-      };
+      const legacy = persisted.displaySettings as Omit<Partial<DisplaySettings>, "zoomSizingMode"> & LegacyZoomFields;
       const sizingMode: ZoomSizingMode =
         legacy.zoomSizingMode === "FIT_PAGE" || legacy.zoomSizingMode === "FIT_WIDTH" || legacy.zoomSizingMode === "MANUAL"
           ? legacy.zoomSizingMode
           : legacy.zoomSizingMode === "AUTO_HEIGHT" || legacy.zoomScrollable
             ? "FIT_WIDTH"
             : "FIT_PAGE";
-      const zoomAutoWrap =
-        typeof legacy.zoomAutoWrap === "boolean"
-          ? legacy.zoomAutoWrap
-          : legacy.zoomSizingMode === "AUTO_HEIGHT" || legacy.zoomSizingMode === "MANUAL";
-      // The retired "hidden" choice asked for text instead of notation: the
-      // converted lyrics/grid mode is its closest remaining equivalent.
-      const zoomAbcMode: ZoomAbcMode =
-        legacy.zoomAbcMode === "NOTATION" || legacy.zoomAbcMode === "CHORDS"
-          ? legacy.zoomAbcMode
-          : legacy.zoomAbcMode === "HIDDEN" || legacy.zoomHideAbc
-            ? "CHORDS"
-            : "NOTATION";
-      patch.displaySettings = { ...defaultDisplaySettings, ...persisted.displaySettings, zoomSizingMode: sizingMode, zoomAutoWrap, zoomAbcMode };
-      const restored = patch.displaySettings;
+      const restored: DisplaySettings & LegacyZoomFields = {
+        ...defaultDisplaySettings,
+        ...legacy,
+        zoomSizingMode: sizingMode,
+        plainView: normalizeSongView(legacy.plainView, defaultPlainView),
+        // A snapshot from before the view sets keeps its zoom choices.
+        zoomView: legacy.zoomView ? normalizeSongView(legacy.zoomView, defaultZoomView) : legacyZoomView(legacy),
+      };
+      for (const key of LEGACY_ZOOM_KEYS) delete restored[key];
+      patch.displaySettings = restored;
       if (!["", "GUITAR", "PIANO"].includes(restored.lastVisibleChordMode ?? "missing"))
         restored.lastVisibleChordMode = restored.chordBoxType === "NO_CHORDS" ? "" : restored.chordBoxType;
       if (restored.lastDiagramType !== "GUITAR" && restored.lastDiagramType !== "PIANO")
@@ -2539,6 +2646,14 @@ export class ClientViewStore {
     this.set({ zoomDialogOpen: false });
   }
 
+  /** The `zoom-settings` hardware command. With the options panel open the zoom
+   *  panel appears under its zoom button, otherwise floating over the song. */
+  zoomSettingsCommand(op: "toggle" | "on" | "off"): void {
+    const open = op === "toggle" ? !this.state.zoomDialogOpen : op === "on";
+    if (open) this.openZoomDialog();
+    else this.closeZoomDialog();
+  }
+
   async toggleFullScreen(): Promise<void> {
     const isFullScreen = await this.api.device.toggleFullScreen();
     this.set({ isFullScreen });
@@ -2698,6 +2813,13 @@ export class ClientViewStore {
       }
     }
     return current();
+  }
+
+  /** Change one option of the view set in effect (see {@link activeSongView}). */
+  setSongViewOption<K extends keyof SongViewOptions>(key: K, value: SongViewOptions[K]): void {
+    const settings = this.state.displaySettings;
+    const set = settings.maxText ? "zoomView" : "plainView";
+    this.set({ displaySettings: { ...settings, [set]: { ...settings[set], [key]: value } } });
   }
 
   /** Selecting a sizing mode also makes the zoomed song view active. */

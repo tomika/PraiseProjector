@@ -80,6 +80,8 @@ export type ClientCommand =
   | ({ action: "transpose" } & NumberOp)
   | ({ action: "capo" } & NumberOp)
   | ({ action: "zoom-font" } & ({ op: "step"; step: number } | { op: "set"; value: number }))
+  /** Opens / closes the zoom settings panel (`on` = open, `off` = close). */
+  | ({ action: "zoom-settings" } & ToggleOp)
   | { action: "capo-apply"; value: number };
 
 /** The full view's eight section-control commands (Preview "Controls" tab). */

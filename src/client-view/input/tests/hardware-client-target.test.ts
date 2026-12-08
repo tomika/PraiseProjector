@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { CLIENT_BASE_ROWS, type ClientCommand, type HardwareActionRow } from "../../../../common/hardware-input";
+import { validateCommand } from "../../../../common/hardware-action-catalog";
 import { clientContext, decideClientRow, executeClientRow } from "../clientViewCommands";
 import { createStoreFixture, tick } from "../../../../tests/support/clientViewStoreFixture";
 
@@ -106,4 +107,30 @@ test("base rows execute the same store methods the legacy dispatcher called", as
   executeClientRow(deps, row("decrease-main-control"), context);
   assert.equal(f.state().showInstructions, false);
   await tick();
+});
+
+test("zoom-settings opens and closes the zoom panel, and is not bound by default", async () => {
+  const f = await setup();
+  const deps = { store: f.store, navigateSong: () => undefined };
+  const zoomRow = (op: "toggle" | "on" | "off"): HardwareActionRow<ClientCommand> => ({ id: `zoom-${op}`, command: { action: "zoom-settings", op } });
+  assert.equal(validateCommand("client-view", { action: "zoom-settings", op: "on" }).ok, true);
+  assert.equal(
+    CLIENT_BASE_ROWS.some((candidate) => candidate.command.action === "zoom-settings"),
+    false,
+    "an extra row: a profile gets it only when the user adds it"
+  );
+  assert.equal(decideClientRow(f.state(), zoomRow("off"), "keyboard"), "no", "nothing to close: the key is not swallowed");
+  assert.equal(decideClientRow(f.state(), zoomRow("on"), "midi"), "yes");
+  await executeClientRow(deps, zoomRow("toggle"), context);
+  assert.equal(f.state().zoomDialogOpen, true, "opens with the options panel closed too");
+  assert.equal(f.state().optionsOpen, false);
+  assert.equal(decideClientRow(f.state(), zoomRow("on"), "keyboard"), "no");
+  assert.equal(decideClientRow(f.state(), zoomRow("toggle"), "keyboard"), "yes", "the open panel does not protect its own command");
+  await executeClientRow(deps, zoomRow("off"), context);
+  assert.equal(f.state().zoomDialogOpen, false);
+  f.store.openHighlightOpacityDialog();
+  assert.equal(decideClientRow(f.state(), zoomRow("toggle"), "keyboard"), "protected");
+  f.store.closeHighlightOpacityDialog();
+  f.store.openAbout();
+  assert.equal(decideClientRow(f.state(), zoomRow("toggle"), "keyboard"), "protected");
 });

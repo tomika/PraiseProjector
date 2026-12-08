@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- An information sign: the song's other metadata (PraiseProjector). -->
+<svg width="800px" height="800px" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round">
+  <circle cx="12" cy="12" r="8.5"/>
+  <path d="M12 11v6M12 7.5v.5"/>
+</svg>

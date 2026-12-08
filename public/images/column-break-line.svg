@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A section continued from the bottom of one column to the top of the next (PraiseProjector). -->
+<svg width="800px" height="800px" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+  <rect width="48" height="48" fill="none"/>
+  <rect x="3" y="6" width="10" height="7" rx="2"/>
+  <path d="M5,21H20a2,2,0,0,0,0-4H5a2,2,0,0,0,0,4Z"/>
+  <path d="M5,29H20a2,2,0,0,0,0-4H5a2,2,0,0,0,0,4Z"/>
+  <path d="M5,37H20a2,2,0,0,0,0-4H5a2,2,0,0,0,0,4Z"/>
+  <path d="M29,10H44a2,2,0,0,0,0-4H29a2,2,0,0,0,0,4Z"/>
+  <path d="M29,18H38a2,2,0,0,0,0-4H29a2,2,0,0,0,0,4Z"/>
+  <path d="M22,42C27,42,25,12,26,9" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3"/>
+  <path d="M22.5,12.5L26,7l3,5.8Z"/>
+</svg>

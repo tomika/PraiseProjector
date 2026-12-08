@@ -3,7 +3,9 @@ import type { ClientCommand, ClientToggleFamily, PreselectionCommand } from "../
 import type { ClientViewInputAction } from "../../../common/client-view-input";
 import type { ChordBoxKind, ClientViewState, DisplaySettings } from "./ClientViewStore";
 
-export type DirectClientCommand = Exclude<ClientCommand, { action: ClientViewInputAction } | PreselectionCommand>;
+/** Opens or closes a panel; it changes no display state (see ClientViewStore.zoomSettingsCommand). */
+export type ZoomSettingsCommand = Extract<ClientCommand, { action: "zoom-settings" }>;
+export type DirectClientCommand = Exclude<ClientCommand, { action: ClientViewInputAction } | PreselectionCommand | ZoomSettingsCommand>;
 export type DirectChange = Partial<Pick<ClientViewState, "displaySettings" | "transpose" | "capo" | "showInstructions">>;
 
 export function chordSettings(settings: DisplaySettings, mode: ChordBoxKind): DisplaySettings {

@@ -278,6 +278,19 @@ export const HARDWARE_CATALOG: readonly CatalogFamily[] = [
       { op: "set", labelKey: "HardwareOpSet", param: intParam("value", ZOOM_FONT_RANGE.min, ZOOM_FONT_RANGE.max, 24) },
     ],
   },
+  {
+    view: "client-view",
+    action: "zoom-settings",
+    group: "zoom",
+    labelKey: "HardwareFamilyZoomSettings",
+    priority: "P0",
+    base: false,
+    ops: [
+      { op: "toggle", labelKey: "HardwareOpToggle" },
+      { op: "on", labelKey: "HardwareOpOpen" },
+      { op: "off", labelKey: "HardwareOpClose" },
+    ],
+  },
   toggle("instructions", "view", "HardwareFamilyInstructions"),
   ...SECTION_CONTROL_COMMANDS.map(
     (action): CatalogFamily => ({

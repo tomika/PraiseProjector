@@ -92,6 +92,7 @@ test("toggle families accept toggle/on/off only", () => {
     "simplified",
     "superscript",
     "zoom",
+    "zoom-settings",
   ]);
   for (const family of toggles) {
     for (const op of ["toggle", "on", "off"]) assert.equal(validateCommand("client-view", { action: family.action, op }).ok, true);
@@ -128,7 +129,7 @@ test("the catalog splits by view: 13 client base rows, 8 full-view base rows, ex
   assert.equal(HARDWARE_CATALOG.filter((family) => family.view === "client-view" && family.base).length, 13);
   assert.equal(HARDWARE_CATALOG.filter((family) => family.view === "full-view" && family.base).length, 8);
   assert.deepEqual(addableFamilies("full-view"), []);
-  assert.equal(addableFamilies("client-view").length, 20);
+  assert.equal(addableFamilies("client-view").length, 21);
   assert.ok(addableFamilies("client-view").every((family) => !family.base && family.priority === "P0"));
   assert.equal(catalogFamily("client-view", "next-first"), undefined);
 });

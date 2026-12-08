@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A magnifier with a plus sign: the zoom panel's "Zoom on" tab (PraiseProjector). -->
+<svg width="800px" height="800px" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round">
+  <circle cx="10" cy="10" r="6.5"/>
+  <path d="M14.8 14.8L20.5 20.5"/>
+  <path d="M7 10h6M10 7v6"/>
+</svg>
