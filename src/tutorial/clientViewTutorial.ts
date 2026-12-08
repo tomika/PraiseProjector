@@ -747,9 +747,9 @@ export const clientViewTutorial: TutorialDefinition = {
                   "[data-tutorial-id='client-zoom-wrap']",
                   tx(
                     "Automatikus sortörés",
-                    "A sortörés ikonja külön kapcsolja a hosszú sorok tördelését; az aktív ikont kék kiemelés jelzi. Teljes oldal és Szélesség módban csak akkor tördel, ha így nagyobb betűméret fér ki: a rövid dal a magasságot is kitöltheti, a hosszabb tördelés nélkül marad, Szélesség módban görgethetően. A Kézi mód a választott betűmérettel a képernyő szélességére tördel.",
+                    "A sortörés ikonja külön kapcsolja a hosszú sorok tördelését; az aktív ikont kék kiemelés jelzi. Teljes oldal és Szélesség módban csak akkor tördel, ha így nagyobb betűméret fér ki: a rövid dal a magasságot is kitöltheti, a hosszabb tördelés nélkül marad, Szélesség módban görgethetően. A Kézi mód a választott betűmérettel a képernyő szélességére tördel. Az ismétlést jelző, „...”-ra végződő sor sosem törik: ha nem fér ki, szóhatáron rövidül.",
                     "Auto wrap",
-                    "The wrap icon separately enables wrapping long lines; blue highlighting marks it as active. Fit page and Fit width wrap only where that allows a larger font: a short song can also fill the height, while a longer one stays unwrapped and, in Fit width, scrollable. Manual wraps to the screen width at the selected font size."
+                    "The wrap icon separately enables wrapping long lines; blue highlighting marks it as active. Fit page and Fit width wrap only where that allows a larger font: a short song can also fill the height, while a longer one stays unwrapped and, in Fit width, scrollable. Manual wraps to the screen width at the selected font size. A row ending in “...” that marks a repeat never wraps: if it does not fit, it is shortened at a word."
                   ),
                   { helpIcons: ["images/wrap.svg"], prepare: openClientZoomPanel }
                 ),

@@ -3,7 +3,7 @@ import { syllableBreaks } from "../../common/hyphenation/syllables";
 import type { DisplayOccurrence, DisplayPlan } from "../render/display-plan";
 import { CHORDFORMAT_NOCHORDS } from "../render/chord-visual";
 import type { TextMeasurer, MeasurementRequest } from "../render/text-measurer";
-import { breakLine } from "./line-break";
+import { breakLine, truncateLine } from "./line-break";
 import { DEFAULT_WORD_STRETCH, MAX_CHORD_ALIGN } from "../chordpro_styles";
 import { layoutRow, wordStretchWeight, type RowCaretStop, type RowGlyphRequest } from "./row-layout";
 import { segmentVisualUnits } from "./text-units";
@@ -410,9 +410,15 @@ function layoutLyrics(
   const stretchWeight = wordStretchWeight(plan.display.wordStretch ?? DEFAULT_WORD_STRETCH);
   const broken = breakLine(words, measure);
   if (broken.pending) return { pending: true, rows: [] };
+  // A repeat's preview says in one row which section comes again, so it is
+  // shortened at a word, keeping its " ...", rather than wrapped. Its glyphs
+  // then skip the dropped words' source range.
+  const kept = occurrence.role === "ellipsis" && broken.rows.length > 1 ? truncateLine(words, measure) : null;
+  const rowSpans = kept
+    ? [kept.map((index) => sources[index])]
+    : broken.rows.map((span) => (span.lastWord < span.firstWord ? [] : sources.slice(span.firstWord, span.lastWord + 1)));
 
-  const rows = broken.rows.map((span, rowIndex) => {
-    const rowWords = span.lastWord < span.firstWord ? [] : sources.slice(span.firstWord, span.lastWord + 1);
+  const rows = rowSpans.map((rowWords, rowIndex) => {
     const glyphs: RowGlyphRequest<GlyphIdentity>[] = [];
     let naturalWordStart = occurrence.style.indent;
     for (const word of rowWords) {

@@ -91,3 +91,25 @@ export function breakLine<UnitId, ChordId>(words: readonly MeasuredWord<UnitId, 
   rows.push({ firstWord: rowStart, lastWord: words.length - 1 });
   return { pending: false, rows };
 }
+
+/**
+ * Shortens a line to one row instead of breaking it: the most leading words that
+ * fit beside the line's final word, which always stays (a repeat preview's "...").
+ * Returns the kept word indices, or null when the whole line fits. The first word
+ * stays even when the row then overflows, as an over-long word does in `breakLine`.
+ */
+export function truncateLine<UnitId, ChordId>(words: readonly MeasuredWord<UnitId, ChordId>[], measure: number): readonly number[] | null {
+  if (!Number.isFinite(measure) || measure <= 0 || words.length < 2) return null;
+  const last = words.length - 1;
+  // prefixes[k]: the frontier after the first k words.
+  const prefixes = [initialWordFrontier()];
+  for (const word of words) prefixes.push(placeWord(prefixes[prefixes.length - 1], word.metrics).next);
+  if (occupiedFrontierRight(prefixes[words.length], words[last].metrics) <= measure) return null;
+  let kept = 1;
+  for (let count = last - 1; count > 1; --count)
+    if (occupiedFrontierRight(placeWord(prefixes[count], words[last].metrics).next, words[last].metrics) <= measure) {
+      kept = count;
+      break;
+    }
+  return [...Array.from({ length: kept }, (_, index) => index), last];
+}
