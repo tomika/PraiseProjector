@@ -5765,11 +5765,13 @@ export class ChordProEditor extends ChordDrawer {
 
   private createMetaRow(styleName: string) {
     const row = document.createElement("div");
+    // Clipped horizontally only (chordpro-dom.css), so the glyphs may reach
+    // above and below the row's fixed height.
+    row.className = "chp-dom-meta-input-row";
     row.style.position = "absolute";
     row.style.display = "flex";
     row.style.alignItems = "center";
     row.style.whiteSpace = "nowrap";
-    row.style.overflow = "hidden";
     row.style.boxSizing = "border-box";
     row.style.background = "transparent";
     row.style.pointerEvents = this.readOnly ? "none" : "auto";
@@ -5792,11 +5794,17 @@ export class ChordProEditor extends ChordDrawer {
     input.style.padding = "0";
     input.style.margin = "0";
     input.style.font = "inherit";
+    // An input clips its text to its own line box. With the row's fixed line
+    // height that cut the descenders off (e.g. Noto Serif on Android). The
+    // font's normal line height holds the whole glyph; the input grows past
+    // the row as needed, and being centered, its baseline stays where the
+    // row's line height put it.
+    input.style.lineHeight = "normal";
     input.style.color = "inherit";
     input.style.textAlign = "inherit";
     input.style.flex = "1";
     input.style.minWidth = "0";
-    input.style.height = "100%";
+    input.style.minHeight = "100%";
     input.style.boxSizing = "border-box";
     input.style.pointerEvents = "auto";
     if (this.readOnly) {

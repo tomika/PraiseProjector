@@ -24,16 +24,45 @@
   white-space: pre;
 }
 
-/* Pane-fitted hosts only: the metadata row is clipped to the song's content
- * width and ellipsised rather than widening the song, which the host scales by
- * (`layoutSong` keeps meta out of that width for the same instances, and the
- * renderer sizes `.chp-dom-meta` to the song box). The runs drop `inline-block`
- * so the ellipsis can clip INSIDE a long title instead of dropping the whole
- * atomic box. */
-.chp-dom-meta-clipped .chp-dom-meta-row {
+/* A metadata row that has to stay inside a width is clipped horizontally ONLY.
+ * Its height comes from the directive style, not from the font that actually
+ * renders: Android, for example, draws the default "times" title with Noto
+ * Serif, whose descenders reach below the 38px row. Those glyphs overflow the
+ * row instead of being cut off (the row height still drives the layout).
+ *
+ * Pane-fitted hosts (`chp-dom-meta-clipped`): the row is clipped to the song's
+ * content width and ellipsised rather than widening the song, which the host
+ * scales by (`layoutSong` keeps meta out of that width for the same instances,
+ * and the renderer sizes `.chp-dom-meta` to the song box). The runs drop
+ * `inline-block` so the ellipsis can clip INSIDE a long title instead of
+ * dropping the whole atomic box.
+ *
+ * Viewport-aligned title (`chp-dom-meta-row-viewport`): the row spans the host
+ * viewport, and a longer title must not widen it.
+ *
+ * The editor's metadata input row (`chp-dom-meta-input-row`) keeps the prefix
+ * and the input inside the row's width. */
+.chp-dom-meta-clipped .chp-dom-meta-row,
+.chp-dom-meta-row.chp-dom-meta-row-viewport,
+.chp-dom-meta-input-row {
   overflow-x: clip;
   overflow-y: visible;
+}
+
+.chp-dom-meta-clipped .chp-dom-meta-row {
   text-overflow: ellipsis;
+}
+
+/* Engines without `overflow: clip` (Safari before 16) drop the declaration
+ * above; a clip path cuts the sides there and still lets glyphs reach past the
+ * top and bottom. */
+@supports not (overflow-x: clip) {
+  .chp-dom-meta-clipped .chp-dom-meta-row,
+  .chp-dom-meta-row.chp-dom-meta-row-viewport,
+  .chp-dom-meta-input-row {
+    -webkit-clip-path: inset(-100vh 0);
+    clip-path: inset(-100vh 0);
+  }
 }
 
 .chp-dom-meta-clipped .chp-dom-run,

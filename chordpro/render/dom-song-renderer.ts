@@ -1601,11 +1601,13 @@ export class DomSongRenderer {
       row.style.color = entry.color;
       row.style.paddingLeft = `${entry.indent}px`;
       const viewportTitle = !!this.input.viewportAlignedTitle && entry.name === "title";
+      // Horizontal-only clip (chordpro-dom.css): the title's glyphs may reach
+      // below the row's fixed height and must not be cut off.
+      row.classList.toggle("chp-dom-meta-row-viewport", viewportTitle);
       if (viewportTitle) {
         row.style.position = "relative";
         row.style.left = "0px";
         row.style.width = `${viewportTitleWidth}px`;
-        row.style.overflow = "hidden";
         row.style.textAlign = safeMetaAlignment(entry.align, measuredMeta.get(entry.id) ?? 0, viewportTitleWidth);
         this.viewportTitleState = {
           margin: plan.display.horizontalMargin,
@@ -1618,7 +1620,6 @@ export class DomSongRenderer {
         row.style.removeProperty("position");
         row.style.removeProperty("left");
         row.style.removeProperty("width");
-        row.style.removeProperty("overflow");
         row.style.textAlign = entry.align;
       }
       if (entry.parts) {
@@ -1677,7 +1678,6 @@ export class DomSongRenderer {
     // inset as well as the host's outer centering translation.
     row.style.left = `${-rootOffset - state.songOffsetX}px`;
     row.style.width = `${availableWidth}px`;
-    row.style.overflow = "hidden";
     row.style.textAlign = safeMetaAlignment(state.requestedAlign, state.measuredWidth, availableWidth);
   }
 
