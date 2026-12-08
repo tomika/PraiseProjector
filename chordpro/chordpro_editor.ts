@@ -1758,6 +1758,11 @@ export class ChordProEditor extends ChordDrawer {
     this.domRenderer?.setViewportAlignedTitleGeometry(width, rootOffset);
   }
 
+  /** The host's width has just changed; see `DomSongRenderer.viewportResized`. */
+  viewportResized() {
+    this.domRenderer?.viewportResized();
+  }
+
   subscribeLayout(listener: LayoutListener) {
     if (this.domRenderer) return this.domRenderer.subscribeLayout(listener);
     return this.canvasLayout.subscribe(listener);

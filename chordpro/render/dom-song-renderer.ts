@@ -879,6 +879,15 @@ export class DomSongRenderer {
     this.root.classList.toggle("chp-dom-dark", !!this.input.isDark);
   }
 
+  /**
+   * The owner has just changed the host's width. Re-lay out now rather than
+   * when the resize observer reports it after the next layout, so that the
+   * owner's next settled snapshot is already the one at the new width.
+   */
+  viewportResized() {
+    this.handleResize();
+  }
+
   private handleResize() {
     if (this.disposed) return;
     const width = this.viewportWidth();
@@ -976,7 +985,14 @@ export class DomSongRenderer {
 
     if (this.disposed || generation !== this.invalidationGeneration || semanticKey !== revisionsKey(this.input)) return;
     const commitKey = this.createCommitKey(input, semanticKey, viewportWidth);
-    if (commitKey === this.lastCommitKey) return;
+    if (commitKey === this.lastCommitKey) {
+      // The committed DOM already shows this input, e.g. after a viewport width
+      // that changed and came back before this frame. A snapshot marked pending
+      // meanwhile must still settle, or its waiters wait for a commit that never comes.
+      const current = this.snapshots.getSnapshot();
+      if (!current.settled && !this.measurer.fontsPending && !abcPending) this.snapshots.commit(current.width, current.height, true);
+      return;
+    }
     this.commit(plan, layout, !this.measurer.fontsPending && !abcPending);
     this.lastCommitKey = commitKey;
     this.committedSemanticKey = semanticKey;

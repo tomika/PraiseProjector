@@ -450,6 +450,16 @@ function bindEditor(editorDiv: HTMLDivElement) {
     getDisplayKey: (viewportTop?: number) => getBoundEditor()?.getDisplayKey(viewportTop) ?? null,
     getLayoutSnapshot: () => getBoundEditor()?.getLayoutSnapshot() ?? { width: 0, height: 0, revision: 0, settled: false },
     setViewportAlignedTitleGeometry: (width: number, rootOffset: number) => getBoundEditor()?.setViewportAlignedTitleGeometry(width, rootOffset),
+    /**
+     * Lay the song out for this host width (the wrap boundary of a wrapping
+     * layout), or at its natural width when null. The renderer re-lays out at
+     * once, so the next settled snapshot is the one at this width.
+     */
+    setViewportWidth: (width: number | null) => {
+      if (width == null) editorDiv.style.removeProperty("width");
+      else editorDiv.style.width = `${width}px`;
+      getBoundEditor()?.viewportResized();
+    },
     subscribeLayout: (listener: Parameters<ChordProEditor["subscribeLayout"]>[0]) => getBoundEditor()?.subscribeLayout(listener) ?? (() => {}),
     // Layout settlement is passive bookkeeping. In the three-page client view,
     // hidden neighbour editors settle asynchronously too; activating one here
