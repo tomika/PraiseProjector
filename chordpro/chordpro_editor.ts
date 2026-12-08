@@ -1758,7 +1758,7 @@ export class ChordProEditor extends ChordDrawer {
     this.domRenderer?.setViewportAlignedTitleGeometry(width, rootOffset);
   }
 
-  /** The host's width has just changed; see `DomSongRenderer.viewportResized`. */
+  /** The host's width or pinned layout width has just changed; see `DomSongRenderer.viewportResized`. */
   viewportResized() {
     this.domRenderer?.viewportResized();
   }

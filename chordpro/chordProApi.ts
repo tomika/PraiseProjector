@@ -20,6 +20,7 @@ import { ChordBoxType } from "./chord_drawer";
 import { NoteHitBox } from "./ui_base";
 import type { ChordProStylesSettings } from "./chordpro_styles";
 import type { AbcDisplayMode, CommentDisplayMode } from "./render/display-plan";
+import { setHostLayoutWidth } from "./render/dom-song-renderer";
 import type { AbcRange } from "../common/pp-types";
 
 const NOTE_SYSTEM_CODE: NoteSystemCode = "G";
@@ -451,13 +452,13 @@ function bindEditor(editorDiv: HTMLDivElement) {
     getLayoutSnapshot: () => getBoundEditor()?.getLayoutSnapshot() ?? { width: 0, height: 0, revision: 0, settled: false },
     setViewportAlignedTitleGeometry: (width: number, rootOffset: number) => getBoundEditor()?.setViewportAlignedTitleGeometry(width, rootOffset),
     /**
-     * Lay the song out for this host width (the wrap boundary of a wrapping
-     * layout), or at its natural width when null. The renderer re-lays out at
-     * once, so the next settled snapshot is the one at this width.
+     * Lay the song out for this viewport width (the wrap boundary of a wrapping
+     * layout), or for the host's own width when null. The host keeps the song's
+     * own width either way. The renderer re-lays out at once, so the next
+     * settled snapshot is the one at this width.
      */
     setViewportWidth: (width: number | null) => {
-      if (width == null) editorDiv.style.removeProperty("width");
-      else editorDiv.style.width = `${width}px`;
+      setHostLayoutWidth(editorDiv, width);
       getBoundEditor()?.viewportResized();
     },
     subscribeLayout: (listener: Parameters<ChordProEditor["subscribeLayout"]>[0]) => getBoundEditor()?.subscribeLayout(listener) ?? (() => {}),

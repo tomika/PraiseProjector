@@ -68,7 +68,6 @@ const fitScales = new WeakMap<HTMLDivElement, number>();
 const CLIENT_VIEW_EDITOR_OPTIONS: ChordProEditorOptions = { viewportAlignedTitle: true };
 
 interface FitVisualState {
-  readonly width: string;
   readonly transform: string;
   readonly transformOrigin: string;
   readonly marginBottom: string;
@@ -216,7 +215,6 @@ function coverFitPage(host: HTMLDivElement, covered: boolean): void {
 function clearFit(host: HTMLDivElement): number {
   const generation = advanceFitGeneration(host);
   coverFitPage(host, false);
-  host.style.removeProperty("width");
   host.style.removeProperty("transform");
   host.style.removeProperty("transform-origin");
   host.style.removeProperty("margin-bottom");
@@ -229,7 +227,6 @@ function clearFit(host: HTMLDivElement): number {
 
 function captureFitVisualState(host: HTMLDivElement): FitVisualState {
   return {
-    width: host.style.width,
     transform: host.style.transform,
     transformOrigin: host.style.transformOrigin,
     marginBottom: host.style.marginBottom,
@@ -239,7 +236,6 @@ function captureFitVisualState(host: HTMLDivElement): FitVisualState {
 }
 
 function applyFitVisualState(host: HTMLDivElement, state: FitVisualState): void {
-  host.style.width = state.width;
   host.style.transform = state.transform;
   host.style.transformOrigin = state.transformOrigin;
   host.style.marginBottom = state.marginBottom;
@@ -389,9 +385,10 @@ async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, reques
       // state, leaving the host hidden with its previous transform (or revealing
       // that stale, over-large transform).
       if (isCancelled()) return Promise.resolve(null);
-      // The width is the wrap boundary. A full page that does not wrap keeps the
-      // song's natural width instead.
-      api.setViewportWidth(scrollMode || autoWrap ? state.width : null);
+      // The width the song is laid out for: a wrapping layout's boundary. The
+      // host keeps the song's own width, so the scaled host covers exactly the
+      // song; a page turn unclips the page and would show a wider host's box.
+      api.setViewportWidth(state.width);
       api.setLineWrapping(state.wrap !== "none", state.wrap === "shrink", false);
       api.setContentFontSize(state.fontSize, false);
       api.enableInstructionRendering(showInstructions ? (state.expandRepeats ? "FULL" : "FIRST_LINE") : "", false);

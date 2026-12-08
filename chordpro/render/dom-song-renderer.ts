@@ -637,6 +637,21 @@ function collapseKey(collapsed: ReadonlySet<string>) {
   return [...collapsed].sort().join(",");
 }
 
+/** Viewport widths pinned on hosts by `setHostLayoutWidth`. */
+const hostLayoutWidths = new WeakMap<HTMLElement, number>();
+
+/**
+ * Lay out the songs of this host for `width` rather than the host's own width;
+ * null measures the host again. An owner that transform-fits the song keeps the
+ * host at the song's own width this way, so the scaled host covers exactly the
+ * song while the song still wraps to the pane. The pin outlives the host's
+ * renderers and editors. Call `DomSongRenderer.viewportResized` afterwards.
+ */
+export function setHostLayoutWidth(host: HTMLElement, width: number | null) {
+  if (width == null || !Number.isFinite(width) || width <= 0) hostLayoutWidths.delete(host);
+  else hostLayoutWidths.set(host, width);
+}
+
 export class DomSongRenderer {
   private readonly doc: Document;
   private readonly root: HTMLDivElement;
@@ -880,9 +895,10 @@ export class DomSongRenderer {
   }
 
   /**
-   * The owner has just changed the host's width. Re-lay out now rather than
-   * when the resize observer reports it after the next layout, so that the
-   * owner's next settled snapshot is already the one at the new width.
+   * The owner has just changed the host's width, or its pinned layout width
+   * (`setHostLayoutWidth`). Re-lay out now rather than when the resize observer
+   * reports it after the next layout, so that the owner's next settled snapshot
+   * is already the one at the new width.
    */
   viewportResized() {
     this.handleResize();
@@ -902,6 +918,8 @@ export class DomSongRenderer {
   }
 
   private viewportWidth() {
+    const pinned = hostLayoutWidths.get(this.host);
+    if (pinned != null) return pinned;
     // Client-view deliberately gives its editor an intrinsic width so it can
     // transform-fit the whole song. Before the first DOM commit that host has
     // no width, so its owning pane is a bootstrap-only viewport fallback.
