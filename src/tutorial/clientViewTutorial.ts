@@ -237,7 +237,13 @@ export const clientViewTutorial: TutorialDefinition = {
               "Return to your own app",
               "Use Home to leave the projection you joined and return to your own screen. To edit songs, open More and choose Switch UI to open full view when it is available."
             ),
-            { helpIcons: ["images/home.svg"] }
+            {
+              helpIcons: ["images/home.svg"],
+              unavailable: tl(
+                "A házikó csak akkor jelenik meg, ha egy vetítéshez csatlakozva vagy megosztott linkről nyitottad meg ezt a nézetet, és van hova visszatérned.",
+                "Home appears only when you opened this view by joining a projection or from a shared link and there is somewhere to return to."
+              ),
+            }
           ),
           s(
             "toolbar-instructions",
@@ -810,7 +816,14 @@ export const clientViewTutorial: TutorialDefinition = {
               "Clear the playlist",
               "After confirmation, remove entries from the working list without changing its saved source."
             ),
-            { helpIcons: ["images/clear.svg"], prepare: openClientMoreMenu }
+            {
+              helpIcons: ["images/clear.svg"],
+              prepare: openClientMoreMenu,
+              unavailable: tl(
+                "Ha egy másik eszköz vetítését követed a helyi hálózaton, a műsortárat csak bekapcsolt vezető módban ürítheted ki, ha erre engedélyt kaptál.",
+                "When you follow another device's projection on the local network, you can clear the playlist only with leader mode on, if you were given permission."
+              ),
+            }
           ),
           s(
             "more-sessions",
@@ -821,7 +834,14 @@ export const clientViewTutorial: TutorialDefinition = {
               "Sessions and connection",
               "Choose Sessions in the More menu to open the window for sharing your projection or joining one from another device. The main toolbar network indicator shows the current connection state."
             ),
-            { helpIcons: ["images/wifi.svg"], prepare: openClientMoreMenu }
+            {
+              helpIcons: ["images/wifi.svg"],
+              prepare: openClientMoreMenu,
+              unavailable: tl(
+                "A Sessions gomb nem látszik, ha ez a nézet egy adott vetítéshez nyílt meg, például annak QR-kódjáról vagy linkjéről.",
+                "Sessions is hidden when this view was opened for one particular projection, for example from its QR code or link."
+              ),
+            }
           ),
           s(
             "more-switch",
@@ -835,6 +855,10 @@ export const clientViewTutorial: TutorialDefinition = {
             {
               helpIcons: ["images/full-ui.svg"],
               prepare: openClientMoreMenu,
+              unavailable: tl(
+                "A Switch UI gomb csak ott jelenik meg, ahol ezen az eszközön elérhető a teljes nézet. Egy másik eszköz vetítését követő nézetből nem érhető el.",
+                "Switch UI appears only where full view is available on this device. It is not offered in a view that follows another device's projection."
+              ),
               actions: [{ id: "switch-full", label: tl("Visszatérés a teljes nézetre", "Return to full view"), command: "switch-full" }],
             }
           ),
@@ -858,7 +882,14 @@ export const clientViewTutorial: TutorialDefinition = {
               "Exit",
               "In the installed app, choose Exit to close it when the button is available."
             ),
-            { helpIcons: ["images/power.svg"], prepare: openClientMoreMenu }
+            {
+              helpIcons: ["images/power.svg"],
+              prepare: openClientMoreMenu,
+              unavailable: tl(
+                "Az Exit gomb csak a telepített alkalmazásban jelenik meg, böngészőben nem.",
+                "Exit appears only in the installed app, not in a browser."
+              ),
+            }
           ),
         ],
       }

@@ -15,7 +15,10 @@ export function tutorialStep(
   id: string,
   target: TutorialStep["target"],
   text: LocalizedTutorialText,
-  options: Pick<TutorialStep, "helpIcons" | "highlightTargets" | "prepare" | "detailSurface" | "details" | "branches" | "actions"> = {}
+  options: Pick<
+    TutorialStep,
+    "helpIcons" | "unavailable" | "highlightTargets" | "prepare" | "detailSurface" | "details" | "branches" | "actions"
+  > = {}
 ): TutorialStep {
   return { id, target, text, ...options };
 }

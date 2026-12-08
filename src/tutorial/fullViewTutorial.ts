@@ -234,7 +234,13 @@ export const fullViewTutorial: TutorialDefinition = {
               "Preference filter",
               "With a worship leader selected, the heart button next to Search cycles through three views. The default view shows preferred and neutral songs. The second shows preferred songs only. The third also includes ignored songs. Other active filters apply in all three views."
             ),
-            { helpIcons: [IconType.BIG_HEART_EMPTY, IconType.BIG_HEART_FILLED, IconType.EYE] }
+            {
+              helpIcons: [IconType.BIG_HEART_EMPTY, IconType.BIG_HEART_FILLED, IconType.EYE],
+              unavailable: tl(
+                "A szív gomb csak akkor jelenik meg, ha kiválasztottál egy dicsőítésvezetőt.",
+                "The heart button appears only when a worship leader is selected."
+              ),
+            }
           ),
           s(
             "song-preference-status",
@@ -267,7 +273,13 @@ export const fullViewTutorial: TutorialDefinition = {
               "Search options",
               "Traditional search can match similar text, respect letter case and require complete words."
             ),
-            { helpIcons: [IconType.SEARCH_FUZZY, IconType.SEARCH_CASE, IconType.SEARCH_WHOLE_WORD] }
+            {
+              helpIcons: [IconType.SEARCH_FUZZY, IconType.SEARCH_CASE, IconType.SEARCH_WHOLE_WORD],
+              unavailable: tl(
+                "Ezek a gombok csak hagyományos keresésnél látszanak, és csak ha a dallista elég széles.",
+                "These buttons appear only with traditional search, and only when the song list is wide enough."
+              ),
+            }
           ),
           s(
             "song-content-filters",

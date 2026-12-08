@@ -48,7 +48,7 @@ const SCREEN_MARGIN = 12;
 // Target discovery is driven by DOM/layout events. This timeout is only a safety
 // boundary for genuinely unavailable targets, so an observer can never live forever.
 const TARGET_WAIT_SAFETY_MS = 1200;
-const MISSING_TARGET_DISPLAY_MS = 500;
+const MISSING_TARGET_RECHECK_MS = 500;
 const START_BLOCKED_TOAST_MS = 5000;
 const BLOCKING_DIALOG_SELECTOR = [
   ".messagebox-overlay",
@@ -420,14 +420,6 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
     else closeTutorial(true);
   }, [closeTutorial, definition, resolved]);
 
-  const skipUnavailableStep = useCallback(() => {
-    setMissingTarget(false);
-    // An unavailable target still counts as traversed. In particular, an
-    // unavailable final step must complete the tour instead of saving a cursor
-    // that can only reopen and be skipped forever.
-    goNext();
-  }, [goNext]);
-
   const goBack = useCallback(() => {
     if (!resolved) return;
     const previous = previousTutorialCursor(definition, resolved);
@@ -639,14 +631,14 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
     };
   }, [cleanupPreparedStep, cursor, definition, detailSurface, phase, resolved]);
 
+  // A step without a visible target keeps its text, centered and without a
+  // spotlight, next to a note on why the control is missing; the user moves on
+  // with Next as usual. A target that turns up shortly afterwards is adopted.
   useEffect(() => {
     if (phase !== "tour" || !missingTarget || !resolved) return;
     const timer = window.setTimeout(() => {
       const recoveredTarget = findTarget(resolved.step);
-      if (!recoveredTarget || targetRecoveryUsedRef.current) {
-        skipUnavailableStep();
-        return;
-      }
+      if (!recoveredTarget || targetRecoveryUsedRef.current) return;
       // Recover at most once per step. A repeatedly blinking target otherwise
       // alternates forever between spotlight and missing-target states.
       targetRecoveryUsedRef.current = true;
@@ -655,9 +647,9 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
       highlightTargetsRef.current = findHighlightTargets(resolved.step, recoveredTarget);
       setTargetRect(paddedBounds(highlightTargetsRef.current));
       setMissingTarget(false);
-    }, MISSING_TARGET_DISPLAY_MS);
+    }, MISSING_TARGET_RECHECK_MS);
     return () => window.clearTimeout(timer);
-  }, [missingTarget, phase, resolved, skipUnavailableStep]);
+  }, [missingTarget, phase, resolved]);
 
   useLayoutEffect(() => {
     if (phase !== "tour" || !targetRect || !wizardRef.current) return;
@@ -822,7 +814,12 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
                     {resolved?.detailIndex === null ? ui.overview : resolved?.branch ? resolved.branch.label[language] : ui.detailsLayer}
                   </div>
                   <h2 id="pp-tutorial-title">{localized?.title}</h2>
-                  <p aria-live="polite">{missingTarget ? ui.missingTarget : localized?.body}</p>
+                  <p aria-live="polite">{localized?.body}</p>
+                  {missingTarget && (
+                    <p className="pp-tutorial-unavailable" role="note">
+                      {resolved?.step.unavailable?.[language] ?? ui.missingTarget}
+                    </p>
+                  )}
                   {!!stepActions?.length && (
                     <div className="pp-tutorial-command-actions">
                       {stepActions.map((action) => (

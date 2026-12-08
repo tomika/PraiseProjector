@@ -31,7 +31,7 @@ const copy: Record<Language, TutorialUiCopy> = {
     resume: "Folytatás",
     restart: "Újrakezdés",
     resumeFromFocus: "Folytatás innen: {item}",
-    missingTarget: "Ez az elem a jelenlegi módban nem érhető el; a bemutató továbblép.",
+    missingTarget: "Ez az elem most nem látható a felületen, mert a jelenlegi módban vagy beállításokkal nem érhető el.",
     startBlocked: "A bemutató most nem indítható el. Előbb zárd be a nyitott párbeszédablakot, vagy fejezd be az aktuális műveletet.",
   },
   en: {
@@ -47,7 +47,7 @@ const copy: Record<Language, TutorialUiCopy> = {
     resume: "Continue",
     restart: "Restart",
     resumeFromFocus: "Continue from here: {item}",
-    missingTarget: "This item is unavailable in the current mode, so the tutorial will move on.",
+    missingTarget: "This item is not shown right now because it is unavailable in the current mode or with the current settings.",
     startBlocked: "The tutorial cannot start right now. Close the open dialog or finish the current operation first.",
   },
 };

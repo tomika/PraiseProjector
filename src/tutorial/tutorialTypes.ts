@@ -36,6 +36,11 @@ export interface TutorialStep {
   text: LocalizedTutorialText;
   /** Application icons or visible control symbols shown beside this step in the web help. */
   helpIcons?: readonly HelpIcon[];
+  /**
+   * When the control can be absent, says when it appears. The tour shows it in
+   * place of the generic note if no target is visible.
+   */
+  unavailable?: LocalizedTutorialLabel;
   /** Additional targets that share one tutorial spotlight with the primary target. */
   highlightTargets?: readonly string[];
   /**
