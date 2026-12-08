@@ -230,6 +230,10 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
   const stepCleanupRef = useRef<TutorialCleanup | null>(null);
   const initialFocusRef = useRef<HTMLElement | null>(null);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+  /** The input the user touched last: F1 starts from the hovered control after
+   *  pointer use and from the focused one after keyboard navigation (a click
+   *  leaves the focus on the clicked control, which is no longer of interest). */
+  const lastInputRef = useRef<"pointer" | "keyboard" | null>(null);
   const blockedToastTimerRef = useRef<number | null>(null);
   const beforeStartRef = useRef(onBeforeStart);
   const commandRef = useRef(onCommand);
@@ -373,7 +377,9 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
         return true;
       }
       setResumeFocusCursor(null);
-      const initial = initialTutorialCursor(definition);
+      // Without saved progress there is nothing to choose between: F1 over a
+      // control starts right at its step.
+      const initial = focusedCursor ?? initialTutorialCursor(definition);
       if (!initial) {
         phaseRef.current = "closed";
         initialFocusRef.current = null;
@@ -510,12 +516,18 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
   useEffect(() => {
     const rememberPointer = (event: PointerEvent) => {
       lastPointerRef.current = { x: event.clientX, y: event.clientY };
+      lastInputRef.current = "pointer";
+    };
+    const rememberKeyboard = (event: KeyboardEvent) => {
+      if (event.key !== "F1") lastInputRef.current = "keyboard";
     };
     window.addEventListener("pointermove", rememberPointer, { capture: true, passive: true });
     window.addEventListener("pointerdown", rememberPointer, { capture: true, passive: true });
+    window.addEventListener("keydown", rememberKeyboard, { capture: true, passive: true });
     return () => {
       window.removeEventListener("pointermove", rememberPointer, true);
       window.removeEventListener("pointerdown", rememberPointer, true);
+      window.removeEventListener("keydown", rememberKeyboard, true);
     };
   }, []);
 
@@ -528,10 +540,13 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
           notifyStartBlocked();
           return;
         }
-        const focusedCursor = findTutorialCursorForElement(definition, document.activeElement);
-        const pointer = lastPointerRef.current;
-        const hoveredElement = !focusedCursor && pointer ? document.elementFromPoint(pointer.x, pointer.y) : null;
-        begin(focusedCursor ?? findTutorialCursorForElement(definition, hoveredElement));
+        const focusedCursor = () => findTutorialCursorForElement(definition, document.activeElement);
+        const hoveredCursor = () => {
+          const pointer = lastPointerRef.current;
+          return pointer ? findTutorialCursorForElement(definition, document.elementFromPoint(pointer.x, pointer.y)) : null;
+        };
+        const input = lastInputRef.current;
+        begin(input === "pointer" ? hoveredCursor() : input === "keyboard" ? focusedCursor() : (focusedCursor() ?? hoveredCursor()));
         return;
       }
       if (phaseRef.current === "closed") return;
