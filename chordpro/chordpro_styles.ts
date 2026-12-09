@@ -1,5 +1,6 @@
 // The style shapes are a cross-boundary contract and live in `common/`; this module owns
 // the factories that build them. Re-exported so existing importers keep one import site.
+import { rootFontSizePx } from "./root-font-size";
 import type {
   ChordProDirectiveStyle,
   ChordProDirectiveStyles,
@@ -55,12 +56,8 @@ export function clampTagChipOpacity(value: number): number {
 }
 
 export function defaultDisplayProperties(darkMode?: boolean): ChordProDisplayProperties {
-  // Read the current UI font size set by ResponsiveFontSizeManager (default is 16px).
-  // Prefer computed style so this still works even when font size comes from CSS, not inline style.
-  const rootPx =
-    typeof document !== "undefined"
-      ? parseFloat(getComputedStyle(document.documentElement).fontSize || document.documentElement.style.fontSize || "16") || 16
-      : 16;
+  // The current UI font size set by ResponsiveFontSizeManager (default is 16px).
+  const rootPx = rootFontSizePx();
   const scale = rootPx / 16;
   const px = (base: number) => `${Math.round(base * scale)}px`;
   const lineH = (base: number) => Math.round(base * scale);

@@ -1,5 +1,6 @@
 import { CHORDFORMAT_SUBSCRIPT } from "./chord-visual";
 import { createMeasurementTextNode, createTagNode } from "./dom-nodes";
+import { rootFontSizePx } from "../root-font-size";
 import { buildMeasurementCacheKey, type MeasuredSize, type MeasurementRequest, type MeasurementResult, type TextMeasurer } from "./text-measurer";
 
 export interface TagMeasurementRequest {
@@ -23,7 +24,7 @@ export class DomTextMeasurer implements TextMeasurer {
   private revision = 0;
   private semanticStyleRevision = 0;
   private disposed = false;
-  private rootFontSize = "";
+  private rootFontSize = 0;
   private readonly fontSet: FontFaceSet | null;
   private readonly handleFontEvent = () => {
     this.invalidate();
@@ -158,11 +159,12 @@ export class DomTextMeasurer implements TextMeasurer {
   }
 
   private captureRootFontSize() {
-    this.rootFontSize = this.doc.defaultView?.getComputedStyle(this.doc.documentElement).fontSize ?? this.doc.documentElement.style.fontSize ?? "";
+    this.rootFontSize = rootFontSizePx(this.doc);
   }
 
+  /** Every measurement checks the root font, so it must stay cheap: see `rootFontSizePx`. */
   private invalidateForRootFontChange() {
-    const current = this.doc.defaultView?.getComputedStyle(this.doc.documentElement).fontSize ?? this.doc.documentElement.style.fontSize ?? "";
+    const current = rootFontSizePx(this.doc);
     if (current !== this.rootFontSize) {
       this.revision += 1;
       this.cache.clear();

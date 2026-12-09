@@ -381,14 +381,6 @@ export function playAbcWithSynth(abcSource: string, options: SynthOptions, playb
   return state;
 }
 
-function getRootFontSizePx(): number {
-  if (typeof document === "undefined") return 16;
-  const computed = parseFloat(getComputedStyle(document.documentElement).fontSize || "");
-  if (Number.isFinite(computed) && computed > 0) return computed;
-  const inline = parseFloat(document.documentElement.style.fontSize || "");
-  if (Number.isFinite(inline) && inline > 0) return inline;
-  return 16;
-}
 /*
 function parseTag(tag: string | DifferentialText) {
   const split = (s: string) => {
@@ -559,6 +551,7 @@ type ActionTarget = ChordProChord | ChordProLine | ChordProChordHitBox | ChordPr
 export { Instructions } from "./chordpro_instructions";
 export type { InstructionItem } from "./chordpro_instructions";
 import { clampTranspose, InstructionItem, Instructions } from "./chordpro_instructions";
+import { rootFontSizePx as getRootFontSizePx } from "./root-font-size";
 
 export type InstructionsRenderMode = "" | "COMMENT" | "FIRST_LINE" | "FULL";
 export type HighlightingParams = { lyrics: string; from: number; to: number; section?: number; abcRange?: AbcRange };
