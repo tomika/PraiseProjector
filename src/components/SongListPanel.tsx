@@ -657,6 +657,16 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
   private selectedItemElement: HTMLDivElement | null = null;
   // Store reference to the scrollable container for scroll-to-top
   private scrollContainerRef: HTMLDivElement | null = null;
+  /**
+   * Whether the tree is on screen, as an IntersectionObserver last reported it
+   * (null before its first report). Reading it costs no layout, unlike asking
+   * the hidden tree for its size: the full view stays mounted, hidden, under
+   * the client view, and follows every song switch made there.
+   */
+  private treeVisible: boolean | null = null;
+  private treeVisibilityObserver: IntersectionObserver | null = null;
+  /** The selected song changed while the tree was hidden: scroll to it once it shows. */
+  private scrollWhenVisible = false;
   private filterBarRef: HTMLDivElement | null = null;
   private filterBarResizeObserver: ResizeObserver | null = null;
   // Store reference to current database for cleanup
@@ -687,9 +697,33 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
     return Math.max(1, Math.floor(container.clientHeight / Math.max(1, rowHeight)));
   }
 
+  private setScrollContainer = (element: HTMLDivElement | null) => {
+    if (element === this.scrollContainerRef) return;
+    this.treeVisibilityObserver?.disconnect();
+    this.treeVisibilityObserver = null;
+    this.treeVisible = null;
+    this.scrollContainerRef = element;
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    this.treeVisibilityObserver = new IntersectionObserver((entries) => {
+      const visible = entries[entries.length - 1].isIntersecting;
+      const shown = visible && this.treeVisible === false;
+      this.treeVisible = visible;
+      if (!shown) return;
+      this.syncVirtualViewport();
+      if (!this.scrollWhenVisible) return;
+      this.scrollWhenVisible = false;
+      this.scrollSelectedSongIntoView();
+    });
+    this.treeVisibilityObserver.observe(element);
+  };
+
   private scrollSelectedSongIntoView = () => {
     const songId = this.state.selectedSong?.Id ?? null;
     if (!songId) return;
+    if (this.treeVisible === false) {
+      this.scrollWhenVisible = true;
+      return;
+    }
 
     if (this.selectedItemElement) {
       this.alignRowIntoView(this.selectedItemElement);
@@ -957,6 +991,8 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
     }
     this.filterBarResizeObserver?.disconnect();
     this.filterBarResizeObserver = null;
+    this.treeVisibilityObserver?.disconnect();
+    this.treeVisibilityObserver = null;
     window.removeEventListener("focus", this.handleWindowFocus);
     window.removeEventListener("resize", this.handleWindowResize);
 
@@ -2402,9 +2438,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
         <div className="song-tree-viewport">
           <div
             className="song-tree-scroll"
-            ref={(el) => {
-              this.scrollContainerRef = el;
-            }}
+            ref={this.setScrollContainer}
             onScroll={this.handleTreeScroll}
             onContextMenu={this.handleContextMenu}
             onDragOver={this.handleExternalDragOver}
