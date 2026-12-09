@@ -43,9 +43,14 @@ export class DomTextMeasurer implements TextMeasurer {
     this.fontSet?.addEventListener("loading", this.handleFontEvent);
     this.fontSet?.addEventListener("loadingdone", this.handleFontEvent);
     this.fontSet?.addEventListener("loadingerror", this.handleFontEvent);
-    void this.fontSet?.ready.then(() => {
-      if (!this.disposed) this.handleFontEvent();
-    });
+    // Fonts still loading when this measurer starts: re-measure once they are in.
+    // Otherwise `ready` is already settled and changes no metric; invalidating on
+    // it anyway threw away every new editor's first measurements (each song load)
+    // and the layout its fit had just probed.
+    if (this.fontSet?.status === "loading")
+      void this.fontSet.ready.then(() => {
+        if (!this.disposed) this.handleFontEvent();
+      });
     this.captureRootFontSize();
   }
 
