@@ -681,6 +681,10 @@ export class ChordProEditor extends ChordDrawer {
   private suppressTouchContextMenuUntil = 0;
   private touchChordContextMenuBlocked = false;
   private lastTouchChordContextMenuBlockTime = 0;
+  /** A second finger turned the touch into a multi-touch gesture (pinch, the
+   *  client view's two-finger hold): no context menu until every finger lifts. */
+  private multiTouchActive = false;
+  private multiTouchFenceUntil = 0;
   private keyEventTarget: HTMLElement | null = null;
   private composing = false;
   private pendingCanvasFocusAfterMetaBlur = false;
@@ -721,6 +725,12 @@ export class ChordProEditor extends ChordDrawer {
   private contextMenuElement: HTMLDivElement | null = null;
   private readonly handleContextMenu = (e: MouseEvent) => {
     const now = Date.now();
+    // A multi-touch gesture is never a long press, nor is the native
+    // contextmenu that may trail it after the fingers lift.
+    if (this.multiTouchActive || now < this.multiTouchFenceUntil) {
+      e.preventDefault();
+      return;
+    }
     // Chord touches are reserved for chord interaction and drag-and-drop. Keep
     // swallowing a possible trailing native contextmenu briefly after touchend.
     if (this.touchChordContextMenuBlocked || now - this.lastTouchChordContextMenuBlockTime < 700) {
@@ -1313,7 +1323,7 @@ export class ChordProEditor extends ChordDrawer {
     const fireLongPress = () => {
       this.longPressTimer = null;
       const start = this.longPressStart;
-      if (!start) return;
+      if (!start || this.multiTouchActive) return;
       this.longPressFired = true;
       this.lastLongPressTime = Date.now();
       // Restore the selection the synthetic mousedown cleared so Cut/Copy act on
@@ -1339,8 +1349,68 @@ export class ChordProEditor extends ChordDrawer {
       this.onContextMenu(menuEvent);
     };
 
+    // Once a second finger lands, the gesture belongs to the host (pinch zoom,
+    // the client view's two-finger hold opening the zoom panel): no long-press
+    // menu, no synthetic mouse events, until every finger has lifted. The flag
+    // is reset by the next single-finger touchstart in case the last touchend
+    // was delivered to a re-rendered (detached) node.
+    // The first finger's synthetic mousedown gets no mouseup from here on. A
+    // read-only press is dropped (a two-finger tap must not highlight a line or
+    // play a chord diagram); an editable press ends the way leaving the editor
+    // does, so no half-finished caret/selection press is left for a later move.
+    const abandonSyntheticPress = (e: TouchEvent) => {
+      if (!this.touchActive) return;
+      if (this.readOnly) {
+        this.lastMouseDown = null;
+        return;
+      }
+      const landed = new Set(Array.from(e.changedTouches, (touch) => touch.identifier));
+      const first = Array.from(e.touches).find((touch) => !landed.has(touch.identifier)) ?? e.changedTouches[0];
+      this.onMouseLeave(
+        new MouseEvent("mouseup", {
+          view: window,
+          clientX: first.clientX,
+          clientY: first.clientY,
+          screenX: first.screenX,
+          screenY: first.screenY,
+        })
+      );
+    };
+    const beginMultiTouch = (e: TouchEvent) => {
+      if (!this.multiTouchActive) abandonSyntheticPress(e);
+      this.multiTouchActive = true;
+      cancelLongPressTimer();
+      this.longPressStart = null;
+      this.longPressSelection = null;
+      this.longPressFired = false;
+      this.touchPressStartedAt = 0;
+      this.lastTouchTapTime = 0;
+      this.lastTouchTapPos = null;
+      this.cancelDrag();
+      if (this.touchActive) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    const continueMultiTouch = (e: TouchEvent) => {
+      if (e.touches.length === 0) {
+        this.multiTouchActive = false;
+        this.multiTouchFenceUntil = Date.now() + 700;
+        releaseTouchEventTarget();
+        this.touchActive = false;
+        this.touchChordContextMenuBlocked = false;
+        this.suppressTouchContextMenuUntil = Date.now() + 700;
+      }
+      if (e.cancelable) e.preventDefault();
+    };
+
     const onTouchStart = (e: TouchEvent) => {
       if (isFormElement(e)) return;
+      if (e.touches.length > 1) {
+        beginMultiTouch(e);
+        return;
+      }
+      this.multiTouchActive = false;
       this.suppressNextClickTs = true;
       // Snapshot state for a possible long-press BEFORE the synthetic mousedown
       // mutates it (onMouseDown clears the selection).
@@ -1377,6 +1447,10 @@ export class ChordProEditor extends ChordDrawer {
     };
 
     const onTouchMove = (e: TouchEvent) => {
+      if (this.multiTouchActive) {
+        if (this.touchActive && e.cancelable) e.preventDefault();
+        return;
+      }
       // A dragged chord or an editing tag can be repainted away before touchend.
       // Let its original target own the real touch stream consistently.
       if (touchEventTarget && e.currentTarget === this.parent_div) return;
@@ -1397,6 +1471,10 @@ export class ChordProEditor extends ChordDrawer {
     };
 
     const onTouchEnd = (e: TouchEvent) => {
+      if (this.multiTouchActive) {
+        continueMultiTouch(e);
+        return;
+      }
       if (touchEventTarget && e.currentTarget === this.parent_div) return;
       releaseTouchEventTarget();
       cancelLongPressTimer();
@@ -1467,6 +1545,10 @@ export class ChordProEditor extends ChordDrawer {
     };
 
     const onTouchCancel = (e: TouchEvent) => {
+      if (this.multiTouchActive) {
+        continueMultiTouch(e);
+        return;
+      }
       if (touchEventTarget && e.currentTarget === this.parent_div) return;
       releaseTouchEventTarget();
       cancelLongPressTimer();
