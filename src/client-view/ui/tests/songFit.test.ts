@@ -250,6 +250,15 @@ test("a reflowed full page wraps from the start and grows the font to fill the h
   assert.equal(fit.scrolls, false);
 });
 
+test("a reflowed full page starts its font search from the height of its first layout", async () => {
+  const { fit, log } = await plan(PARAGRAPHS, { mode: "FIT_PAGE", reflow: true });
+
+  // Bisecting 8–256 px takes eight layouts; the estimate from the theme font's
+  // layout lands next to the answer.
+  assert.equal(fit.state.fontSize, 25);
+  assert.ok(log.length <= 5, `${log.length} layouts`);
+});
+
 test("a reflowed full page shrinks the font below the theme's to fit", async () => {
   const { fit, log } = await plan(LONG_PARAGRAPHS, { mode: "FIT_PAGE", reflow: true });
 

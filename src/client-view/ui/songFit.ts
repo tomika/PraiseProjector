@@ -140,6 +140,15 @@ export async function planSongFit(input: SongFitInput): Promise<SongFit | null> 
     const size = await input.layout(state);
     return isCancelled() || !size || !size.width || !size.height ? null : size;
   };
+  /**
+   * Where a font search should start, from one wrapped layout: the font whose
+   * width-filling layout would just fill the height. A wrapped layout of a fixed
+   * width grows in height with the square of its font (wider words, more rows).
+   */
+  const fillingFontSize = (fontSize: number, size: FitLayoutSize) => {
+    const height = scaleFitWidthMetric(size.height, pane.width, size.width);
+    return height > 0 && Number.isFinite(height) ? fontSize * Math.sqrt((pane.height - 1) / height) : null;
+  };
 
   /**
    * The fit's layout before the repeat expansion and the scrollbar: the
@@ -159,10 +168,12 @@ export async function planSongFit(input: SongFitInput): Promise<SongFit | null> 
       // A reflowed full page: the largest font whose wrapped layout fits, either
       // side of the theme's. When even the smallest does not, the scale shrinks it.
       const wrappedState = state;
+      const wrappedSize = size;
       const fontSize = await findLargestFittingFontSize({
         min: Math.min(input.minFontSize ?? DEFAULT_MIN_REFLOW_FONT_SIZE, input.maxFontSize),
         max: input.maxFontSize,
         isCancelled,
+        guess: () => fillingFontSize(input.themeFontSize, wrappedSize),
         fits: async (fontSize) => {
           const trial = await request({ ...wrappedState, fontSize });
           return !!trial && fitsHeight(scaleFitWidthMetric(trial.height, pane.width, trial.width));
@@ -178,12 +189,15 @@ export async function planSongFit(input: SongFitInput): Promise<SongFit | null> 
       // is taller still: FIT_WIDTH scrolls and FIT_PAGE is limited by the height.
       const naturalState = state;
       const unwrappedFontSize = scaleFitWidthMetric(input.themeFontSize, pane.width, size.width);
+      let lastTrial: { fontSize: number; size: FitLayoutSize } | null = null;
       const grownFontSize = await findLargestLargerFittingFontSize({
         base: unwrappedFontSize,
         max: input.maxFontSize,
         isCancelled,
+        guess: () => (lastTrial ? fillingFontSize(lastTrial.fontSize, lastTrial.size) : null),
         fits: async (fontSize) => {
           const trial = await request({ ...naturalState, wrap: "fill", fontSize });
+          if (trial) lastTrial = { fontSize, size: trial };
           // A row that cannot be broken widens the layout, and the scale shrinks the
           // whole song back to the pane: the grown font must still be the larger one.
           return (
