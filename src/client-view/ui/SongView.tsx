@@ -371,15 +371,22 @@ async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, reques
   // same font size too: planSongFit tries it once the collapsed layout is known.
   api.enableInstructionRendering(showInstructions ? (scrollMode ? "FULL" : "FIRST_LINE") : "", false);
   const collapsedRepeats = showInstructions && !scrollMode && api.hasCollapsedRepeats();
-  // Opacity is enough in desktop Chromium, but Android WebView can composite
-  // child render layers between async font trials. Cover the whole page as well;
-  // unlike the editor host, no renderer-owned child style can undo this guard.
   // MANUAL re-wraps once it turns out to scroll, unless its scrollbar takes no room.
   const trialLayouts =
     (autoWrap && !manualFontSize) || collapsedRepeats || !!columns || (manualFontSize && autoWrap && pane.scrollWidth < pane.width);
-  if (trialLayouts || !host.style.transform) coverFitPage(host, true);
-  if (trialLayouts) host.style.opacity = "0";
-  else if (!host.style.transform) host.style.visibility = "hidden";
+  // Probed trials never reach the screen: the planned state is committed in the
+  // frame that applies its transform. Only a trial that has to be committed
+  // (fonts still loading, ABC) or a failed fit could paint the song unfitted, so
+  // the page is covered from then on, not before: a cover set inside a frame
+  // callback (a resize) would otherwise be painted for a frame.
+  // Opacity is enough in desktop Chromium, but Android WebView can composite
+  // child render layers between async font trials. Cover the whole page as well;
+  // unlike the editor host, no renderer-owned child style can undo this guard.
+  const cover = () => {
+    if (trialLayouts || !host.style.transform) coverFitPage(host, true);
+    if (trialLayouts) host.style.opacity = "0";
+    else if (!host.style.transform) host.style.visibility = "hidden";
+  };
   // The automatic modes start from the theme's font size.
   if (!manualFontSize) api.setContentFontSize(null, false);
   const themeFontSize = api.getContentFontSize();
@@ -411,16 +418,31 @@ async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, reques
       api.setContentFontSize(state.fontSize, false);
       api.setColumns(state.columns ?? 1, columns?.breakAt ?? "section", false);
       api.enableInstructionRendering(showInstructions ? (state.expandRepeats ? "FULL" : "FIRST_LINE") : "", false);
+      // A trial is probed, not committed: the whole plan runs within this task and
+      // only the state it settles on reaches the DOM, on the next frame.
+      const probe = api.probeFitToPane(scrollMode, paneSize);
+      if (probe !== "pending") return Promise.resolve(probe);
+      // Web fonts still loading or ABC scores: only the commit knows the size.
+      cover();
       // Only a wrapping layout can be left without any line width to commit.
       if (state.wrap !== "none") return snapshotAfterUpdate(api, () => api.fitToPane(scrollMode, paneSize));
       api.fitToPane(scrollMode, paneSize);
       return settledSnapshot(api);
     },
   });
-  // A failed fit leaves its cover in place: fitAndZoom restores the transform the
-  // host already owns (a page turn hands over the revealed neighbour's) or retries
-  // once, rather than let the renderer's first commit paint the song unfitted.
-  if (!fit || isCancelled()) return false;
+  // A failed fit is left covered, since its last trial commits on the next frame:
+  // fitAndZoom restores the transform the host already owns (a page turn hands
+  // over the revealed neighbour's) or retries once, rather than let the
+  // renderer's commit paint the song unfitted.
+  if (isCancelled()) return false;
+  if (!fit) {
+    cover();
+    return false;
+  }
+  // The planned state was probed: wait for its one commit. Its waiter resumes in
+  // the commit's own frame, so the song and its transform are painted together.
+  await settledSnapshot(api);
+  if (isCancelled()) return false;
   applyFit(host, api, fit, manualFontSize);
   return true;
 }

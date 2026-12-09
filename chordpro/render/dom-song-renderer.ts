@@ -10,7 +10,15 @@ import { createAbcChordNotation, usesRomanAbcChords } from "./abc-chord-notation
 import { ChordProAbc, type ChordProChord, type ChordProDocument, type ChordProLine, type ChordSystem } from "../chordpro_base";
 import type { ChordProDirectiveStyles, ChordProDisplayProperties } from "../chordpro_styles";
 import { safeMetaAlignment } from "../layout/meta-alignment";
-import { commentChipInset, layoutSong, META_PART_GAP, type LayoutLyricRun, type SongLayoutResult, type SongWidthPolicy } from "../layout/song-layout";
+import {
+  commentChipInset,
+  layoutSong,
+  META_PART_GAP,
+  type LayoutLyricRun,
+  type SongLayoutOptions,
+  type SongLayoutResult,
+  type SongWidthPolicy,
+} from "../layout/song-layout";
 import { segmentVisualUnits } from "../layout/text-units";
 import type { ChordVisualModel } from "./chord-visual";
 import { createChordNode, createDifferentialTextNode, createLyricRunNode, createTagNode } from "./dom-nodes";
@@ -154,6 +162,20 @@ export function placeChordDiagrams(
   });
   return { placements, songOffsetX: best.side ? 0 : (best.width - songSize.width) / 2, width: best.width, height: best.height };
 }
+
+/**
+ * What `DomSongRenderer.probeLayout` reports: the size the next commit will
+ * settle at; null when the layout has no geometry; "pending" when only the
+ * commit can tell.
+ */
+export type LayoutProbe = { readonly width: number; readonly height: number } | null | "pending";
+
+/** A commit's display plan and first layout pass, before any ABC block is sized. */
+type ComputedLayout = {
+  readonly plan: DisplayPlan;
+  readonly layoutOptions: SongLayoutOptions;
+  readonly layout: SongLayoutResult;
+};
 
 export interface LayoutSnapshot {
   readonly width: number;
@@ -765,6 +787,19 @@ export class DomSongRenderer {
   private abcGeometryRevision = 0;
   private abcLoadState: "idle" | "loading" | "done" = "idle";
   private readonly collapsedInstructionStarts = new Set<string>();
+  /**
+   * The layout the latest probe computed. A fit's last probe is the state it
+   * settles on, so the commit on the next frame reuses it instead of laying the
+   * same input out again, unless anything was invalidated since.
+   */
+  private probedLayout: {
+    readonly generation: number;
+    readonly input: DomSongRendererInput;
+    readonly viewportWidth: number;
+    readonly measureRevision: number;
+    readonly collapse: string;
+    readonly computed: ComputedLayout;
+  } | null = null;
 
   constructor(
     private readonly host: HTMLDivElement,
@@ -900,6 +935,7 @@ export class DomSongRenderer {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.probedLayout = null;
     if (this.scheduledFrame != null) {
       (this.doc.defaultView ?? window).cancelAnimationFrame(this.scheduledFrame);
       this.scheduledFrame = null;
@@ -988,6 +1024,86 @@ export class DomSongRenderer {
     const generation = this.invalidationGeneration;
     const input = this.input;
     const semanticKey = revisionsKey(input);
+    const probed = this.probedLayout;
+    this.probedLayout = null;
+    const reusable =
+      probed &&
+      probed.generation === generation &&
+      probed.input === input &&
+      probed.viewportWidth === viewportWidth &&
+      probed.measureRevision === this.measurer.styleRevision &&
+      probed.collapse === collapseKey(this.collapsedInstructionStarts);
+    const { plan, layoutOptions, layout: placeholderLayout } = reusable ? probed.computed : this.computeLayout(input, viewportWidth);
+    let layout = placeholderLayout;
+    if (layout.pending) return;
+
+    // Pass two: ABC blocks size against the song's own natural width, so the
+    // placeholder layout above establishes that width first. Only songs that
+    // actually contain ABC pay for the second pass.
+    const abcPending = this.renderAbcBlocks(plan, layout, input);
+    if (plan.occurrences.some((occurrence) => occurrence.kind === "abc"))
+      layout = layoutSong(plan, this.measurer, { ...layoutOptions, abcHeights: this.abcHeights() });
+
+    if (this.disposed || generation !== this.invalidationGeneration || semanticKey !== revisionsKey(this.input)) return;
+    const commitKey = this.createCommitKey(input, semanticKey, viewportWidth);
+    if (commitKey === this.lastCommitKey) {
+      // The committed DOM already shows this input, e.g. after a viewport width
+      // that changed and came back before this frame. A snapshot marked pending
+      // meanwhile must still settle, or its waiters wait for a commit that never comes.
+      const current = this.snapshots.getSnapshot();
+      if (!current.settled && !this.measurer.fontsPending && !abcPending) this.snapshots.commit(current.width, current.height, true);
+      return;
+    }
+    this.commit(plan, layout, !this.measurer.fontsPending && !abcPending);
+    this.lastCommitKey = commitKey;
+    this.committedSemanticKey = semanticKey;
+    this.committedDiagramKey = diagramKey(input);
+    this.committedNonHighlightDecorationKey = nonHighlightDecorationKey(input);
+    this.committedViewportWidth = viewportWidth;
+  }
+
+  /**
+   * The size the next commit will report for the current input, computed now
+   * rather than on the next frame: the same plan and layout, without building
+   * any song DOM. A fit that tries several layouts probes each of them, and only
+   * the state it settles on is committed and painted.
+   *
+   * - null: the layout has no geometry, e.g. a wrap width that leaves no usable
+   *   line width. Its commit would stay pending as well.
+   * - "pending": the size depends on asynchronous work (web fonts still loading,
+   *   ABC scores) or on the editing chord strip, which only a commit measures.
+   *   Wait for the committed snapshot instead.
+   */
+  probeLayout(): LayoutProbe {
+    if (this.disposed) return null;
+    const input = this.input;
+    const viewportWidth = this.viewportWidth();
+    if (viewportWidth <= 0 || this.measurer.fontsPending) return "pending";
+    if (!input.readOnly && input.chordStrip?.chords.length) return "pending";
+    const computed = this.computeLayout(input, viewportWidth);
+    const { plan, layout } = computed;
+    // Measuring may have started loading a font the song uses for the first time.
+    if (this.measurer.fontsPending || plan.occurrences.some((occurrence) => occurrence.kind === "abc")) return "pending";
+    if (layout.pending) return null;
+    this.probedLayout = {
+      generation: this.invalidationGeneration,
+      input,
+      viewportWidth,
+      measureRevision: this.measurer.styleRevision,
+      collapse: collapseKey(this.collapsedInstructionStarts),
+      computed,
+    };
+    // No ABC block and no chord strip: the song itself is the composite's song part.
+    const diagrams = this.placeDiagrams(layout, layout.width);
+    return diagrams ? { width: diagrams.width, height: diagrams.height } : { width: layout.width, height: layout.height };
+  }
+
+  /**
+   * The display plan and the first layout pass for `input` at `viewportWidth`:
+   * everything a commit derives from its input before the ABC pass. It measures
+   * text in the hidden measurement root but touches no song DOM.
+   */
+  private computeLayout(input: DomSongRendererInput, viewportWidth: number): ComputedLayout {
     this.measurer.setStyleRevision(input.styleRevision);
     // FIT_PAGE is natural-width: a positive viewport merely permits layout;
     // changing one positive width to another cannot change geometry. ABC staff
@@ -1046,32 +1162,7 @@ export class DomSongRenderer {
       clipMetaToSongWidth: input.clipMetaToSongWidth,
       viewportAlignedTitle: input.viewportAlignedTitle,
     };
-    let layout = layoutSong(plan, this.measurer, layoutOptions);
-    if (layout.pending) return;
-
-    // Pass two: ABC blocks size against the song's own natural width, so the
-    // placeholder layout above establishes that width first. Only songs that
-    // actually contain ABC pay for the second pass.
-    const abcPending = this.renderAbcBlocks(plan, layout, input);
-    if (plan.occurrences.some((occurrence) => occurrence.kind === "abc"))
-      layout = layoutSong(plan, this.measurer, { ...layoutOptions, abcHeights: this.abcHeights() });
-
-    if (this.disposed || generation !== this.invalidationGeneration || semanticKey !== revisionsKey(this.input)) return;
-    const commitKey = this.createCommitKey(input, semanticKey, viewportWidth);
-    if (commitKey === this.lastCommitKey) {
-      // The committed DOM already shows this input, e.g. after a viewport width
-      // that changed and came back before this frame. A snapshot marked pending
-      // meanwhile must still settle, or its waiters wait for a commit that never comes.
-      const current = this.snapshots.getSnapshot();
-      if (!current.settled && !this.measurer.fontsPending && !abcPending) this.snapshots.commit(current.width, current.height, true);
-      return;
-    }
-    this.commit(plan, layout, !this.measurer.fontsPending && !abcPending);
-    this.lastCommitKey = commitKey;
-    this.committedSemanticKey = semanticKey;
-    this.committedDiagramKey = diagramKey(input);
-    this.committedNonHighlightDecorationKey = nonHighlightDecorationKey(input);
-    this.committedViewportWidth = viewportWidth;
+    return { plan, layoutOptions, layout: layoutSong(plan, this.measurer, layoutOptions) };
   }
 
   private createCommitKey(input: DomSongRendererInput, semanticKey: string, viewportWidth: number) {
@@ -1975,40 +2066,12 @@ export class DomSongRenderer {
     // Offset the diagram column past the true content right edge, not just the
     // lyric width, so a wide ABC block cannot sit under the side diagrams.
     const songWidth = Math.max(layout.width, this.abcContentRightEdge()) + leftOffset;
-    if (!diagrams || diagrams.chords.length === 0) {
+    const placement = this.placeDiagrams(layout, songWidth);
+    if (!diagrams || !placement) {
       for (const canvas of this.diagramNodes.values()) canvas.remove();
       this.diagramNodes.clear();
       return { width: songWidth, height: layout.height, songOffsetX: 0, placements: [] as readonly DiagramPlacement[] };
     }
-
-    // Resolve the side/below target ratio. A positive value is an explicit
-    // policy — use it. A non-positive value is interpreted by host type:
-    //   • a pane-fitted host (fitsToPane → clipMetaToSongWidth) sets 0
-    //     DELIBERATELY in FIT_WIDTH/scroll mode to mean "always stack diagrams
-    //     BELOW" — the song is width-fit and scrolls vertically, so there is no
-    //     side room. Honour that 0 by keeping the width-constrained layout;
-    //   • a natural-size host (the desktop editor, which never calls fitToPane
-    //     and leaves targetRatio at its 0 default) means "unset" → the live host
-    //     aspect decides.
-    // Reading hostRatio() for the pane-fitted case measured the host's momentary
-    // box, which for a cold-rendered neighbour (prev/next) page is wide, so the
-    // diagrams landed to the SIDE and only corrected once that page became current.
-    const fallbackRatio = this.input.clipMetaToSongWidth ? 0 : this.hostRatio();
-    const targetRatio = diagrams.targetRatio > 0 ? diagrams.targetRatio : fallbackRatio;
-    const placement = placeChordDiagrams(
-      diagrams.chords,
-      { width: songWidth, height: layout.height },
-      diagrams.size,
-      targetRatio,
-      {
-        horizontalMargin: this.input.display.horizontalMargin,
-        verticalMargin: this.input.display.verticalMargin,
-        // Only a viewport-aligned title can extend over the diagram region.
-        // Song-width metadata leaves the side columns available from the top.
-        headerHeight: this.input.viewportAlignedTitle ? layout.meta.reduce((height, entry) => height + entry.height, 0) : 0,
-      },
-      diagrams.canRender
-    );
 
     const live = new Set(placement.placements.map((entry) => entry.chord));
     for (const [chord, canvas] of [...this.diagramNodes]) {
@@ -2033,6 +2096,41 @@ export class DomSongRenderer {
       diagrams.draw(entry.chord, svg);
     }
     return placement;
+  }
+
+  /** Where the chord diagrams go beside or below a song `songWidth` wide, and the composite size; null without diagrams. */
+  private placeDiagrams(layout: SongLayoutResult, songWidth: number) {
+    const diagrams = this.input.diagrams;
+    if (!diagrams || diagrams.chords.length === 0) return null;
+
+    // Resolve the side/below target ratio. A positive value is an explicit
+    // policy — use it. A non-positive value is interpreted by host type:
+    //   • a pane-fitted host (fitsToPane → clipMetaToSongWidth) sets 0
+    //     DELIBERATELY in FIT_WIDTH/scroll mode to mean "always stack diagrams
+    //     BELOW" — the song is width-fit and scrolls vertically, so there is no
+    //     side room. Honour that 0 by keeping the width-constrained layout;
+    //   • a natural-size host (the desktop editor, which never calls fitToPane
+    //     and leaves targetRatio at its 0 default) means "unset" → the live host
+    //     aspect decides.
+    // Reading hostRatio() for the pane-fitted case measured the host's momentary
+    // box, which for a cold-rendered neighbour (prev/next) page is wide, so the
+    // diagrams landed to the SIDE and only corrected once that page became current.
+    const fallbackRatio = this.input.clipMetaToSongWidth ? 0 : this.hostRatio();
+    const targetRatio = diagrams.targetRatio > 0 ? diagrams.targetRatio : fallbackRatio;
+    return placeChordDiagrams(
+      diagrams.chords,
+      { width: songWidth, height: layout.height },
+      diagrams.size,
+      targetRatio,
+      {
+        horizontalMargin: this.input.display.horizontalMargin,
+        verticalMargin: this.input.display.verticalMargin,
+        // Only a viewport-aligned title can extend over the diagram region.
+        // Song-width metadata leaves the side columns available from the top.
+        headerHeight: this.input.viewportAlignedTitle ? layout.meta.reduce((height, entry) => height + entry.height, 0) : 0,
+      },
+      diagrams.canRender
+    );
   }
 
   private hostRatio() {

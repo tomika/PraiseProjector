@@ -71,6 +71,7 @@ import {
   type DomSongRendererInput,
   type InvalidationCategory,
   type LayoutListener,
+  type LayoutProbe,
   type LayoutSnapshot,
 } from "./render/dom-song-renderer";
 
@@ -5793,6 +5794,18 @@ export class ChordProEditor extends ChordDrawer {
     } finally {
       this.drawingSuppressed = !!keepDrawingSuppressed;
     }
+  }
+
+  /**
+   * `update()`, and the size its commit will settle at, reported now (see
+   * `DomSongRenderer.probeLayout`). The commit itself still comes on the next
+   * frame, for the state the editor has by then: a caller that tries several
+   * states within one task probes each of them, and only the last is drawn.
+   */
+  probeLayout(): LayoutProbe {
+    this.update();
+    // Not `??`: a null probe (no geometry) is an answer, not a pending one.
+    return this.domRenderer ? this.domRenderer.probeLayout() : "pending";
   }
 
   /**

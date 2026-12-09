@@ -20,7 +20,7 @@ import { ChordBoxType } from "./chord_drawer";
 import { NoteHitBox } from "./ui_base";
 import type { ChordProStylesSettings } from "./chordpro_styles";
 import type { AbcDisplayMode, CommentDisplayMode } from "./render/display-plan";
-import { setHostLayoutWidth } from "./render/dom-song-renderer";
+import { setHostLayoutWidth, type LayoutProbe } from "./render/dom-song-renderer";
 import type { ColumnBreak } from "./layout/column-split";
 import type { AbcRange } from "../common/pp-types";
 
@@ -243,6 +243,16 @@ function applyDisplaySettings(
 
 function bindEditor(editorDiv: HTMLDivElement) {
   const getBoundEditor = (activate = false) => getEditorInstance(editorDiv, activate);
+  /** The pane-fit state `fitToPane` declares before it draws. */
+  const prepareFitToPane = (instance: ChordProEditor, scrollMode: boolean, viewport?: { readonly width: number; readonly height: number }) => {
+    const container = editorDiv.parentElement;
+    const w = viewport?.width || container?.clientWidth || editorDiv.clientWidth || 1;
+    const h = viewport?.height || container?.clientHeight || editorDiv.clientHeight || 1;
+    instance.targetRatio = scrollMode ? 0 : w / h;
+    instance.scale = Math.max(1.00000001, Math.round(Math.max(w, h) / 500) + 1);
+    // Calling this IS the declaration that the host scales the song to a pane.
+    instance.markFitsToPane();
+  };
 
   return {
     setChordSelectorDiscardHandler: (handler: ((discard: () => void) => void) | undefined) => {
@@ -440,14 +450,19 @@ function bindEditor(editorDiv: HTMLDivElement) {
     fitToPane: (scrollMode = false, viewport?: { readonly width: number; readonly height: number }) => {
       const instance = getBoundEditor();
       if (!instance) return;
-      const container = editorDiv.parentElement;
-      const w = viewport?.width || container?.clientWidth || editorDiv.clientWidth || 1;
-      const h = viewport?.height || container?.clientHeight || editorDiv.clientHeight || 1;
-      instance.targetRatio = scrollMode ? 0 : w / h;
-      instance.scale = Math.max(1.00000001, Math.round(Math.max(w, h) / 500) + 1);
-      // Calling this IS the declaration that the host scales the song to a pane.
-      instance.markFitsToPane();
+      prepareFitToPane(instance, scrollMode, viewport);
       instance.update();
+    },
+    /**
+     * `fitToPane`, returning at once the size the song's next commit will settle
+     * at instead of waiting a frame for it (see `ChordProEditor.probeLayout`).
+     * "pending" asks the caller to wait for the committed snapshot after all.
+     */
+    probeFitToPane: (scrollMode = false, viewport?: { readonly width: number; readonly height: number }): LayoutProbe => {
+      const instance = getBoundEditor();
+      if (!instance) return null;
+      prepareFitToPane(instance, scrollMode, viewport);
+      return instance.probeLayout();
     },
     setStyles: (styles: ChordProStylesSettings | null, draw = true) => {
       const instance = getBoundEditor();

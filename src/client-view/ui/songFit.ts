@@ -85,7 +85,8 @@ export interface SongFitInput {
   /** FIT_PAGE may lay the song out in up to `max` columns; absent keeps one. Ignored by the other modes. */
   readonly columns?: { readonly max: number };
   /**
-   * Lays the song out in `state` and resolves with its settled size. Null when
+   * Lays the song out in `state` and resolves with the size it settles at; the
+   * renderer may report it from a probe before anything is committed. Null when
    * the state yields no geometry, e.g. a font so large that no wrap width is left.
    * The renderer is left in the state of the last call.
    */
