@@ -1399,12 +1399,21 @@ export class ChordProEditor extends ChordDrawer {
     };
 
     const onTouchStart = (e: TouchEvent) => {
-      if (isFormElement(e)) return;
+      // Ahead of the form-element filter, which drops a touchstart whose fingers
+      // landed together (more than one changed touch).
       if (e.touches.length > 1) {
         beginMultiTouch(e);
         return;
       }
-      this.multiTouchActive = false;
+      if (this.multiTouchActive) {
+        // A lone finger: the multi-touch gesture is over even if its last
+        // touchend was missed. A form element's touch too, or its own touchend
+        // would be swallowed as the end of that gesture.
+        this.multiTouchActive = false;
+        releaseTouchEventTarget();
+        this.touchActive = false;
+      }
+      if (isFormElement(e)) return;
       this.suppressNextClickTs = true;
       // Snapshot state for a possible long-press BEFORE the synthetic mousedown
       // mutates it (onMouseDown clears the selection).
