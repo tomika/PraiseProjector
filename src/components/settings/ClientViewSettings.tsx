@@ -70,6 +70,13 @@ export default function ClientViewSettings({ settings, updateSetting }: Props) {
               />
             </label>
           )}
+          <div>
+            <label className="d-flex align-items-center gap-2 mb-0" data-settings-search-id="ChordTransitionsMinimized">
+              <input type="checkbox" checked={transitions.minimized} onChange={(event) => updateTransitions({ minimized: event.target.checked })} />
+              {t("ChordTransitionsMinimized")}
+            </label>
+            <small className="form-text text-muted">{t("ChordTransitionsMinimizedDescription")}</small>
+          </div>
           <fieldset>
             <legend className="fs-6 mb-1">{t("ChordTransitionsStyles")}</legend>
             <div className="d-flex gap-3">

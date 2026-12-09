@@ -281,6 +281,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             changed = true;
           }
         }
+        // The client view's chord transition dialog writes its minimized mode.
+        const minimized = persisted.clientViewChordTransitions?.minimized;
+        if (typeof minimized === "boolean" && minimized !== prev.clientViewChordTransitions.minimized) {
+          nextSettings.clientViewChordTransitions = { ...prev.clientViewChordTransitions, minimized };
+          changed = true;
+        }
         return changed ? nextSettings : prev;
       };
       setSettings(mergeToggles);

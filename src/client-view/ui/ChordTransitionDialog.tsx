@@ -102,11 +102,14 @@ export function ChordTransitionDialog({
   stopPlayback: MutableRefObject<(() => void) | null>;
 }) {
   const store = useClientViewStore();
-  const { displaySettings, isDark } = useClientViewState();
+  const { displaySettings, isDark, transitionMinimized: minimized } = useClientViewState();
   const { t } = useLocalization();
   const modal = useRef<HTMLDialogElement>(null);
   const selectorSlot = useRef<HTMLDivElement>(null);
   const timedOut = useRef(false);
+  const startedAt = useRef(0);
+  // How far the countdown had run when the dialog shrank to its corner button.
+  const [miniElapsed, setMiniElapsed] = useState(0);
   const [preview, setPreview] = useState<ChordPreview | null>(null);
   const [chordDialogOpen, setChordDialogOpen] = useState(false);
   // Any touch, click or key inside the dialog keeps it open: the countdown stops for good.
@@ -125,7 +128,9 @@ export function ChordTransitionDialog({
   const shownKey = (key: string) => localizeTransitionKey(shiftTransitionKey(key, -capoFrets), noteSystem);
   // An asterisk marks a key estimated from the chords of a song that names none.
   const estimatedMark = (estimated: boolean) => (estimated ? "*" : "");
-  const keyRange = `${shownKey(dialog.sourceKey)}${estimatedMark(dialog.sourceKeyEstimated)} → ${shownKey(dialog.targetKey)}${estimatedMark(dialog.targetKeyEstimated)}`;
+  const sourceLabel = `${shownKey(dialog.sourceKey)}${estimatedMark(dialog.sourceKeyEstimated)}`;
+  const targetLabel = `${shownKey(dialog.targetKey)}${estimatedMark(dialog.targetKeyEstimated)}`;
+  const keyRange = `${sourceLabel} → ${targetLabel}`;
   const keyRangeHint = dialog.sourceKeyEstimated || dialog.targetKeyEstimated ? `${keyRange}. ${t("ClientViewEstimatedKeyMarker")}` : keyRange;
   const capoTitle = {
     none: t("ChordTransitionsCapoIgnore"),
@@ -135,20 +140,26 @@ export function ChordTransitionDialog({
   }[capoLabel].replace("{0}", String(capoFrets));
 
   useEffect(() => {
-    if (isAppModalOpen(undefined, "dialog.cv-chord-transition-modal")) {
-      store.dismissChordTransition();
-      return;
-    }
-    const element = modal.current;
-    element?.showModal();
+    startedAt.current = performance.now();
     return () => {
-      element?.close();
       if (!timedOut.current) {
         stopPlayback.current?.();
         stopPlayback.current = null;
       }
     };
-  }, [stopPlayback, store]);
+  }, [stopPlayback]);
+
+  // Minimized, the dialog stays mounted (capo, playback and countdown carry on) but closed.
+  useEffect(() => {
+    const element = modal.current;
+    if (!element || minimized) return;
+    if (isAppModalOpen(undefined, "dialog.cv-chord-transition-modal")) {
+      store.dismissChordTransition();
+      return;
+    }
+    element.showModal();
+    return () => element.close();
+  }, [minimized, store]);
 
   useEffect(() => {
     const slot = selectorSlot.current;
@@ -219,6 +230,19 @@ export function ChordTransitionDialog({
     setChordDialogOpen(true);
   };
 
+  const minimize = () => {
+    setPreview(null);
+    if (chordDialogOpen) closeTransitionChordDialog();
+    setMiniElapsed(performance.now() - startedAt.current);
+    store.minimizeChordTransition();
+  };
+
+  // Opened from the corner button, the dialog stays until closed: no countdown.
+  const restore = () => {
+    setHeld(true);
+    store.restoreChordTransition();
+  };
+
   const save = async (recommendation: TransitionRecommendation) => {
     setSaving(true);
     setError(null);
@@ -232,195 +256,235 @@ export function ChordTransitionDialog({
   };
 
   return (
-    <dialog
-      ref={modal}
-      className="cv-dialog cv-chord-transition-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="cv-chord-transition-title"
-      aria-describedby="cv-chord-transition-keys"
-      onPointerDown={(event) => {
-        if (isInside(event)) setHeld(true);
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") setHeld(true);
-      }}
-      onClick={(event) => {
-        if (!isInside(event)) store.dismissChordTransition();
-      }}
-      onCancel={(event) => {
-        event.preventDefault();
-        // Esc closes the chord dialog first, then the transition dialog.
-        if (chordDialogOpen) closeTransitionChordDialog();
-        else store.dismissChordTransition();
-      }}
-    >
-      <div className="cv-chord-transition-content" onScroll={() => setPreview(null)}>
-        <header className="cv-chord-transition-header">
-          <h2 id="cv-chord-transition-title">{t("ChordTransitionsTitle")}</h2>
-          <div id="cv-chord-transition-keys" className="cv-chord-transition-keys" title={keyRangeHint}>
-            {keyRange}
-          </div>
-          <div className="cv-chord-transition-controls">
-            {transitionCapoStates(capos).length > 1 && (
-              <button
-                type="button"
-                className="cv-chord-transition-capo"
-                title={capoTitle}
-                aria-label={capoTitle}
-                onClick={() => {
-                  setPreview(null);
-                  setCapoState(nextTransitionCapoState(capoState, capos));
-                }}
-              >
-                {capoLabel === "none" ? (
-                  <span className="cv-chord-transition-capo-off">C</span>
-                ) : capoLabel === "previous" ? (
-                  "C→"
-                ) : capoLabel === "next" ? (
-                  "→C"
-                ) : (
-                  "C"
-                )}
-              </button>
-            )}
-            {!dialog.saved && (
-              <div className="cv-chord-transition-filters" role="group" aria-label={t("ChordTransitionsStyles")}>
-                {CHORD_TRANSITION_STYLES.map((style) => {
-                  const active = dialog.styles.includes(style);
-                  const label = t(style === "pop" ? "ChordTransitionsPop" : "ChordTransitionsCadential");
-                  return (
-                    <button
-                      key={style}
-                      type="button"
-                      title={label}
-                      aria-label={label}
-                      aria-pressed={active}
-                      disabled={saving || (active && dialog.styles.length === 1)}
-                      onClick={() => changeStyle(style)}
-                    >
-                      <img src={icon(STYLE_ICONS[style])} alt="" width={22} height={22} />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </header>
-        <ul className="cv-chord-transition-list">
-          {dialog.recommendations.map((recommendation) => (
-            <li key={recommendation.chords.join(" ")} className="cv-chord-transition-row">
-              <div className="cv-chord-transition-recommendation">
-                <span className="cv-chord-transition-chords">
-                  {recommendation.chords.map((chord, index) => (
-                    <span
-                      key={index}
-                      className={
-                        index === 0
-                          ? "cv-chord-transition-source"
-                          : index === recommendation.chords.length - 1
-                            ? "cv-chord-transition-target"
-                            : undefined
-                      }
-                    >
-                      {index > 0 && <span className="cv-chord-transition-arrow">→</span>}
-                      <button
-                        type="button"
-                        className="cv-chord-transition-chord"
-                        onPointerEnter={(event) => {
-                          if (event.pointerType === "mouse" && !chordDialogOpen)
-                            setPreview({ chord: shown(chord), anchor: event.currentTarget.getBoundingClientRect() });
-                        }}
-                        onPointerLeave={() => setPreview(null)}
-                        onClick={() => openChord(shown(chord))}
-                      >
-                        {localizeTransitionChord(shown(chord), noteSystem)}
-                      </button>
-                    </span>
-                  ))}
-                </span>
-                <span className="cv-chord-transition-style">
-                  {t(recommendation.style === "pop" ? "ChordTransitionsPop" : "ChordTransitionsCadential")}
-                </span>
-                <span
-                  className="cv-chord-transition-rating"
-                  role="img"
-                  aria-label={t("ChordTransitionsRating").replace("{0}", String(recommendation.rating))}
+    <>
+      <dialog
+        ref={modal}
+        className="cv-dialog cv-chord-transition-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cv-chord-transition-title"
+        aria-describedby="cv-chord-transition-keys"
+        onPointerDown={(event) => {
+          if (isInside(event)) setHeld(true);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") setHeld(true);
+        }}
+        onClick={(event) => {
+          if (!isInside(event)) store.dismissChordTransition();
+        }}
+        onCancel={(event) => {
+          event.preventDefault();
+          // Esc closes the chord dialog first, then the transition dialog.
+          if (chordDialogOpen) closeTransitionChordDialog();
+          else store.dismissChordTransition();
+        }}
+      >
+        <div className="cv-chord-transition-content" onScroll={() => setPreview(null)}>
+          <header className="cv-chord-transition-header">
+            <h2 id="cv-chord-transition-title">{t("ChordTransitionsTitle")}</h2>
+            <div id="cv-chord-transition-keys" className="cv-chord-transition-keys" title={keyRangeHint}>
+              {keyRange}
+            </div>
+            <div className="cv-chord-transition-controls">
+              {transitionCapoStates(capos).length > 1 && (
+                <button
+                  type="button"
+                  className="cv-chord-transition-capo"
+                  title={capoTitle}
+                  aria-label={capoTitle}
+                  onClick={() => {
+                    setPreview(null);
+                    setCapoState(nextTransitionCapoState(capoState, capos));
+                  }}
                 >
-                  {Array.from({ length: 5 }, (_, index) => (
-                    <span key={index} aria-hidden="true" className={index < recommendation.rating ? "active" : undefined}>
-                      ♪
-                    </span>
-                  ))}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="cv-chord-transition-action"
-                aria-pressed={playing === recommendation}
-                title={t(playing === recommendation ? "ChordTransitionsStop" : "ChordTransitionsPlay")}
-                aria-label={t(playing === recommendation ? "ChordTransitionsStop" : "ChordTransitionsPlay")}
-                onClick={() => play(recommendation)}
-              >
-                {playing === recommendation ? <span className="cv-chord-transition-stop" /> : <span className="cv-chord-transition-play" />}
-              </button>
-              {canSave && (
+                  {capoLabel === "none" ? (
+                    <span className="cv-chord-transition-capo-off">C</span>
+                  ) : capoLabel === "previous" ? (
+                    "C→"
+                  ) : capoLabel === "next" ? (
+                    "→C"
+                  ) : (
+                    "C"
+                  )}
+                </button>
+              )}
+              {!dialog.saved && (
+                <div className="cv-chord-transition-filters" role="group" aria-label={t("ChordTransitionsStyles")}>
+                  {CHORD_TRANSITION_STYLES.map((style) => {
+                    const active = dialog.styles.includes(style);
+                    const label = t(style === "pop" ? "ChordTransitionsPop" : "ChordTransitionsCadential");
+                    return (
+                      <button
+                        key={style}
+                        type="button"
+                        title={label}
+                        aria-label={label}
+                        aria-pressed={active}
+                        disabled={saving || (active && dialog.styles.length === 1)}
+                        onClick={() => changeStyle(style)}
+                      >
+                        <img src={icon(STYLE_ICONS[style])} alt="" width={22} height={22} />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </header>
+          <ul className="cv-chord-transition-list">
+            {dialog.recommendations.map((recommendation) => (
+              <li key={recommendation.chords.join(" ")} className="cv-chord-transition-row">
+                <div className="cv-chord-transition-recommendation">
+                  <span className="cv-chord-transition-chords">
+                    {recommendation.chords.map((chord, index) => (
+                      <span
+                        key={index}
+                        className={
+                          index === 0
+                            ? "cv-chord-transition-source"
+                            : index === recommendation.chords.length - 1
+                              ? "cv-chord-transition-target"
+                              : undefined
+                        }
+                      >
+                        {index > 0 && <span className="cv-chord-transition-arrow">→</span>}
+                        <button
+                          type="button"
+                          className="cv-chord-transition-chord"
+                          onPointerEnter={(event) => {
+                            if (event.pointerType === "mouse" && !chordDialogOpen)
+                              setPreview({ chord: shown(chord), anchor: event.currentTarget.getBoundingClientRect() });
+                          }}
+                          onPointerLeave={() => setPreview(null)}
+                          onClick={() => openChord(shown(chord))}
+                        >
+                          {localizeTransitionChord(shown(chord), noteSystem)}
+                        </button>
+                      </span>
+                    ))}
+                  </span>
+                  <span className="cv-chord-transition-style">
+                    {t(recommendation.style === "pop" ? "ChordTransitionsPop" : "ChordTransitionsCadential")}
+                  </span>
+                  <span
+                    className="cv-chord-transition-rating"
+                    role="img"
+                    aria-label={t("ChordTransitionsRating").replace("{0}", String(recommendation.rating))}
+                  >
+                    {Array.from({ length: 5 }, (_, index) => (
+                      <span key={index} aria-hidden="true" className={index < recommendation.rating ? "active" : undefined}>
+                        ♪
+                      </span>
+                    ))}
+                  </span>
+                </div>
                 <button
                   type="button"
                   className="cv-chord-transition-action"
-                  title={t("ChordTransitionsSave")}
-                  aria-label={t("ChordTransitionsSave")}
-                  disabled={saving}
-                  onClick={() => void save(recommendation)}
+                  aria-pressed={playing === recommendation}
+                  title={t(playing === recommendation ? "ChordTransitionsStop" : "ChordTransitionsPlay")}
+                  aria-label={t(playing === recommendation ? "ChordTransitionsStop" : "ChordTransitionsPlay")}
+                  onClick={() => play(recommendation)}
                 >
-                  <img src={icon("save.svg")} alt="" />
+                  {playing === recommendation ? <span className="cv-chord-transition-stop" /> : <span className="cv-chord-transition-play" />}
                 </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        {!dialog.recommendations.length && (
-          <p className="cv-chord-transition-empty" role="status">
-            {t("ChordTransitionsEmptyStyles")}
-          </p>
-        )}
-        {error && (
-          <p className="cv-chord-transition-error" role="alert">
-            {t(error === "play" ? "ChordTransitionsPlayError" : "ChordTransitionsSaveError")}
-          </p>
-        )}
-      </div>
-      {/* Outside the scrolling content, so it stays in the corner; last in DOM order, so it does not take the initial focus. */}
-      <button
-        type="button"
-        className="cv-chord-transition-close"
-        title={t("Close")}
-        aria-label={t("Close")}
-        onClick={() => store.dismissChordTransition()}
-      >
-        &times;
-      </button>
-      {durationMs > 0 && (
-        <div
-          className={held ? "cv-chord-transition-timer held" : "cv-chord-transition-timer"}
-          aria-hidden="true"
-          style={{ "--cv-transition-duration": `${durationMs}ms` } as CSSProperties}
-        >
-          <div />
+                {canSave && (
+                  <button
+                    type="button"
+                    className="cv-chord-transition-action"
+                    title={t("ChordTransitionsSave")}
+                    aria-label={t("ChordTransitionsSave")}
+                    disabled={saving}
+                    onClick={() => void save(recommendation)}
+                  >
+                    <img src={icon("save.svg")} alt="" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {!dialog.recommendations.length && (
+            <p className="cv-chord-transition-empty" role="status">
+              {t("ChordTransitionsEmptyStyles")}
+            </p>
+          )}
+          {error && (
+            <p className="cv-chord-transition-error" role="alert">
+              {t(error === "play" ? "ChordTransitionsPlayError" : "ChordTransitionsSaveError")}
+            </p>
+          )}
         </div>
+        {/* Outside the scrolling content, so they stay in the corner; last in DOM order, so they do not take the initial focus.
+          Minimizing is no touch that keeps the dialog: the countdown carries on on the corner button. */}
+        <button
+          type="button"
+          className="cv-chord-transition-minimize"
+          title={t("ChordTransitionsMinimize")}
+          aria-label={t("ChordTransitionsMinimize")}
+          onPointerDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") event.stopPropagation();
+          }}
+          onClick={minimize}
+        >
+          <img src={icon("transition-minimize.svg")} alt="" width={20} height={20} />
+        </button>
+        <button
+          type="button"
+          className="cv-chord-transition-close"
+          title={t("Close")}
+          aria-label={t("Close")}
+          onClick={() => store.dismissChordTransition()}
+        >
+          &times;
+        </button>
+        {durationMs > 0 && (
+          <div
+            className={held ? "cv-chord-transition-timer held" : "cv-chord-transition-timer"}
+            aria-hidden="true"
+            style={{ "--cv-transition-duration": `${durationMs}ms` } as CSSProperties}
+          >
+            <div />
+          </div>
+        )}
+        {preview && (
+          <ChordPreviewPopup
+            key={`${preview.chord}@${preview.anchor.left},${preview.anchor.top}`}
+            preview={preview}
+            boxType={displaySettings.chordBoxType}
+            noteSystem={noteSystem}
+            dark={isDark}
+          />
+        )}
+        {/* A tap outside the read-only chord dialog closes only that dialog. */}
+        {chordDialogOpen && <div className="cv-chord-transition-selector-overlay" onClick={() => closeTransitionChordDialog()} />}
+        <div ref={selectorSlot} />
+      </dialog>
+      {minimized && (
+        <button
+          type="button"
+          className="cv-chord-transition-mini"
+          title={t("ChordTransitionsRestore").replace("{0}", keyRange)}
+          aria-label={t("ChordTransitionsRestore").replace("{0}", keyRangeHint)}
+          onClick={restore}
+        >
+          <span className="cv-chord-transition-mini-source">{sourceLabel}</span>
+          <svg className="cv-chord-transition-mini-arc" viewBox="0 0 16 22" aria-hidden="true">
+            <path d="M1.5 3.5C8 0.5 14 4 14 14.5" />
+          </svg>
+          <span className="cv-chord-transition-mini-target">{targetLabel}</span>
+          {durationMs > 0 && !held && (
+            <svg
+              className="cv-chord-transition-mini-timer"
+              aria-hidden="true"
+              style={{ "--cv-transition-duration": `${durationMs}ms`, "--cv-transition-elapsed": `${miniElapsed}ms` } as CSSProperties}
+            >
+              <rect pathLength={100} />
+            </svg>
+          )}
+        </button>
       )}
-      {preview && (
-        <ChordPreviewPopup
-          key={`${preview.chord}@${preview.anchor.left},${preview.anchor.top}`}
-          preview={preview}
-          boxType={displaySettings.chordBoxType}
-          noteSystem={noteSystem}
-          dark={isDark}
-        />
-      )}
-      {/* A tap outside the read-only chord dialog closes only that dialog. */}
-      {chordDialogOpen && <div className="cv-chord-transition-selector-overlay" onClick={() => closeTransitionChordDialog()} />}
-      <div ref={selectorSlot} />
-    </dialog>
+    </>
   );
 }

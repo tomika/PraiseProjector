@@ -7,6 +7,7 @@ import { insertTransitionInstruction, parseTransitionInstruction, shiftTransitio
 import { MAX_CHORD_TRANSITION_RECOMMENDATIONS, normalizeChordTransitionSettings } from "../../../../common/chord-transition-settings";
 import { CLIENT_BASE_ROWS } from "../../../../common/hardware-input";
 import type { Display } from "../../../../common/pp-types";
+import { readPersistedSettings } from "../../../services/settingsStore";
 import { createStoreFixture, tick } from "../../../../tests/support/clientViewStoreFixture";
 import { decideClientRow, executeClientRow } from "../../input/clientViewCommands";
 import { recommendSongTransition } from "../songTransitions";
@@ -388,6 +389,46 @@ test("a paging hardware event dismisses the dialog without turning again, and a 
   await executeClientRow({ store: f.store, navigateSong: () => assert.fail("song changed") }, row, { isCurrent: () => true, source: "midi" });
   assert.equal(f.state().transitionDialog, null);
   assert.equal(f.state().display.songId, "third");
+});
+
+test("a minimized dialog leaves the input to the song view and its mode is remembered", async (t) => {
+  const f = await createStoreFixture({
+    config: { entryMode: "embedded" },
+    settings: { clientViewChordTransitions: settings },
+    display: before,
+    playlist,
+  });
+  t.after(f.dispose);
+  const persistedMinimized = () => normalizeChordTransitionSettings(readPersistedSettings().clientViewChordTransitions).minimized;
+  f.fake.emitDisplay(after);
+  await tick();
+  assert.ok(f.state().transitionDialog);
+  assert.equal(f.state().transitionMinimized, false);
+  f.store.minimizeChordTransition();
+  assert.equal(f.state().transitionMinimized, true);
+  assert.equal(persistedMinimized(), true);
+
+  const row = CLIENT_BASE_ROWS.find(({ command }) => command.action === "show-next-song")!;
+  const decision = decideClientRow(f.state(), row, "midi");
+  assert.notEqual(decision, "protected");
+  const turns: boolean[] = [];
+  await executeClientRow({ store: f.store, navigateSong: (next) => void turns.push(next) }, row, { isCurrent: () => true, source: "midi" });
+  assert.deepEqual(turns, [true], "the press turns the page instead of closing the corner button");
+
+  // The next transition opens minimized; restoring it makes the following ones open in full.
+  f.fake.emitDisplay(before);
+  await tick();
+  f.fake.emitDisplay(after);
+  await tick();
+  assert.ok(f.state().transitionDialog);
+  assert.equal(f.state().transitionMinimized, true);
+  f.store.restoreChordTransition();
+  assert.equal(f.state().transitionMinimized, false);
+  assert.equal(persistedMinimized(), false);
+  assert.equal(decideClientRow(f.state(), row, "midi"), "yes");
+  f.fake.emitDisplay(before);
+  await tick();
+  assert.equal(f.state().transitionMinimized, false);
 });
 
 test("a paging hardware event still turns while the recommendation is being calculated", async (t) => {

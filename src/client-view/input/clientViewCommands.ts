@@ -57,7 +57,7 @@ export function decideClientRow(
   appModalOpen = isAppModalOpen(undefined, "dialog.cv-chord-transition-modal")
 ): TargetDecision {
   if (appModalOpen || clientModalOpen(state)) return "protected";
-  if (state.transitionDialog) return TRANSITION_DISMISS_ACTIONS.has(row.command.action) ? "yes" : "protected";
+  if (state.transitionDialog && !state.transitionMinimized) return TRANSITION_DISMISS_ACTIONS.has(row.command.action) ? "yes" : "protected";
   if (isLegacyClientRow(row)) {
     if (clientSettingPanelOpen(state)) return "protected";
     if (clientRowContexts(row).includes(clientContext(state))) return "yes";
@@ -85,9 +85,10 @@ export function decideClientRow(
 
 export function executeClientRow(deps: ClientCommandDeps, row: HardwareActionRow<ClientCommand>, context: ExecutionContext): void | Promise<unknown> {
   const { store, navigateSong } = deps;
-  // Only a visible recommender consumes the press. One still being calculated
-  // is superseded by the song change the press causes.
-  if (TRANSITION_DISMISS_ACTIONS.has(row.command.action) && store.getSnapshot().transitionDialog) {
+  // Only a visible recommender consumes the press. One still being calculated, or
+  // minimized to its corner button, is superseded by the song change the press causes.
+  const { transitionDialog, transitionMinimized } = store.getSnapshot();
+  if (TRANSITION_DISMISS_ACTIONS.has(row.command.action) && transitionDialog && !transitionMinimized) {
     store.dismissChordTransition();
     return;
   }

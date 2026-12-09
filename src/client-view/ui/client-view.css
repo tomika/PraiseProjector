@@ -2426,8 +2426,8 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   align-items: center;
   gap: clamp(3px, 1vw, 16px);
   margin-bottom: 8px;
-  /* Keeps the filters clear of the corner close button: the space of the former in-row placeholder (32px + 4px gap). */
-  padding-right: 36px;
+  /* Keeps the filters clear of the corner minimize and close buttons (28px + 2px + 32px + 4px gap). */
+  padding-right: 68px;
 }
 
 .cv-chord-transition-header h2 {
@@ -2764,6 +2764,116 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   opacity: 1;
 }
 
+/* Left of the close button; the arrow points to the song view's corner the dialog shrinks to. */
+.cv-chord-transition-minimize {
+  position: absolute;
+  top: 4px;
+  right: 38px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+.cv-chord-transition-minimize img {
+  filter: var(--cv-icon-invert);
+}
+
+.cv-chord-transition-minimize:hover {
+  background: var(--cv-panel-hover);
+  opacity: 1;
+}
+
+/* The minimized dialog: the two keys joined by an arc, in the song view's bottom-right corner.
+   Above the song and its navigation buttons, below the song view's chord selector. */
+.cv-chord-transition-mini {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right, 0px));
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  z-index: 40;
+  display: grid;
+  grid-template-columns: auto 16px auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 52px;
+  min-height: 52px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(40, 40, 40, 0.55);
+  color: #fff;
+  font: 700 17px/1.1 sans-serif;
+  opacity: 0.85;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#mainView.dark .cv-chord-transition-mini {
+  background: rgba(230, 230, 230, 0.35);
+}
+
+.cv-chord-transition-mini:hover {
+  opacity: 1;
+}
+
+.cv-chord-transition-mini-source {
+  grid-area: 1 / 1;
+  justify-self: end;
+}
+
+.cv-chord-transition-mini-target {
+  grid-area: 2 / 3;
+  justify-self: start;
+}
+
+.cv-chord-transition-mini-arc {
+  grid-area: 1 / 2 / 3 / 3;
+  width: 16px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+/* The countdown runs once around the border; it continues from where the full dialog's bar was. */
+.cv-chord-transition-mini-timer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.cv-chord-transition-mini-timer rect {
+  x: 1.5px;
+  y: 1.5px;
+  width: calc(100% - 3px);
+  height: calc(100% - 3px);
+  rx: 8.5px;
+  fill: none;
+  stroke: var(--cv-accent);
+  stroke-width: 3;
+  stroke-dasharray: 100;
+  animation: cv-chord-transition-mini-countdown var(--cv-transition-duration) linear calc(-1 * var(--cv-transition-elapsed)) forwards;
+}
+
+@keyframes cv-chord-transition-mini-countdown {
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+
 .cv-chord-transition-action:disabled {
   opacity: 0.5;
   cursor: wait;
@@ -2849,12 +2959,13 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   }
 
   .cv-chord-transition-header {
-    padding-right: 28px;
+    padding-right: 58px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cv-chord-transition-timer > div {
+  .cv-chord-transition-timer > div,
+  .cv-chord-transition-mini-timer rect {
     animation: none;
   }
 }

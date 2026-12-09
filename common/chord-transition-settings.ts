@@ -23,6 +23,9 @@ export interface ChordTransitionSettings {
   order: "steps" | "quality";
   placement: ChordTransitionPlacement;
   capo: ChordTransitionCapoMode;
+  /** Show the dialog as a small button in the song view's corner. The
+   *  dialog's minimize button turns it on, a tap on the small button off. */
+  minimized: boolean;
 }
 
 export function normalizeChordTransitionSettings(value?: Partial<ChordTransitionSettings> | null): ChordTransitionSettings {
@@ -41,5 +44,6 @@ export function normalizeChordTransitionSettings(value?: Partial<ChordTransition
     order: value?.order === "steps" ? "steps" : "quality",
     placement: value?.placement === "previous" ? "previous" : "next",
     capo: CHORD_TRANSITION_CAPO_MODES.find((mode) => mode === value?.capo) ?? "skip",
+    minimized: value?.minimized === true,
   };
 }

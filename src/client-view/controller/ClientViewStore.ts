@@ -22,7 +22,7 @@ import { CHORDFORMAT_ROMAN, CHORDFORMAT_ROMAN_MAJOR } from "../../../chordpro/re
 import { chordSettings, directCommandChange, type DirectClientCommand } from "./hardwareCommandChanges";
 import { cursorRowIndex, preselectionPlan, selectedLeaderEntriesOf, viewedRowIndex, visibleListRows, type ListRow } from "./preselectionCommands";
 import { resolvePlaylistIndex } from "../../../common/playlist-position";
-import { readPersistedSettings, readThemeSetting, writeThemeSetting } from "../../services/settingsStore";
+import { readPersistedSettings, readThemeSetting, writePersistedSettings, writeThemeSetting } from "../../services/settingsStore";
 import { CHORD_TRANSITION_STYLES, normalizeChordTransitionSettings, type ChordTransitionStyle } from "../../../common/chord-transition-settings";
 import {
   insertTransitionInstruction,
@@ -400,6 +400,9 @@ export interface ClientViewState {
   ready: boolean;
   display: Display;
   transitionDialog: SongTransitionDialog | null;
+  /** The transition dialog shows as a small button in the song view's corner:
+   *  it neither blocks the song view nor takes hardware input. */
+  transitionMinimized: boolean;
   incomingTransition: (TransitionSongPair & { list: string }) | null;
   songs: SongEntry[];
   searchText: string;
@@ -633,6 +636,7 @@ function initialState(): ClientViewState {
     ready: false,
     display: getEmptyDisplay(),
     transitionDialog: null,
+    transitionMinimized: false,
     incomingTransition: null,
     songs: [],
     searchText: "",
@@ -1938,7 +1942,8 @@ export class ClientViewStore {
       .then((dialog) => {
         if (revision !== this.transitionRevision || this.disposed) return;
         this.transitionPending = false;
-        if (dialog && (!dialog.saved || (!this.state.showInstructions && this.isForwardTransition(pair)))) this.set({ transitionDialog: dialog });
+        if (dialog && (!dialog.saved || (!this.state.showInstructions && this.isForwardTransition(pair))))
+          this.set({ transitionDialog: dialog, transitionMinimized: settings.minimized });
       })
       .catch((error: unknown) => {
         if (revision !== this.transitionRevision || this.disposed) return;
@@ -1953,6 +1958,25 @@ export class ClientViewStore {
     this.transitionPending = false;
     this.set({ transitionDialog: null });
     return true;
+  }
+
+  /** Shrink the dialog to its corner button; later dialogs open that way too. */
+  minimizeChordTransition(): void {
+    if (!this.state.transitionDialog) return;
+    this.set({ transitionMinimized: true });
+    this.saveTransitionMinimized(true);
+  }
+
+  /** Open the minimized dialog again; later dialogs open in full too. */
+  restoreChordTransition(): void {
+    if (!this.state.transitionDialog) return;
+    this.set({ transitionMinimized: false });
+    this.saveTransitionMinimized(false);
+  }
+
+  private saveTransitionMinimized(minimized: boolean): void {
+    const settings = normalizeChordTransitionSettings(readPersistedSettings().clientViewChordTransitions);
+    if (settings.minimized !== minimized) writePersistedSettings({ clientViewChordTransitions: { ...settings, minimized } });
   }
 
   toggleChordTransitionStyle(style: ChordTransitionStyle): void {

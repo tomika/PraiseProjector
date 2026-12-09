@@ -202,6 +202,14 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
         />
         <PullRefreshSpinner phase={pull.phase} offset={pull.offset} progress={pull.progress} level={pull.level} />
         <SongView ref={songViewRef} display={state.display} settings={state.displaySettings} dark={state.isDark} />
+        {/* Here, not beside the zoom panel: minimized, it is a button in the song view's corner (the modal is in the top layer). */}
+        {state.transitionDialog && (
+          <ChordTransitionDialog
+            key={JSON.stringify(state.transitionDialog.pair)}
+            dialog={state.transitionDialog}
+            stopPlayback={stopTransitionPlayback}
+          />
+        )}
       </div>
       <FloatingZoomPanel />
       {state.loginDialogOpen && state.capabilities.canLogin && <LoginDialog />}
@@ -210,13 +218,6 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
       {state.aboutOpen && <AboutDialog />}
       {state.confirmAnim && <ConfirmDialog />}
       {state.confirmText && <TextConfirmDialog />}
-      {state.transitionDialog && (
-        <ChordTransitionDialog
-          key={JSON.stringify(state.transitionDialog.pair)}
-          dialog={state.transitionDialog}
-          stopPlayback={stopTransitionPlayback}
-        />
-      )}
       {state.startupSessionScan && <StartupScanIndicator address={state.startupSessionScan.address} />}
     </div>
   );
