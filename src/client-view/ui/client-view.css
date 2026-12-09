@@ -2818,7 +2818,8 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   background: rgba(40, 40, 40, 0.55);
   color: #fff;
   font: 700 17px / var(--cv-mini-line) sans-serif;
-  opacity: 0.85;
+  /* Set in Settings → Client view. */
+  opacity: var(--cv-mini-opacity, 0.85);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }

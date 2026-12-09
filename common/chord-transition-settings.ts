@@ -11,6 +11,9 @@ export type ChordTransitionCapoMode = (typeof CHORD_TRANSITION_CAPO_MODES)[numbe
 export const MAX_CHORD_TRANSITION_STEPS = 32;
 export const MAX_CHORD_TRANSITION_SECONDS = 300;
 export const MAX_CHORD_TRANSITION_RECOMMENDATIONS = 20;
+/** Bounds of the minimized corner button's opacity, in percent. */
+export const MIN_CHORD_TRANSITION_MINI_OPACITY = 20;
+export const MAX_CHORD_TRANSITION_MINI_OPACITY = 100;
 
 export interface ChordTransitionSettings {
   enabled: boolean;
@@ -26,6 +29,8 @@ export interface ChordTransitionSettings {
   /** Show the dialog as a small button in the song view's corner. The
    *  dialog's minimize button turns it on, a tap on the small button off. */
   minimized: boolean;
+  /** Opacity of the minimized corner button, in percent. */
+  miniOpacity: number;
 }
 
 export function normalizeChordTransitionSettings(value?: Partial<ChordTransitionSettings> | null): ChordTransitionSettings {
@@ -45,5 +50,6 @@ export function normalizeChordTransitionSettings(value?: Partial<ChordTransition
     placement: value?.placement === "previous" ? "previous" : "next",
     capo: CHORD_TRANSITION_CAPO_MODES.find((mode) => mode === value?.capo) ?? "skip",
     minimized: value?.minimized === true,
+    miniOpacity: bounded(value?.miniOpacity, 85, MIN_CHORD_TRANSITION_MINI_OPACITY, MAX_CHORD_TRANSITION_MINI_OPACITY),
   };
 }

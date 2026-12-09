@@ -79,5 +79,6 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
     ChordProStylesLineSpacing: { hu: ["sorok közötti távolság"], en: ["space between lines"] },
     ChordTransitionsEnabled: { hu: ["moduláció két dal között", "átvezető akkordok"], en: ["modulation between songs", "bridging chords"] },
     ChordTransitionsMinimized: { hu: ["kis gomb a sarokban", "átvezetés kicsinyítése"], en: ["small corner button", "collapse transition dialog"] },
+    ChordTransitionsMiniOpacity: { hu: ["átlátszóság", "halványabb sarokgomb"], en: ["transparency", "fainter corner button"] },
   } satisfies Record<string, Synonyms>)
 );

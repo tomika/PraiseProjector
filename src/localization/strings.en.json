@@ -507,6 +507,8 @@
   "ChordTransitionsMinimized": "Show minimized",
   "ChordTransitionsMinimizedDescription": "The suggestions appear as a small button with the two keys in the song's bottom-right corner. Tap it to open them. The dialog's minimize button turns this on, and tapping the small button turns it off.",
   "ChordTransitionsMinimize": "Minimize to the song's corner",
+  "ChordTransitionsMiniOpacity": "Small button opacity",
+  "ChordTransitionsMiniOpacityDescription": "Lower values let more of the song show through the small button. It turns fully opaque when you hover over it with the mouse.",
   "ChordTransitionsRestore": "Chord transition {0}: tap to open",
   "ChordTransitionsStyles": "Progression styles",
   "ChordTransitionsEmptyStyles": "No recommendations match the selected styles and step range.",

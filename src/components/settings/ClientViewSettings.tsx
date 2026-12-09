@@ -2,9 +2,11 @@ import type { Settings } from "../../types";
 import { useLocalization } from "../../localization/LocalizationContext";
 import {
   CHORD_TRANSITION_STYLES,
+  MAX_CHORD_TRANSITION_MINI_OPACITY,
   MAX_CHORD_TRANSITION_RECOMMENDATIONS,
   MAX_CHORD_TRANSITION_SECONDS,
   MAX_CHORD_TRANSITION_STEPS,
+  MIN_CHORD_TRANSITION_MINI_OPACITY,
   normalizeChordTransitionSettings,
 } from "../../../common/chord-transition-settings";
 import "./ClientViewSettings.css";
@@ -76,6 +78,22 @@ export default function ClientViewSettings({ settings, updateSetting }: Props) {
               {t("ChordTransitionsMinimized")}
             </label>
             <small className="form-text text-muted">{t("ChordTransitionsMinimizedDescription")}</small>
+          </div>
+          <div data-settings-search-id="ChordTransitionsMiniOpacity">
+            <label className="form-label mb-0" htmlFor="chordTransitionsMiniOpacity">
+              {t("ChordTransitionsMiniOpacity")}: {transitions.miniOpacity}%
+            </label>
+            <input
+              id="chordTransitionsMiniOpacity"
+              type="range"
+              className="form-range"
+              min={MIN_CHORD_TRANSITION_MINI_OPACITY}
+              max={MAX_CHORD_TRANSITION_MINI_OPACITY}
+              step={5}
+              value={transitions.miniOpacity}
+              onChange={(event) => updateTransitions({ miniOpacity: event.target.valueAsNumber })}
+            />
+            <small className="form-text text-muted">{t("ChordTransitionsMiniOpacityDescription")}</small>
           </div>
           <fieldset>
             <legend className="fs-6 mb-1">{t("ChordTransitionsStyles")}</legend>

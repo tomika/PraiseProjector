@@ -102,7 +102,7 @@ export function ChordTransitionDialog({
   stopPlayback: MutableRefObject<(() => void) | null>;
 }) {
   const store = useClientViewStore();
-  const { displaySettings, isDark, transitionMinimized: minimized } = useClientViewState();
+  const { displaySettings, isDark, transitionMinimized: minimized, transitionMiniOpacity } = useClientViewState();
   const { t } = useLocalization();
   const modal = useRef<HTMLDialogElement>(null);
   const selectorSlot = useRef<HTMLDivElement>(null);
@@ -467,6 +467,7 @@ export function ChordTransitionDialog({
           className="cv-chord-transition-mini"
           title={t("ChordTransitionsRestore").replace("{0}", keyRange)}
           aria-label={t("ChordTransitionsRestore").replace("{0}", keyRangeHint)}
+          style={{ "--cv-mini-opacity": transitionMiniOpacity } as CSSProperties}
           onClick={restore}
         >
           <span className="cv-chord-transition-mini-source">{sourceLabel}</span>

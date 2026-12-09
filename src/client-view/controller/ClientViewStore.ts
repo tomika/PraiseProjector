@@ -403,6 +403,8 @@ export interface ClientViewState {
   /** The transition dialog shows as a small button in the song view's corner:
    *  it neither blocks the song view nor takes hardware input. */
   transitionMinimized: boolean;
+  /** Opacity of the minimized corner button (0–1), from the transition settings. */
+  transitionMiniOpacity: number;
   incomingTransition: (TransitionSongPair & { list: string }) | null;
   songs: SongEntry[];
   searchText: string;
@@ -637,6 +639,7 @@ function initialState(): ClientViewState {
     display: getEmptyDisplay(),
     transitionDialog: null,
     transitionMinimized: false,
+    transitionMiniOpacity: normalizeChordTransitionSettings(readPersistedSettings().clientViewChordTransitions).miniOpacity / 100,
     incomingTransition: null,
     songs: [],
     searchText: "",
@@ -923,7 +926,10 @@ export class ClientViewStore {
     if (typeof window !== "undefined") {
       const onThemeChange = () => this.syncTheme();
       const onTransitionSettingsChanged = () => {
-        if (readPersistedSettings().clientViewChordTransitions?.enabled !== true) this.dismissChordTransition();
+        const settings = normalizeChordTransitionSettings(readPersistedSettings().clientViewChordTransitions);
+        if (!settings.enabled) this.dismissChordTransition();
+        const transitionMiniOpacity = settings.miniOpacity / 100;
+        if (transitionMiniOpacity !== this.state.transitionMiniOpacity) this.set({ transitionMiniOpacity });
       };
       let languageFilter = JSON.stringify(readSongLanguageSettings().songLanguageFilter);
       const onSongLanguagesChanged = () => {
