@@ -1040,6 +1040,9 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       ) => {
         const song = getProjectedSong();
         if (!song) return;
+        // The row of the playlist the song was picked from, if it was.
+        const playlistIndex = selectedPlaylistItem?.songId === song.Id && selectedPlaylistIndex >= 0 ? selectedPlaylistIndex : undefined;
+        const shown = getCurrentDisplay();
         // Only emit a canonical section number when this SectionItem was
         // derived from instructions (each instruction-item has a stable
         // index shared with the editor's instructed-line rendering). For
@@ -1048,21 +1051,28 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         // unset lets the highlight fall back to the source line range.
         const updateData: Partial<Display> = {
           songId: song.Id,
-          // The row of the playlist the song was picked from, if it was.
-          playlistIndex: selectedPlaylistItem?.songId === song.Id && selectedPlaylistIndex >= 0 ? selectedPlaylistIndex : undefined,
+          playlistIndex,
           from: section.from,
           to: section.to,
           section: section.instructedIndex,
           abcRange: section.abcRange,
-          sectionRepeatNonce: getSectionRepeatNonce(section, getCurrentDisplay().sectionRepeatNonce ?? 0, options),
+          sectionRepeatNonce: getSectionRepeatNonce(section, shown.sectionRepeatNonce ?? 0, options),
           sectionRepeatCounts: options && "sectionRepeatCounts" in options ? options.sectionRepeatCounts : sectionRepeatCounts,
           song: projectionSourceRef.current?.songId === song.Id ? projectionSourceRef.current.text : song.Text,
           system: song.System,
           language: song.Language,
         };
-        if (selectedPlaylistItem?.transpose) updateData.transpose = selectedPlaylistItem.transpose;
-        if (selectedPlaylistItem?.capo) updateData.capo = selectedPlaylistItem.capo;
-        if (selectedPlaylistItem?.instructions) updateData.instructions = selectedPlaylistItem.instructions;
+        if (selectedPlaylistItem && playlistIndex !== undefined && (shown.songId !== song.Id || shown.playlistIndex !== playlistIndex)) {
+          // Another row is shown now (a page turn, a hardware step): its own values,
+          // even the default ones, never those of the row shown before.
+          updateData.transpose = selectedPlaylistItem.transpose ?? 0;
+          updateData.capo = selectedPlaylistItem.capo ?? -1;
+          updateData.instructions = selectedPlaylistItem.instructions ?? "";
+        } else {
+          if (selectedPlaylistItem?.transpose) updateData.transpose = selectedPlaylistItem.transpose;
+          if (selectedPlaylistItem?.capo) updateData.capo = selectedPlaylistItem.capo;
+          if (selectedPlaylistItem?.instructions) updateData.instructions = selectedPlaylistItem.instructions;
+        }
         updateCurrentDisplay(updateData, { forceEmit: options?.forceEmit });
       },
       [selectedPlaylistItem, selectedPlaylistIndex, sectionRepeatCounts]
