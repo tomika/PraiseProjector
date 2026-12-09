@@ -25,6 +25,13 @@
   gap: 0.25rem;
 }
 
+/* Text-sized icons instead of the global 2rem toolbar icon size (`.btn i`). */
+.images-toolbar .btn i {
+  width: auto;
+  height: auto;
+  font-size: 1em;
+}
+
 .storage-info {
   font-size: 0.875rem;
 }
@@ -76,6 +83,8 @@
 .images-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  /* Rows keep their content height instead of stretching to fill the panel. */
+  align-content: start;
   gap: 0.75rem;
   flex: 1;
   min-height: 300px;
