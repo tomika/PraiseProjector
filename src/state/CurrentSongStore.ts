@@ -145,6 +145,9 @@ export function updateCurrentDisplay(display: Partial<Display>, options?: { forc
     display = { ...display, abcRange: undefined };
   // Another song's language must not carry over to a song that names none.
   if (!("language" in display) && display.songId != null && display.songId !== currentDisplay.songId) display = { ...display, language: undefined };
+  // Nor its playlist row: a song switch that names none shows no row.
+  if (!("playlistIndex" in display) && display.songId != null && display.songId !== currentDisplay.songId)
+    display = { ...display, playlistIndex: undefined };
   currentDisplay = { ...currentDisplay, ...display };
   if (options?.forceEmit) {
     for (const listener of displayListeners.keys()) {

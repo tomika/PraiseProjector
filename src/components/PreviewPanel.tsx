@@ -55,6 +55,8 @@ function normalizePreviewPanelCollapseMode(mode: unknown): PreviewPanelCollapseM
 
 interface PreviewPanelProps {
   selectedPlaylistItem: PlaylistEntry | null;
+  /** The selected item's row: one song may be listed more than once. */
+  selectedPlaylistIndex?: number;
   editorRef?: React.RefObject<{ highlightSectionInEditor: (from: number, to: number, abcRange?: AbcRange) => void } | null>;
   enableHighlight?: boolean;
   currentSongText?: string;
@@ -175,6 +177,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
   (
     {
       selectedPlaylistItem,
+      selectedPlaylistIndex = -1,
       editorRef,
       enableHighlight = true,
       currentSongText = "",
@@ -1045,6 +1048,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         // unset lets the highlight fall back to the source line range.
         const updateData: Partial<Display> = {
           songId: song.Id,
+          // The row of the playlist the song was picked from, if it was.
+          playlistIndex: selectedPlaylistItem?.songId === song.Id && selectedPlaylistIndex >= 0 ? selectedPlaylistIndex : undefined,
           from: section.from,
           to: section.to,
           section: section.instructedIndex,
@@ -1060,7 +1065,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         if (selectedPlaylistItem?.instructions) updateData.instructions = selectedPlaylistItem.instructions;
         updateCurrentDisplay(updateData, { forceEmit: options?.forceEmit });
       },
-      [selectedPlaylistItem, sectionRepeatCounts]
+      [selectedPlaylistItem, selectedPlaylistIndex, sectionRepeatCounts]
     );
 
     const selectSectionIndex = useCallback(

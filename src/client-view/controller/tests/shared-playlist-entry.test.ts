@@ -18,7 +18,7 @@ const PROFILES: LeaderDBProfile[] = [
 ];
 /** A `/public.html?l=leader-1/2026.11.22@1` link, as mountClientView parses it. */
 const SHARED_LINK: ClientConfig = { entryMode: "standalone", initialPlaylistId: "leader-1/2026.11.22", initialPlaylistIndex: 1 };
-const SECOND_PROJECTION = { songId: "second", transpose: 2, capo: 1, instructions: "Verse" };
+const SECOND_PROJECTION = { songId: "second", playlistIndex: 1, transpose: 2, capo: 1, instructions: "Verse" };
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -67,7 +67,9 @@ test("the user's own next step publishes as usual", async (context) => {
   await store.init(SHARED_LINK);
   await settle();
   await store.nextSong();
-  assert.deepEqual(fake.callsTo("display.project").at(-1), [{ songId: "third", transpose: 0, capo: undefined, instructions: undefined }]);
+  assert.deepEqual(fake.callsTo("display.project").at(-1), [
+    { songId: "third", playlistIndex: 2, transpose: 0, capo: undefined, instructions: undefined },
+  ]);
 });
 
 test("a follower keeps browsing the shared list as a leader list", async (context) => {

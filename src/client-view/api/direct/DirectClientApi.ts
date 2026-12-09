@@ -79,6 +79,7 @@ import { subscribeProjectionClientPresence } from "../../../services/projectionC
 import { dispatchClientViewDisplayUpdate } from "../../../services/clientViewDisplayUpdate";
 import { DirectDisplaySource } from "./DirectDisplaySource";
 import { matchesSongLanguage } from "../../../../common/song-language";
+import { resolvePlaylistIndex } from "../../../../common/playlist-position";
 import { readSongLanguageSettings } from "../../../../common/song-language-settings";
 
 function toEntry(song: { Id: string; Title: string; Language: string }): SongEntry {
@@ -333,6 +334,8 @@ export class DirectClientApi implements ClientApi {
         const update = {
           command: "display_update",
           id: request.songId,
+          // -1: not from the working playlist, so the host shows no row.
+          playlistIndex: request.playlistIndex ?? -1,
           from: request.from ?? 0,
           to: request.to ?? 0,
           section: request.section,
@@ -528,10 +531,15 @@ export class DirectClientApi implements ClientApi {
     return {
       getPlaylist: () => this.displaySource.getCurrent().playlist ?? [],
       setPlaylist: async (entries) => applyPlaylist(entries),
-      setEntryInstructions: async (songId, instructions, isCurrent) => {
+      setEntryInstructions: async (songId, instructions, isCurrent, row) => {
         if (this.isFollowingPpd() || !isCurrent()) return;
-        await dispatchClientViewDisplayUpdate({ command: "song_update", id: songId, instructions, playlistInstructionsOnly: true }, true, isCurrent);
-        if (isCurrent() && !this.displaySource.getCurrent().playlist?.some((entry) => entry.songId === songId && entry.instructions === instructions))
+        await dispatchClientViewDisplayUpdate(
+          { command: "song_update", id: songId, instructions, playlistInstructionsOnly: true, ...(row !== undefined ? { playlistIndex: row } : {}) },
+          true,
+          isCurrent
+        );
+        const playlist = this.displaySource.getCurrent().playlist;
+        if (isCurrent() && playlist?.[resolvePlaylistIndex(playlist, songId, row)]?.instructions !== instructions)
           throw new Error("Playlist instructions were not applied");
       },
       clear: async () => applyPlaylist([]),

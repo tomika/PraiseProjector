@@ -20,6 +20,7 @@
 import { useRef, useState, type MouseEvent as ReactMouseEvent, type TouchEvent as ReactTouchEvent } from "react";
 import type { SongFound } from "../api/ClientApi";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
+import { cursorRowIndex, shownPlaylistRow, visibleListRows } from "../controller/preselectionCommands";
 import { icon } from "./assets";
 import { markerStyle, TitleCell } from "./SongList";
 import { useWheelDragOpen, type WheelDragOpenPayload } from "./useWheelDragOpen";
@@ -55,6 +56,9 @@ export function PlaylistEditor() {
   const visibleRows = playlist
     .map((entry, index) => ({ entry, index, found: playlistSearchById.get(entry.songId) }))
     .filter(({ found }) => !showFilteredRows || found);
+  // Rows, not songs: one song may be listed more than once.
+  const shownRow = state.navigationMode === "playlist" ? shownPlaylistRow(state) : -1;
+  const hotkeyEntry = state.optionsOpen && state.hotkeySongId ? visibleListRows(state)[cursorRowIndex(state)] : undefined;
 
   // Native-DnD scratch state. dragIndex is the row being dragged; overIndex
   // drives the insertion indicator; overTrash flags the trash drop target.
@@ -251,8 +255,8 @@ export function PlaylistEditor() {
               const capoValue = wheelOpenHere("capo") ? pendingValue : (entry.capo ?? 0);
               const titleEntry: SongFound | typeof entry = found ? { ...entry, title: found.title || entry.title, found: found.found } : entry;
               const rowClass = [
-                state.navigationMode === "playlist" && entry.songId === state.display.songId ? "selected" : "",
-                state.optionsOpen && entry.songId === state.hotkeySongId ? "cv-hotkey-row" : "",
+                index === shownRow ? "selected" : "",
+                entry === hotkeyEntry ? "cv-hotkey-row" : "",
                 index === dragIndex ? "cv-dragging" : "",
                 dragging && index === overIndex && index !== dragIndex ? "cv-drag-over" : "",
               ]
@@ -267,7 +271,7 @@ export function PlaylistEditor() {
                     if (editingIndex != null) return;
                     clearClickTimer();
                     clickTimerRef.current = setTimeout(() => {
-                      void store.selectPlaylistEntry(entry);
+                      void store.selectPlaylistEntry(entry, undefined, index);
                       clickTimerRef.current = null;
                     }, SINGLE_CLICK_DELAY_MS);
                   }}

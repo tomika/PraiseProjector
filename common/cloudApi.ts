@@ -955,7 +955,10 @@ export class CloudApiService {
       "&capo=" +
       ((display.capo ?? -1) >= 0 ? display.capo : "") +
       "&playlist_id=" +
-      encodeURIComponent(display.playlist_id || "");
+      encodeURIComponent(display.playlist_id || "") +
+      // Always sent (-1 = none): a host that knows the field compares it.
+      "&playlistIndex=" +
+      (display.playlistIndex ?? -1);
     if (display.section != null) command += "&section=" + encodeURIComponent(display.section);
     command += "&abcRange=" + encodeURIComponent(JSON.stringify(display.abcRange ?? null));
     if (display.sectionRepeatCounts?.length) command += "&sectionRepeatCounts=" + encodeURIComponent(JSON.stringify(display.sectionRepeatCounts));
@@ -1040,6 +1043,8 @@ export class CloudApiService {
       /** Sent only with `complete` (-1 = no capo). */
       capo?: number;
       playlist?: PlaylistEntry[];
+      /** The playlist row shown (see Display.playlistIndex); -1 clears it. Sent when given. */
+      playlistIndex?: number;
       song: string;
       /** The song's language: where its words split on the followers. */
       language?: string;
@@ -1082,6 +1087,9 @@ export class CloudApiService {
     }
     if (data.playlist) {
       values.playlist = data.playlist.map((entry) => JSON.stringify(entry)).join("\n");
+    }
+    if (data.playlistIndex !== undefined) {
+      values.playlistIndex = data.playlistIndex.toString();
     }
     if (data.message) {
       values.message = data.message;

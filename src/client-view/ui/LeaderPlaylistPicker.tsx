@@ -14,6 +14,7 @@
 
 import { useRef } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
+import { cursorRowIndex, selectedLeaderEntriesOf, viewedArchiveRow, visibleListRows } from "../controller/preselectionCommands";
 import { PullRefreshSpinner } from "../../shared/PullRefreshSpinner";
 import { usePullToRefresh } from "../../shared/usePullToRefresh";
 import { useLocalization } from "../../localization/LocalizationContext";
@@ -45,6 +46,9 @@ export function LeaderPlaylistPicker() {
     ? store.leaderSearchResults()
     : store.selectedLeaderEntries().map((entry) => ({ entry }));
   const inPlaylist = new Set(state.playlist.map((entry) => entry.songId));
+  // Rows, not songs: one song may be listed more than once.
+  const viewedEntry = state.navigationMode === "archive" ? selectedLeaderEntriesOf(state)[viewedArchiveRow(state)] : undefined;
+  const hotkeyEntry = state.optionsOpen && state.hotkeySongId ? visibleListRows(state)[cursorRowIndex(state)] : undefined;
 
   return (
     <div className="cv-leaderlists-body" ref={pullRef}>
@@ -64,7 +68,7 @@ export function LeaderPlaylistPicker() {
               return (
                 <tr
                   key={`${entry.songId}-${index}`}
-                  className={`${state.navigationMode === "archive" && entry.songId === state.display.songId ? "selected" : ""}${state.optionsOpen && entry.songId === state.hotkeySongId ? " cv-hotkey-row" : ""}`}
+                  className={`${viewedEntry && entry === viewedEntry ? "selected" : ""}${hotkeyEntry && entry === hotkeyEntry ? " cv-hotkey-row" : ""}`}
                   onClick={() => {
                     // A match belongs to a specific dated list — select that list
                     // first so the `:=` replace loads exactly where it was found.

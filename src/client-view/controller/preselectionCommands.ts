@@ -6,6 +6,7 @@
  */
 import { CAPO_RANGE, TRANSPOSE_RANGE, type NumberOp, type PreselectionCommand } from "../../../common/hardware-input";
 import type { PlaylistEntry, SongEntry, SongFound } from "../../../common/pp-types";
+import { resolvePlaylistIndex } from "../../../common/playlist-position";
 import type { ClientViewState } from "./ClientViewStore";
 
 export type ListRow = SongEntry | SongFound | PlaylistEntry;
@@ -31,11 +32,41 @@ export function visibleListRows(state: ClientViewState): ListRow[] {
   return state.searching && state.searchResults.length === 0 ? state.songs : state.searchResults;
 }
 
+/** The working-playlist row shown (one song may be listed more than once), or -1. */
+export function shownPlaylistRow(state: ClientViewState): number {
+  return resolvePlaylistIndex(state.playlist, state.display.songId, state.display.playlistIndex);
+}
+
+/** The row of the selected leader list that is viewed, or -1. */
+export function viewedArchiveRow(state: ClientViewState): number {
+  return resolvePlaylistIndex(selectedLeaderEntriesOf(state), state.display.songId, state.archiveIndex);
+}
+
+/** The row of `rows` (a list of the options panel) that stands for the viewed
+ *  song: the very row it was picked from when `rows` lists that, else its first row. */
+export function viewedRowIndex(state: ClientViewState, rows: readonly ListRow[]): number {
+  const entry =
+    state.navigationMode === "playlist"
+      ? state.playlist[shownPlaylistRow(state)]
+      : state.navigationMode === "archive"
+        ? selectedLeaderEntriesOf(state)[viewedArchiveRow(state)]
+        : undefined;
+  const at = entry ? rows.indexOf(entry) : -1;
+  return at >= 0 ? at : rows.findIndex((row) => row.songId === state.display.songId);
+}
+
+/** The row of the visible list the hotkey cursor stands on (before any
+ *  preselection, the viewed song's row), or -1. */
+export function cursorRowIndex(state: ClientViewState, rows: readonly ListRow[] = visibleListRows(state)): number {
+  return state.hotkeySongId ? resolvePlaylistIndex(rows, state.hotkeySongId, state.hotkeyRowIndex) : viewedRowIndex(state, rows);
+}
+
 export type PreselectionPlan =
   | { kind: "show"; row: ListRow }
   | { kind: "add"; row: ListRow }
-  /** `cursor`: where the preselection goes when the removed row leaves the visible list. */
-  | { kind: "remove"; index: number; cursor: string | null }
+  /** `cursor`: where the preselection goes when the removed row leaves the visible list
+   *  (`row`: its index in the visible list after the removal). */
+  | { kind: "remove"; index: number; cursor: { songId: string; row: number } | null }
   | { kind: "move"; from: number; to: number }
   | { kind: "update"; index: number; patch: { transpose: number } | { capo: number } };
 
@@ -55,20 +86,23 @@ function numberValue(current: number, command: NumberOp, range: { min: number; m
 export function preselectionPlan(state: ClientViewState, command: PreselectionCommand): PreselectionPlan | null {
   if (!state.optionsOpen) return null;
   const rows = visibleListRows(state);
-  const songId = state.hotkeySongId ?? state.display.songId;
-  const position = rows.findIndex((entry) => entry.songId === songId);
+  const position = cursorRowIndex(state, rows);
   if (position < 0) return null;
   const row = rows[position];
-  if (command.action === "preselected-song" && command.op === "show") return songId === state.display.songId ? null : { kind: "show", row };
+  if (command.action === "preselected-song" && command.op === "show") return position === viewedRowIndex(state, rows) ? null : { kind: "show", row };
   if (!state.capabilities.canEditWorkingPlaylist) return null;
-  const index = state.playlist.findIndex((entry) => entry.songId === songId);
+  // The playlist's own rows are its entries; another list's row stands for the song's first one.
+  const index = state.listMode === "playlist" ? state.playlist.indexOf(row as PlaylistEntry) : resolvePlaylistIndex(state.playlist, row.songId);
   if (command.action === "preselected-song" && command.op.startsWith("playlist-")) {
     const add = command.op === "playlist-toggle" ? index < 0 : command.op === "playlist-add";
     if (add) return index < 0 ? { kind: "add", row } : null;
     if (index < 0) return null;
     // In the playlist itself the removed row disappears: the cursor moves to its neighbour.
-    const neighbour = state.listMode === "playlist" ? (rows[position + 1] ?? rows[position - 1] ?? null) : row;
-    return { kind: "remove", index, cursor: neighbour?.songId ?? null };
+    if (state.listMode !== "playlist") return { kind: "remove", index, cursor: { songId: row.songId, row: position } };
+    const next = rows[position + 1];
+    const previous = rows[position - 1];
+    const cursor = next ? { songId: next.songId, row: position } : previous ? { songId: previous.songId, row: position - 1 } : null;
+    return { kind: "remove", index, cursor };
   }
   // Moving, transposing and capo belong to the working playlist's own rows.
   if (state.listMode !== "playlist" || index < 0) return null;

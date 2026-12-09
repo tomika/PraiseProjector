@@ -41,3 +41,11 @@ test("a number that does not parse means no change", () => {
   assert.equal(update.transpose, undefined);
   assert.equal(update.capo, undefined);
 });
+
+test("the playlist row picked travels with the update; -1 means none, absence says nothing", () => {
+  assert.equal(parseRemoteDisplayUpdate("display_update", { id: "song", from: 0, to: 0, playlistIndex: "2" }).playlistIndex, 2);
+  assert.equal(parseRemoteDisplayUpdate("display_update", { id: "song", from: 0, to: 0, playlistIndex: 0 }).playlistIndex, 0);
+  assert.equal(parseRemoteDisplayUpdate("display_update", { id: "song", from: 0, to: 0, playlistIndex: "-1" }).playlistIndex, -1);
+  assert.equal(parseRemoteDisplayUpdate("display_update", { id: "song", from: 0, to: 0, playlistIndex: "x" }).playlistIndex, -1);
+  assert.equal(parseRemoteDisplayUpdate("display_update", { id: "song", from: 0, to: 0 }).playlistIndex, undefined);
+});

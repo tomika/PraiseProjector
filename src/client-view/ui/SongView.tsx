@@ -1589,6 +1589,9 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     flipActive,
     neighbourPreloadingEnabled,
     display.songId,
+    // Another row of the same song has other neighbours.
+    display.playlistIndex,
+    state.archiveIndex,
     chordProStyles,
     state.navigationMode,
     state.songs,

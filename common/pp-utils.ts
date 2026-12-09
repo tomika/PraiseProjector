@@ -105,6 +105,7 @@ export function compareDisplays(display1: Display, display2: Display): boolean {
     sameSectionRepeatCounts(display1, display2) &&
     (display1.sectionRepeatNonce ?? 0) === (display2.sectionRepeatNonce ?? 0) &&
     (display1.playlist_id ?? "") === (display2.playlist_id ?? "") &&
+    (display1.playlistIndex ?? -1) === (display2.playlistIndex ?? -1) &&
     (display1.message ?? "") === (display2.message ?? "") &&
     (display1.section ?? -1) === (display2.section ?? -1)
   );

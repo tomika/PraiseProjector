@@ -14,7 +14,7 @@ const SONGS = [
   { songId: "alpha", title: "Alpha" },
   { songId: "beta", title: "Beta" },
 ] as SongEntry[];
-const FIRST_PROJECTION = { songId: "first", transpose: 0, capo: undefined, instructions: undefined };
+const FIRST_PROJECTION = { songId: "first", playlistIndex: 0, transpose: 0, capo: undefined, instructions: undefined };
 
 /** Lets queued host echoes and notifications run. */
 const settle = () => new Promise((resolve) => setImmediate(resolve));

@@ -283,6 +283,9 @@ export const displayCodec = uniType(
     capo: t.number,
     playlist: t.array(playlistEntryCodec),
     playlist_id: t.string,
+    /** The row of `playlist` shown, when the song was picked from it: one song
+     *  may be listed more than once. Absent from older peers (see playlist-position.ts). */
+    playlistIndex: t.number,
     version: t.number,
     instructions: t.string,
     message: t.string,

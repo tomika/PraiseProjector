@@ -17,6 +17,7 @@ import {
   sameFavoriteName,
   validateFavoriteName,
 } from "../../../common/favorite-playlists";
+import { resolvePlaylistIndex } from "../../../common/playlist-position";
 import type { DisplayUpdateRequest } from "../../../common/pp-types";
 import { getChordSystem } from "../../../chordpro/chordpro_base";
 import { Database, FormatFoundReason, SongOrder } from "../../../db-common/Database";
@@ -447,10 +448,11 @@ export function createAppMcpHost(bindings: MutableRefObject<McpAppBindings>, app
       const playlist = panel?.getCurrentPlaylist();
       const origin = panel?.getPlaylistOrigin() ?? null;
       const items = (playlist?.items ?? []).map((entry) => toItem(entry, db));
-      const current = getCurrentDisplay().songId;
+      const shown = getCurrentDisplay();
       return {
         items,
-        selectedIndex: current ? items.findIndex((item) => item.songId === current) : -1,
+        // The shown row: one song may be listed more than once.
+        selectedIndex: resolvePlaylistIndex(items, shown.songId, shown.playlistIndex),
         source: playlistSource(db, origin),
         readOnly: app().following,
         editContext: {

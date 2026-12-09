@@ -20,7 +20,8 @@ import { UnicodeSymbol } from "../../../common/symbols";
 import type { PreselectionCommand } from "../../../common/hardware-input";
 import { CHORDFORMAT_ROMAN, CHORDFORMAT_ROMAN_MAJOR } from "../../../chordpro/render/chord-visual";
 import { chordSettings, directCommandChange, type DirectClientCommand } from "./hardwareCommandChanges";
-import { preselectionPlan, selectedLeaderEntriesOf, visibleListRows, type ListRow } from "./preselectionCommands";
+import { cursorRowIndex, preselectionPlan, selectedLeaderEntriesOf, viewedRowIndex, visibleListRows, type ListRow } from "./preselectionCommands";
+import { resolvePlaylistIndex } from "../../../common/playlist-position";
 import { readPersistedSettings, readThemeSetting, writeThemeSetting } from "../../services/settingsStore";
 import { CHORD_TRANSITION_STYLES, normalizeChordTransitionSettings, type ChordTransitionStyle } from "../../../common/chord-transition-settings";
 import {
@@ -425,6 +426,11 @@ export interface ClientViewState {
   optionsOpen: boolean;
   /** Pending song row selected by a hotkey while the options list is open. */
   hotkeySongId: string | null;
+  /** That row's index in the visible list: one song may be listed more than once. */
+  hotkeyRowIndex: number | null;
+  /** The row of the selected leader list the viewed song was picked from
+   *  (navigationMode "archive"; one song may be listed more than once). */
+  archiveIndex: number | null;
   /** Current semantic control selected by a hotkey/MIDI pedal. */
   hotkeyActiveControl: ClientViewHotkeyControl | null;
   /** Whether the song list shows the database, the working-playlist editor, or
@@ -645,6 +651,8 @@ function initialState(): ClientViewState {
     sessions: [],
     optionsOpen: false,
     hotkeySongId: null,
+    hotkeyRowIndex: null,
+    archiveIndex: null,
     hotkeyActiveControl: null,
     listMode: "database",
     navigationMode: "database",
@@ -1454,20 +1462,21 @@ export class ClientViewStore {
   }
 
   /** Project a specific working-playlist entry, preserving its per-item
-   *  transpose/capo/instructions values (legacy updateTableFromEntries row pick). */
-  async selectPlaylistEntry(entry: PlaylistEntry, shouldApply?: () => boolean): Promise<boolean> {
+   *  transpose/capo/instructions values (legacy updateTableFromEntries row pick).
+   *  `row`: its index; by default the entry's own row (one song may be listed more than once). */
+  async selectPlaylistEntry(entry: PlaylistEntry, shouldApply?: () => boolean, row = this.state.playlist.indexOf(entry)): Promise<boolean> {
     this.set({ hotkeySongId: null });
     this.setNavigationMode("playlist");
-    return this.projectEntry(entry, shouldApply);
+    return this.projectEntry(entry, shouldApply, true, row);
   }
 
   /** Project a row from a selected archived/leader playlist without adding it to
    *  the working playlist. Prev/next then walks that selected archive list. */
-  async selectArchiveEntry(entry: PlaylistEntry, shouldApply?: () => boolean): Promise<boolean> {
+  async selectArchiveEntry(entry: PlaylistEntry, shouldApply?: () => boolean, row = this.selectedLeaderEntries().indexOf(entry)): Promise<boolean> {
     this.pendingLocalRestore = null;
     this.set({ hotkeySongId: null });
     this.setNavigationMode("archive");
-    return this.loadLocalEntry(entry, true, shouldApply);
+    return this.loadLocalEntry(entry, true, shouldApply, row);
   }
 
   /** Whether the selection started as `revision` is still the latest one and its caller still wants it. */
@@ -1475,19 +1484,21 @@ export class ClientViewStore {
     return !this.disposed && revision === this.songSelectionRevision && shouldApply();
   }
 
-  /** A slow load never lands over a newer selection (a click, a page turn, a hardware command). */
-  private async loadLocalEntry(entry: NavEntry, closeOptions = true, shouldApply: () => boolean = () => true): Promise<boolean> {
+  /** A slow load never lands over a newer selection (a click, a page turn, a hardware command).
+   *  `archiveRow`: the entry's row of the selected leader list, when it comes from there. */
+  private async loadLocalEntry(entry: NavEntry, closeOptions = true, shouldApply: () => boolean = () => true, archiveRow = -1): Promise<boolean> {
     const revision = ++this.songSelectionRevision;
     const data = await this.api.song.getSongData(entry.songId);
     if (!this.selectionLands(revision, shouldApply)) return false;
-    this.applyLoadedLocalEntry(entry, data, closeOptions);
+    this.applyLoadedLocalEntry(entry, data, closeOptions, archiveRow);
     return true;
   }
 
-  private applyLoadedLocalEntry(entry: NavEntry, data: SongData, closeOptions: boolean): void {
+  private applyLoadedLocalEntry(entry: NavEntry, data: SongData, closeOptions: boolean, archiveRow = -1): void {
     const transpose = entry.transpose ?? 0;
     const capo = entry.capo;
     this.set({
+      archiveIndex: archiveRow >= 0 ? archiveRow : null,
       display: {
         ...this.state.display,
         songId: entry.songId,
@@ -1509,13 +1520,15 @@ export class ClientViewStore {
   }
 
   /** The adapter checks the selection right before the display changes, so a slow
-   *  projection never lands over a newer selection (see {@link loadLocalEntry}). */
-  private async projectEntry(entry: NavEntry, shouldApply: () => boolean = () => true, publish = true): Promise<boolean> {
+   *  projection never lands over a newer selection (see {@link loadLocalEntry}).
+   *  `playlistRow`: the entry's working-playlist row (one song may be listed more than once). */
+  private async projectEntry(entry: NavEntry, shouldApply: () => boolean = () => true, publish = true, playlistRow = -1): Promise<boolean> {
     const revision = ++this.songSelectionRevision;
     const lands = () => this.selectionLands(revision, shouldApply);
     await this.api.display.project(
       {
         songId: entry.songId,
+        ...(playlistRow >= 0 ? { playlistIndex: playlistRow } : {}),
         transpose: entry.transpose ?? 0,
         capo: entry.capo,
         instructions: entry.instructions,
@@ -2041,9 +2054,17 @@ export class ClientViewStore {
    *  animation, and so the toolbar can know whether a turn is possible. */
   neighbourEntry(next: boolean): NavEntry | undefined {
     const list = this.navList();
-    const index = list.findIndex((entry) => entry.songId === this.state.display.songId);
+    const index = this.navIndex(list);
     if (index < 0) return undefined;
     return list[next ? index + 1 : index - 1];
+  }
+
+  /** The viewed song's row in the active navigation list: one song may be listed
+   *  more than once, so the row it was picked from when that is known. */
+  private navIndex(list = this.navList()): number {
+    const { display, navigationMode, archiveIndex } = this.state;
+    const hint = navigationMode === "playlist" ? display.playlistIndex : navigationMode === "archive" ? archiveIndex : undefined;
+    return resolvePlaylistIndex(list, display.songId, hint);
   }
 
   /** Full ChordPro text + chord system for a song, via the active backend.
@@ -2053,13 +2074,18 @@ export class ClientViewStore {
   }
 
   async nextSong(): Promise<void> {
-    const entry = this.neighbourEntry(true);
-    if (entry) await this.selectNeighbour(entry);
+    await this.stepSong(1);
   }
 
   async prevSong(): Promise<void> {
-    const entry = this.neighbourEntry(false);
-    if (entry) await this.selectNeighbour(entry);
+    await this.stepSong(-1);
+  }
+
+  private async stepSong(delta: 1 | -1): Promise<void> {
+    const list = this.navList();
+    const index = this.navIndex(list);
+    const entry = index < 0 ? undefined : list[index + delta];
+    if (entry) await this.selectNeighbour(entry, index + delta);
   }
 
   /** Project a prev/next neighbour carrying its per-entry transpose/capo/instructions.
@@ -2068,9 +2094,9 @@ export class ClientViewStore {
    *  the song flashes at its default (transpose 0) until the long-poll correction
    *  lands. This is why playlist selection (which carries these) never flashed but
    *  prev/next did. Mirrors selectPlaylistEntry. */
-  private async selectNeighbour(entry: NavEntry): Promise<void> {
-    if (this.state.navigationMode === "playlist") await this.projectEntry(entry);
-    else await this.loadLocalEntry(entry);
+  private async selectNeighbour(entry: NavEntry, row: number): Promise<void> {
+    if (this.state.navigationMode === "playlist") await this.projectEntry(entry, undefined, true, row);
+    else await this.loadLocalEntry(entry, true, undefined, this.state.navigationMode === "archive" ? row : -1);
   }
 
   /** True when the locally VIEWED song is the one the backend has projected.
@@ -2331,9 +2357,11 @@ export class ClientViewStore {
         ? entries[config.initialPlaylistIndex]
         : undefined;
     const bySong = config.initialSongId ? entries.find((entry) => entry.songId === config.initialSongId) : undefined;
-    const entry = bySong ?? byIndex ?? entries[0];
+    // The linked row when it lists the linked song: one song may be listed more than once.
+    const entry = (byIndex && byIndex.songId === config.initialSongId ? byIndex : undefined) ?? bySong ?? byIndex ?? entries[0];
+    const row = entry ? entries.indexOf(entry) : -1;
     if (!asWorkingList) {
-      if (entry) await this.selectArchiveEntry(entry);
+      if (entry) await this.selectArchiveEntry(entry, undefined, row);
       return;
     }
     // Opening a link must not take over a live session of the signed-in account
@@ -2342,7 +2370,7 @@ export class ClientViewStore {
     await this.api.playlist.setPlaylist(entries, { publish: false });
     if (!entry) return;
     this.set({ hotkeySongId: null });
-    await this.projectEntry(entry, undefined, false);
+    await this.projectEntry(entry, undefined, false, row);
   }
 
   /** A shared list link opens as the working list where that list is this
@@ -2429,17 +2457,23 @@ export class ClientViewStore {
    * clicks keep their immediate projection behaviour through {@link toggleOptions}. */
   async hotkeyToggleOptions(isCurrent: () => boolean = () => true): Promise<void> {
     if (!this.state.optionsOpen) {
-      this.set({ optionsOpen: true, hotkeySongId: this.state.display.songId || null, hotkeyActiveControl: null });
+      const songId = this.state.display.songId || null;
+      const hotkeyRowIndex = songId ? viewedRowIndex(this.state, visibleListRows(this.state)) : -1;
+      this.set({ optionsOpen: true, hotkeySongId: songId, hotkeyRowIndex: hotkeyRowIndex >= 0 ? hotkeyRowIndex : null, hotkeyActiveControl: null });
       return;
     }
     const songId = this.state.hotkeySongId;
-    const row = visibleListRows(this.state).find((entry) => entry.songId === songId);
+    const rows = visibleListRows(this.state);
+    const index = songId ? cursorRowIndex(this.state, rows) : -1;
+    const row = index >= 0 ? rows[index] : undefined;
+    // The viewed row itself (not merely its song: one song may be listed more than once).
+    const viewed = index >= 0 && index === viewedRowIndex(this.state, rows);
     const listMode = this.state.listMode;
     const filteredDatabase = !!this.state.searchText.trim();
     // The side-by-side (wide) layout may keep the panel open: the user can switch it off in the client view settings.
     const keepOpen = isWidePaneViewport() && readPersistedSettings().clientViewKeepOptionsOpenInLandscape !== false;
     this.set({ optionsOpen: keepOpen, hotkeyActiveControl: null, hotkeySongId: null });
-    if (!songId || !row || songId === this.state.display.songId) return;
+    if (!songId || !row || viewed) return;
     const lifecycle = this.lifecycleToken;
     await this.showListRow(row, listMode, filteredDatabase, () => this.lifecycleToken === lifecycle && isCurrent());
   }
@@ -2469,6 +2503,8 @@ export class ClientViewStore {
     const lifecycle = this.lifecycleToken;
     const current = () => !this.disposed && this.lifecycleToken === lifecycle && isCurrent();
     const cursor = this.state.hotkeySongId;
+    const cursorRow = this.state.hotkeyRowIndex;
+    const cursorUnmoved = () => this.state.optionsOpen && this.state.hotkeySongId === cursor && this.state.hotkeyRowIndex === cursorRow;
     switch (plan.kind) {
       case "show": {
         const landed = await this.showListRow(plan.row, this.state.listMode, !!this.state.searchText.trim(), current);
@@ -2481,11 +2517,14 @@ export class ClientViewStore {
         await this.removeFromPlaylist(plan.index);
         if (!current()) return false;
         // Only a cursor nobody moved meanwhile follows to the removed row's neighbour.
-        if (this.state.optionsOpen && this.state.hotkeySongId === cursor) this.set({ hotkeySongId: plan.cursor });
+        if (cursorUnmoved()) this.set({ hotkeySongId: plan.cursor?.songId ?? null, hotkeyRowIndex: plan.cursor?.row ?? null });
         return { value: false };
       case "move":
         await this.reorderPlaylist(plan.from, plan.to);
-        return current() ? { value: `${plan.to + 1}/${this.state.playlist.length}` } : false;
+        if (!current()) return false;
+        // The cursor goes with the moved row (in the unfiltered list its index is the playlist's).
+        if (cursorUnmoved() && cursor) this.set({ hotkeyRowIndex: visibleListRows(this.state) === this.state.playlist ? plan.to : null });
+        return { value: `${plan.to + 1}/${this.state.playlist.length}` };
       case "update":
         await this.updatePlaylistEntry(plan.index, plan.patch);
         return current() ? { value: "transpose" in plan.patch ? plan.patch.transpose : plan.patch.capo } : false;
@@ -2497,10 +2536,9 @@ export class ClientViewStore {
   hotkeyMoveSongSelection(next: boolean): void {
     const rows = visibleListRows(this.state);
     if (!rows.length) return;
-    const current = this.state.hotkeySongId ?? this.state.display.songId;
-    const currentIndex = rows.findIndex((row) => row.songId === current);
+    const currentIndex = cursorRowIndex(this.state, rows);
     const index = currentIndex < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, currentIndex + (next ? 1 : -1)));
-    this.set({ hotkeySongId: rows[index].songId });
+    this.set({ hotkeySongId: rows[index].songId, hotkeyRowIndex: index });
   }
 
   private hotkeyControls(): ClientViewHotkeyControl[] {

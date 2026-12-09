@@ -25,6 +25,7 @@ import { Settings } from "../types";
 import { getCurrentDisplay, updateCurrentDisplay } from "../state/CurrentSongStore";
 import { ContextMenu, ContextMenuItem } from "./ContextMenu/ContextMenu";
 import { generatePlaylistId } from "../../common/pp-utils";
+import { remapPlaylistIndex, resolvePlaylistIndex } from "../../common/playlist-position";
 import { cloudApi } from "../../common/cloudApi";
 import { buildPlaylistShareUrl, sharePublicLink } from "../services/shareService";
 import { FileSaveUnsupportedError, saveGeneratedFile } from "../services/fileSave";
@@ -129,7 +130,7 @@ export interface PlaylistPanelMethods {
   getPreferencesForSongId: (songId: string) => SongPreferenceData | null;
   updatePlaylist: (playlist: PlaylistEntryData[]) => Promise<void>;
   loadScheduledPlaylist: (leaderId: string, scheduledDate: Date, playlist: Playlist) => Promise<void>;
-  updatePlaylistItemPreferences: (songId: string, transpose?: number, capo?: number, instructions?: string) => Playlist | null;
+  updatePlaylistItemPreferences: (songId: string, transpose?: number, capo?: number, instructions?: string, row?: number) => Playlist | null;
   getScheduleDate: () => Date | null;
   getPlaylistOrigin: () => PlaylistOrigin | null;
   detachPlaylistOrigin: (origin: PlaylistOrigin) => void;
@@ -519,8 +520,20 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     }));
     const playlist_id = await generatePlaylistId(playlist);
     if (this.mounted && this.state.currentPlaylist === newPlaylist && sequence === this.playlistPublishSequence) {
-      updateCurrentDisplay({ playlist, playlist_id });
+      updateCurrentDisplay({ playlist, playlist_id, playlistIndex: this.shownPlaylistIndex(playlist) });
     }
+  }
+
+  /** The row of the new list that shows the displayed song (one song may be listed
+   *  more than once): the selected row when it lists the song, which follows moves,
+   *  else the same occurrence of the song as before the edit. */
+  private shownPlaylistIndex(playlist: readonly { songId: string }[]): number | undefined {
+    const display = getCurrentDisplay();
+    if (display.playlistIndex == null) return undefined;
+    const selected = this.state.focusedIndex;
+    if (selected >= 0 && playlist[selected]?.songId === display.songId) return selected;
+    const index = remapPlaylistIndex(display.playlist, playlist, display.songId, display.playlistIndex);
+    return index >= 0 ? index : undefined;
   }
 
   updatePlaylist(items: PlaylistEntryData[], name?: string, id?: string, origin?: PlaylistOrigin | null): Promise<void> {
@@ -681,13 +694,10 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     );
   }
 
-  updatePlaylistItemPreferences(songId: string, transpose?: number, capo?: number, instructions?: string): Playlist | null {
-    // Implementation to update playlist item preferences
+  /** `row`: the row meant, when known (one song may be listed more than once). */
+  updatePlaylistItemPreferences(songId: string, transpose?: number, capo?: number, instructions?: string, row?: number): Playlist | null {
     const { currentPlaylist, focusedIndex } = this.state;
-    const index =
-      focusedIndex >= 0 && currentPlaylist.items[focusedIndex].songId === songId
-        ? focusedIndex
-        : currentPlaylist.items.findIndex((item) => item.songId === songId);
+    const index = resolvePlaylistIndex(currentPlaylist.items, songId, row ?? focusedIndex);
     if (index >= 0) {
       const item = currentPlaylist.items[index];
       if (transpose !== undefined) item.transpose = transpose;

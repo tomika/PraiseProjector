@@ -4,6 +4,7 @@ import cors from "cors";
 import { Display, NetDisplayData } from "../common/pp-types";
 import { compareDisplays } from "../common/pp-utils";
 import { parseRemoteDisplayUpdate } from "./remote-display-update";
+import { parsePlaylistIndex } from "../common/playlist-position";
 import type { ChordProStylesSettings } from "../common/chordpro-styles";
 import * as fs from "fs";
 import * as path from "path";
@@ -679,6 +680,8 @@ export class WebServer {
             return isNaN(parsed) ? undefined : parsed;
           })(),
           message: (req.query.message ?? "") !== "" ? (req.query.message as string) : currentDisplay.message,
+          // An older client does not send the row: it waits as if it knew this one.
+          playlistIndex: req.query.playlistIndex === undefined ? currentDisplay.playlistIndex : parsePlaylistIndex(req.query.playlistIndex),
           chordProStylesRev: (req.query.chordpro_styles_rev as string) || "",
         };
 

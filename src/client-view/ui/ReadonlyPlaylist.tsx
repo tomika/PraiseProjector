@@ -6,12 +6,14 @@
 
 import { useClientViewState } from "../controller/ClientViewContext";
 import { useLocalization } from "../../localization/LocalizationContext";
+import { resolvePlaylistIndex } from "../../../common/playlist-position";
 
 export function ReadonlyPlaylist() {
   const state = useClientViewState();
   const { t } = useLocalization();
   const playlist = state.playlist;
-  const selectedIndex = playlist.findIndex((entry) => entry.songId === state.display.songId);
+  // The shown row: one song may be listed more than once.
+  const selectedIndex = resolvePlaylistIndex(playlist, state.display.songId, state.display.playlistIndex);
 
   if (playlist.length === 0) {
     return (

@@ -33,7 +33,8 @@ export interface LeftPanelMethods {
   getPreferencesForSongId: (songId: string) => SongPreferenceData | null;
   updatePlaylist: (playlist: PlaylistEntryData[]) => Promise<void>;
   loadScheduledPlaylist: (leaderId: string, scheduledDate: Date, playlist: Playlist) => Promise<void>;
-  updatePlaylistItemPreferences: (songId: string, transpose?: number, capo?: number, instructions?: string) => Playlist | null;
+  /** `row`: the row meant, when known (one song may be listed more than once). */
+  updatePlaylistItemPreferences: (songId: string, transpose?: number, capo?: number, instructions?: string, row?: number) => Playlist | null;
   getScheduleDate: () => Date | null;
   getPlaylistOrigin: () => PlaylistOrigin | null;
   /** Unlinks the working list from that stored playlist (see PlaylistPanel). */
@@ -197,8 +198,8 @@ const LeftPanel = forwardRef<LeftPanelMethods, LeftPanelProps>(
         updatePlaylist: (playlist: PlaylistEntryData[]) => playlistPanelRef.current?.updatePlaylist(playlist) ?? Promise.resolve(),
         loadScheduledPlaylist: (leaderId: string, scheduledDate: Date, playlist: Playlist) =>
           playlistPanelRef.current?.loadScheduledPlaylist(leaderId, scheduledDate, playlist) ?? Promise.resolve(),
-        updatePlaylistItemPreferences: (songId: string, transpose?: number, capo?: number, instructions?: string) =>
-          playlistPanelRef.current?.updatePlaylistItemPreferences(songId, transpose, capo, instructions) ?? null,
+        updatePlaylistItemPreferences: (songId: string, transpose?: number, capo?: number, instructions?: string, row?: number) =>
+          playlistPanelRef.current?.updatePlaylistItemPreferences(songId, transpose, capo, instructions, row) ?? null,
         getScheduleDate: () => playlistPanelRef.current?.getScheduleDate() ?? null,
         getPlaylistOrigin: () => playlistPanelRef.current?.getPlaylistOrigin() ?? null,
         detachPlaylistOrigin: (origin: PlaylistOrigin) => playlistPanelRef.current?.detachPlaylistOrigin(origin),
@@ -298,6 +299,7 @@ const LeftPanel = forwardRef<LeftPanelMethods, LeftPanelProps>(
         setInternalSelectedSong(song);
         updateCurrentDisplay({
           songId: song.Id,
+          playlistIndex: selection.index,
           song: song.Text,
           system: song.System,
           language: song.Language,

@@ -17,6 +17,7 @@ import {
 } from "../../../services/hostDevicePpd";
 import { openLanSessionUrl } from "../../../services/sessionNavigation";
 import { isErrorResponse } from "../../../../common/pp-utils";
+import { remapPlaylistIndex, resolvePlaylistIndex } from "../../../../common/playlist-position";
 import type { Display, OnlineSessionEntry, PlaylistEntry } from "../../../../common/pp-types";
 import type { LicenseSection } from "../../../about-licenses";
 import { sortSongEntriesByTitle } from "../ClientApi";
@@ -94,6 +95,7 @@ async function pushDisplay(core: RestCore, display: Display): Promise<void> {
     await core.sendPpdDisplayUpdate({
       command: "display_update",
       id: display.songId,
+      playlistIndex: display.playlistIndex ?? -1,
       from: display.from,
       to: display.to,
       section: display.section,
@@ -111,6 +113,7 @@ async function pushDisplay(core: RestCore, display: Display): Promise<void> {
     core,
     {
       songId: display.songId,
+      playlistIndex: display.playlistIndex ?? -1,
       from: display.from,
       to: display.to,
       section: display.section,
@@ -475,8 +478,12 @@ export function createSongApi(core: RestCore): SongApi {
 
 export function createPlaylistApi(core: RestCore): PlaylistApi {
   const applyPlaylist = async (entries: PlaylistEntry[], publish = true) => {
+    const shown = core.getDisplay();
+    // The shown row stays the same occurrence of the song in the edited list.
+    const row =
+      shown.playlistIndex == null ? -1 : remapPlaylistIndex(shown.playlist ?? core.getPlaylist(), entries, shown.songId, shown.playlistIndex);
     core.setPlaylist(entries);
-    core.patchDisplay({ playlist: entries });
+    core.patchDisplay({ playlist: entries, playlistIndex: row >= 0 ? row : undefined });
     if (publish) await pushPlaylist(core, entries);
     else core.markUnpublished();
   };
@@ -489,22 +496,29 @@ export function createPlaylistApi(core: RestCore): PlaylistApi {
   return {
     getPlaylist: () => core.getPlaylist(),
     setPlaylist: async (entries, options) => applyPlaylist(entries, options?.publish !== false),
-    setEntryInstructions: async (songId, instructions, isCurrent) => {
+    setEntryInstructions: async (songId, instructions, isCurrent, row) => {
       if (!isCurrent()) return;
       const entries = core.getPlaylist();
-      const index = entries.findIndex((entry) => entry.songId === songId);
+      const index = resolvePlaylistIndex(entries, songId, row);
       if (index < 0) throw new Error("Playlist song is no longer available");
       const playlist = entries.slice();
       playlist[index] = { ...playlist[index], instructions };
+      const shownRow = () => {
+        const shown = core.getDisplay();
+        return resolvePlaylistIndex(shown.playlist ?? core.getPlaylist(), shown.songId, shown.playlistIndex);
+      };
+      const shows = shownRow() === index;
       if (displayUpdateLeaderId(core)) {
-        const result = await pushPlaylist(core, playlist, core.getDisplay().songId === songId ? instructions : undefined);
+        const result = await pushPlaylist(core, playlist, shows ? instructions : undefined);
         if (result && result !== "DONE" && result !== "SKIPPED" && result !== "NO_SESSION") {
           throw new Error(`Could not publish playlist instructions (${result})`);
         }
       }
       if (!isCurrent()) return;
-      const currentPlaylist = core.getPlaylist().map((entry) => (entry.songId === songId ? { ...entry, instructions } : entry));
-      core.patchDisplay({ playlist: currentPlaylist, ...(core.getDisplay().songId === songId ? transitionInstructionsPatch(instructions) : {}) });
+      const currentPlaylist = core.getPlaylist().slice();
+      const at = resolvePlaylistIndex(currentPlaylist, songId, index);
+      if (at >= 0) currentPlaylist[at] = { ...currentPlaylist[at], instructions };
+      core.patchDisplay({ playlist: currentPlaylist, ...(at >= 0 && shownRow() === at ? transitionInstructionsPatch(instructions) : {}) });
     },
     clear: async () => applyPlaylist([]),
     getLeaderPlaylists: () => cloudApi.fetchLeadersProfiles(undefined, { fresh: true }),
@@ -537,6 +551,7 @@ export function createDisplayApi(core: RestCore): DisplayApi {
       core.setDisplay({
         ...core.getDisplay(),
         songId: request.songId,
+        playlistIndex: request.playlistIndex,
         song: data.text,
         system: data.system,
         language: data.language,

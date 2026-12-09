@@ -88,6 +88,7 @@ ipcRenderer.on(
       instructions?: string;
       title?: string;
       playlist?: PlaylistEntry[];
+      playlistIndex?: number;
     }
   ) => {
     emitWebServerEvent({ kind: "remoteDisplayUpdate", update: data });
@@ -380,6 +381,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
       instructions: string;
       title: string;
       playlist?: PlaylistEntry[];
+      playlistIndex?: number;
     }) => void
   ) => {
     const subscription = (
@@ -398,6 +400,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
         instructions: string;
         title: string;
         playlist?: PlaylistEntry[];
+        playlistIndex?: number;
       }
     ) => callback(data);
     ipcRenderer.on("remote-display-update", subscription);

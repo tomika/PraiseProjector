@@ -1,4 +1,5 @@
 import { parseAbcRange } from "../common/abc-range";
+import { parsePlaylistIndex } from "../common/playlist-position";
 import type { Display, DisplayUpdateRequest } from "../common/pp-types";
 import { deserializePlaylist } from "../common/pp-utils";
 
@@ -43,5 +44,7 @@ export function parseRemoteDisplayUpdate(command: DisplayUpdateRequest["command"
     instructions: idOnly ? (params.instructions as string | undefined) : (params.instructions as string) || "",
     title: idOnly ? (params.title as string | undefined) : (params.title as string) || "",
     playlist: deserializePlaylist(params.playlist),
+    // Sent with a row picked from the playlist; -1 = none, absent = not said.
+    playlistIndex: params.playlistIndex == null || params.playlistIndex === "" ? undefined : (parsePlaylistIndex(params.playlistIndex) ?? -1),
   };
 }

@@ -16,6 +16,8 @@ export type WebServerRemoteDisplayUpdate = {
   instructions?: string;
   title?: string;
   playlist?: PlaylistEntry[];
+  /** The playlist row to show (see Display.playlistIndex); -1 = none. */
+  playlistIndex?: number;
 };
 
 export type WebServerFrameOptions = {

@@ -4,6 +4,7 @@
  * driven from the test, and promises can be held back to simulate slow replies.
  */
 import { getEmptyDisplay } from "../../common/pp-utils";
+import { resolvePlaylistIndex } from "../../common/playlist-position";
 import type { Display, LeaderDBProfile, PlaylistEntry, SongEntry } from "../../common/pp-types";
 import {
   NO_CAPABILITIES,
@@ -129,10 +130,11 @@ export function createFakeClientApi(options: FakeClientApiOptions = {}): FakeCli
         playlist = entries;
         playlistChannel.emit(entries);
       },
-      setEntryInstructions: async (songId, instructions, isCurrent) => {
+      setEntryInstructions: async (songId, instructions, isCurrent, row) => {
         if (!isCurrent()) return;
         record("playlist.setEntryInstructions", songId, instructions);
-        playlist = playlist.map((entry) => (entry.songId === songId ? { ...entry, instructions } : entry));
+        const at = resolvePlaylistIndex(playlist, songId, row);
+        playlist = playlist.map((entry, index) => (index === at ? { ...entry, instructions } : entry));
         playlistChannel.emit(playlist);
         if (fake.projected.songId === songId) emitHostDisplay({ ...fake.projected, instructions });
       },
@@ -149,7 +151,13 @@ export function createFakeClientApi(options: FakeClientApiOptions = {}): FakeCli
         // Like the adapters: a superseded projection changes nothing.
         if (projectOptions?.isCurrent?.() === false) return;
         record("display.project", request, ...unpublished(projectOptions?.publish));
-        const apply = () => ({ ...fake.projected, songId: request.songId, transpose: request.transpose ?? 0, capo: request.capo });
+        const apply = () => ({
+          ...fake.projected,
+          songId: request.songId,
+          playlistIndex: request.playlistIndex,
+          transpose: request.transpose ?? 0,
+          capo: request.capo,
+        });
         if (options.hostEcho) {
           // The host applies it from its update queue, re-checking the sender's
           // condition, against its display as it is by then.

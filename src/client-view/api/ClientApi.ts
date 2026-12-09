@@ -356,8 +356,9 @@ export interface PlaylistApi {
   getPlaylist(): PlaylistEntry[];
   /** Replace the working playlist — covers reorder, add, remove and trash. */
   setPlaylist(entries: PlaylistEntry[], options?: PublishOptions): Promise<void>;
-  /** Update one working-list row without replacing the list or selecting the song. */
-  setEntryInstructions(songId: string, instructions: string, isCurrent: () => boolean): Promise<void>;
+  /** Update one working-list row without replacing the list or selecting the song.
+   *  `row`: the row meant, when known (one song may be listed more than once). */
+  setEntryInstructions(songId: string, instructions: string, isCurrent: () => boolean, row?: number): Promise<void>;
   /** Empty the working playlist. */
   clear(): Promise<void>;
   /** Leader playlists available from the backend, for the leader/date pickers
@@ -397,6 +398,9 @@ export interface PlaylistApi {
  *  `App.requestSong` / `loadSong` call sites. */
 export interface ProjectRequest {
   songId: string;
+  /** The working-playlist row picked (one song may be listed more than once);
+   *  absent when the song does not come from the working playlist. */
+  playlistIndex?: number;
   from?: number;
   to?: number;
   section?: number;

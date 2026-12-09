@@ -64,7 +64,7 @@ export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
     if (!state.optionsOpen || !state.hotkeySongId) return;
     const frame = requestAnimationFrame(() => contentRef.current?.querySelector("#list tr.cv-hotkey-row")?.scrollIntoView({ block: "nearest" }));
     return () => cancelAnimationFrame(frame);
-  }, [state.hotkeySongId, state.listMode, state.optionsOpen]);
+  }, [state.hotkeySongId, state.hotkeyRowIndex, state.listMode, state.optionsOpen]);
 
   // Keep the active row visible in every list implementation (working playlist,
   // database, filtered database, archive and the read-only followed playlist).
@@ -93,6 +93,8 @@ export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
   }, [
     appWatching,
     state.display.songId,
+    state.display.playlistIndex,
+    state.archiveIndex,
     state.hotkeySongId,
     state.leaderFilterText,
     state.leaderProfiles,

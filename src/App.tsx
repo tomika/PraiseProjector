@@ -85,6 +85,7 @@ import type { MigrationPackImportItem } from "./components/MigrationPackImportDi
 import { findScheduledPlaylist, ScheduledPlaylist } from "./services/playlistOrigin";
 import { formatLocalDateKey, formatLocalDateLabel, parseScheduleDate } from "../common/date-only";
 import { getEmptyDisplay } from "../common/pp-utils";
+import { resolvePlaylistIndex } from "../common/playlist-position";
 import { parseAndDecode } from "../common/io-utils";
 import {
   disposeHostDevicePpd,
@@ -567,6 +568,8 @@ const AppContent: React.FC = () => {
   const [watchedSessionId, setWatchedSessionId] = useState<string | null>(null);
   const [_watchedSessionUrl, setWatchedSessionUrl] = useState<string | null>(null);
   const [watchedPlaylist, setWatchedPlaylist] = useState<Playlist | null>(null);
+  /** The row of the watched playlist the followed display shows (one song may be listed more than once). */
+  const [watchedPlaylistIndex, setWatchedPlaylistIndex] = useState<number | undefined>(undefined);
   const [ppdWatchAccess, setPpdWatchAccess] = useState<PpdSessionAccess | null>(null);
   const [ppdLeaderMode, setPpdLeaderMode] = useState(false);
   const [ppdRemoteSongs, setPpdRemoteSongs] = useState<Map<string, Song>>(() => new Map());
@@ -876,6 +879,7 @@ const AppContent: React.FC = () => {
         void sendHostDevicePpdDisplayUpdate({
           command: "display_update",
           id: item.songId,
+          playlistIndex: selection.index,
           from: 0,
           to: 0,
           transpose: item.transpose,
@@ -1017,6 +1021,7 @@ const AppContent: React.FC = () => {
         sectionRepeatCounts: display.sectionRepeatCounts,
         transpose: display.transpose,
         playlist: display.playlist,
+        playlistIndex: display.playlistIndex ?? -1,
         song: display.song,
         language: guessedLanguage ? undefined : display.language,
         message: display.message,
@@ -1480,24 +1485,34 @@ const AppContent: React.FC = () => {
     };
 
     const currentDisplay = getCurrentDisplay();
+    // One song may be listed more than once: the row the update names, else the
+    // shown row when the update is for the shown song.
+    const playlistItems = leftPanelRef.current?.getCurrentPlaylist().items;
+    const shownRow = resolvePlaylistIndex(playlistItems, currentDisplay.songId, currentDisplay.playlistIndex);
+    const requestedRow =
+      data.playlistIndex !== undefined && data.playlistIndex >= 0 && playlistItems?.[data.playlistIndex]?.songId === data.id
+        ? data.playlistIndex
+        : undefined;
+    const rowHint = requestedRow ?? (data.id === currentDisplay.songId ? currentDisplay.playlistIndex : undefined);
     if (data.command === "song_update") {
       if (data.playlistInstructionsOnly) {
         const panel = leftPanelRef.current;
         if (!panel || data.instructions === undefined) return;
         const items = panel.getCurrentPlaylist().items;
-        const index = items.findIndex((item) => item.songId === data.id);
+        const index = resolvePlaylistIndex(items, data.id, rowHint);
         if (index < 0) return;
+        const shown = index === resolvePlaylistIndex(items, currentDisplay.songId, currentDisplay.playlistIndex);
         const edited = items.map((item) => item.toJSON());
         edited[index].instructions = data.instructions;
         await panel.applyPlaylistEdit(
           edited,
           items.map((_, i) => i)
         );
-        if (data.id === getCurrentDisplay().songId) updateCurrentDisplay(transitionInstructionsPatch(data.instructions));
+        if (shown && data.id === getCurrentDisplay().songId) updateCurrentDisplay(transitionInstructionsPatch(data.instructions));
         return;
       }
       updateLeaderPreferenceFromRequest(data);
-      const playlist = leftPanelRef.current?.updatePlaylistItemPreferences(data.id, data.transpose, data.capo, data.instructions);
+      const playlist = leftPanelRef.current?.updatePlaylistItemPreferences(data.id, data.transpose, data.capo, data.instructions, rowHint);
       updateCurrentDisplay({
         transpose: data.transpose ?? currentDisplay.transpose,
         capo: data.capo ?? currentDisplay.capo,
@@ -1511,17 +1526,21 @@ const AppContent: React.FC = () => {
     if (data.command === "display_update") {
       if (data.playlist) {
         await leftPanelRef.current?.updatePlaylist(applyLeaderPreferencesToRemotePlaylist(data.playlist));
-      } else if (currentDisplay.songId !== data.id) {
+      } else if (currentDisplay.songId !== data.id || (requestedRow !== undefined && requestedRow !== shownRow)) {
+        // Another song, or another row of the same song.
         const _db = Database.getInstance();
         const song = _db.getSongById(data.id);
         if (song) {
           setSelectedSectionIndex(-1);
-          const selection = leftPanelRef.current?.setPlaylistSelection({ songId: song.Id, emitChange: false });
+          const selection = leftPanelRef.current?.setPlaylistSelection(
+            requestedRow !== undefined ? { index: requestedRow, emitChange: false } : { songId: song.Id, emitChange: false }
+          );
           if (selection?.item) {
             // Keep backend display state in sync for remote song changes.
             // Without this, Electron changeDisplay is not triggered until a section is selected.
             updateCurrentDisplay({
               songId: song.Id,
+              playlistIndex: selection.index >= 0 ? selection.index : undefined,
               song: song.Text,
               system: song.System,
               language: song.Language,
@@ -1544,7 +1563,7 @@ const AppContent: React.FC = () => {
       } else {
         // Same song - simulate user interaction: update preferences and select section
         // 1. Update playlist item preferences (transpose, capo, instructions)
-        const playlist = leftPanelRef.current?.updatePlaylistItemPreferences(data.id, data.transpose, data.capo, data.instructions);
+        const playlist = leftPanelRef.current?.updatePlaylistItemPreferences(data.id, data.transpose, data.capo, data.instructions, rowHint);
         updateLeaderPreferenceFromPlaylist(data.id);
         // 2. Select the section matching the requested line range - this drives
         //    PreviewPanel's updateDisplayState → updateCurrentDisplay → backend sync
@@ -1572,7 +1591,11 @@ const AppContent: React.FC = () => {
       const projectedSongId = getCurrentDisplay().songId || null;
 
       if (projectedSongId) {
-        const selection = leftPanelRef.current?.setPlaylistSelection({ songId: projectedSongId, emitChange: false }) ?? null;
+        // The shown row: one song may be listed more than once.
+        const row = resolvePlaylistIndex(leftPanelRef.current?.getCurrentPlaylist().items, projectedSongId, getCurrentDisplay().playlistIndex);
+        const selection =
+          leftPanelRef.current?.setPlaylistSelection(row >= 0 ? { index: row, emitChange: false } : { songId: projectedSongId, emitChange: false }) ??
+          null;
         if (selection?.item) {
           preserveLoadedSongOnPlaylistSelectionRef.current = !!loadedSongId && loadedSongId !== projectedSongId;
           setPlaylistSelection(selection);
@@ -2318,10 +2341,11 @@ const AppContent: React.FC = () => {
     if (selectedPlaylistItem) {
       const playlist = leftPanelRef.current?.getCurrentPlaylist();
       if (!playlist) return;
-      const idx = playlist.items.findIndex((item) => item.songId === selectedPlaylistItem.songId);
+      // From the selected row: one song may be listed more than once.
+      const idx = resolvePlaylistIndex(playlist.items, selectedPlaylistItem.songId, playlistSelection?.index);
       const nextIdx = idx + delta;
       if (nextIdx >= 0 && nextIdx < playlist.items.length) {
-        leftPanelRef.current?.setPlaylistSelection({ songId: playlist.items[nextIdx].songId, emitChange: true });
+        leftPanelRef.current?.setPlaylistSelection({ index: nextIdx, emitChange: true });
       }
     } else {
       const song = leftPanelRef.current?.getAdjacentSong(delta);
@@ -2339,7 +2363,7 @@ const AppContent: React.FC = () => {
       if (!isWatching && ppdRemoteSongs.size) setPpdRemoteSongs(new Map());
       return;
     }
-    const currentIndex = watchedPlaylist.items.findIndex((item) => item.songId === projectedSong.Id);
+    const currentIndex = resolvePlaylistIndex(watchedPlaylist.items, projectedSong.Id, watchedPlaylistIndex);
     if (currentIndex < 0) return;
     const ids = [watchedPlaylist.items[currentIndex - 1]?.songId, watchedPlaylist.items[currentIndex + 1]?.songId].filter(
       (songId): songId is string => !!songId && !Database.getInstance().getSongById(songId) && !ppdRemoteSongs.has(songId)
@@ -2366,7 +2390,7 @@ const AppContent: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [isWatching, ppdRemoteSongs, ppdWatchAccess, projectedSong, watchedPlaylist]);
+  }, [isWatching, ppdRemoteSongs, ppdWatchAccess, projectedSong, watchedPlaylist, watchedPlaylistIndex]);
 
   // Resolve the adjacent song (without navigating) so the editor can pre-render
   // it behind the current page for the page-turn reveal. Uses playlist order
@@ -2379,7 +2403,7 @@ const AppContent: React.FC = () => {
   // next re-render — i.e. until the song was re-picked in the list by hand.
   const getAdjacentSongForFlip = (delta: 1 | -1): Song | null => {
     if (isWatching && watchedPlaylist && projectedSong) {
-      const currentIndex = watchedPlaylist.items.findIndex((item) => item.songId === projectedSong.Id);
+      const currentIndex = resolvePlaylistIndex(watchedPlaylist.items, projectedSong.Id, watchedPlaylistIndex);
       const adjacent = watchedPlaylist.items[currentIndex + delta];
       if (!adjacent) return null;
       return Database.getInstance().getSongById(adjacent.songId) ?? ppdRemoteSongs.get(adjacent.songId) ?? null;
@@ -2387,7 +2411,7 @@ const AppContent: React.FC = () => {
     if (selectedPlaylistItem) {
       const playlist = leftPanelRef.current?.getCurrentPlaylist();
       if (!playlist) return null;
-      const idx = playlist.items.findIndex((item) => item.songId === selectedPlaylistItem.songId);
+      const idx = resolvePlaylistIndex(playlist.items, selectedPlaylistItem.songId, playlistSelection?.index);
       if (idx < 0) return null;
       const nextIdx = idx + delta;
       if (nextIdx < 0 || nextIdx >= playlist.items.length) return null;
@@ -2692,6 +2716,7 @@ const AppContent: React.FC = () => {
         // the old local playlist while remote song changes arrived.
         playlist: display.playlist ?? currentDisplay.playlist,
         playlist_id: display.playlist_id ?? emtyDisplay.playlist_id,
+        playlistIndex: display.playlistIndex,
         section: display.section ?? emtyDisplay.section,
         abcRange: display.abcRange,
         sectionRepeatNonce: display.sectionRepeatNonce ?? emtyDisplay.sectionRepeatNonce,
@@ -2701,6 +2726,7 @@ const AppContent: React.FC = () => {
         chordProStylesRev: display.chordProStylesRev,
       };
 
+      setWatchedPlaylistIndex(display.playlistIndex);
       // Keep the global display store in sync so backend subscriber pushes updates
       updateCurrentDisplay(watchedDisplayRef.current);
     },
@@ -2843,6 +2869,7 @@ const AppContent: React.FC = () => {
     setWatchedSessionId(null);
     setWatchedSessionUrl(null);
     setWatchedPlaylist(null); // Clear remote playlist
+    setWatchedPlaylistIndex(undefined);
     setPpdWatchAccess(null);
     setPpdLeaderMode(false);
     setPpdRemoteSongs(new Map());
@@ -3462,6 +3489,7 @@ const AppContent: React.FC = () => {
                     ref={previewPanelRef}
                     editorRef={editorPanelRef}
                     selectedPlaylistItem={selectedPlaylistItem}
+                    selectedPlaylistIndex={selectedPlaylistIndex}
                     enableHighlight={projectedSong?.Id === editedSong?.Id}
                     currentSongText={currentSongText}
                     remoteHighlightActive={!!remoteHighlightController || remoteHighlightActivityActive}
@@ -3578,6 +3606,7 @@ const AppContent: React.FC = () => {
                   ref={previewPanelRef}
                   editorRef={editorPanelRef}
                   selectedPlaylistItem={selectedPlaylistItem}
+                  selectedPlaylistIndex={selectedPlaylistIndex}
                   enableHighlight={projectedSong?.Id === editedSong?.Id}
                   currentSongText={currentSongText}
                   remoteHighlightActive={!!remoteHighlightController || remoteHighlightActivityActive}
