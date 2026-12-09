@@ -1473,8 +1473,9 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
 }
 
 /* The panel follows the theme's popover colours and floats over the song list
-   below it. Anchored to the right edge of the zoom wrap so it never overflows
-   the panel on narrow screens (same pattern as .cv-more-menu). */
+   below it. Anchored below the right edge of the zoom wrap; useAnchoredPanelFit
+   places it inside the options pane (shifted and narrowed on narrow screens,
+   above or over the button on low ones) and sets its max-height. */
 .cv-zoom-panel {
   position: absolute;
   top: calc(100% + 4px);
@@ -1492,13 +1493,6 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   background: var(--cv-panel-solid);
   color: var(--cv-panel-fg);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
-}
-
-/* Not enough room below the zoom button but more above it: open upwards
-   (useAnchoredPanelFit, which also sets the max-height to the room it has). */
-.cv-zoom-panel.cv-zp-up {
-  top: auto;
-  bottom: calc(100% + 4px);
 }
 
 /* The same panel while the options panel is closed (FloatingZoomPanel): over

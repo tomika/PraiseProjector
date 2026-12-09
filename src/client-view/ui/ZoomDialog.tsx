@@ -85,23 +85,67 @@ const ANCHOR_GAP = 4;
 const VIEWPORT_MARGIN = 8;
 const MIN_PANEL_HEIGHT = 120;
 
-/** Sizes the panel anchored to the zoom button to the room the window really
- *  has: below the button, or above it when the panel does not fit below and
- *  there is more room above. A fixed viewport-relative cap gave a scrollbar
- *  although the panel would have fitted. */
+/** The room the anchored panel may use: the window, narrowed to the options
+ *  pane, which clips its content (`overflow: hidden`; half the window in the
+ *  wide split layout). */
+function panelBounds(panel: HTMLElement): { left: number; top: number; right: number; bottom: number } {
+  const bounds = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  const pane = panel.closest("#options")?.getBoundingClientRect();
+  if (pane && pane.width > 0 && pane.height > 0) {
+    bounds.left = Math.max(bounds.left, pane.left);
+    bounds.top = Math.max(bounds.top, pane.top);
+    bounds.right = Math.min(bounds.right, pane.right);
+    bounds.bottom = Math.min(bounds.bottom, pane.bottom);
+  }
+  return bounds;
+}
+
+/** Fits the panel anchored to the zoom button into the room it really has.
+ *  Horizontally it is right-aligned to the button, shifted right when that
+ *  would push its left edge out of the options pane (the button sits mid-row,
+ *  so on a narrow screen the panel was cut off on the left), and narrowed when
+ *  the pane is narrower than the panel. Vertically it opens below the button,
+ *  or above it when it fits only there; when it fits on neither side but the
+ *  pane is tall enough, it is shifted over the button instead of scrolling.
+ *  Only a panel taller than the pane scrolls, and then it uses its full
+ *  height. A fixed viewport-relative cap gave a scrollbar although the panel
+ *  would have fitted. */
 function useAnchoredPanelFit(ref: RefObject<HTMLDivElement | null>, enabled: boolean) {
   const fit = useCallback(() => {
     const panel = ref.current;
     const anchor = panel?.parentElement;
     if (!enabled || !panel || !anchor) return;
+    const bounds = panelBounds(panel);
     const rect = anchor.getBoundingClientRect();
-    const below = window.innerHeight - rect.bottom - ANCHOR_GAP - VIEWPORT_MARGIN;
-    const above = rect.top - ANCHOR_GAP - VIEWPORT_MARGIN;
+
+    // Width first: a narrower panel wraps its captions and grows taller.
+    panel.style.maxWidth = `${Math.max(0, Math.floor(bounds.right - bounds.left - 2 * VIEWPORT_MARGIN))}px`;
+    const width = panel.offsetWidth;
+    const left = Math.max(bounds.left + VIEWPORT_MARGIN, Math.min(rect.right - width, bounds.right - VIEWPORT_MARGIN - width));
+    panel.style.left = `${Math.round(left - rect.left)}px`;
+    panel.style.right = "auto";
+
+    const minTop = bounds.top + VIEWPORT_MARGIN;
+    const maxBottom = bounds.bottom - VIEWPORT_MARGIN;
+    const belowTop = rect.bottom + ANCHOR_GAP;
+    const aboveBottom = rect.top - ANCHOR_GAP;
     const border = panel.offsetHeight - panel.clientHeight;
     const natural = panel.scrollHeight + border;
-    const up = natural > below && above > below;
-    panel.classList.toggle("cv-zp-up", up);
-    panel.style.maxHeight = `${Math.max(MIN_PANEL_HEIGHT, Math.floor(up ? above : below))}px`;
+    const fits = natural <= maxBottom - minTop;
+    let top: number;
+    if (natural <= maxBottom - belowTop) top = belowTop;
+    else if (natural <= aboveBottom - minTop) top = aboveBottom - natural;
+    else if (fits) {
+      // Fits neither below nor above the button, but in the pane: shifted over
+      // the button, against the edge of the side with more room, so it needs
+      // no scrollbar.
+      top = maxBottom - belowTop >= aboveBottom - minTop ? maxBottom - natural : minTop;
+    } else top = minTop; // Taller than the pane: all of its height, scrolling.
+    panel.style.top = `${Math.round(top - rect.top)}px`;
+    panel.style.bottom = "auto";
+    // A panel that fits gets no cap: one exactly as tall as the (rounded)
+    // natural height could still overflow by a fraction and show a scrollbar.
+    panel.style.maxHeight = fits ? "none" : `${Math.max(MIN_PANEL_HEIGHT, Math.floor(maxBottom - minTop))}px`;
   }, [ref, enabled]);
 
   // Every render: a tab switch or a shown/hidden block changes the height.
