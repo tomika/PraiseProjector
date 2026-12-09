@@ -709,6 +709,22 @@ function collapseKey(collapsed: ReadonlySet<string>) {
 const hostLayoutWidths = new WeakMap<HTMLElement, number>();
 
 /**
+ * The last picture of a renderer replaced on the same host, kept until its
+ * successor's first commit so that a song switch never paints an empty host.
+ * See `DomSongRenderer.dispose`.
+ */
+const handedOverPictures = new WeakMap<HTMLElement, HTMLDivElement>();
+/** A successor that has not committed by then (it may never draw) no longer hides the blank. */
+const HANDOVER_TIMEOUT_MS = 2000;
+
+function releaseHandedOverPicture(host: HTMLElement, picture?: HTMLDivElement) {
+  const current = handedOverPictures.get(host);
+  if (!current || (picture && current !== picture)) return;
+  handedOverPictures.delete(host);
+  current.remove();
+}
+
+/**
  * Lay out the songs of this host for `width` rather than the host's own width;
  * null measures the host again. An owner that transform-fits the song keeps the
  * host at the song's own width this way, so the scaled host covers exactly the
@@ -812,6 +828,8 @@ export class DomSongRenderer {
     this.root = this.doc.createElement("div");
     this.root.className = "chp-dom-root";
     this.root.style.visibility = "hidden";
+    // Out of flow while the predecessor's picture still occupies the host.
+    if (handedOverPictures.has(host)) this.root.classList.add("chp-dom-root-successor");
     this.metaRoot = this.doc.createElement("div");
     this.metaRoot.className = "chp-dom-meta";
     this.caretNode = this.doc.createElement("div");
@@ -932,7 +950,13 @@ export class DomSongRenderer {
       this.doc.defaultView?.requestAnimationFrame(() => this.renderFrame()) ?? window.requestAnimationFrame(() => this.renderFrame());
   }
 
-  dispose() {
+  /**
+   * `handOverPicture`: the host gets a new renderer right away (a song switch).
+   * The committed picture then stays in place, inert, until that successor's
+   * first commit replaces it in the same frame, instead of leaving the host
+   * empty while the new song is measured and fitted.
+   */
+  dispose(options?: { readonly handOverPicture?: boolean }) {
     if (this.disposed) return;
     this.disposed = true;
     this.probedLayout = null;
@@ -943,9 +967,12 @@ export class DomSongRenderer {
     this.resizeObserver?.disconnect();
     this.measurer.dispose();
     this.snapshots.dispose();
-    for (const entry of this.abcNodes.values()) entry.node.remove();
+    const handOver = !!options?.handOverPicture && this.root.isConnected && this.root.style.visibility === "visible";
+    if (!handOver) {
+      for (const entry of this.abcNodes.values()) entry.node.remove();
+      for (const canvas of this.diagramNodes.values()) canvas.remove();
+    }
     this.abcNodes.clear();
-    for (const canvas of this.diagramNodes.values()) canvas.remove();
     this.diagramNodes.clear();
     this.metaRowNodes.clear();
     this.chordStripNode = null;
@@ -953,7 +980,19 @@ export class DomSongRenderer {
     this.diagramsNode = null;
     this.highlightContext = null;
     this.geometry = null;
-    this.root.remove();
+    if (!handOver) {
+      // Its own picture never committed: an older one may still stand in for it.
+      if (this.root.classList.contains("chp-dom-root-successor") && !options?.handOverPicture) releaseHandedOverPicture(this.host);
+      this.root.remove();
+      return;
+    }
+    const picture = this.root;
+    releaseHandedOverPicture(this.host);
+    picture.classList.add("chp-dom-root-handed-over");
+    picture.setAttribute("aria-hidden", "true");
+    picture.inert = true;
+    handedOverPictures.set(this.host, picture);
+    (this.doc.defaultView ?? window).setTimeout(() => releaseHandedOverPicture(this.host, picture), HANDOVER_TIMEOUT_MS);
   }
 
   /** Widen/offset only the title after an owning surface transform-fits the
@@ -1625,6 +1664,10 @@ export class DomSongRenderer {
     this.root.style.backgroundColor = inheritsOwningSurface ? "transparent" : plan.display.backgroundColor;
     this.root.classList.toggle("chp-dom-differential", this.input.differential);
     this.root.style.visibility = "visible";
+    if (this.root.classList.contains("chp-dom-root-successor")) {
+      this.root.classList.remove("chp-dom-root-successor");
+      releaseHandedOverPicture(this.host);
+    }
     this.positionViewportTitle(plan, composite.width, songOffsetX);
     // Diagram boxes are only known once placed, and they overlay the song, so
     // the index carries them for hit resolution ahead of the chords.

@@ -1575,7 +1575,8 @@ export class ChordProEditor extends ChordDrawer {
     };
   }
 
-  dispose() {
+  /** `handOverPicture`: see `DomSongRenderer.dispose`; the host gets a new editor right away. */
+  dispose(options?: { readonly handOverPicture?: boolean }) {
     if (this.disposed) return;
     this.disposed = true;
     window.removeEventListener("pp-settings-changed", this.handleScoreDefaultsChanged);
@@ -1600,7 +1601,7 @@ export class ChordProEditor extends ChordDrawer {
       this.domCaretViewportRaf = null;
     }
     this.clearDomCaretScrollSpacer();
-    this.domRenderer?.dispose();
+    this.domRenderer?.dispose(options);
     this.domRenderer = null;
     this.highlightScrollPending = false;
     this.highlightScrollRenderer = null;

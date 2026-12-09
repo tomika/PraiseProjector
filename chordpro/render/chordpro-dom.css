@@ -424,6 +424,19 @@
 /* Diagnostic DOM editing: gestures own caret/selection through the hidden
  * textarea proxy, so native text selection must never appear on the song
  * surface. Metadata inputs keep their own native selection. */
+/* A song switch keeps the previous picture until the new one commits (see
+   DomSongRenderer.dispose). The incoming root waits, hidden and out of flow, so
+   the old picture keeps its place and the host its size. */
+.chp-dom-root.chp-dom-root-successor {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.chp-dom-root.chp-dom-root-handed-over {
+  pointer-events: none;
+}
+
 .chp-dom-root.chp-dom-editing,
 .chp-dom-root.chp-dom-editing * {
   -webkit-user-select: none;

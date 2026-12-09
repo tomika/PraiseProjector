@@ -68,14 +68,15 @@ function getEditorInstance(editorDiv?: HTMLDivElement | null, activate = true) {
   return null;
 }
 
-function disposeEditor(editorDiv?: HTMLDivElement | null) {
+function disposeEditor(editorDiv?: HTMLDivElement | null, replacing = false) {
   const targetDiv = editorDiv ?? activeEditorDiv;
   if (!targetDiv) return;
 
   const instance = editors.get(targetDiv);
   if (!instance) return;
 
-  instance.dispose();
+  // A replaced editor's picture stays until the new editor's first commit.
+  instance.dispose({ handOverPicture: replacing });
   editors.delete(targetDiv);
 
   if (activeEditorDiv === targetDiv) {
@@ -161,7 +162,8 @@ function createEditor(
   const system = getChordSystem(internalOptions?.system ?? NOTE_SYSTEM_CODE);
   const selector = ensureChordSelector(system, editorDiv);
 
-  disposeEditor(editorDiv);
+  // Loading nothing clears the host: only a new song takes over the old picture.
+  disposeEditor(editorDiv, !!chp);
 
   // suppressDraw constructs the editor without an initial paint so the caller can
   // apply transpose/capo + display settings first and draw exactly once (via
