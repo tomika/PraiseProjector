@@ -691,7 +691,7 @@
   "CvOtherMeta": "Egyéb meta",
   "CvWrapNone": "Nincs törés",
   "CvWrapLong": "Hosszú sorok törése",
-  "CvWrapReflow": "Szakasz összevonása",
+  "CvWrapReflow": "Automata tördelés",
   "CvTagFull": "Teljes címke",
   "CvTagShort": "Rövid címke",
   "CvTagNone": "Nincs címke",

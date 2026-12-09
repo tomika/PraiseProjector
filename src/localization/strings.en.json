@@ -691,7 +691,7 @@
   "CvOtherMeta": "Other meta",
   "CvWrapNone": "No wrapping",
   "CvWrapLong": "Wrap long lines",
-  "CvWrapReflow": "Join sections",
+  "CvWrapReflow": "Auto wrapping",
   "CvTagFull": "Full label",
   "CvTagShort": "Short label",
   "CvTagNone": "No label",
