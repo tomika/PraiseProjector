@@ -56,7 +56,8 @@ export function clampTagChipOpacity(value: number): number {
 }
 
 export function defaultDisplayProperties(darkMode?: boolean): ChordProDisplayProperties {
-  // The current UI font size set by ResponsiveFontSizeManager (default is 16px).
+  // The current UI font size set by ResponsiveFontSizeManager (default is 16px),
+  // as the root computes to it, with any text zoom.
   const rootPx = rootFontSizePx();
   const scale = rootPx / 16;
   const px = (base: number) => `${Math.round(base * scale)}px`;
