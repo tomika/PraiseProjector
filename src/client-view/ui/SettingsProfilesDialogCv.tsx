@@ -1,0 +1,26 @@
+/**
+ * Client view host of the shared settings profile manager (More menu → Profiles).
+ * Embedded in the full app (`onHome`), its Settings → Profiles link switches to the
+ * full view and opens that settings page; the standalone client view has no full view.
+ */
+
+import { useCallback } from "react";
+import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
+import { SettingsProfilesDialog } from "../../shared/SettingsProfilesDialog";
+
+export function SettingsProfilesDialogCv({ onHome }: { onHome?: () => void }) {
+  const store = useClientViewStore();
+  const state = useClientViewState();
+  const close = useCallback(() => store.closeSettingsProfiles(), [store]);
+  const confirmDelete = useCallback(() => store.confirmMessage("SettingsProfileDelete", "SettingsProfileDeleteConfirm"), [store]);
+  const manage = useCallback(() => {
+    if (!onHome) return;
+    store.closeSettingsProfiles();
+    store.syncHostSelectionToFullView();
+    onHome();
+    window.dispatchEvent(new CustomEvent("pp-open-settings", { detail: { tab: "profiles" } }));
+  }, [onHome, store]);
+  return (
+    <SettingsProfilesDialog variant="cv" isDark={state.isDark} onClose={close} confirmDelete={confirmDelete} onManage={onHome ? manage : undefined} />
+  );
+}

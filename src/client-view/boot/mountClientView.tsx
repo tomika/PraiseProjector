@@ -15,6 +15,7 @@ import { ClientView } from "../ui/ClientView";
 import { assetBase } from "../ui/assets";
 import { cloudApiBaseUrl } from "../../config";
 import { LocalizationProvider } from "../../localization/LocalizationContext";
+import { SettingsProfileStartupPicker } from "../../shared/SettingsProfileStartupPicker";
 import { reportPageLoadedSuccessfully } from "../../services/webAppLaunchReport";
 import { reportUnsavedChanges } from "../../services/unsavedChangesReport";
 import { setMidiSoundfontUrl } from "../../../chordpro/midi";
@@ -93,6 +94,7 @@ export async function mountClientView(rootEl: HTMLElement, config: ClientConfig 
       <ClientViewProvider store={store}>
         <ClientView />
       </ClientViewProvider>
+      <SettingsProfileStartupPicker />
     </LocalizationProvider>
   );
 

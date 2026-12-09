@@ -88,6 +88,8 @@ export interface Settings {
    *  selected song and leaves the options panel open. Off closes it as in portrait
    *  layout. Absent means on. */
   clientViewKeepOptionsOpenInLandscape: boolean;
+  /** Client view song list row font size in px (pinch / Ctrl+wheel on the list). */
+  clientViewListRowFontSize: number;
   /** Leader pickers (full-view load dialog, client view) arrange the other
    *  leaders by their group tree instead of a flat list. Toggled in the pickers
    *  themselves; absent means off. */

@@ -52,6 +52,7 @@ import {
 } from "./state/CurrentSongStore";
 import { setSharedSongFilter, subscribeSharedSongFilter } from "./state/SongFilterStore";
 import { useSettings } from "./hooks/useSettings";
+import { useSettingsProfileBindings } from "./hooks/useSettingsProfileBindings";
 import { useMcpBridge } from "./services/mcp/useMcpBridge";
 import { useUpdate } from "./contexts/UpdateContext";
 import { useSessionUrl } from "./hooks/useSessionUrl";
@@ -265,9 +266,11 @@ const AppContent: React.FC = () => {
     isGuest,
     authStatus,
     user,
+    username,
     isLoading: isAuthLoading,
   } = useAuth();
   const { t, language } = useLocalization();
+  useSettingsProfileBindings(isAuthenticated && !isGuest ? username : null, selectedLeader?.id);
   const { showToast } = useToast();
   const {
     guestSessionId,
@@ -616,6 +619,17 @@ const AppContent: React.FC = () => {
     setSettingsInitialField(null);
     setShowSettings(true);
   }, []);
+
+  // Settings on a given tab, requested from outside the full view's tree (the
+  // embedded client view's profile dialog opens Settings → Profiles this way).
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const tab = (event as CustomEvent<{ tab?: string } | undefined>).detail?.tab;
+      openSettings(typeof tab === "string" ? tab : null);
+    };
+    window.addEventListener("pp-open-settings", handler);
+    return () => window.removeEventListener("pp-open-settings", handler);
+  }, [openSettings]);
 
   const openChordSystemSettings = useCallback(() => {
     setSettingsInitialTab("general");

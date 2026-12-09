@@ -8,6 +8,7 @@
  *   - Open full editor → capabilities.canOpenFullEditor (browser/desktop only)
  *   - Clear list       → playlist editor mode (confirm, disabled when empty)
  *   - Save list        → capabilities.canPersistPlaylist (leader/profile target)
+ *   - Profiles         → always (settings profiles of the people sharing the device)
  *   - About            → always
  *   - Exit             → state.canExit (native host shells only)
  *
@@ -15,13 +16,16 @@
  * backend directly.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { canUseSessions, clientViewTodoBadge, hasBackgroundSessionsFound } from "../controller/ClientViewStore";
 import { TodoBadge } from "../../shared/TodoBadge";
 import { todoBadgeKind, type TodoBadgeKind } from "../../state/syncStatusStore";
 import { icon } from "./assets";
 import { useLocalization } from "../../localization/LocalizationContext";
+import { useSettingsProfiles } from "../../hooks/useSettingsProfiles";
+import { activeSettingsProfile } from "../../services/settingsProfileModel";
+import { SettingsProfileBadge, useSettingsProfileName } from "../../shared/SettingsProfilesDialog";
 
 interface MenuItem {
   id: string;
@@ -32,6 +36,8 @@ interface MenuItem {
   disabled?: boolean;
   /** Show the colour-coded attention dot on this item (see shared/TodoBadge). */
   dot?: TodoBadgeKind | null;
+  /** Extra content over the icon (the active settings profile's badge). */
+  overlay?: ReactNode;
   run: () => void;
 }
 
@@ -40,6 +46,9 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
   const { t } = useLocalization();
   const state = useClientViewState();
   const [open, setOpen] = useState(false);
+  const profiles = useSettingsProfiles();
+  const profileName = useSettingsProfileName();
+  const activeProfile = activeSettingsProfile(profiles);
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Close on an outside click / tap (the legacy menu closes the same way).
@@ -98,6 +107,18 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
         } else store.openFullEditor();
       },
     },
+    {
+      id: "profiles",
+      label: `${t("SettingsProfiles")}: ${profileName(activeProfile)}`,
+      image: "user.svg",
+      show: true,
+      // The badge only tells people apart once there is more than one profile.
+      overlay:
+        profiles.profiles.length > 1 ? (
+          <SettingsProfileBadge profile={activeProfile} name={profileName(activeProfile)} className="cv-more-profile-badge" />
+        ) : undefined,
+      run: () => store.openSettingsProfiles(),
+    },
     { id: "about", label: t("CvAbout"), image: "about.svg", show: true, run: () => store.openAbout() },
     { id: "exit", label: t("CvExit"), image: "power.svg", show: state.canExit, run: () => void store.exitApp() },
   ];
@@ -139,6 +160,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
               title={item.label}
             >
               <img className="btnImg cv-opt-icon" src={icon(item.image)} alt="" />
+              {item.overlay}
               {item.dot && <TodoBadge kind={item.dot} />}
             </button>
           ))}

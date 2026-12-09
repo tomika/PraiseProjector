@@ -8,11 +8,19 @@ import "./GeneralSettings.css";
 interface GeneralSettingsProps {
   settings: Settings;
   updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  /** The dialog edits an inactive settings profile: theme and language go to its draft, not to the live app. */
+  editingOtherProfile?: boolean;
 }
 
-const GeneralSettings: React.FC<GeneralSettingsProps> = ({ settings, updateSetting }) => {
-  const { themeSetting, setThemeSetting } = useTheme();
-  const { languageSetting, setLanguageSetting, t } = useLocalization();
+const GeneralSettings: React.FC<GeneralSettingsProps> = ({ settings, updateSetting, editingOtherProfile = false }) => {
+  const theme = useTheme();
+  const localization = useLocalization();
+  const { t } = localization;
+  const themeSetting = editingOtherProfile ? settings.theme : theme.themeSetting;
+  const setThemeSetting = (value: ThemeSetting) => (editingOtherProfile ? updateSetting("theme", value) : theme.setThemeSetting(value));
+  const languageSetting = editingOtherProfile ? settings.language : localization.languageSetting;
+  const setLanguageSetting = (value: LanguageSetting) =>
+    editingOtherProfile ? updateSetting("language", value) : localization.setLanguageSetting(value);
   const isManualFontSize = settings.fontSizeMode === "manual";
   const screenMajorSize = Math.max(window.screen.width || 0, window.screen.height || 0);
   const autoFontSizePreview =

@@ -3518,6 +3518,15 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   position: relative;
 }
 
+/* The active settings profile's initial, over the bottom-right corner of the user icon. */
+.cv-more-profile-badge {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  font-size: 11px;
+  pointer-events: none;
+}
+
 /* Wheel picker: the default is the original vertical "radio tuner". A horizontal
    variant can size each detent from its selection target, allowing the centered
    item to cover a toolbar value exactly. */

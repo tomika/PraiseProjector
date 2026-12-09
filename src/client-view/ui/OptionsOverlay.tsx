@@ -17,30 +17,12 @@ import { ReadonlyPlaylist } from "./ReadonlyPlaylist";
 import { SearchBar } from "./SearchBar";
 import { SongList } from "./SongList";
 import { useLocalization } from "../../localization/LocalizationContext";
-
-const LIST_ROW_FONT_SIZE_KEY = "pp-client-view-list-row-font-size";
-const LIST_ROW_FONT_SIZE_DEFAULT = 17;
-const LIST_ROW_FONT_SIZE_MIN = 12;
-const LIST_ROW_FONT_SIZE_MAX = 30;
-
-const clampListRowFontSize = (value: number) => Math.min(LIST_ROW_FONT_SIZE_MAX, Math.max(LIST_ROW_FONT_SIZE_MIN, value));
-
-function readStoredListRowFontSize(): number {
-  try {
-    const value = Number.parseFloat(window.localStorage?.getItem(LIST_ROW_FONT_SIZE_KEY) ?? "");
-    return Number.isFinite(value) ? clampListRowFontSize(value) : LIST_ROW_FONT_SIZE_DEFAULT;
-  } catch {
-    return LIST_ROW_FONT_SIZE_DEFAULT;
-  }
-}
-
-function storeListRowFontSize(value: number): void {
-  try {
-    window.localStorage?.setItem(LIST_ROW_FONT_SIZE_KEY, String(value));
-  } catch {
-    /* storage is optional in embedded webviews */
-  }
-}
+import {
+  CLIENT_VIEW_LIST_ROW_FONT_SIZE_DEFAULT as LIST_ROW_FONT_SIZE_DEFAULT,
+  clampClientViewListRowFontSize as clampListRowFontSize,
+  readClientViewListRowFontSize,
+  writeClientViewListRowFontSize,
+} from "../../shared/listRowFontSize";
 
 export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
   const store = useClientViewStore();
@@ -115,7 +97,10 @@ export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
     const mainView = content?.closest<HTMLElement>("#mainView");
     if (!content || !mainView) return;
 
-    mainView.style.setProperty("--cv-list-row-font-size", `${readStoredListRowFontSize()}px`);
+    // From pp-settings, again on every change (a settings profile switch, another window).
+    const applyStored = () => mainView.style.setProperty("--cv-list-row-font-size", `${readClientViewListRowFontSize()}px`);
+    applyStored();
+    window.addEventListener("pp-settings-changed", applyStored);
 
     let cleanupPinch: (() => void) | undefined;
     let raf = 0;
@@ -141,7 +126,7 @@ export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
           }
           const next = Math.round(clampListRowFontSize(pinchBaselineRowFontSize.current + steps));
           mainView.style.setProperty("--cv-list-row-font-size", `${next}px`);
-          storeListRowFontSize(next);
+          writeClientViewListRowFontSize(next);
         },
         pixelsPerStep
       );
@@ -154,7 +139,7 @@ export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
         const next = clampListRowFontSize(current + (ev.deltaY > 0 ? -1 : 1));
         if (next !== current) {
           mainView.style.setProperty("--cv-list-row-font-size", `${next}px`);
-          storeListRowFontSize(next);
+          writeClientViewListRowFontSize(next);
         }
       };
       list.addEventListener("wheel", onWheel, { passive: false });
@@ -171,6 +156,7 @@ export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
     const observer = new MutationObserver(scheduleInstall);
     observer.observe(content, { childList: true, subtree: true });
     return () => {
+      window.removeEventListener("pp-settings-changed", applyStored);
       observer.disconnect();
       cancelAnimationFrame(raf);
       cleanupPinch?.();

@@ -1,0 +1,150 @@
+.profiles-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profiles-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.profiles-row.is-editing {
+  background: rgba(13, 110, 253, 0.1);
+}
+
+.profiles-row-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profiles-row-actions {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+  flex: none;
+}
+
+.profiles-table-wrap {
+  overflow-x: auto;
+}
+
+.profiles-table {
+  width: auto;
+  min-width: 100%;
+}
+
+.profiles-table th,
+.profiles-table td {
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.profiles-table thead th:first-child,
+.profiles-table .profiles-setting-label {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--bs-body-bg, #fff);
+  font-weight: normal;
+  white-space: normal;
+  min-width: 12rem;
+  max-width: 18rem;
+}
+
+.profiles-group-row th {
+  font-weight: 600;
+  background: var(--bs-tertiary-bg, rgba(0, 0, 0, 0.04));
+}
+
+.profiles-col-editing {
+  background: rgba(13, 110, 253, 0.08);
+}
+
+.profiles-col-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.profiles-cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.profiles-cell .form-control,
+.profiles-cell .form-select {
+  min-width: 7rem;
+  max-width: 14rem;
+}
+
+.profiles-cell .form-control-color {
+  min-width: 3rem;
+  width: 3rem;
+}
+
+.profiles-scope {
+  min-width: 8rem;
+}
+
+.profiles-complex {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.profiles-filter {
+  max-width: 20rem;
+}
+
+.profiles-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profiles-color {
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px var(--bs-border-color, #ced4da);
+}
+
+.profiles-color.is-selected {
+  border-color: var(--bs-body-bg, #fff);
+  box-shadow: 0 0 0 2px var(--bs-body-color, #212529);
+}
+
+.profiles-editor-dialog {
+  max-width: 30rem;
+}
+
+[data-theme="dark"] .profiles-table thead th:first-child,
+[data-theme="dark"] .profiles-table .profiles-setting-label {
+  background: #212529;
+}
+
+/* The global `.btn i` rule sizes button icons for the big toolbars (2rem);
+   on this text-sized page icons follow the button's font size instead. */
+.profiles-settings .btn i {
+  width: auto;
+  height: auto;
+  font-size: 1em;
+}
+
+.profiles-settings .btn-sm {
+  min-width: 0;
+  min-height: 0;
+}

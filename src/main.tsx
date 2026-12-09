@@ -18,6 +18,7 @@ import { cloudApi } from "../common/cloudApi";
 import { cloudApiBaseUrl } from "./config";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClientViewApp } from "./client-view/boot/ClientViewApp";
+import { SettingsProfileStartupPicker } from "./shared/SettingsProfileStartupPicker";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { Database } from "../db-common/Database";
 import { consumeClientViewHandoff } from "./services/clientViewHandoff";
@@ -303,6 +304,7 @@ function RootView() {
         <App />
       </div>
       {showClientView && <ClientViewApp config={embeddedClientConfig} onHome={enterMainView} />}
+      <SettingsProfileStartupPicker />
       {/* Opaque while the handoff decides: the view underneath is the one that may
           still be replaced, and a half-second flash of the wrong UI reads as a bug. */}
       {decidingHandoff && (

@@ -82,7 +82,11 @@ export type ClientCommand =
   | ({ action: "zoom-font" } & ({ op: "step"; step: number } | { op: "set"; value: number }))
   /** Opens / closes the zoom settings panel (`on` = open, `off` = close). */
   | ({ action: "zoom-settings" } & ToggleOp)
+  | SettingsProfileCommand
   | { action: "capo-apply"; value: number };
+
+/** Activates the next / previous settings profile of the device (both views). */
+export type SettingsProfileCommand = { action: "settings-profile"; op: "next" | "previous" };
 
 /** The full view's eight section-control commands (Preview "Controls" tab). */
 export type SectionControlCommand =
@@ -106,7 +110,7 @@ export const SECTION_CONTROL_COMMANDS: readonly SectionControlCommand[] = [
   "project-next-or-repeat",
 ];
 
-export type FullViewCommand = { action: SectionControlCommand };
+export type FullViewCommand = { action: SectionControlCommand } | SettingsProfileCommand;
 
 export type HardwareCommand<V extends HardwareView = HardwareView> = V extends "client-view" ? ClientCommand : FullViewCommand;
 

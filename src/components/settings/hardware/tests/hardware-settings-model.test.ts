@@ -71,7 +71,11 @@ test("Add action offers every operation of every addable family, grouped in cata
   assert.equal(entries[0].label, "Előválasztott dal – megjelenítés");
   assert.equal(entries[0].groupLabel, "Navigáció", "the preselected-song actions join the base navigation rows");
   assert.equal(entries.find((entry) => entry.key === "chord-mode:next")?.groupLabel, "Akkordok");
-  assert.deepEqual(actionEntries("full-view", FACTORY_FULL_PROFILE, hu), [], "the full view has no extra families in P0");
+  assert.deepEqual(
+    actionEntries("full-view", FACTORY_FULL_PROFILE, hu).map((entry) => entry.key),
+    ["settings-profile:next", "settings-profile:previous"],
+    "the full view offers only the settings profile switch"
+  );
 });
 
 test("a removed base row is offered again; a parameterless command already listed is marked", () => {
@@ -91,7 +95,7 @@ test("a removed base row is offered again; a parameterless command already liste
   const full = removeRow("full-view", FACTORY_FULL_PROFILE, baseRowId("full-view", "next-down"));
   assert.deepEqual(
     actionEntries("full-view", full, hu).map((entry) => entry.key),
-    ["next-down"]
+    ["settings-profile:next", "settings-profile:previous", "next-down"]
   );
 });
 

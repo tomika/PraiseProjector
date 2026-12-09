@@ -97,6 +97,20 @@
   font-weight: 600;
 }
 
+/* The settings profile the dialog edits (only with several profiles). */
+.settings-profile-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 auto 0 12px;
+  min-width: 0;
+}
+
+.settings-profile-picker .form-select {
+  width: auto;
+  max-width: 14rem;
+}
+
 .settings-header-buttons {
   display: flex;
   gap: 0.35rem;

@@ -6,6 +6,8 @@ import { createDefaultChordProStylesSettings, normalizeChordProStyles } from "..
 import { useLocalization } from "../localization/LocalizationContext";
 import { syncSettingsToBackend } from "../services/settingsSync";
 import { readPersistedSettings, EXTERNALLY_WRITTEN_BOOLEAN_KEYS } from "../services/settingsStore";
+import { CLIENT_VIEW_LIST_ROW_FONT_SIZE_DEFAULT, normalizeClientViewListRowFontSize } from "../shared/listRowFontSize";
+import { SETTINGS_PROFILE_SWITCHED_EVENT } from "../services/settingsProfiles";
 import { normalizePerformancePreferences } from "../shared/performanceSettings";
 import { PPD_DEFAULT_WATCH_TIMEOUT_SECONDS, normalizePpdWatchTimeoutSeconds } from "../../common/ppd-control";
 import { defaultHardwareInputSettings } from "../../common/hardware-input";
@@ -46,7 +48,12 @@ interface SettingsContextType {
   updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   updateSettingWithAutoSave: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   resetSettingsToDefaults: () => void;
-  saveSettings: () => Promise<void>;
+  /** Replaces the whole draft (the settings dialog editing another settings profile). */
+  replaceSettings: (next: Settings) => void;
+  /** A fresh copy of the default settings. */
+  getDefaultSettings: () => Settings;
+  /** Saves the draft, or `override` (which then becomes the draft). */
+  saveSettings: (override?: Settings) => Promise<void>;
   revertSettings: () => Promise<void>;
   syncToBackend: () => void;
 }
@@ -139,6 +146,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       clientViewChordTransitions: normalizeChordTransitionSettings(),
       clientViewSessionsFoundPopup: "local",
       clientViewKeepOptionsOpenInLandscape: true,
+      clientViewListRowFontSize: CLIENT_VIEW_LIST_ROW_FONT_SIZE_DEFAULT,
       ppdWatchTimeoutSeconds: PPD_DEFAULT_WATCH_TIMEOUT_SECONDS,
       clientViewActiveInputProfileId: "factory",
       clientViewInputProfiles: [],
@@ -214,12 +222,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, [t]);
 
-  useEffect(() => {
-    if (initializedRef.current) {
-      return;
-    }
-    initializedRef.current = true;
-
+  const loadFromStorage = useCallback(() => {
     const defaultSettings = createDefaultSettings();
 
     storeApi
@@ -233,6 +236,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         merged.songLanguageFilter = normalizeSongLanguageFilter(loaded.songLanguageFilter);
         merged.scoreDefaults = normalizeScoreDefaults(loaded.scoreDefaults);
         merged.clientViewChordTransitions = normalizeChordTransitionSettings(loaded.clientViewChordTransitions);
+        merged.clientViewListRowFontSize = normalizeClientViewListRowFontSize(loaded.clientViewListRowFontSize);
         merged.ppdWatchTimeoutSeconds = normalizePpdWatchTimeoutSeconds(loaded.ppdWatchTimeoutSeconds);
         merged.chordProStyles = normalizeChordProStyles(loaded.chordProStyles, (key) => t(key as never));
         // Hardware profiles migrate from the RAW object: the default value merged in
@@ -261,6 +265,22 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
   }, [createDefaultSettings, t]);
 
+  useEffect(() => {
+    if (initializedRef.current) {
+      return;
+    }
+    initializedRef.current = true;
+    loadFromStorage();
+  }, [loadFromStorage]);
+
+  // A settings profile switch rewrote pp-settings: reload everything (the
+  // profile-level keys changed, the device-level ones stayed) and push it to the
+  // backends like at startup.
+  useEffect(() => {
+    window.addEventListener(SETTINGS_PROFILE_SWITCHED_EVENT, loadFromStorage);
+    return () => window.removeEventListener(SETTINGS_PROFILE_SWITCHED_EVENT, loadFromStorage);
+  }, [loadFromStorage]);
+
   // Stay in sync when the session feature toggles (and the leader pickers'
   // group-tree switch) are written from OUTSIDE this context — the client view's
   // saveSessionFeatureSetting (which has no SettingsContext when booted
@@ -285,6 +305,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const minimized = persisted.clientViewChordTransitions?.minimized;
         if (typeof minimized === "boolean" && minimized !== prev.clientViewChordTransitions.minimized) {
           nextSettings.clientViewChordTransitions = { ...prev.clientViewChordTransitions, minimized };
+          changed = true;
+        }
+        // The client view's song list pinch / Ctrl+wheel writes its row font size.
+        const rowFontSize = normalizeClientViewListRowFontSize(persisted.clientViewListRowFontSize);
+        if (rowFontSize !== prev.clientViewListRowFontSize) {
+          nextSettings.clientViewListRowFontSize = rowFontSize;
           changed = true;
         }
         return changed ? nextSettings : prev;
@@ -317,16 +343,20 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, []);
 
-  const saveSettings = async () => {
-    if (settings) {
-      await storeApi.saveSettings(settings);
-      setInitialSettings(settings);
+  const saveSettings = async (override?: Settings) => {
+    const toSave = override ?? settings;
+    if (toSave) {
+      await storeApi.saveSettings(toSave);
+      if (override) setSettings(override);
+      setInitialSettings(toSave);
       // Dispatch custom event to notify components
       window.dispatchEvent(new CustomEvent("pp-settings-changed"));
       // Sync to backend after saving
-      syncToBackend();
+      syncSettingsToBackend(toSave);
     }
   };
+
+  const replaceSettings = useCallback((next: Settings) => setSettings(next), []);
 
   const revertSettings = async () => {
     if (initialSettings) {
@@ -386,6 +416,8 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         updateSetting,
         updateSettingWithAutoSave,
         resetSettingsToDefaults,
+        replaceSettings,
+        getDefaultSettings: createDefaultSettings,
         saveSettings,
         revertSettings,
         syncToBackend,

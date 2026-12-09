@@ -10,6 +10,7 @@ import { isAppModalOpen } from "../../hardware-input/modalGuard";
 import { clientModalOpen, isFollowerView, isViewingRemoteDisplay, type ClientViewState, type ClientViewStore } from "../controller/ClientViewStore";
 import type { DirectClientCommand } from "../controller/hardwareCommandChanges";
 import { preselectionPlan } from "../controller/preselectionCommands";
+import { cycleSettingsProfile, readSettingsProfiles } from "../../services/settingsProfiles";
 
 export interface ClientCommandDeps {
   store: ClientViewStore;
@@ -71,6 +72,10 @@ export function decideClientRow(
     // Only with something to do, so a key shared with a song-view row is not swallowed.
     return !isFollowerView(state) && preselectionPlan(state, row.command) ? "yes" : "no";
   }
+  if (row.command.action === "settings-profile") {
+    if (state.settingsProfilesOpen) return "protected";
+    return readSettingsProfiles().profiles.length > 1 ? "yes" : "no";
+  }
   if (row.command.action === "zoom-settings") {
     if (state.highlightOpacityDialogOpen) return "protected";
     // Only with something to do, so a key shared with another row is not swallowed.
@@ -97,6 +102,11 @@ export function executeClientRow(deps: ClientCommandDeps, row: HardwareActionRow
     if (isPreselectionCommand(row.command)) return store.executePreselectionCommand(row.command, context.isCurrent);
     // The panel itself is the feedback: no status toast.
     if (row.command.action === "zoom-settings") return store.zoomSettingsCommand(row.command.op);
+    // The changed look is the feedback.
+    if (row.command.action === "settings-profile") {
+      cycleSettingsProfile(row.command.op === "next" ? 1 : -1);
+      return;
+    }
     return store.executeDirectInputCommand(row.command as DirectClientCommand, context.isCurrent);
   }
   switch (row.command.action as ClientViewInputAction) {

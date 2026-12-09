@@ -19,6 +19,9 @@ import ScoreSettings from "./settings/ScoreSettings";
 import PictureConversionSettings from "./settings/PictureConversionSettings";
 import ClientsSettings from "./settings/ClientsSettings";
 import McpSettings, { isMcpRuntimeAvailable } from "./settings/McpSettings";
+import ProfilesSettings from "./settings/ProfilesSettings";
+import { useSettingsProfilesDraft } from "./settings/profiles/useSettingsProfilesDraft";
+import { SettingsProfileBadge } from "../shared/SettingsProfilesDialog";
 import SettingsSearch, { type SettingsSearchResult } from "./settings/SettingsSearch";
 import { Leader } from "../../db-common";
 import { v4 as uuidv4 } from "uuid";
@@ -47,6 +50,7 @@ interface SettingsFormProps {
 function normalizeSettingsTab(tab: string | undefined, hasWebServerRuntime: boolean = isWebServerRuntimeAvailable()): string {
   const validTabs = new Set([
     "general",
+    "profiles",
     "client-view",
     "hardware-control",
     "performance",
@@ -72,6 +76,7 @@ function normalizeSettingsTab(tab: string | undefined, hasWebServerRuntime: bool
 
 type SettingsTabId =
   | "general"
+  | "profiles"
   | "searching"
   | "performance"
   | "hardware-control"
@@ -103,6 +108,7 @@ const SETTINGS_TAB_GROUPS: readonly SettingsTabGroup[] = [
     label: "SettingsGroupApplication",
     tabs: [
       { id: "general", label: "SettingsPageGeneral", icon: "fa-cog" },
+      { id: "profiles", label: "SettingsPageProfiles", icon: "fa-user-circle" },
       { id: "performance", label: "SettingsPagePerformance", icon: "fa-tachometer" },
       { id: "hardware-control", label: "SettingsPageHardwareControl", icon: "fa-keyboard-o" },
     ],
@@ -182,11 +188,13 @@ function readNavCollapsed() {
 
 const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initialLeaderId, initialField, onOpenLogs }) => {
   useUnsavedChanges(true);
-  const { settings, initialSettings, updateSetting, saveSettings, revertSettings, resetSettingsToDefaults } = useSettings();
+  const { settings, initialSettings, updateSetting, saveSettings, revertSettings, resetSettingsToDefaults, replaceSettings, getDefaultSettings } =
+    useSettings();
+  const profilesDraft = useSettingsProfilesDraft(settings, replaceSettings, updateSetting, getDefaultSettings);
   const { leaders, setLeaders, saveLeaders, revertLeaders } = useDatabase();
   const { tt } = useTooltips();
   const { t } = useLocalization();
-  const { isGuest } = useAuth();
+  const { isGuest, username } = useAuth();
   const { hasUpdate } = useUpdate();
   const { showMessage, showConfirmAsync } = useMessageBox();
   const [hasWebServerRuntime, setHasWebServerRuntime] = useState(() => isWebServerRuntimeAvailable());
@@ -324,8 +332,8 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
 
   const handleMouseDown = (e: React.MouseEvent) => {
     if (isMobile || isMaximized || !dialogRef.current) return;
-    // Primary button only, and not on the header's own buttons.
-    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    // Primary button only, and not on the header's own controls.
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button, select")) return;
 
     const rect = dialogRef.current.getBoundingClientRect();
     setDragOffset({
@@ -365,6 +373,8 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
     return <div>Loading...</div>;
   }
 
+  const editingProfile = profilesDraft.state.profiles.find((profile) => profile.id === profilesDraft.editingId);
+
   const handleOk = async () => {
     // Validate typesense if user just switched to it
     setSaving(true);
@@ -380,7 +390,11 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
           return;
         }
       }
-      await saveSettings();
+      // The active profile's settings go to pp-settings; the other profiles' values,
+      // and the profile to activate, are stored after that.
+      const profilesCommit = profilesDraft.prepareCommit();
+      await saveSettings(profilesCommit?.activeSettings);
+      profilesCommit?.finalize();
       await saveLeaders();
       onClose();
     } finally {
@@ -455,7 +469,16 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
 
   const renderTabContent = () => {
     const tabs = {
-      general: <GeneralSettings settings={settings} updateSetting={updateSetting} />,
+      general: (
+        <GeneralSettings settings={settings} updateSetting={updateSetting} editingOtherProfile={profilesDraft.editingId !== profilesDraft.activeId} />
+      ),
+      profiles: (
+        <ProfilesSettings
+          draft={profilesDraft}
+          leaders={leaders.items.map((leader) => ({ id: leader.id, name: leader.name }))}
+          currentUser={username}
+        />
+      ),
       "client-view": <ClientViewSettings settings={settings} updateSetting={updateSetting} />,
       "hardware-control": <HardwareControlSettings settings={settings} updateSetting={updateSetting} isActive={activeTab === "hardware-control"} />,
       performance: <PerformanceSettings settings={settings} updateSetting={updateSetting} />,
@@ -513,6 +536,26 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
       >
         <div className="settings-modal-header" onMouseDown={handleMouseDown}>
           <h5 className="settings-modal-title">{t("Settings")}</h5>
+          {editingProfile && profilesDraft.state.profiles.length > 1 && (
+            <label className="settings-profile-picker" title={t("SettingsProfileEditingHint")}>
+              <SettingsProfileBadge profile={editingProfile} name={editingProfile.name || t("SettingsProfileDefaultName")} />
+              <span className="visually-hidden">{t("SettingsProfileEditing")}</span>
+              <select
+                className="form-select form-select-sm"
+                data-tutorial-id="settings-profile-editing"
+                aria-label={t("SettingsProfileEditing")}
+                value={profilesDraft.editingId}
+                onChange={(e) => profilesDraft.setEditing(e.target.value)}
+              >
+                {profilesDraft.state.profiles.map((profile) => (
+                  <option key={profile.id} value={profile.id}>
+                    {profile.name || t("SettingsProfileDefaultName")}
+                    {profile.id === profilesDraft.activeId ? ` (${t("SettingsProfileActive")})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="settings-header-buttons">
             {!isMobile && (
               <button

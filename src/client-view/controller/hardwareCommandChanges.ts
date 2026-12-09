@@ -1,11 +1,14 @@
 /** Pure P0 direct-command state changes, shared invariants with screen controls. */
-import type { ClientCommand, ClientToggleFamily, PreselectionCommand } from "../../../common/hardware-input";
+import type { ClientCommand, ClientToggleFamily, PreselectionCommand, SettingsProfileCommand } from "../../../common/hardware-input";
 import type { ClientViewInputAction } from "../../../common/client-view-input";
 import type { ChordBoxKind, ClientViewState, DisplaySettings } from "./ClientViewStore";
 
 /** Opens or closes a panel; it changes no display state (see ClientViewStore.zoomSettingsCommand). */
 export type ZoomSettingsCommand = Extract<ClientCommand, { action: "zoom-settings" }>;
-export type DirectClientCommand = Exclude<ClientCommand, { action: ClientViewInputAction } | PreselectionCommand | ZoomSettingsCommand>;
+export type DirectClientCommand = Exclude<
+  ClientCommand,
+  { action: ClientViewInputAction } | PreselectionCommand | ZoomSettingsCommand | SettingsProfileCommand
+>;
 export type DirectChange = Partial<Pick<ClientViewState, "displaySettings" | "transpose" | "capo" | "showInstructions">>;
 
 export function chordSettings(settings: DisplaySettings, mode: ChordBoxKind): DisplaySettings {

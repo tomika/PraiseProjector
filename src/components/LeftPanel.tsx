@@ -68,7 +68,7 @@ interface LeftPanelProps {
   onOpenSessions?: () => void;
   onSyncClick?: (continueTutorialAfterSync?: boolean) => void;
   onRemoteChangeCountChange?: (count: number) => void;
-  onSettingsClick?: () => void;
+  onSettingsClick?: (initialTab?: string) => void;
   onExportDatabase?: () => void;
   onImportDatabase?: () => void;
   onReplaceDatabase?: () => void;

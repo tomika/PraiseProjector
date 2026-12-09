@@ -292,6 +292,20 @@ export const HARDWARE_CATALOG: readonly CatalogFamily[] = [
     ],
   },
   toggle("instructions", "view", "HardwareFamilyInstructions"),
+  ...(["client-view", "full-view"] as const).map(
+    (view): CatalogFamily => ({
+      view,
+      action: "settings-profile",
+      group: "view",
+      labelKey: "HardwareFamilySettingsProfile",
+      priority: "P0",
+      base: false,
+      ops: [
+        { op: "next", labelKey: "HardwareOpNext" },
+        { op: "previous", labelKey: "HardwareOpPrevious" },
+      ],
+    })
+  ),
   ...SECTION_CONTROL_COMMANDS.map(
     (action): CatalogFamily => ({
       view: "full-view",

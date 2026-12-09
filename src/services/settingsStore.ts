@@ -84,6 +84,23 @@ export function writePersistedSettingsResult(patch: Partial<Settings>): Persiste
   return { settings: next, persisted };
 }
 
+/** Replaces the whole persisted object (keys missing from `next` are removed) and
+ *  notifies listeners. Used by the settings profile switch, which has to drop the
+ *  profile-level keys the target profile does not hold. */
+export function replacePersistedSettings(next: Partial<Settings>): boolean {
+  let persisted = false;
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+      persisted = true;
+    }
+  } catch {
+    /* storage is optional in embedded webviews */
+  }
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("pp-settings-changed"));
+  return persisted;
+}
+
 const HARDWARE_LEGACY_BACKUP_KEY = "pp-hardware-input-legacy-backup";
 
 /** Stores the one-time restore point of the legacy hardware fields. An existing

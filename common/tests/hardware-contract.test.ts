@@ -125,11 +125,14 @@ test("paramError reports the precise reason", () => {
   assert.equal(paramError(spec, 5), null);
 });
 
-test("the catalog splits by view: 13 client base rows, 8 full-view base rows, extras client-only in P0", () => {
+test("the catalog splits by view: 13 client base rows, 8 full-view base rows, the full view adds only the settings profile switch", () => {
   assert.equal(HARDWARE_CATALOG.filter((family) => family.view === "client-view" && family.base).length, 13);
   assert.equal(HARDWARE_CATALOG.filter((family) => family.view === "full-view" && family.base).length, 8);
-  assert.deepEqual(addableFamilies("full-view"), []);
-  assert.equal(addableFamilies("client-view").length, 21);
+  assert.deepEqual(
+    addableFamilies("full-view").map((family) => family.action),
+    ["settings-profile"]
+  );
+  assert.equal(addableFamilies("client-view").length, 22);
   assert.ok(addableFamilies("client-view").every((family) => !family.base && family.priority === "P0"));
   assert.equal(catalogFamily("client-view", "next-first"), undefined);
 });

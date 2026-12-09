@@ -23,6 +23,13 @@ import { chordSettings, directCommandChange, type DirectClientCommand } from "./
 import { cursorRowIndex, preselectionPlan, selectedLeaderEntriesOf, viewedRowIndex, visibleListRows, type ListRow } from "./preselectionCommands";
 import { resolvePlaylistIndex } from "../../../common/playlist-position";
 import { readPersistedSettings, readThemeSetting, writePersistedSettings, writeThemeSetting } from "../../services/settingsStore";
+import {
+  CLIENT_VIEW_PROFILE_PARTICIPANT,
+  readActiveSettingsProfileExtra,
+  readActiveSettingsProfileId,
+  recordSettingsProfileExtra,
+  registerSettingsProfileParticipant,
+} from "../../services/settingsProfiles";
 import { CHORD_TRANSITION_STYLES, normalizeChordTransitionSettings, type ChordTransitionStyle } from "../../../common/chord-transition-settings";
 import {
   insertTransitionInstruction,
@@ -375,6 +382,45 @@ interface PersistedClientViewState {
   leaderMode: boolean;
   /** The projected song to restore when nothing else dictates one (see init). */
   songId: string;
+  /** The settings profile active when the snapshot was written (see settingsProfiles). */
+  settingsProfileId?: string;
+}
+
+/** Participant id of the client view in the settings profiles. */
+const SETTINGS_PROFILE_PARTICIPANT = CLIENT_VIEW_PROFILE_PARTICIPANT;
+
+/** The client view's per-profile state (stored in the profile's extras). */
+interface ClientViewProfileState {
+  displaySettings: DisplaySettings;
+  showInstructions: boolean;
+  showSongComments: boolean;
+  highlightOpacity: number;
+}
+
+/** Display settings from a stored snapshot, merged over the defaults so a snapshot
+ *  missing newer keys still validates (older flat zoom fields are converted). */
+function restoreDisplaySettings(stored: object): DisplaySettings {
+  const legacy = stored as Omit<Partial<DisplaySettings>, "zoomSizingMode"> & LegacyZoomFields;
+  const sizingMode: ZoomSizingMode =
+    legacy.zoomSizingMode === "FIT_PAGE" || legacy.zoomSizingMode === "FIT_WIDTH" || legacy.zoomSizingMode === "MANUAL"
+      ? legacy.zoomSizingMode
+      : legacy.zoomSizingMode === "AUTO_HEIGHT" || legacy.zoomScrollable
+        ? "FIT_WIDTH"
+        : "FIT_PAGE";
+  const restored: DisplaySettings & LegacyZoomFields = {
+    ...defaultDisplaySettings,
+    ...legacy,
+    zoomSizingMode: sizingMode,
+    plainView: normalizeSongView(legacy.plainView, defaultPlainView),
+    // A snapshot from before the view sets keeps its zoom choices.
+    zoomView: legacy.zoomView ? normalizeSongView(legacy.zoomView, defaultZoomView) : legacyZoomView(legacy),
+  };
+  for (const key of LEGACY_ZOOM_KEYS) delete restored[key];
+  if (!["", "GUITAR", "PIANO"].includes(restored.lastVisibleChordMode ?? "missing"))
+    restored.lastVisibleChordMode = restored.chordBoxType === "NO_CHORDS" ? "" : restored.chordBoxType;
+  if (restored.lastDiagramType !== "GUITAR" && restored.lastDiagramType !== "PIANO")
+    restored.lastDiagramType = restored.chordBoxType === "PIANO" ? "PIANO" : "GUITAR";
+  return restored;
 }
 
 /** device-preference key (the port namespaces it, e.g. "pp-pref-client-view-state").
@@ -505,6 +551,8 @@ export interface ClientViewState {
   instructionsEditorText: string;
   /** Whether the About dialog is open. */
   aboutOpen: boolean;
+  /** The settings profiles dialog (More menu). */
+  settingsProfilesOpen: boolean;
   /** The animated-SVG name (images/<name>.svg) of the open confirmation dialog,
    *  or null when none is showing. Mirrors the legacy `confirm(anim)` popup whose
    *  body IS the animated SVG (e.g. "erase", "overwrite"). */
@@ -551,6 +599,7 @@ export function clientModalOpen(state: ClientViewState): boolean {
     (state.sessionsDialogOpen && !state.sessionsDialogStartupHidden) ||
     state.instructionsEditorOpen ||
     state.aboutOpen ||
+    state.settingsProfilesOpen ||
     !!state.confirmAnim
   );
 }
@@ -685,6 +734,7 @@ function initialState(): ClientViewState {
     instructionsEditorOpen: false,
     instructionsEditorText: "",
     aboutOpen: false,
+    settingsProfilesOpen: false,
     confirmAnim: null,
     confirmText: null,
     displaySettings: { ...defaultDisplaySettings },
@@ -831,6 +881,17 @@ export class ClientViewStore {
     // entry targets (URL song/list, embedded playlist mode) are applied below so
     // they win over whatever the previous client-view session persisted.
     this.applyPersisted(persisted, config);
+    // The snapshot was written under another settings profile (switched while this
+    // data world was closed): the active profile's client view state wins.
+    if (persisted?.settingsProfileId && persisted.settingsProfileId !== readActiveSettingsProfileId()) {
+      this.applyProfileState(readActiveSettingsProfileExtra(SETTINGS_PROFILE_PARTICIPANT));
+    }
+    this.unsubscribes.push(
+      registerSettingsProfileParticipant(SETTINGS_PROFILE_PARTICIPANT, {
+        capture: () => this.captureProfileState(),
+        apply: (value) => this.applyProfileState(value),
+      })
+    );
     // App mode (desktop embed): bind the database filter box to the host's
     // LeftPanel filter. The playlist filter stays local and starts empty.
     const hostFilter = this.api.song.hostFilter;
@@ -1057,7 +1118,34 @@ export class ClientViewStore {
       capo: this.pendingLocalRestore?.capo ?? s.capo,
       leaderMode: s.leaderMode,
       songId: this.pendingLocalRestore?.songId ?? s.display.songId ?? "",
+      settingsProfileId: readActiveSettingsProfileId(),
     };
+  }
+
+  // ── settings profiles ─────────────────────────────────────────────────────────
+
+  private captureProfileState(): ClientViewProfileState {
+    const s = this.state;
+    return {
+      displaySettings: s.displaySettings,
+      showInstructions: s.showInstructions,
+      showSongComments: s.showSongComments,
+      highlightOpacity: s.highlightOpacity,
+    };
+  }
+
+  /** Applies a settings profile's client view state; anything missing gets its default. */
+  private applyProfileState(value: unknown): void {
+    const stored = (value && typeof value === "object" ? value : {}) as Partial<ClientViewProfileState>;
+    this.set({
+      displaySettings:
+        stored.displaySettings && typeof stored.displaySettings === "object"
+          ? restoreDisplaySettings(stored.displaySettings)
+          : { ...defaultDisplaySettings },
+      showInstructions: typeof stored.showInstructions === "boolean" ? stored.showInstructions : false,
+      showSongComments: typeof stored.showSongComments === "boolean" ? stored.showSongComments : false,
+      highlightOpacity: typeof stored.highlightOpacity === "number" ? Math.max(0, Math.min(1, stored.highlightOpacity)) : 1,
+    });
   }
 
   /** Read the persisted snapshot, dropping anything from an incompatible version. */
@@ -1080,28 +1168,7 @@ export class ClientViewStore {
     if (!persisted) return;
     const patch: Partial<ClientViewState> = {};
     if (persisted.displaySettings && typeof persisted.displaySettings === "object") {
-      // Merge over defaults so a snapshot missing newer keys still validates.
-      const legacy = persisted.displaySettings as Omit<Partial<DisplaySettings>, "zoomSizingMode"> & LegacyZoomFields;
-      const sizingMode: ZoomSizingMode =
-        legacy.zoomSizingMode === "FIT_PAGE" || legacy.zoomSizingMode === "FIT_WIDTH" || legacy.zoomSizingMode === "MANUAL"
-          ? legacy.zoomSizingMode
-          : legacy.zoomSizingMode === "AUTO_HEIGHT" || legacy.zoomScrollable
-            ? "FIT_WIDTH"
-            : "FIT_PAGE";
-      const restored: DisplaySettings & LegacyZoomFields = {
-        ...defaultDisplaySettings,
-        ...legacy,
-        zoomSizingMode: sizingMode,
-        plainView: normalizeSongView(legacy.plainView, defaultPlainView),
-        // A snapshot from before the view sets keeps its zoom choices.
-        zoomView: legacy.zoomView ? normalizeSongView(legacy.zoomView, defaultZoomView) : legacyZoomView(legacy),
-      };
-      for (const key of LEGACY_ZOOM_KEYS) delete restored[key];
-      patch.displaySettings = restored;
-      if (!["", "GUITAR", "PIANO"].includes(restored.lastVisibleChordMode ?? "missing"))
-        restored.lastVisibleChordMode = restored.chordBoxType === "NO_CHORDS" ? "" : restored.chordBoxType;
-      if (restored.lastDiagramType !== "GUITAR" && restored.lastDiagramType !== "PIANO")
-        restored.lastDiagramType = restored.chordBoxType === "PIANO" ? "PIANO" : "GUITAR";
+      patch.displaySettings = restoreDisplaySettings(persisted.displaySettings);
     }
     if (typeof persisted.optionsOpen === "boolean") patch.optionsOpen = persisted.optionsOpen;
     if (typeof persisted.leaderMode === "boolean") patch.leaderMode = persisted.leaderMode;
@@ -1213,6 +1280,7 @@ export class ClientViewStore {
       if (json === this.lastPersistedJson) return;
       this.lastPersistedJson = json;
       this.api.device.setPreference(this.persistKey, json);
+      recordSettingsProfileExtra(SETTINGS_PROFILE_PARTICIPANT, this.captureProfileState());
     } catch {
       /* storage may be unavailable (private mode / quota) — non-fatal */
     }
@@ -2737,6 +2805,15 @@ export class ClientViewStore {
 
   closeAbout(): void {
     this.set({ aboutOpen: false });
+  }
+
+  /** Show the settings profiles dialog (switch / create / edit profiles). */
+  openSettingsProfiles(): void {
+    this.set({ settingsProfilesOpen: true });
+  }
+
+  closeSettingsProfiles(): void {
+    this.set({ settingsProfilesOpen: false });
   }
 
   // ── confirmation dialog (legacy `confirm(anim)`) ─────────────────────────────────

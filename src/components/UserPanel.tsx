@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { Icon, IconType } from "../services/IconService";
 import { useLeader } from "../contexts/LeaderContext";
 import { isLocalDatabaseSwitchError, useAuth } from "../contexts/AuthContext";
@@ -15,6 +16,10 @@ import { HELD_SONGS_CHANGED_EVENT, HeldSongRef, pruneHeldSongAcknowledgements, u
 import { useUpdate } from "../contexts/UpdateContext";
 import { requestTutorialContinueWhenUnblocked } from "../tutorial/tutorialEvents";
 import { deriveFullViewPpdFollowUi } from "../services/ppdFollowUi";
+import { useTheme } from "../contexts/ThemeContext";
+import { useSettingsProfiles } from "../hooks/useSettingsProfiles";
+import { SettingsProfileBadge, SettingsProfilesDialog, useSettingsProfileName } from "../shared/SettingsProfilesDialog";
+import type { SettingsProfile } from "../services/settingsProfileModel";
 
 const MIN_PEEK_INTERVAL_SECONDS = 10;
 const PEEK_POLL_TICK_MS = 1000; // check every second whether it's time to query
@@ -27,7 +32,7 @@ interface UserPanelProps {
   onExportDatabase?: () => void;
   onImportDatabase?: () => void;
   onReplaceDatabase?: () => void;
-  onSettingsClick?: () => void;
+  onSettingsClick?: (initialTab?: string) => void;
   onSongCheckClick?: () => void;
   following?: boolean;
   ppdLeaderModeAvailable?: boolean;
@@ -306,6 +311,31 @@ const UserPanel: React.FC<UserPanelProps> = ({
     setSelectedLeaderId(leaderId);
   };
 
+  // The user button opens the settings profiles (the user name box next to it
+  // keeps the account switch); it carries the active profile's badge.
+  const { theme } = useTheme();
+  const settingsProfiles = useSettingsProfiles();
+  const settingsProfileName = useSettingsProfileName();
+  const [showSettingsProfiles, setShowSettingsProfiles] = useState(false);
+  const activeSettingsProfile = settingsProfiles.profiles.find((profile) => profile.id === settingsProfiles.activeId);
+  const activeSettingsProfileName = activeSettingsProfile ? settingsProfileName(activeSettingsProfile) : "";
+  const settingsProfilesLabel = t("SettingsProfilesButton").replace("{0}", activeSettingsProfileName);
+  const closeSettingsProfiles = useCallback(() => setShowSettingsProfiles(false), []);
+  const confirmSettingsProfileDelete = useCallback(
+    (_profile: SettingsProfile, name: string) =>
+      showConfirmAsync(t("SettingsProfileDelete"), `${t("SettingsProfileDeleteConfirm")}\n\n${name}`, {
+        confirmText: t("Delete"),
+        confirmDanger: true,
+      }),
+    [showConfirmAsync, t]
+  );
+  // By event, not onSettingsClick: the regular desktop layout gives this panel no
+  // settings callback (its settings button is in the toolbar); App answers the event.
+  const manageSettingsProfiles = useCallback(() => {
+    setShowSettingsProfiles(false);
+    window.dispatchEvent(new CustomEvent("pp-open-settings", { detail: { tab: "profiles" } }));
+  }, []);
+
   const handleUserButtonClick = () => {
     // Explicit account switch flow: start with empty username.
     setAuthDialogInitialUsername("");
@@ -410,8 +440,17 @@ const UserPanel: React.FC<UserPanelProps> = ({
   return (
     <div data-tutorial-id="full-profile-database">
       <div className="form-group d-flex align-items-center mb-1">
-        <button className="btn btn-light mr-1 sidebar-icon-btn" aria-label={t("UserMenu")} onClick={handleUserButtonClick}>
+        <button
+          className="btn btn-light mr-1 sidebar-icon-btn position-relative"
+          data-tutorial-id="full-settings-profiles"
+          aria-label={settingsProfilesLabel}
+          title={settingsProfilesLabel}
+          onClick={() => setShowSettingsProfiles(true)}
+        >
           <Icon type={IconType.USER} />
+          {activeSettingsProfile && settingsProfiles.profiles.length > 1 && (
+            <SettingsProfileBadge profile={activeSettingsProfile} name={activeSettingsProfileName} className="settings-profiles-button-badge" />
+          )}
         </button>
         <div className="user-login-input-wrapper mr-1">
           <input
@@ -544,7 +583,7 @@ const UserPanel: React.FC<UserPanelProps> = ({
             data-tutorial-id="full-user-settings"
             aria-label={tl("toolbar_settings")}
             title={tt("toolbar_settings")}
-            onClick={onSettingsClick}
+            onClick={() => onSettingsClick()}
           >
             <Icon type={IconType.SETTINGS} />
             {hasUpdate && <span className="update-dot update-dot-abs" />}
@@ -593,6 +632,17 @@ const UserPanel: React.FC<UserPanelProps> = ({
           </button>
         )}
       </div>
+      {showSettingsProfiles &&
+        createPortal(
+          <SettingsProfilesDialog
+            variant="desktop"
+            isDark={theme === "dark"}
+            onClose={closeSettingsProfiles}
+            confirmDelete={confirmSettingsProfileDelete}
+            onManage={manageSettingsProfiles}
+          />,
+          document.body
+        )}
       {showAuthDialog && (
         <AuthDialog
           onConfirm={handleAuthConfirm}

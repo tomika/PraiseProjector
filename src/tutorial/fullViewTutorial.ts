@@ -102,9 +102,9 @@ export const fullViewTutorial: TutorialDefinition = {
       "[data-tutorial-id='full-profile-database']",
       tx(
         "Fiók, dalok és dicsőítésvezető",
-        "Itt jelentkezhetsz be a fiókodba. A szinkronizálás gombbal egyeztetheted az eszközödön tárolt dalokat az interneten tárolt példányukkal. Ha dicsőítésvezetőt választasz, az ő dalaihoz mentett beállításokat és műsortárakat használhatod.",
+        "Itt jelentkezhetsz be a fiókodba, a felhasználó gombbal pedig beállításprofilt választhatsz. A szinkronizálás gombbal egyeztetheted az eszközödön tárolt dalokat az interneten tárolt példányukkal. Ha dicsőítésvezetőt választasz, az ő dalaihoz mentett beállításokat és műsortárakat használhatod.",
         "Your account, songs and worship leader",
-        "Sign in here to sync the songs on your device with the copy stored online. Choose a worship leader to use that person’s song settings and saved playlists."
+        "Sign in here to sync the songs on your device with the copy stored online. The user button picks your settings profile. Choose a worship leader to use that person’s song settings and saved playlists."
       ),
       {
         helpIcons: [IconType.USER, IconType.SYNC, IconType.LEADER, IconType.SESSIONS],
@@ -112,15 +112,25 @@ export const fullViewTutorial: TutorialDefinition = {
         actions: [{ id: "sync-now", label: tl("Szinkronizálás most", "Synchronize now"), command: "sync-now" }],
         details: [
           s(
+            "sync-settings-profiles",
+            "[data-tutorial-id='full-settings-profiles']",
+            tx(
+              "Beállításprofil választása",
+              "Ha többen használjátok felváltva az eszközt, a felhasználó gombbal válthatsz a beállításprofilok között. Ha több profil van, a gomb sarkában az aktív profil színes betűjele látszik. Az ablakban profilt választhatsz, újat hozhatsz létre, átnevezheted, átszínezheted vagy törölheted. Az ablak szövegében a Beállítások → Profilok hivatkozás megnyitja azt a lapot, ahol minden profil minden beállítását karbantarthatod.",
+              "Choose a settings profile",
+              "If several people take turns on this device, the user button switches between settings profiles. With more than one profile, its corner shows the active profile's colored initial. In the window you can pick a profile, create one, rename, recolor or delete it. The Settings → Profiles link in the window's text opens the page where every setting of every profile can be maintained."
+            ),
+            { helpIcons: [IconType.USER] }
+          ),
+          s(
             "sync-account",
             ".user-login-input-wrapper",
             tx(
               "Felhasználói fiók",
-              "Itt jelentkezhetsz be, válthatsz másik fiókra, vagy jelentkezhetsz ki. A kiválasztott fiók határozza meg, melyik daladatbázissal dolgozol ezen az eszközön, és melyik online példánnyal egyeztet a program.",
+              "Kattints a felhasználónévre: itt jelentkezhetsz be, válthatsz másik fiókra, vagy jelentkezhetsz ki. A kiválasztott fiók határozza meg, melyik daladatbázissal dolgozol ezen az eszközön, és melyik online példánnyal egyeztet a program.",
               "User account",
-              "Sign in, switch accounts or sign out here. Your choice determines which song database you use on this device and which online copy it syncs with."
-            ),
-            { helpIcons: [IconType.USER] }
+              "Click the user name to sign in, switch accounts or sign out. Your choice determines which song database you use on this device and which online copy it syncs with."
+            )
           ),
           s(
             "sync-main",
@@ -610,7 +620,10 @@ export const fullViewTutorial: TutorialDefinition = {
         branches: [
           {
             id: "application-settings",
-            label: tl("Nyelv, hardver, kotta, képkonvertálás és MI-asszisztens", "Language, hardware, scores, picture conversion and AI assistant"),
+            label: tl(
+              "Profilok, nyelv, hardver, kotta, képkonvertálás és MI-asszisztens",
+              "Profiles, language, hardware, scores, picture conversion and AI assistant"
+            ),
             steps: [
               s(
                 "settings-song-language",
@@ -622,6 +635,29 @@ export const fullViewTutorial: TutorialDefinition = {
                   "Set the default language for new and imported songs under New songs and importing. The song-language filter under Searching restricts the library and related searches. This is separate from the interface language; edit an individual song's language on its Metadata tab."
                 ),
                 { helpIcons: [IconType.SETTINGS] }
+              ),
+              s(
+                "settings-user-profiles",
+                "[data-tutorial-id='full-toolbar-settings']",
+                tx(
+                  "Profilok: több felhasználó egy eszközön",
+                  "Ha többen használjátok felváltva az eszközt, a Profilok lapon mindenki saját beállításprofilt kaphat. A profil a személyes beállításokat őrzi, például a témát, a nyelvet, a szerkesztő, a keresés és a nyomtatás beállításait, a billentyű- és MIDI-kiosztást és a kliensnézet megjelenítését. Az eszköz többi beállítása, például a kivetítő, a hálózat és a szolgáltatások, minden profilban közös.\n\nA lapon új profilt hozhatsz létre, átnevezheted, átszínezheted, másolhatod és törölheted a profilokat. Egy profilt vagy az összeset fájlba exportálhatod, és máshol importálhatod. A pipa gombbal jelölöd ki, melyik profil legyen aktív az OK után. Az ablak fejlécében választhatod ki, melyik profil beállításait mutassák és módosítsák a többi lapok. A táblázatban egy sor egy beállítás, egy oszlop egy profil. Itt értékeket módosíthatsz, alapértelmezettre állíthatsz vissza, egy értéket minden profilba átmásolhatsz, és soronként eldöntheted, hogy a beállítás profilonként külön vagy közösen működjön. Így a kivetítés megjelenését is profilhoz kötheted.\n\nEgy profil automatikusan bekapcsolhat, amikor egy adott felhasználó bejelentkezik, vagy kiválasztják a hozzá rendelt vezetőt. Kérheted azt is, hogy az alkalmazás induláskor megkérdezze, ki használja az eszközt. A Hardveres vezérlés lapon a Beállításprofil paranccsal billentyűhöz vagy pedálhoz rendelheted a következő vagy előző profilra váltást. A teljes nézetben a fiók melletti felhasználó gombbal, a kliensnézetben a More menü Profilok gombjával váltasz.",
+                  "Profiles: several people on one device",
+                  "If several people take turns on this device, each of them can have a settings profile under Profiles. A profile keeps the personal settings, such as theme, language, editor, search and printing settings, keyboard and MIDI bindings and the client view's display options. The other device settings, such as the projector, the network and the services, are shared by every profile.\n\nOn this page you can create, rename, recolor, duplicate and delete profiles. Export one profile or all of them to a file and import them elsewhere. Use the check button to choose which profile becomes active after OK. In the window's heading, choose whose settings the other pages show and change. In the table each row is a setting and each column a profile. Change values there, reset them to the default, copy a value to every profile, and decide per row whether the setting is kept per profile or shared. This way the projection look can belong to a profile too.\n\nA profile can switch on automatically when a given user signs in or when its leader is selected. You can also have the app ask who is using the device when it starts. Under Hardware control, the Settings profile command assigns switching to the next or previous profile to a key or pedal. Switch with the user button next to the account in full view, and with Profiles in the More menu in client view."
+                ),
+                {
+                  helpIcons: [
+                    IconType.SETTINGS,
+                    "fa fa-user-circle",
+                    "fa fa-check",
+                    "fa fa-sliders",
+                    "fa fa-pencil",
+                    "fa fa-clone",
+                    "fa fa-download",
+                    "fa fa-upload",
+                    "fa fa-undo",
+                  ],
+                }
               ),
               s(
                 "settings-hardware-profiles",

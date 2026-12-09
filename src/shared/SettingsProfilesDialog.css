@@ -1,0 +1,417 @@
+/*
+ * Styles for the shared <SettingsProfilesDialog>. Self-contained (the client view
+ * has no Bootstrap): the base selectors carry the light look, `--dark` the dark
+ * one, and `--cv` the client-view sizing.
+ */
+
+.settings-profiles-backdrop {
+  position: fixed;
+  inset: 0;
+  /* Same layer as the hosts' modals: a confirmation the host opens later stacks above. */
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(0, 0, 0, 0.5);
+  opacity: 1;
+  --sp-bg: #fff;
+  --sp-fg: #212529;
+  --sp-muted: #6c757d;
+  --sp-border: #ced4da;
+  --sp-row-hover: rgba(0, 0, 0, 0.06);
+  --sp-row-active: rgba(13, 110, 253, 0.12);
+  --sp-primary: #0d6efd;
+}
+
+.settings-profiles--dark {
+  --sp-bg: #1d1d1d;
+  --sp-fg: #e9e9e9;
+  --sp-muted: #a8a8a8;
+  --sp-border: #5a5a5a;
+  --sp-row-hover: rgba(255, 255, 255, 0.08);
+  --sp-row-active: rgba(110, 168, 254, 0.2);
+  --sp-primary: #3d8bfd;
+}
+
+.settings-profiles-dialog {
+  z-index: 1051;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(92vw, 400px);
+  max-height: 86vh;
+  padding: 16px;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: var(--sp-bg);
+  color: var(--sp-fg);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+
+.settings-profiles-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.settings-profiles-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.settings-profiles-x {
+  border: none;
+  background: transparent;
+  color: var(--sp-muted);
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.settings-profiles-x:hover {
+  color: var(--sp-fg);
+}
+
+.settings-profiles-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--sp-muted);
+}
+
+.settings-profiles-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-profiles-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 8px;
+}
+
+.settings-profiles-row.is-active {
+  background: var(--sp-row-active);
+}
+
+.settings-profiles-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-profiles-pick:hover {
+  background: var(--sp-row-hover);
+}
+
+.settings-profiles-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-profiles-check {
+  color: var(--sp-primary);
+  font-weight: 700;
+}
+
+.settings-profile-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.8em;
+  height: 1.8em;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.85em;
+  font-weight: 700;
+  line-height: 1;
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.45);
+  user-select: none;
+}
+
+.settings-profiles-icon {
+  flex: none;
+  width: 2em;
+  height: 2em;
+  border: 1px solid var(--sp-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.settings-profiles-icon:hover {
+  background: var(--sp-row-hover);
+}
+
+.settings-profiles-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.settings-profiles-button {
+  padding: 6px 14px;
+  border: 1px solid var(--sp-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-profiles-button:hover:not(:disabled) {
+  background: var(--sp-row-hover);
+}
+
+.settings-profiles-button--primary {
+  border-color: var(--sp-primary);
+  background: var(--sp-primary);
+  color: #fff;
+}
+
+.settings-profiles-button--primary:hover:not(:disabled) {
+  background: var(--sp-primary);
+  filter: brightness(1.1);
+}
+
+.settings-profiles-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.settings-profiles-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-profiles-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+
+.settings-profiles-input {
+  padding: 6px 8px;
+  border: 1px solid var(--sp-border);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.settings-profiles-error {
+  margin: -6px 0 0;
+  font-size: 0.85rem;
+  color: #dc3545;
+}
+
+.settings-profiles-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-profiles-color {
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px var(--sp-border);
+}
+
+.settings-profiles-color.is-selected {
+  border-color: var(--sp-bg);
+  box-shadow: 0 0 0 2px var(--sp-fg);
+}
+
+.settings-profiles-source {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  font-size: 0.9rem;
+}
+
+.settings-profiles-source legend {
+  margin-bottom: 2px;
+  font-size: inherit;
+}
+
+.settings-profiles-source label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+/* Client view: a little larger for touch use. */
+.settings-profiles--cv .settings-profiles-pick {
+  padding: 8px 10px;
+}
+
+.settings-profiles--cv .settings-profiles-icon {
+  width: 2.3em;
+  height: 2.3em;
+}
+
+/* Startup question: large tiles, above everything (also the loading gates). */
+.settings-profiles-startup {
+  z-index: 2000;
+}
+
+/* As wide as its tiles: a few profiles make a small dialog. */
+.settings-profiles-startup .settings-profiles-dialog {
+  width: auto;
+  max-width: min(94vw, 640px);
+  align-items: center;
+  gap: 18px;
+  padding: 22px 26px 26px;
+}
+
+.settings-profiles-startup .settings-profiles-title {
+  font-size: 1.1rem;
+  text-align: center;
+}
+
+.settings-profiles-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.settings-profiles-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 116px;
+  padding: 16px 8px 12px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.12s ease;
+}
+
+.settings-profiles-tile:hover {
+  background: var(--sp-row-hover);
+}
+
+.settings-profiles-tile:focus-visible {
+  background: var(--sp-row-hover);
+  box-shadow: 0 0 0 2px var(--sp-primary);
+}
+
+.settings-profiles-tile-badge {
+  font-size: 1.5rem;
+  width: 2.4em;
+  height: 2.4em;
+  box-shadow: 0 0 0 3px var(--sp-bg);
+  transition: transform 0.12s ease;
+}
+
+.settings-profiles-tile:hover .settings-profiles-tile-badge {
+  transform: scale(1.06);
+}
+
+/* The current profile: a ring around its badge and a tick, not a frame. */
+.settings-profiles-tile.is-active .settings-profiles-tile-badge {
+  box-shadow:
+    0 0 0 3px var(--sp-bg),
+    0 0 0 5px var(--sp-primary);
+}
+
+.settings-profiles-tile-check {
+  position: absolute;
+  top: 12px;
+  right: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--sp-bg);
+  border-radius: 50%;
+  background: var(--sp-primary);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Up to two lines, so long names stay readable instead of being cut short. */
+.settings-profiles-tile-name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 0.92rem;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.settings-profiles-tile.is-active .settings-profiles-tile-name {
+  font-weight: 600;
+}
+
+/* Desktop host: the user button carries the active profile badge. */
+.settings-profiles-button-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  font-size: 0.62rem;
+  box-shadow: 0 0 0 1.5px var(--bs-body-bg, #fff);
+  pointer-events: none;
+}
+
+.settings-profiles-link {
+  display: inline;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--sp-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.settings-profiles-link:hover {
+  filter: brightness(1.15);
+}

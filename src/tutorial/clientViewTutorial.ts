@@ -845,9 +845,9 @@ export const clientViewTutorial: TutorialDefinition = {
       "[data-tutorial-id='client-more-button']",
       tx(
         "További műveletek",
-        "A More menüben találod a további műveleteket. Innen nyithatod meg például a névjegyet (About). Attól függően, hogyan használod a programot, itt ürítheted ki az aktuális műsortárat, csatlakozhatsz más vetítéséhez, válthatsz teljes nézetre vagy léphetsz ki.",
+        "A More menüben találod a további műveleteket. Innen nyithatod meg például a profilokat és a névjegyet (About). Attól függően, hogyan használod a programot, itt ürítheted ki az aktuális műsortárat, csatlakozhatsz más vetítéséhez, válthatsz teljes nézetre vagy léphetsz ki.",
         "More actions",
-        "Open More for additional actions, including About. Depending on how you opened the app, you can also clear the current playlist, join a projection, switch to full view or exit."
+        "Open More for additional actions, including Profiles and About. Depending on how you opened the app, you can also clear the current playlist, join a projection, switch to full view or exit."
       ),
       {
         helpIcons: ["images/menu.svg"],
@@ -929,6 +929,17 @@ export const clientViewTutorial: TutorialDefinition = {
               ),
               actions: [{ id: "switch-full", label: tl("Visszatérés a teljes nézetre", "Return to full view"), command: "switch-full" }],
             }
+          ),
+          s(
+            "more-profiles",
+            "[data-tutorial-id='client-more-profiles']",
+            tx(
+              "Profilok",
+              "Ha többen használjátok felváltva ezt az eszközt, mindenki saját profilt kaphat. A profil a személyes beállításokat őrzi: a téma és a nyelv, a dalnézet zoom- és megjelenítési beállításai, a dallista betűmérete, a szerkesztő, a keresés és a nyomtatás beállításai, valamint a billentyű- és MIDI-kiosztás. A hálózat és az eszköz többi beállítása minden profilban közös, a kivetítés megjelenése alapból szintén. Új profilt a jelenlegi beállítások másolatából vagy az alapértelmezettekből indíthatsz. A ceruzával átnevezheted vagy átszínezheted, a × gombbal törölheted. Ha már több profil van, a gombon az aktív profil színes kezdőbetűje látszik. A teljes nézet Beállítások ablakának Profilok lapján minden profil minden beállítását kezelheted, és ott exportálhatod, importálhatod is őket. Ha a kliensnézet a teljes alkalmazáson belül fut, az ablak szövegében erre a lapra mutató hivatkozás van.",
+              "Profiles",
+              "If several people take turns on this device, each of them can have a profile. A profile keeps the personal settings: theme and language, the song view's zoom and display options, the song list's font size, editor, search and printing settings, and the keyboard and MIDI bindings. The network and the other device settings are shared by every profile, and so is the projection look by default. Start a new profile from a copy of the current settings or from the defaults. Use the pencil to rename or recolor a profile and × to delete it. Once there are several profiles, the button shows the active profile's colored initial. In full view, Settings → Profiles manages every setting of every profile and exports and imports them. When the client view runs inside the full app, the window text links to that page."
+            ),
+            { helpIcons: ["images/user.svg"], prepare: openClientMoreMenu }
           ),
           s(
             "more-about",
