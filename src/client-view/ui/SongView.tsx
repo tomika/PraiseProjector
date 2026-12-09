@@ -329,6 +329,17 @@ async function snapshotAfterUpdate(api: BoundEditor, update: () => void) {
   return after.settled ? after : api.whenLayoutSettled(before.revision);
 }
 
+/**
+ * Resolves once the current page's `fit` has landed and its frame has been
+ * painted. The hidden neighbour pages fit after that: planned in the same task,
+ * their trials would hold back the frame that shows the current page.
+ */
+async function afterCurrentPage(fit: Promise<unknown>): Promise<void> {
+  await fit;
+  // A task, not a microtask: the fit lands within its frame, before the paint.
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}
+
 async function fitAndZoom(host: HTMLDivElement, api: BoundEditor, request: FitRequest, retryOnFailure = true): Promise<number | null> {
   const generation = advanceFitGeneration(host);
   let applied = false;
@@ -615,6 +626,8 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const apiRef = useRef<BoundEditor | null>(null);
   const prevApiRef = useRef<BoundEditor | null>(null);
   const nextApiRef = useRef<BoundEditor | null>(null);
+  /** The current page's latest fit. Neighbour pages wait for it: see `afterCurrentPage`. */
+  const currentFitRef = useRef<Promise<unknown>>(Promise.resolve());
 
   const syncRomanKeyFont = useCallback((generation: number | null) => {
     const badge = romanKeyRef.current;
@@ -1245,7 +1258,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     let raf = 0;
     const scheduleFit = () => {
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
+      const frame = (raf = requestAnimationFrame(() => {
         const request: FitRequest = {
           sizingMode: sizingModeRef.current,
           requestedFontSize: zoomFontSizeRef.current,
@@ -1255,10 +1268,18 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
           showInstructions: showInstructionsRef.current,
           paneProbe: paneProbeRef.current,
         };
-        if (apiRef.current && hostRef.current) void fitAndZoom(hostRef.current, apiRef.current, request).then(syncRomanKeyFont);
-        if (prevApiRef.current && prevHostRef.current) void fitAndZoom(prevHostRef.current, prevApiRef.current, request);
-        if (nextApiRef.current && nextHostRef.current) void fitAndZoom(nextHostRef.current, nextApiRef.current, request);
-      });
+        if (apiRef.current && hostRef.current) {
+          const fit = fitAndZoom(hostRef.current, apiRef.current, request);
+          currentFitRef.current = fit;
+          void fit.then(syncRomanKeyFont);
+        }
+        void afterCurrentPage(currentFitRef.current).then(() => {
+          // A later resize has started fits of its own.
+          if (frame !== raf) return;
+          if (prevApiRef.current && prevHostRef.current) void fitAndZoom(prevHostRef.current, prevApiRef.current, request);
+          if (nextApiRef.current && nextHostRef.current) void fitAndZoom(nextHostRef.current, nextApiRef.current, request);
+        });
+      }));
     };
     const observer = new ResizeObserver(() => {
       scheduleFit();
@@ -1426,6 +1447,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       showInstructions,
       paneProbe: paneProbeRef.current,
     });
+    currentFitRef.current = settledFit;
     // Keep the revealed neighbour in place until the incoming current page has
     // its final transform. Swapping earlier exposed a second, slightly larger fit
     // after every completed turn. fitAndZoom returns the exact generation that
@@ -1534,6 +1556,9 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       }
       try {
         const data = await store.getSongData(entry.songId);
+        // A song switch fits the current page in this same task: render the
+        // neighbours (each a full load and fit) once it is on screen.
+        await afterCurrentPage(currentFitRef.current);
         if (cancelled) return;
         const shift = (entry.transpose ?? 0) - (settings.useCapo ? Math.max(entry.capo ?? 0, 0) : 0);
         renderSong(
