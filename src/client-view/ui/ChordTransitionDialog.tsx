@@ -470,8 +470,8 @@ export function ChordTransitionDialog({
           onClick={restore}
         >
           <span className="cv-chord-transition-mini-source">{sourceLabel}</span>
-          <svg className="cv-chord-transition-mini-arc" viewBox="0 0 16 22" aria-hidden="true">
-            <path d="M1.5 3.5C8 0.5 14 4 14 14.5" />
+          <svg className="cv-chord-transition-mini-arrow" viewBox="0 0 10 6" aria-hidden="true">
+            <path d="M0 0H10L5 6Z" />
           </svg>
           <span className="cv-chord-transition-mini-target">{targetLabel}</span>
           {durationMs > 0 && !held && (

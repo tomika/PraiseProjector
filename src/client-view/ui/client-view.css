@@ -2791,26 +2791,33 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   opacity: 1;
 }
 
-/* The minimized dialog: the two keys joined by an arc, in the song view's bottom-right corner.
+/* The minimized dialog: the source key above the target key, a small triangle between them pointing
+   the way of the transition, in the song view's bottom-right corner.
    Above the song and its navigation buttons, below the song view's chord selector. */
 .cv-chord-transition-mini {
   position: absolute;
   right: max(10px, env(safe-area-inset-right, 0px));
   bottom: max(10px, env(safe-area-inset-bottom, 0px));
   z-index: 40;
-  display: grid;
-  grid-template-columns: auto 16px auto;
-  grid-template-rows: auto auto;
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
+  --cv-mini-line: 19px;
+  --cv-mini-gap: 2px;
+  --cv-mini-arrow: 6px;
+  --cv-mini-pad: 5px;
+  gap: var(--cv-mini-gap);
   box-sizing: border-box;
-  min-width: 52px;
-  min-height: 52px;
-  padding: 6px 8px;
+  /* The longer key name sets the width, but the button is never narrower than it is tall. */
+  width: max-content;
+  min-width: calc(2 * var(--cv-mini-line) + 2 * var(--cv-mini-gap) + var(--cv-mini-arrow) + 2 * var(--cv-mini-pad));
+  padding: var(--cv-mini-pad) 10px;
   border: 0;
   border-radius: 10px;
   background: rgba(40, 40, 40, 0.55);
   color: #fff;
-  font: 700 17px/1.1 sans-serif;
+  font: 700 17px / var(--cv-mini-line) sans-serif;
   opacity: 0.85;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -2824,24 +2831,16 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   opacity: 1;
 }
 
-.cv-chord-transition-mini-source {
-  grid-area: 1 / 1;
-  justify-self: end;
-}
-
+.cv-chord-transition-mini-source,
 .cv-chord-transition-mini-target {
-  grid-area: 2 / 3;
-  justify-self: start;
+  white-space: nowrap;
 }
 
-.cv-chord-transition-mini-arc {
-  grid-area: 1 / 2 / 3 / 3;
-  width: 16px;
-  height: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
+.cv-chord-transition-mini-arrow {
+  flex: none;
+  width: 10px;
+  height: var(--cv-mini-arrow);
+  fill: currentColor;
   opacity: 0.85;
 }
 
