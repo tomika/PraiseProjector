@@ -127,6 +127,10 @@ function isEnabled(): boolean {
   return readPersistedSettings().syncSettingsProfilesWithHost !== false;
 }
 
+function canSync(current: Connection): boolean {
+  return connection === current && isEnabled();
+}
+
 /** The local id of a host profile's mirror. */
 export function mirrorProfileId(hostId: string, remoteId: string): string {
   return `h-${hostId}-${remoteId}`;
@@ -236,7 +240,7 @@ function applyQueryResponse(response: SettingsProfilesQueryResponse, fallbackNam
 }
 
 /** Sends the local changes of the host's editable mirrors. */
-async function pushLocalChanges(transport: SettingsProfilesTransport, hostId: string): Promise<void> {
+async function pushLocalChanges(current: Connection, hostId: string): Promise<void> {
   const state = readSettingsProfiles();
   for (const profile of state.profiles) {
     if (profile.remote?.hostId !== hostId) continue;
@@ -251,7 +255,9 @@ async function pushLocalChanges(transport: SettingsProfilesTransport, hostId: st
     let sentBase = record.base;
     let latest: SharedProfileEntry | undefined;
     for (const part of splitProfilePatch(patch, MAX_PATCH_SIZE)) {
-      const response = await transport.update({ op: "patch", hostId, id: profile.remote.remoteId, baseRev: record.rev, patch: part });
+      if (!canSync(current)) return;
+      const response = await current.transport.update({ op: "patch", hostId, id: profile.remote.remoteId, baseRev: record.rev, patch: part });
+      if (!canSync(current)) return;
       if (response.status !== "ok") {
         console.warn("SettingsProfileSync", `Host refused the profile change (${response.status})`, response.error ?? "");
         break;
@@ -284,7 +290,7 @@ function enqueue(work: () => Promise<void>): Promise<void> {
  * mirrors, so the ones of this host get removed.
  */
 async function synchronize(current: Connection, announced: string | undefined): Promise<void> {
-  if (announced === undefined || !isEnabled() || connection !== current) return;
+  if (announced === undefined || !canSync(current)) return;
   const parsed = parseSettingsProfilesRev(announced);
   const store = readStore();
   if (!parsed) {
@@ -299,13 +305,14 @@ async function synchronize(current: Connection, announced: string | undefined): 
   } else {
     const since = parsed && known ? known.rev : 0;
     const response = await current.transport.query(since);
-    if (connection !== current) return;
+    if (!canSync(current)) return;
     current.hostId = response.hostId;
     applyQueryResponse(response, current.fallbackName);
   }
   const hostId = current.hostId;
   if (!hostId) return;
-  await pushLocalChanges(current.transport, hostId);
+  await pushLocalChanges(current, hostId);
+  if (!canSync(current)) return;
   if (!current.joinedNotified && parsed) {
     current.joinedNotified = true;
     const hostName = readStore().hosts[hostId]?.hostName || current.fallbackName;
@@ -321,7 +328,7 @@ function schedulePush(): void {
     const current = connection;
     if (!current?.hostId || !isEnabled()) return;
     const hostId = current.hostId;
-    void enqueue(() => pushLocalChanges(current.transport, hostId));
+    void enqueue(() => pushLocalChanges(current, hostId));
   }, PUSH_DEBOUNCE_MS);
 }
 
@@ -409,7 +416,7 @@ export function flushSettingsProfilesSync(): Promise<void> {
   const current = connection;
   if (current?.hostId && isEnabled()) {
     const hostId = current.hostId;
-    void enqueue(() => pushLocalChanges(current.transport, hostId));
+    void enqueue(() => pushLocalChanges(current, hostId));
   }
   return queue;
 }
@@ -421,7 +428,8 @@ export function flushSettingsProfilesSync(): Promise<void> {
  */
 export function activeHostProfileId(): string | undefined {
   const hostId = connection?.hostId;
-  if (!hostId || !isEnabled()) return undefined;
+  if (!hostId) return undefined;
+  if (!isEnabled()) return "";
   const state = readSettingsProfiles();
   const active = state.profiles.find((profile) => profile.id === state.activeId);
   return active?.remote?.hostId === hostId ? active.remote.remoteId : "";
@@ -459,6 +467,7 @@ export async function createProfileOnHost(doc: SyncedProfileDoc): Promise<string
   const hostId = current.hostId;
   let created: string | null = null;
   await enqueue(async () => {
+    if (!canSync(current)) return;
     const response = await current.transport.update({ op: "create", hostId, doc });
     if (response.status !== "ok" || !response.profile) return;
     const store = readStore();
@@ -493,6 +502,7 @@ export async function deleteProfileOnHost(profileId: string): Promise<boolean> {
   const remote = profile.remote;
   let ok = false;
   await enqueue(async () => {
+    if (!canSync(current)) return;
     const response = await current.transport.update({ op: "delete", hostId: remote.hostId, id: remote.remoteId });
     if (response.status !== "ok") return;
     ok = true;

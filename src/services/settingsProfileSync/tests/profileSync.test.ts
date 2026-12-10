@@ -20,6 +20,7 @@ import {
   updateSettingsProfile,
 } from "../hostPublisher";
 import {
+  activeHostProfileId,
   connectSettingsProfilesHost,
   createProfileOnHost,
   deleteProfileOnHost,
@@ -288,6 +289,29 @@ test("create and delete on the host follow the client's rights", async () => {
     on(client, () => readSettingsProfiles().profiles.some((profile) => profile.id === createdId)),
     false
   );
+});
+
+test("turning off host sync stops queued changes and clears the active profile report", async () => {
+  seedHost({ all: ["edit", "create", "delete"] });
+  await follow();
+  const mirrorId = on(client, () => readSettingsProfiles().profiles.find((profile) => profile.remote)?.id);
+  assert.ok(mirrorId);
+  on(client, () => {
+    switchSettingsProfile(mirrorId);
+    assert.equal(activeHostProfileId(), "anna");
+    writePersistedSettings({ clientViewListRowFontSize: 28 });
+  });
+  const pending = on(client, () => {
+    const pushed = flushSettingsProfilesSync();
+    setSettingsProfilesSyncEnabled(false);
+    assert.equal(activeHostProfileId(), "");
+    switchSettingsProfile("default");
+    return pushed;
+  });
+  await pending;
+  assert.equal(hostProfile("anna")?.settings.clientViewListRowFontSize, 18);
+  assert.equal(await on(client, () => deleteProfileOnHost(mirrorId)), false);
+  assert.ok(hostProfile("anna"));
 });
 
 test("PPD documents come in chunks and a changed revision is reported stale", () => {

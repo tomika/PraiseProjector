@@ -136,7 +136,7 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
   /** The host's delete confirmation is open (it handles the keyboard meanwhile). */
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  /** Creating on the host failed (not reachable or refused). */
+  /** The host was unreachable or refused a profile request. */
   const [hostError, setHostError] = useState(false);
   const sync = useSettingsProfilesSyncInfo();
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -186,6 +186,7 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
 
   const submit = async () => {
     if (!editor || !canSubmit || busy) return;
+    setHostError(false);
     if (editor.id) updateSettingsProfile(editor.id, { name: editor.name, color: editor.color });
     else if (editor.onHost && canCreateOnHost) {
       const current = editor.source === "current" ? readSettingsProfileContent(state.activeId) : null;
@@ -211,14 +212,15 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
 
   /** A mirror is deleted on its host (with the right), any other profile here. */
   const canDelete = (profile: SettingsProfile) =>
-    profile.remote ? !!sync.host && sync.host.hostId === profile.remote.hostId && hasRemoteProfileRight(profile.remote, "delete") : true;
+    profile.remote ? sync.enabled && sync.host?.hostId === profile.remote.hostId && hasRemoteProfileRight(profile.remote, "delete") : true;
   const canRename = (profile: SettingsProfile) => !profile.remote || hasRemoteProfileRight(profile.remote, "rename");
 
   const remove = async (profile: SettingsProfile) => {
+    setHostError(false);
     setConfirming(true);
     try {
       if (!(await confirmDelete(profile, displayName(profile)))) return;
-      if (profile.remote) await deleteProfileOnHost(profile.id);
+      if (profile.remote) setHostError(!(await deleteProfileOnHost(profile.id)));
       else deleteSettingsProfile(profile.id);
     } finally {
       setConfirming(false);
@@ -438,6 +440,12 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
           </>
         )}
 
+        {hostError && (
+          <p className="settings-profiles-error" role="alert">
+            {t("SettingsProfileHostRequestFailed")}
+          </p>
+        )}
+
         {editor && (
           <form
             className="settings-profiles-editor"
@@ -483,8 +491,6 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
                 {t("SettingsProfileCreateOnHost").replace("{0}", sync.host.hostName)}
               </label>
             )}
-            {hostError && <p className="settings-profiles-error">{t("SettingsProfileHostRequestFailed")}</p>}
-
             {!editor.id && (
               <fieldset className="settings-profiles-source">
                 <legend>{t("SettingsProfileStartFrom")}</legend>
