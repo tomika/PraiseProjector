@@ -8,7 +8,7 @@
  * form of the REST behaviour the legacy client already implements.
  */
 
-import { cloudApi, isAccessToken, isCloudApiErrorKind, type DisplayUpdateResult } from "../../../../common/cloudApi";
+import { basicLoginAuthorization, cloudApi, isAccessToken, isCloudApiErrorKind, type DisplayUpdateResult } from "../../../../common/cloudApi";
 import {
   getLocalBroadcastAddresses,
   getLocalNetworkAddresses,
@@ -748,7 +748,7 @@ export function createAuthApi(core: RestCore): AuthApi {
       if (epoch !== authEpoch) return;
       const res = await cloudApi.fetchSession(core.clientId, {
         skipRefresh: true,
-        authToken: "Basic " + btoa(user + ":" + password),
+        authToken: basicLoginAuthorization(user, password),
         timeoutMs: 4_000,
       });
       if (epoch !== authEpoch) return;

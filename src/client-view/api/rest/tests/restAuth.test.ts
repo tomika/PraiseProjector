@@ -93,3 +93,16 @@ test("standalone login replaces a previous session-only token when Remember Me i
   assert.equal(env.localStorage.getItem("sessionId"), "token-alice");
   assert.equal(env.localStorage.getItem("sessionLogin"), "alice");
 });
+
+test("standalone login encodes Basic credentials in UTF-8", async (context) => {
+  const env = fixture(context, "");
+  const password = "ékezet";
+  context.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) => {
+    if (JSON.parse(String(init?.body)).logout) return json({ login: "", token: "" });
+    const header = new Headers(init?.headers).get("Authorization");
+    const expected = `Basic ${Buffer.from(`alice:${password}`, "utf8").toString("base64")}`;
+    return header === expected ? json(session()) : json({}, 401);
+  });
+  await env.auth.login("alice", password, true);
+  assert.equal(env.core.authed, true);
+});

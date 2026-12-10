@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { CloudApiService, isAccessToken, isCloudApiErrorKind } from "../../../common/cloudApi";
+import { basicLoginAuthorization, CloudApiService, isAccessToken, isCloudApiErrorKind } from "../../../common/cloudApi";
 import { installFakeWindow } from "../../../tests/support/browserEnv";
 import type { useAuth } from "../AuthContext";
 import * as hotStableContextModule from "../../utils/hotStableContext";
@@ -103,7 +103,7 @@ function fixture(context: TestContext, { electron = false, stored = true } = {})
   const exports = {} as { AuthProvider: (props: { children: null }) => Auth };
   const modules: Record<string, unknown> = {
     react,
-    "../../common/cloudApi": { cloudApi: api, isAccessToken, isCloudApiErrorKind },
+    "../../common/cloudApi": { basicLoginAuthorization, cloudApi: api, isAccessToken, isCloudApiErrorKind },
     "../config": { cloudApiBaseUrl: "" },
     "../../db-common/Database": { Database: database, DatabaseSwitchSupersededError },
     "../utils/hotStableContext": hotStableContextModule,
@@ -118,7 +118,6 @@ function fixture(context: TestContext, { electron = false, stored = true } = {})
     localStorage: env.window.localStorage,
     navigator: { onLine: false, userAgent: "test" },
     AbortController,
-    btoa,
     console: { debug() {}, error() {}, warn() {} },
   });
   const render = () => {
@@ -315,6 +314,22 @@ test("a sign-in superseded while its database loads never activates that databas
   assert.equal(env.render().username, "alice", "the identity still matches the active database");
   assert.equal(env.render().isAuthenticated, false);
   assert.equal(env.render().isLoading, false);
+});
+
+test("manual login sends UTF-8 credentials for accented and non-Latin characters", async (context) => {
+  const env = fixture(context, { stored: false });
+  const username = "tóth";
+  const password = "árvíztűrő";
+  const expectedHeader = `Basic ${Buffer.from(`${username}:${password}`, "utf8").toString("base64")}`;
+  context.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) => {
+    if (JSON.parse(String(init?.body)).logout) return json({ login: "", token: "" });
+    const header = new Headers(init?.headers).get("Authorization");
+    return header === expectedHeader ? json(session(username)) : json({ error: "Invalid credentials" }, 401);
+  });
+  await env.render().loadInitialCredentials();
+
+  assert.equal(await env.render().login(username, password), true);
+  assert.equal(env.database.current, username);
 });
 
 test("a sign-out whose guest switch fails still resolves and clears the identity", async (context) => {

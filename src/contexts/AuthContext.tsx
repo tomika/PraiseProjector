@@ -1,7 +1,7 @@
 import React, { useState, useRef, useContext, useEffect, ReactNode, useCallback } from "react";
 import { hotStableContext } from "../utils/hotStableContext";
 import { SessionResponse } from "../../common/pp-types";
-import { cloudApi, isAccessToken, isCloudApiErrorKind } from "../../common/cloudApi";
+import { basicLoginAuthorization, cloudApi, isAccessToken, isCloudApiErrorKind } from "../../common/cloudApi";
 import { cloudApiBaseUrl } from "../config";
 import { Database, DatabaseSwitchSupersededError } from "../../db-common/Database";
 
@@ -451,10 +451,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     localStorage.removeItem("auth_token");
     setIsLoading(true);
     try {
-      const authToken = password ? `Basic ${btoa(`${username}:${password}`)}` : null;
-      if (!authToken) {
-        return false;
-      }
+      const authToken = basicLoginAuthorization(username, password);
       const clientId = await getDeviceClientId();
       if (authEpochRef.current !== myEpoch) return false;
       cloudApi.setClientId(clientId);

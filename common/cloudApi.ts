@@ -1,5 +1,6 @@
 import * as t from "io-ts";
 import { decode } from "./io-utils";
+import { arrayBufferToBase64 } from "./utils";
 import {
   Display,
   DisplayStylesQueryResponse,
@@ -153,6 +154,12 @@ export function isCloudApiErrorKind(error: unknown, kind: CloudApiErrorKind): bo
  *  It cannot renew a session by itself; `/session` renews with the refresh cookie. */
 export function isAccessToken(token: string | null | undefined): boolean {
   return !!token && token.replace(/^Bearer /, "").startsWith("atk.");
+}
+
+/** The session endpoint decodes Basic credentials as UTF-8. */
+export function basicLoginAuthorization(username: string, password: string): string {
+  const credentials = new TextEncoder().encode(`${username}:${password}`);
+  return `Basic ${arrayBufferToBase64(credentials.buffer)}`;
 }
 
 function isLikelyNetworkErrorMessage(message: string): boolean {
