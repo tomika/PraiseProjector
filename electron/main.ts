@@ -1771,6 +1771,11 @@ ipcMain.on("sync-leader-name", (_event, leaderName: string) => {
   }
 });
 
+// Shared settings profiles revision from the renderer (announced in Display.settingsProfilesRev)
+ipcMain.on("sync-settings-profiles-rev", (_event, rev: unknown) => {
+  getWebServerInstance()?.setSettingsProfilesRev(typeof rev === "string" ? rev : "");
+});
+
 // Get connected clients from webserver (for leader-mode client selection)
 ipcMain.handle("get-connected-clients", (_event, countOnly = false) => {
   const webServer = getWebServerInstance();

@@ -14,6 +14,7 @@ import type {
   PpConvUpdateCheck,
 } from "../common/pp-conv-installer";
 import type {
+  WebServerApiClient,
   WebServerApiRequest,
   WebServerEvent,
   WebServerInterface,
@@ -95,6 +96,14 @@ ipcRenderer.on(
   }
 );
 
+function apiClientOf(value: unknown): WebServerApiClient | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.id !== "string" || !raw.id) return undefined;
+  const text = (item: unknown) => (typeof item === "string" && item ? item : undefined);
+  return { id: raw.id, ip: text(raw.ip), mac: text(raw.mac), deviceName: text(raw.deviceName), local: raw.local === true };
+}
+
 ipcRenderer.on(
   "webserver-api-request",
   (
@@ -106,6 +115,7 @@ ipcRenderer.on(
       query: Record<string, unknown>;
       body: unknown;
       headers: Record<string, unknown>;
+      client?: unknown;
     }
   ) => {
     const request: WebServerApiRequest = {
@@ -116,6 +126,9 @@ ipcRenderer.on(
       body: payload?.body,
       headers: payload?.headers || {},
     };
+    // The requesting client as the webserver identified it (settings profile rights).
+    const client = apiClientOf(payload?.client);
+    if (client) request.client = client;
     emitWebServerEvent({ kind: "apiRequest", request });
   }
 );
@@ -149,6 +162,13 @@ const webServerBridge: WebServerInterface = {
         return;
       case "appAssets":
         return;
+      case "settingsProfilesRev":
+        ipcRenderer.send("sync-settings-profiles-rev", update.rev);
+        return;
+      default: {
+        const unhandled: never = update;
+        console.warn("[preload] unhandled webServer sync", unhandled);
+      }
     }
   },
   query: async (request: WebServerQuery): Promise<WebServerQueryResult> => {
@@ -334,6 +354,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // Sync leader name (for UDP offer - C# uses cmbLeader.Text which is the name, not ID)
   syncLeaderName: (leaderName: string) => {
     ipcRenderer.send("sync-leader-name", leaderName);
+  },
+
+  // Shared settings profiles revision, announced to webserver and PPD followers
+  syncSettingsProfilesRev: (rev: string) => {
+    ipcRenderer.send("sync-settings-profiles-rev", rev);
   },
 
   // Internal Electron display window update (lossless frame)

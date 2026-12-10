@@ -8,6 +8,7 @@
  * out on purpose: an assistant must not be able to widen its own access.
  */
 import { PPD_MAX_WATCH_TIMEOUT_SECONDS, PPD_MIN_WATCH_TIMEOUT_SECONDS } from "../../../common/ppd-control";
+import { PROFILE_CLIENT_RIGHTS } from "../../../common/settings-profiles-sync";
 import type { Settings } from "../../types";
 import { McpToolError } from "./types";
 import { SONG_META_LAYOUTS } from "../../shared/metaLayoutSetting";
@@ -36,6 +37,7 @@ type Strings = Record<string, string>;
 
 const PAGE_LABEL_KEYS: Record<string, string> = {
   general: "SettingsPageGeneral",
+  profiles: "SettingsPageProfiles",
   "client-view": "SettingsPageClientView",
   performance: "SettingsPagePerformance",
   searching: "SettingsPageSearching",
@@ -186,6 +188,8 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
 
   bool("allClientsCanUseLeaderMode", "clients", "AllClientsAreAdmins"),
   { key: "leaderModeClients", page: "clients", labelKey: "AdminClients", type: "stringList" },
+  { key: "allClientsProfileRights", page: "clients", labelKey: "ProfileRightsForAll", type: "stringList", values: PROFILE_CLIENT_RIGHTS },
+  bool("syncSettingsProfilesWithHost", "profiles", "SettingsProfilesSyncWithHost"),
 
   bool("iWebEnabled", "webserver", "EnableWebServer"),
   int("webServerPort", "webserver", "ServerPort", 1024, 65535),
@@ -292,6 +296,11 @@ function checkValue(descriptor: SettingDescriptor, value: unknown): string | nul
     case "color":
       return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? null : "must be a color like #1a2b3c";
     case "stringList":
+      if (descriptor.values) {
+        return Array.isArray(value) && value.every((item) => typeof item === "string" && descriptor.values!.includes(item))
+          ? null
+          : `must be a list of: ${descriptor.values.join(", ")}`;
+      }
       return Array.isArray(value) && value.every((item) => typeof item === "string") ? null : "must be a list of texts";
     default:
       return typeof value === "string" && value.length <= 2000 ? null : "must be a text";

@@ -45,7 +45,9 @@ export type WebServerSyncUpdate =
   | { kind: "display"; display: Display }
   | { kind: "frame"; imageDataUrl: string | null; options?: WebServerFrameOptions }
   | { kind: "leader"; leaderName: string }
-  | { kind: "appAssets"; assets: string[] };
+  | { kind: "appAssets"; assets: string[] }
+  /** The shared settings profiles revision announced to followers (`Display.settingsProfilesRev`). */
+  | { kind: "settingsProfilesRev"; rev: string };
 
 export type WebServerConnectedClient = {
   id: string;
@@ -53,6 +55,8 @@ export type WebServerConnectedClient = {
   isLeaderModeClient: boolean;
   /** Explicit when the backend can distinguish a live row from a saved rule. */
   isConnected?: boolean;
+  /** The host profile active on this client (its id on the host), when it reports one. */
+  activeProfileId?: string;
 };
 
 export type WebServerQuery = { kind: "clients"; projectingOnly?: boolean } | { kind: "highlightController" };
@@ -68,6 +72,17 @@ export type WebServerQueryResult =
       clientId: string;
     };
 
+/** The requesting client as the webserver identified it (set by the server, never taken from request headers). */
+export type WebServerApiClient = {
+  /** MAC address when resolved, the IP otherwise (the identifier of the leader list). */
+  id: string;
+  ip?: string;
+  mac?: string;
+  deviceName?: string;
+  /** The request came from the host machine itself. */
+  local?: boolean;
+};
+
 export type WebServerApiRequest = {
   requestId: string;
   method: string;
@@ -75,6 +90,7 @@ export type WebServerApiRequest = {
   query: Record<string, unknown>;
   body: unknown;
   headers: Record<string, unknown>;
+  client?: WebServerApiClient;
 };
 
 export type WebServerApiResponse = ApiResponse & {

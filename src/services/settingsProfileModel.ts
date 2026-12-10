@@ -1,4 +1,10 @@
 import type { Settings } from "../types";
+import {
+  isProfileShareMode,
+  normalizeProfileClientRights,
+  type ProfileClientRight,
+  type ProfileShareMode,
+} from "../../common/settings-profiles-sync";
 
 /**
  * Settings profiles: several people take turns on one device, each with their own
@@ -119,6 +125,33 @@ export interface SettingsProfile {
   bindUser?: string;
   /** Activated when this leader gets selected. */
   bindLeaderId?: string;
+  /** Host side: the profile is shared with the clients of this device (absent: not shared). */
+  share?: ProfileShareMode;
+  /** Client side: a copy of a host's shared profile, kept in sync while following that host. */
+  remote?: SettingsProfileRemote;
+  /** A former host profile that the host deleted or stopped sharing: the host's name. */
+  detachedFrom?: string;
+}
+
+/** The host a mirrored profile belongs to and what this device may do with it. */
+export interface SettingsProfileRemote {
+  hostId: string;
+  hostName: string;
+  /** The profile's id on the host. */
+  remoteId: string;
+  share: ProfileShareMode;
+  /** This device's rights on the host. */
+  rights: ProfileClientRight[];
+}
+
+/** Whether this device may change the values of a mirrored profile on its host. */
+export function canEditRemoteProfile(remote: SettingsProfileRemote): boolean {
+  return remote.share === "edit" && remote.rights.includes("edit");
+}
+
+/** Whether this device may do `right` (rename, delete) with a mirrored profile on its host. */
+export function hasRemoteProfileRight(remote: SettingsProfileRemote, right: ProfileClientRight): boolean {
+  return remote.share === "edit" && remote.rights.includes(right);
 }
 
 export interface SettingsProfilesState {
@@ -176,6 +209,13 @@ function optionalText(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
+function normalizeRemote(raw: unknown): SettingsProfileRemote | undefined {
+  if (!isRecord(raw)) return undefined;
+  const { hostId, hostName, remoteId, share } = raw;
+  if (typeof hostId !== "string" || !hostId || typeof remoteId !== "string" || !remoteId || !isProfileShareMode(share)) return undefined;
+  return { hostId, hostName: typeof hostName === "string" ? hostName : "", remoteId, share, rights: normalizeProfileClientRights(raw.rights) };
+}
+
 function normalizeProfile(item: Record<string, unknown>, id: string): SettingsProfile {
   const profile: SettingsProfile = {
     id,
@@ -188,6 +228,11 @@ function normalizeProfile(item: Record<string, unknown>, id: string): SettingsPr
   const bindLeaderId = optionalText(item.bindLeaderId);
   if (bindUser) profile.bindUser = bindUser;
   if (bindLeaderId) profile.bindLeaderId = bindLeaderId;
+  if (isProfileShareMode(item.share)) profile.share = item.share;
+  const remote = normalizeRemote(item.remote);
+  if (remote) profile.remote = remote;
+  const detachedFrom = optionalText(item.detachedFrom);
+  if (detachedFrom && !remote) profile.detachedFrom = detachedFrom;
   return profile;
 }
 
@@ -347,6 +392,8 @@ export interface SettingsProfileMetaPatch {
   /** Empty string removes the binding. */
   bindUser?: string;
   bindLeaderId?: string;
+  /** Host side sharing; null stops sharing. */
+  share?: ProfileShareMode | null;
 }
 
 export function updateSettingsProfileState(state: SettingsProfilesState, id: string, patch: SettingsProfileMetaPatch): SettingsProfilesState {
@@ -366,6 +413,10 @@ export function updateSettingsProfileState(state: SettingsProfilesState, id: str
         const value = optionalText(patch.bindLeaderId);
         if (value) next.bindLeaderId = value;
         else delete next.bindLeaderId;
+      }
+      if (patch.share !== undefined) {
+        if (patch.share) next.share = patch.share;
+        else delete next.share;
       }
       return next;
     }),

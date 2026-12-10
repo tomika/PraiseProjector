@@ -15,6 +15,7 @@ import { getMachineIpAddress } from "./utils";
 import { flushAllDisplayChangeListeners, getCurrentDisplay, waitForDisplayChange } from "./display";
 import { getMainWindow } from "./main";
 import { ApiResponse } from "../common/ipc-types";
+import type { WebServerApiClient } from "../common/webserver-interface";
 import net, { Socket } from "net";
 import { execFile } from "child_process";
 import { promisify } from "util";
@@ -56,7 +57,10 @@ export interface ConnectedClient {
   deviceName: string;
   validTo: number; // timestamp
   projecting: boolean; // whether client is currently projecting (based on recent /display_query activity)
+  activeProfileId?: string; // the host settings profile active on the client, when it reports one
 }
+
+type ConnectedClientRow = { id: string; deviceName: string; isLeaderModeClient: boolean; isConnected: boolean; activeProfileId?: string };
 
 interface ClientIdentity {
   ip: string;
@@ -90,6 +94,8 @@ export class WebServer {
   private pendingImageRequests: Array<{ res: express.Response; imgid: string; timeout: NodeJS.Timeout }> = [];
   private macCache: Map<string, { mac: string; validTo: number }> = new Map();
   private leaderTokens: Map<string, string> = new Map(); // token UUID → client IP
+  // Shared settings profiles revision, pushed by the renderer ("" when nothing is shared).
+  private settingsProfilesRev = "";
   private static readonly CONTROL_INTENT_HEADER = "x-pp-intent";
   private static readonly CONTROL_INTENT_VALUE = "control-update";
   private static readonly LEADER_TOKEN_HEADER = "x-pp-token";
@@ -152,6 +158,17 @@ export class WebServer {
     if (this.settings.webServerPath && !this.settings.webServerPath.endsWith("/")) {
       this.settings.webServerPath = this.settings.webServerPath + "/";
     }
+  }
+
+  getSettingsProfilesRev(): string {
+    return this.settingsProfilesRev;
+  }
+
+  /** The renderer published shared settings profiles: wake the followers so they fetch them. */
+  setSettingsProfilesRev(rev: string): void {
+    if (rev === this.settingsProfilesRev) return;
+    this.settingsProfilesRev = rev;
+    flushAllDisplayChangeListeners();
   }
 
   getChordProStylesRev() {
@@ -683,7 +700,10 @@ export class WebServer {
           // An older client does not send the row: it waits as if it knew this one.
           playlistIndex: req.query.playlistIndex === undefined ? currentDisplay.playlistIndex : parsePlaylistIndex(req.query.playlistIndex),
           chordProStylesRev: (req.query.chordpro_styles_rev as string) || "",
+          // An older client does not send it: it waits as if it knew the current revision.
+          settingsProfilesRev: typeof req.query.settings_profiles_rev === "string" ? req.query.settings_profiles_rev : this.settingsProfilesRev,
         };
+        if (typeof req.query.settings_profile === "string") this.setClientActiveProfile(clientIdentity.id, req.query.settings_profile);
 
         verifyDisplayPlaylist(clientDisplay);
 
@@ -693,6 +713,7 @@ export class WebServer {
         let newDisplay =
           forced ||
           clientDisplay.chordProStylesRev !== stylesRev ||
+          clientDisplay.settingsProfilesRev !== this.settingsProfilesRev ||
           !compareDisplays(clientDisplay, clientType !== "GUEST" ? currentDisplay : { ...currentDisplay, playlist_id: undefined })
             ? currentDisplay
             : undefined;
@@ -722,7 +743,9 @@ export class WebServer {
             res.set(WebServer.LEADER_TOKEN_HEADER, this.getOrIssueLeaderToken(clientIdentity.ip));
           }
 
-          const displayToSend = clientType !== "GUEST" ? newDisplay : { ...newDisplay, playlist: undefined, playlist_id: undefined }; // Hide playlist from non-admins
+          // Always a copy: a flushed waiter gets the shared current display object itself.
+          const displayToSend: Display = clientType !== "GUEST" ? { ...newDisplay } : { ...newDisplay, playlist: undefined, playlist_id: undefined }; // Hide playlist from non-admins
+          displayToSend.settingsProfilesRev = this.settingsProfilesRev;
           if (this.settings.stylesToClients && stylesRev) {
             displayToSend.chordProStylesRev = stylesRev;
           } else {
@@ -850,7 +873,7 @@ export class WebServer {
     this.app.post("/display_update", handleRemoteUpdateRequest);
     this.app.post("/song_update", handleRemoteUpdateRequest);
 
-    const proxyToFrontend = async (req: express.Request, res: express.Response) => {
+    const proxyToFrontend = async (req: express.Request, res: express.Response, client?: WebServerApiClient) => {
       console.debug(`[WebServer (${req.socket.remoteAddress}:${req.socket.remotePort})] Proxying request to frontend: ${req.method} ${req.path}`);
 
       try {
@@ -870,6 +893,7 @@ export class WebServer {
           query: req.query,
           body: req.body,
           headers: req.headers,
+          client,
         };
 
         const response: ApiResponse = await new Promise((resolve) => {
@@ -907,6 +931,30 @@ export class WebServer {
         res.status(500).json({ error: "Internal server error" });
       }
     };
+
+    // Settings profile synchronization: served by the renderer, which owns the
+    // profiles. The client identity comes from this server, never from headers.
+    const proxyWithClientIdentity = async (req: express.Request, res: express.Response) => {
+      this.setCommonHeaders(res);
+      const identity = await this.resolveClientIdentity(req.socket);
+      const deviceName = (req.headers["x_pp_device_name"] as string) || (req.headers["x-pp-device-name"] as string) || "";
+      await proxyToFrontend(req, res, {
+        id: identity.id,
+        ip: identity.ip,
+        mac: identity.mac || undefined,
+        deviceName: deviceName || undefined,
+        local: req.socket.remoteAddress === req.socket.localAddress,
+      });
+    };
+    this.app.get("/settings_profiles_query", proxyWithClientIdentity);
+    this.app.post("/settings_profile_update", async (req, res) => {
+      if (!this.hasValidControlIntent(req)) {
+        this.setCommonHeaders(res);
+        res.status(403).send("Missing control intent header");
+        return;
+      }
+      await proxyWithClientIdentity(req, res);
+    });
 
     // Generic POST handler for other actions
     this.app.post("/:path", async (req, res) => {
@@ -1223,7 +1271,14 @@ export class WebServer {
    */
   public registerClient(clientId: string, deviceName: string, projecting = false): void {
     const forever = new Date("9999-12-31").getTime();
-    this.connectedClients.set(clientId, { id: clientId, deviceName, validTo: forever, projecting });
+    const activeProfileId = this.connectedClients.get(clientId)?.activeProfileId;
+    this.connectedClients.set(clientId, { id: clientId, deviceName, validTo: forever, projecting, activeProfileId });
+  }
+
+  /** Records which host settings profile a client reports as active ("" = none of ours). */
+  private setClientActiveProfile(clientId: string, profileId: string): void {
+    const client = this.connectedClients.get(clientId);
+    if (client) client.activeProfileId = profileId || undefined;
   }
 
   public unregisterClient(clientId: string): void {
@@ -1236,10 +1291,8 @@ export class WebServer {
    * Returns combined list of current clients and admin clients
    */
   public getConnectedClients(projectingOnly: true): number;
-  public getConnectedClients(projectingOnly?: false): Array<{ id: string; deviceName: string; isLeaderModeClient: boolean; isConnected: boolean }>;
-  public getConnectedClients(
-    projectingOnly = false
-  ): Array<{ id: string; deviceName: string; isLeaderModeClient: boolean; isConnected: boolean }> | number {
+  public getConnectedClients(projectingOnly?: false): ConnectedClientRow[];
+  public getConnectedClients(projectingOnly = false): ConnectedClientRow[] | number {
     const now = Date.now();
 
     if (projectingOnly) {
@@ -1250,7 +1303,7 @@ export class WebServer {
       return count;
     }
 
-    const result: Array<{ id: string; deviceName: string; isLeaderModeClient: boolean; isConnected: boolean }> = [];
+    const result: ConnectedClientRow[] = [];
 
     // Return every live row. Older clients queries omitted connected leaders,
     // making an authorized browser look offline in the management list.
@@ -1263,7 +1316,7 @@ export class WebServer {
             const parts = entry.split("@");
             return parts[parts.length - 1] === clientId;
           });
-        result.push({ id: fullId, deviceName: client.deviceName, isLeaderModeClient, isConnected: true });
+        result.push({ id: fullId, deviceName: client.deviceName, isLeaderModeClient, isConnected: true, activeProfileId: client.activeProfileId });
       }
     }
 

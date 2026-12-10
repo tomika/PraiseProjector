@@ -1,7 +1,14 @@
 import type { Settings } from "../types";
+import { applyProfilePatch, diffProfileDoc } from "../../common/settings-profiles-sync";
 import { readPersistedSettings, replacePersistedSettings } from "./settingsStore";
 import {
+  ELIGIBLE_PROFILE_KEYS,
   activeSettingsProfile,
+  pickProfileSettings,
+  profileKeysOf,
+  withProfileSettings,
+  type ProfileSettings,
+  type SettingsProfile,
   cycledSettingsProfileId,
   findBoundSettingsProfile,
   newSettingsProfileId,
@@ -28,6 +35,14 @@ export const SETTINGS_PROFILES_CHANGED_EVENT = "pp-settings-profiles-changed";
 /** Another profile became active; `pp-settings` already holds its values. Holders of
  *  a full in-memory settings copy (`SettingsContext`) reload on it. */
 export const SETTINGS_PROFILE_SWITCHED_EVENT = "pp-settings-profile-switched";
+/** The active profile's content was replaced from outside (synchronization): `pp-settings`
+ *  already holds the new values. Detail: the changed setting keys. Holders of a settings
+ *  copy update only these keys, so an open settings dialog keeps its other edits. */
+export const SETTINGS_PROFILE_CONTENT_APPLIED_EVENT = "pp-settings-profile-content-applied";
+
+export interface SettingsProfileContentAppliedDetail {
+  keys: string[];
+}
 
 /** Participant id of the client view (its display settings). */
 export const CLIENT_VIEW_PROFILE_PARTICIPANT = "client-view";
@@ -204,18 +219,121 @@ export function applySettingsProfileBinding(binding: { user?: string | null; lea
  * not touch is taken from storage, because a live participant may have recorded a
  * newer copy meanwhile. `activeId` must still be the stored one: switching is a
  * separate step ({@link switchSettingsProfile}).
+ *
+ * With `base` (the state the dialog started from) only the dialog's own changes are
+ * written over the stored state, so profiles that synchronization added, removed or
+ * changed meanwhile keep those changes unless the dialog changed the same values.
  */
-export function commitSettingsProfilesState(next: SettingsProfilesState, extrasTouched: ReadonlySet<string>): void {
+export function commitSettingsProfilesState(next: SettingsProfilesState, extrasTouched: ReadonlySet<string>, base?: SettingsProfilesState): void {
   const stored = readSettingsProfiles();
-  writeState({
+  const draft: SettingsProfilesState = {
     ...next,
-    activeId: stored.activeId,
     profiles: next.profiles.map((profile) => {
       if (extrasTouched.has(profile.id)) return profile;
-      const current = stored.profiles.find((item) => item.id === profile.id);
+      const current = (base ?? stored).profiles.find((item) => item.id === profile.id);
       return current ? { ...profile, extras: current.extras } : profile;
     }),
+  };
+  if (!base) {
+    writeState({ ...draft, activeId: stored.activeId });
+    return;
+  }
+  const baseById = new Map(base.profiles.map((profile) => [profile.id, profile]));
+  const draftById = new Map(draft.profiles.map((profile) => [profile.id, profile]));
+  const profiles: SettingsProfile[] = [];
+  // Stored order first (keeps what synchronization added), then the dialog's new profiles.
+  for (const profile of stored.profiles) {
+    const before = baseById.get(profile.id);
+    const after = draftById.get(profile.id);
+    if (before && !after) continue; // deleted in the dialog
+    profiles.push(before && after ? applyProfilePatch(profile, diffProfileDoc(before, after)) : profile);
+  }
+  for (const profile of draft.profiles) {
+    if (!baseById.has(profile.id) && !profiles.some((item) => item.id === profile.id)) profiles.push(profile);
+  }
+  writeState({
+    ...stored,
+    scope: draft.scope,
+    askAtStartup: draft.askAtStartup,
+    profiles: profiles.length > 0 ? profiles : stored.profiles,
   });
+}
+
+// ── synchronization support ─────────────────────────────────────────────────────
+
+/** The synchronized content of a profile. */
+export interface SettingsProfileContent {
+  name: string;
+  color: string;
+  settings: ProfileSettings;
+  extras: Record<string, unknown>;
+}
+
+/** A profile's content; the active profile's comes from the live settings and participants. */
+export function readSettingsProfileContent(id: string): SettingsProfileContent | null {
+  const state = readSettingsProfiles();
+  const profile = state.profiles.find((item) => item.id === id);
+  if (!profile) return null;
+  if (profile.id !== state.activeId) {
+    return { name: profile.name, color: profile.color, settings: { ...profile.settings }, extras: { ...profile.extras } };
+  }
+  return {
+    name: profile.name,
+    color: profile.color,
+    settings: pickProfileSettings(readPersistedSettings(), profileKeysOf(state)),
+    extras: { ...profile.extras, ...captureExtras() },
+  };
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * Replaces a profile's synchronized content (and optionally other profile fields).
+ * On the active profile the new values take effect at once: `pp-settings`, the
+ * participants, then {@link SETTINGS_PROFILE_CONTENT_APPLIED_EVENT} with the changed keys.
+ */
+export function applySettingsProfileContent(
+  id: string,
+  content: SettingsProfileContent,
+  fields: Partial<Pick<SettingsProfile, "remote" | "share" | "detachedFrom">> = {}
+): boolean {
+  const state = readSettingsProfiles();
+  const profile = state.profiles.find((item) => item.id === id);
+  if (!profile) return false;
+  const settings = pickProfileSettings(content.settings as Partial<Settings>, ELIGIBLE_PROFILE_KEYS);
+  const next: SettingsProfile = { ...profile, ...fields, name: content.name, color: content.color, settings, extras: { ...content.extras } };
+  writeState({ ...state, profiles: state.profiles.map((item) => (item.id === id ? next : item)) });
+  if (id !== state.activeId) return true;
+
+  const keys = profileKeysOf(state);
+  const current = readPersistedSettings();
+  const effective = withProfileSettings(current, settings, keys);
+  const changedKeys = keys.filter((key) => !sameJson(current[key], effective[key]));
+  if (changedKeys.length > 0) replacePersistedSettings(effective);
+  for (const [participantId, participant] of participants) {
+    try {
+      if (sameJson(participant.capture(), content.extras[participantId])) continue;
+      participant.apply(content.extras[participantId]);
+    } catch {
+      /* keep applying the others */
+    }
+  }
+  if (changedKeys.length > 0 && typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent<SettingsProfileContentAppliedDetail>(SETTINGS_PROFILE_CONTENT_APPLIED_EVENT, { detail: { keys: changedKeys } })
+    );
+  }
+  return true;
+}
+
+/** Writes a transformed profile state (synchronization bookkeeping: mirrors, sharing, detaching). */
+export function mutateSettingsProfiles(transform: (state: SettingsProfilesState) => SettingsProfilesState): SettingsProfilesState {
+  const state = readSettingsProfiles();
+  const next = transform(state);
+  if (next !== state) writeState(next);
+  return next;
 }
 
 // ── startup question ────────────────────────────────────────────────────────────

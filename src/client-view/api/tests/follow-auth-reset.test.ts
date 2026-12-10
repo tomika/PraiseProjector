@@ -26,7 +26,14 @@ function fixture({ name, code }: (typeof adapters)[number]) {
   const exports: Record<string, { prototype: object }> = {};
   runInNewContext(code, {
     exports,
-    require: (id: string) => (id === "../../../../common/cloudApi" ? { cloudApi: api, isCloudApiErrorKind } : {}),
+    require: (id: string) =>
+      id === "../../../../common/cloudApi"
+        ? { cloudApi: api, isCloudApiErrorKind }
+        : id === "../../../services/settingsProfileSync/clientSync"
+          ? { activeHostProfileId: () => undefined }
+          : id === "../../../services/settingsProfileSync/transports"
+            ? { httpSettingsProfilesTransport: () => null, ppdSettingsProfilesTransport: () => null }
+            : {},
     AbortController,
     Error,
     setTimeout: (resume: () => void, ms: number) => delays.push({ ms, resume }),
@@ -44,6 +51,7 @@ function fixture({ name, code }: (typeof adapters)[number]) {
     resetChordProStyles() {},
     applyLeaderHeaders() {},
     async syncChordProStyles() {},
+    connectProfilesSync() {},
     setDisplay: (display: Display) => displays.push(display),
     relayFollowedDisplay: (display: Display) => displays.push(display),
     setNetworkState: (state: NetworkState) => states.push(state),

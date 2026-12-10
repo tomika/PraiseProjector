@@ -31,6 +31,8 @@ export const PPD_CONTROL_CAPABILITIES = [
   "playlist.control",
   "highlight.request",
   "highlight.control",
+  /** Settings profile sharing: `command: "settings_profiles"` with a `profiles` payload (see settings-profiles-sync.ts). */
+  "settings-profiles.sync",
 ] as const;
 
 export type PpdControlCapability = (typeof PPD_CONTROL_CAPABILITIES)[number];
@@ -75,9 +77,13 @@ export type PpdWireMessage = {
   granted?: boolean;
   status?: PpdControlStatus;
   error?: string;
-  command?: "display_update" | "song_update" | "highlight";
+  command?: "display_update" | "song_update" | "highlight" | "settings_profiles";
   update?: PpdRemoteDisplayUpdate;
   highlight?: PpdHighlightUpdate;
+  /** Settings profile request (command) or answer (result); validated by settings-profiles-sync.ts. */
+  profiles?: unknown;
+  /** Viewer → host (view/ack): the host settings profile active on the viewer ("" = none of the host's). */
+  settingsProfile?: string;
 };
 
 export type PpdPeer = {
@@ -101,6 +107,8 @@ export type PpdControlHostCallbacks = {
   applyDisplayUpdate(peer: PpdPeer, update: PpdRemoteDisplayUpdate): void | Promise<void>;
   applyHighlight(peer: PpdPeer, update: PpdHighlightUpdate): void | Promise<void>;
   getSongData(peer: PpdPeer, songId: string): SongData | undefined | Promise<SongData | undefined>;
+  /** Serves a settings profile request; null when the payload is invalid. */
+  handleSettingsProfiles?(peer: PpdPeer, request: unknown): unknown | Promise<unknown>;
   onHighlightControllerChanged?(deviceId: string): void;
 };
 
@@ -316,6 +324,13 @@ export class PpdControlHost {
   }
 
   private async handleCommand(message: PpdWireMessage, peer: PpdPeer): Promise<PpdWireMessage> {
+    if (message.command === "settings_profiles") {
+      // Profile rights are checked per request by the handler, independently of leader access.
+      if (!this.callbacks.handleSettingsProfiles) return this.result(message.requestId!, "unsupported", "Unsupported command");
+      const profiles = await this.callbacks.handleSettingsProfiles(peer, message.profiles);
+      if (profiles == null) return this.result(message.requestId!, "invalid", "Invalid settings profiles payload");
+      return { ...this.result(message.requestId!, "ok"), profiles };
+    }
     const grant = this.refreshLeaderGrant(peer);
     if (message.command === "highlight") {
       if (!isHighlightUpdate(message.highlight)) return this.result(message.requestId!, "invalid", "Invalid highlight payload");

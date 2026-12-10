@@ -12,9 +12,24 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
 import { useSettingsProfiles } from "../hooks/useSettingsProfiles";
-import { createSettingsProfile, deleteSettingsProfile, switchSettingsProfile, updateSettingsProfile } from "../services/settingsProfiles";
+import {
+  createSettingsProfile,
+  deleteSettingsProfile,
+  readSettingsProfileContent,
+  switchSettingsProfile,
+  updateSettingsProfile,
+} from "../services/settingsProfiles";
+import {
+  createProfileOnHost,
+  deleteProfileOnHost,
+  resetProfileToHost,
+  setSettingsProfilesSyncEnabled,
+} from "../services/settingsProfileSync/clientSync";
+import { useSettingsProfilesSyncInfo } from "../services/settingsProfileSync/useSettingsProfilesSyncInfo";
 import {
   DEFAULT_SETTINGS_PROFILE_ID,
+  canEditRemoteProfile,
+  hasRemoteProfileRight,
   SETTINGS_PROFILE_COLORS,
   SETTINGS_PROFILE_NAME_MAX_LENGTH,
   nextSettingsProfileColor,
@@ -29,6 +44,17 @@ import "./SettingsProfilesDialog.css";
 export function useSettingsProfileName(): (profile: SettingsProfile) => string {
   const { t } = useLocalization();
   return (profile) => profile.name || t("SettingsProfileDefaultName");
+}
+
+/** The small monitor marking a profile kept on a host (crossed: a copy of one no longer shared). */
+export function SettingsProfileHostIcon({ className, crossed }: { className?: string; crossed?: boolean }) {
+  return (
+    <svg className={`settings-profile-host-icon${className ? ` ${className}` : ""}`} viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <rect x="1.5" y="2" width="13" height="9" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M5.5 14h5M8 11v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      {crossed && <path d="M2 15L14 1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />}
+    </svg>
+  );
 }
 
 /** The colored circle with the profile's initial. */
@@ -50,6 +76,8 @@ interface EditorState {
   name: string;
   color: string;
   source: SettingsProfileSource;
+  /** Create it on the followed host (needs the host's create right). */
+  onHost: boolean;
 }
 
 export interface SettingsProfilesDialogProps {
@@ -69,10 +97,15 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
   const [editor, setEditor] = useState<EditorState | null>(null);
   /** The host's delete confirmation is open (it handles the keyboard meanwhile). */
   const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  /** Creating on the host failed (not reachable or refused). */
+  const [hostError, setHostError] = useState(false);
+  const sync = useSettingsProfilesSyncInfo();
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   const editorKey = editor ? (editor.id ?? "new") : null;
   useEffect(() => {
+    setHostError(false);
     if (editorKey) nameInputRef.current?.focus();
   }, [editorKey]);
 
@@ -93,20 +126,47 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
   const allowEmptyName = editor?.id === DEFAULT_SETTINGS_PROFILE_ID;
   const canSubmit = editor !== null && (nameError === null || (nameError === "empty" && allowEmptyName));
 
-  const startCreate = () => setEditor({ name: "", color: nextSettingsProfileColor(state), source: "current" });
-  const startEdit = (profile: SettingsProfile) => setEditor({ id: profile.id, name: profile.name, color: profile.color, source: "current" });
+  const canCreateOnHost = !!sync.host && sync.enabled && sync.host.rights.includes("create");
+  const startCreate = () => setEditor({ name: "", color: nextSettingsProfileColor(state), source: "current", onHost: false });
+  const startEdit = (profile: SettingsProfile) =>
+    setEditor({ id: profile.id, name: profile.name, color: profile.color, source: "current", onHost: false });
 
-  const submit = () => {
-    if (!editor || !canSubmit) return;
+  const submit = async () => {
+    if (!editor || !canSubmit || busy) return;
     if (editor.id) updateSettingsProfile(editor.id, { name: editor.name, color: editor.color });
-    else createSettingsProfile({ name: editor.name, color: editor.color, source: editor.source });
+    else if (editor.onHost && canCreateOnHost) {
+      const current = editor.source === "current" ? readSettingsProfileContent(state.activeId) : null;
+      setBusy(true);
+      try {
+        const id = await createProfileOnHost({
+          name: editor.name.trim(),
+          color: editor.color,
+          settings: current?.settings ?? {},
+          extras: current?.extras ?? {},
+        });
+        if (!id) {
+          setHostError(true);
+          return;
+        }
+        switchSettingsProfile(id);
+      } finally {
+        setBusy(false);
+      }
+    } else createSettingsProfile({ name: editor.name, color: editor.color, source: editor.source });
     setEditor(null);
   };
+
+  /** A mirror is deleted on its host (with the right), any other profile here. */
+  const canDelete = (profile: SettingsProfile) =>
+    profile.remote ? !!sync.host && sync.host.hostId === profile.remote.hostId && hasRemoteProfileRight(profile.remote, "delete") : true;
+  const canRename = (profile: SettingsProfile) => !profile.remote || hasRemoteProfileRight(profile.remote, "rename");
 
   const remove = async (profile: SettingsProfile) => {
     setConfirming(true);
     try {
-      if (await confirmDelete(profile, displayName(profile))) deleteSettingsProfile(profile.id);
+      if (!(await confirmDelete(profile, displayName(profile)))) return;
+      if (profile.remote) await deleteProfileOnHost(profile.id);
+      else deleteSettingsProfile(profile.id);
     } finally {
       setConfirming(false);
     }
@@ -163,6 +223,9 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
               {state.profiles.map((profile) => {
                 const active = profile.id === state.activeId;
                 const name = displayName(profile);
+                const remote = profile.remote;
+                // Changes kept only here: a read-only profile's local override (editable ones are sent to the host).
+                const overridden = !!remote && !canEditRemoteProfile(remote) && sync.hasLocalChanges(profile.id);
                 return (
                   <li key={profile.id} className={`settings-profiles-row${active ? " is-active" : ""}`}>
                     <button
@@ -175,19 +238,59 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
                     >
                       <SettingsProfileBadge profile={profile} name={name} />
                       <span className="settings-profiles-name">{name}</span>
+                      {remote && (
+                        <span
+                          className="settings-profiles-marker"
+                          data-tutorial-id="settings-profile-host-marker"
+                          title={t(remote.share === "edit" ? "SettingsProfileFromHostEditable" : "SettingsProfileFromHostReadOnly").replace(
+                            "{0}",
+                            remote.hostName
+                          )}
+                        >
+                          <SettingsProfileHostIcon />
+                        </span>
+                      )}
+                      {overridden && (
+                        <span className="settings-profiles-marker settings-profiles-marker--changed" title={t("SettingsProfileLocallyModified")}>
+                          ●
+                        </span>
+                      )}
+                      {profile.detachedFrom && (
+                        <span
+                          className="settings-profiles-marker settings-profiles-marker--detached"
+                          data-tutorial-id="settings-profile-detached-marker"
+                          title={t("SettingsProfileDetached").replace("{0}", profile.detachedFrom)}
+                        >
+                          <SettingsProfileHostIcon crossed />
+                        </span>
+                      )}
                       {active && <span className="settings-profiles-check">✓</span>}
                     </button>
-                    <button
-                      type="button"
-                      className="settings-profiles-icon"
-                      data-tutorial-id="settings-profile-edit"
-                      aria-label={t("SettingsProfileEdit")}
-                      title={t("SettingsProfileEdit")}
-                      onClick={() => startEdit(profile)}
-                    >
-                      ✎
-                    </button>
-                    {!active && state.profiles.length > 1 && (
+                    {overridden && (
+                      <button
+                        type="button"
+                        className="settings-profiles-icon"
+                        data-tutorial-id="settings-profile-reset-to-host"
+                        aria-label={t("SettingsProfileResetToHost")}
+                        title={t("SettingsProfileResetToHost")}
+                        onClick={() => resetProfileToHost(profile.id)}
+                      >
+                        ↺
+                      </button>
+                    )}
+                    {canRename(profile) && (
+                      <button
+                        type="button"
+                        className="settings-profiles-icon"
+                        data-tutorial-id="settings-profile-edit"
+                        aria-label={t("SettingsProfileEdit")}
+                        title={t("SettingsProfileEdit")}
+                        onClick={() => startEdit(profile)}
+                      >
+                        ✎
+                      </button>
+                    )}
+                    {!active && state.profiles.length > 1 && canDelete(profile) && (
                       <button
                         type="button"
                         className="settings-profiles-icon"
@@ -208,6 +311,12 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
                 + {t("SettingsProfileNew")}
               </button>
             </div>
+            {(sync.host || !sync.enabled || state.profiles.some((profile) => profile.remote)) && (
+              <label className="settings-profiles-sync" data-tutorial-id="settings-profiles-sync-toggle">
+                <input type="checkbox" checked={sync.enabled} onChange={(event) => setSettingsProfilesSyncEnabled(event.target.checked)} />{" "}
+                {sync.host ? t("SettingsProfilesSyncWithHostNamed").replace("{0}", sync.host.hostName) : t("SettingsProfilesSyncWithHost")}
+              </label>
+            )}
           </>
         )}
 
@@ -216,7 +325,7 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
             className="settings-profiles-editor"
             onSubmit={(event) => {
               event.preventDefault();
-              submit();
+              void submit();
             }}
           >
             <label className="settings-profiles-label">
@@ -250,6 +359,14 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
               </div>
             </div>
 
+            {!editor.id && canCreateOnHost && sync.host && (
+              <label className="settings-profiles-sync" data-tutorial-id="settings-profile-create-on-host">
+                <input type="checkbox" checked={editor.onHost} onChange={(event) => setEditor({ ...editor, onHost: event.target.checked })} />{" "}
+                {t("SettingsProfileCreateOnHost").replace("{0}", sync.host.hostName)}
+              </label>
+            )}
+            {hostError && <p className="settings-profiles-error">{t("SettingsProfileHostRequestFailed")}</p>}
+
             {!editor.id && (
               <fieldset className="settings-profiles-source">
                 <legend>{t("SettingsProfileStartFrom")}</legend>
@@ -268,7 +385,7 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
               <button type="button" className="settings-profiles-button" onClick={() => setEditor(null)}>
                 {t("Cancel")}
               </button>
-              <button type="submit" className="settings-profiles-button settings-profiles-button--primary" disabled={!canSubmit}>
+              <button type="submit" className="settings-profiles-button settings-profiles-button--primary" disabled={!canSubmit || busy}>
                 {editor.id ? t("Save") : t("SettingsProfileCreate")}
               </button>
             </div>

@@ -1,3 +1,4 @@
+import type { ProfileClientRight, ProfileClientRightsEntry } from "../common/settings-profiles-sync";
 import type { ChordProStylesSettings } from "../common/chordpro-styles";
 import type { ChordTransitionSettings } from "../common/chord-transition-settings";
 import type { ClientViewInputProfile } from "../common/client-view-input";
@@ -166,6 +167,12 @@ export interface Settings {
   allClientsCanUseLeaderMode: boolean;
   selectedLeader?: string;
   leaderModeClients: string[];
+  /** Host: what every client may do with the shared settings profiles. */
+  allClientsProfileRights: ProfileClientRight[];
+  /** Host: extra settings profile rights per client (`Device name@identifier`, like the leader list). */
+  profileClientRights: ProfileClientRightsEntry[];
+  /** Client: mirror and update the settings profiles the followed host shares. */
+  syncSettingsProfilesWithHost: boolean;
   minWebRenderSize: { width: number; height: number };
 
   // Chord system for new songs (G = German/Hungarian, S = Standard/English)

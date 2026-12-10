@@ -62,6 +62,9 @@ function fixture() {
       },
     },
     "../../../../common/date-only": { formatLocalDateLabel: () => "2026.09.12" },
+    "../../../services/settingsProfileSync/followHost": {
+      connectPpdSettingsProfilesHost: () => ({ announce: () => undefined, retry: () => undefined, disconnect: () => undefined }),
+    },
   };
   const exports: { DirectClientApi?: { prototype: object } } = {};
   runInNewContext(adapterCode, { exports, require: (id: string) => modules[id] ?? {}, AbortController });

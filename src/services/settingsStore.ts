@@ -24,7 +24,7 @@ export const SESSION_TOGGLE_KEYS = ["externalWebDisplayEnabled", "iWebEnabled", 
  *  toggles and the leader pickers' group-tree switch (both frontends write it
  *  with {@link writePersistedSettings}). `SettingsContext` re-reads these on the
  *  change event. */
-export const EXTERNALLY_WRITTEN_BOOLEAN_KEYS = [...SESSION_TOGGLE_KEYS, "leaderTreeView"] as const;
+export const EXTERNALLY_WRITTEN_BOOLEAN_KEYS = [...SESSION_TOGGLE_KEYS, "leaderTreeView", "syncSettingsProfilesWithHost"] as const;
 
 /** Subscribes to one boolean of `pp-settings`, also when another frontend or
  *  window writes it. Returns an unsubscribe function. */

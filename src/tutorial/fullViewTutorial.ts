@@ -660,6 +660,28 @@ export const fullViewTutorial: TutorialDefinition = {
                 }
               ),
               s(
+                "settings-profiles-sharing",
+                "[data-tutorial-id='full-toolbar-settings']",
+                tx(
+                  "Profilok megosztása a tabletekkel",
+                  "Ha a tableteket felváltva más-más ember kapja meg, a profilokat ezen a gépen tarthatod, és a követő eszközök innen kapják meg őket. A Profilok lapon minden profil sorában választhatsz: nincs megosztva, megosztva csak olvashatóan, vagy megosztva módosíthatóan. A megosztott profil megjelenik minden olyan eszközön, amely ennek a gépnek a vetítését követi, és a változásai maguktól eljutnak hozzájuk. A követő eszközön a profil mellett kis monitor ikon jelzi, hogy ez a gép tárolja.\n\nA Kliensek lapon döntöd el, hogy a követő eszközök mit tehetnek a módosíthatóan megosztott profilokkal: az Értékek joggal a beállításaikat módosíthatják, az Átnevezés joggal a nevüket és a színüket, a Létrehozás joggal új megosztott profilt hozhatnak létre itt, a Törlés joggal törölhetik őket. A jogokat megadhatod mindenkinek egyszerre, vagy a táblázatban kliensenként a négy kis gombbal. A Profilok oszlopban az eszköz aktív profiljának színes betűjele is látszik. A vezetői módot a sor végén lévő Vezető/Vendég jelvényre kattintva adhatod meg vagy vonhatod vissza.",
+                  "Sharing profiles with tablets",
+                  "If the tablets go to different people each time, keep the profiles on this computer and let the following devices get them from here. On the Profiles page every profile's row offers: not shared, shared read only, or shared editable. A shared profile appears on every device that follows this computer's projection, and its changes reach them by themselves. On the following device a small monitor icon next to the profile shows that this computer keeps it.\n\nOn the Clients page decide what the following devices may do with the profiles shared as editable: Values lets them change the settings, Rename their name and color, Create lets them create new shared profiles here, Delete lets them delete them. Grant the rights to everybody at once, or per client with the four small buttons in the table. The Profiles column also shows the colored initial of the device's active profile. Leader mode is granted or revoked by clicking the Leader/Guest badge at the end of the row."
+                ),
+                {
+                  helpIcons: [
+                    IconType.SETTINGS,
+                    "fa fa-user-circle",
+                    "fa fa-handshake-o",
+                    "fa fa-desktop",
+                    "fa fa-sliders",
+                    "fa fa-pencil",
+                    "fa fa-plus",
+                    "fa fa-trash",
+                  ],
+                }
+              ),
+              s(
                 "settings-hardware-profiles",
                 "[data-tutorial-id='full-toolbar-settings']",
                 tx(

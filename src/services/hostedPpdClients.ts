@@ -6,6 +6,8 @@ const hostedPpdClientStaleMs = (): number =>
 
 export type HostedPpdClient = PpdPeer & {
   lastSeen: number;
+  /** The host settings profile the viewer reports as active. */
+  activeProfileId?: string;
 };
 
 type HostedPpdClientsListener = () => void;
@@ -24,16 +26,24 @@ export class HostedPpdClientRegistry {
   private readonly clients = new Map<string, HostedPpdClient>();
   private readonly listeners = new Set<HostedPpdClientsListener>();
 
-  touch(peer: PpdPeer, at = Date.now()): void {
+  touch(peer: PpdPeer, at = Date.now(), activeProfileId?: string): void {
     const previous = this.clients.get(peer.deviceId);
     const next: HostedPpdClient = {
       ...peer,
       name: peer.name || previous?.name,
       lastSeen: at,
+      // Only views and acks carry it: other messages keep the last report.
+      activeProfileId: activeProfileId === undefined ? previous?.activeProfileId : activeProfileId || undefined,
     };
     this.clients.set(peer.deviceId, next);
 
-    if (!previous || previous.address !== next.address || previous.transport !== next.transport || previous.name !== next.name) {
+    if (
+      !previous ||
+      previous.address !== next.address ||
+      previous.transport !== next.transport ||
+      previous.name !== next.name ||
+      previous.activeProfileId !== next.activeProfileId
+    ) {
       this.notify();
     }
   }
@@ -83,7 +93,7 @@ export class HostedPpdClientRegistry {
 
 const hostedPpdClients = new HostedPpdClientRegistry();
 
-export const noteHostedPpdClient = (peer: PpdPeer): void => hostedPpdClients.touch(peer);
+export const noteHostedPpdClient = (peer: PpdPeer, activeProfileId?: string): void => hostedPpdClients.touch(peer, Date.now(), activeProfileId);
 export const removeHostedPpdClient = (deviceId: string): void => hostedPpdClients.remove(deviceId);
 export const clearHostedPpdClients = (): void => hostedPpdClients.clear();
 export const getHostedPpdClients = (): HostedPpdClient[] => {

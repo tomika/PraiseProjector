@@ -22,6 +22,7 @@ import { MainToolbar } from "./MainToolbar";
 import { OptionsOverlay } from "./OptionsOverlay";
 import { SessionsDialog } from "./SessionsDialog";
 import { SettingsProfilesDialogCv } from "./SettingsProfilesDialogCv";
+import { SettingsProfilesSyncNotices } from "./SettingsProfilesSyncNotices";
 import { SongView, type SongViewHandle } from "./SongView";
 import { StartupScanIndicator } from "./StartupScanIndicator";
 import { PullRefreshSpinner } from "../../shared/PullRefreshSpinner";
@@ -218,6 +219,7 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
       {state.instructionsEditorOpen && <InstructionsEditorDialog />}
       {state.aboutOpen && <AboutDialog />}
       {state.settingsProfilesOpen && <SettingsProfilesDialogCv onHome={onHome} />}
+      <SettingsProfilesSyncNotices />
       {state.confirmAnim && <ConfirmDialog />}
       {state.confirmText && <TextConfirmDialog />}
       {state.startupSessionScan && <StartupScanIndicator address={state.startupSessionScan.address} />}

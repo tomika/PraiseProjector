@@ -148,3 +148,19 @@
   min-width: 0;
   min-height: 0;
 }
+
+.profiles-row-marker {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--bs-secondary-color, #6c757d);
+}
+
+.profiles-share {
+  width: auto;
+  flex: none;
+}
+
+.profiles-share.is-shared {
+  border-color: var(--bs-success, #198754);
+}

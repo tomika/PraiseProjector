@@ -7,7 +7,11 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { syncSettingsToBackend } from "../services/settingsSync";
 import { readPersistedSettings, EXTERNALLY_WRITTEN_BOOLEAN_KEYS } from "../services/settingsStore";
 import { CLIENT_VIEW_LIST_ROW_FONT_SIZE_DEFAULT, normalizeClientViewListRowFontSize } from "../shared/listRowFontSize";
-import { SETTINGS_PROFILE_SWITCHED_EVENT } from "../services/settingsProfiles";
+import {
+  SETTINGS_PROFILE_CONTENT_APPLIED_EVENT,
+  SETTINGS_PROFILE_SWITCHED_EVENT,
+  type SettingsProfileContentAppliedDetail,
+} from "../services/settingsProfiles";
 import { normalizePerformancePreferences } from "../shared/performanceSettings";
 import { PPD_DEFAULT_WATCH_TIMEOUT_SECONDS, normalizePpdWatchTimeoutSeconds } from "../../common/ppd-control";
 import { defaultHardwareInputSettings } from "../../common/hardware-input";
@@ -163,6 +167,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       projectedImageCacheMode: "auto",
       allClientsCanUseLeaderMode: true, // C# default: True
       leaderModeClients: [],
+      allClientsProfileRights: [],
+      profileClientRights: [],
+      syncSettingsProfilesWithHost: true,
       printingBB: false,
       printingMetaData: true, // C# default: True
       printingSuperScript: false,
@@ -283,6 +290,29 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     window.addEventListener(SETTINGS_PROFILE_SWITCHED_EVENT, loadFromStorage);
     return () => window.removeEventListener(SETTINGS_PROFILE_SWITCHED_EVENT, loadFromStorage);
   }, [loadFromStorage]);
+
+  // Synchronization replaced some values of the active profile (another device
+  // changed a shared profile): take over only those keys, in the live copy and in
+  // the dialog's revert point, so an open settings dialog keeps its other edits.
+  useEffect(() => {
+    const onContentApplied = (event: Event) => {
+      const keys = (event as CustomEvent<SettingsProfileContentAppliedDetail>).detail?.keys ?? [];
+      if (keys.length === 0) return;
+      const persisted = readPersistedSettings() as Record<string, unknown>;
+      const defaults = createDefaultSettings() as unknown as Record<string, unknown>;
+      const merge = (prev: Settings | null): Settings | null => {
+        if (!prev) return prev;
+        const next = { ...prev } as unknown as Record<string, unknown>;
+        for (const key of keys) next[key] = persisted[key] !== undefined ? persisted[key] : defaults[key];
+        return next as unknown as Settings;
+      };
+      setSettings(merge);
+      setInitialSettings(merge);
+      syncSettingsToBackend({ ...defaults, ...persisted } as unknown as Settings);
+    };
+    window.addEventListener(SETTINGS_PROFILE_CONTENT_APPLIED_EVENT, onContentApplied);
+    return () => window.removeEventListener(SETTINGS_PROFILE_CONTENT_APPLIED_EVENT, onContentApplied);
+  }, [createDefaultSettings]);
 
   // Stay in sync when the session feature toggles (and the leader pickers'
   // group-tree switch) are written from OUTSIDE this context — the client view's

@@ -35,6 +35,13 @@ import {
 } from "./pp-codecs";
 import type { NetDisplayData, SongHistoryEntry } from "./pp-types";
 import type { ChordProStylesSettings } from "./chordpro-styles";
+import {
+  parseSettingsProfileUpdateResponse,
+  parseSettingsProfilesQueryResponse,
+  type SettingsProfileUpdateRequest,
+  type SettingsProfileUpdateResponse,
+  type SettingsProfilesQueryResponse,
+} from "./settings-profiles-sync";
 
 const MAX_RETRIES = 3;
 const BASE_RETRY_DELAY_MS = 1000;
@@ -941,6 +948,8 @@ export class CloudApiService {
       leaderId?: string;
       sessionId?: string;
       forced?: boolean;
+      /** The host settings profile active here ("" = none of the host's), reported to a LAN host. */
+      settingsProfileId?: string;
     }
   ): Promise<{ display: Display; ppHeaders: Record<string, string> }> {
     let command =
@@ -966,6 +975,8 @@ export class CloudApiService {
     if (display.instructions != null) command += "&instructions=" + encodeURIComponent(display.instructions);
     if (display.message != null) command += "&message=" + encodeURIComponent(display.message);
     if (display.chordProStylesRev != null) command += "&chordpro_styles_rev=" + encodeURIComponent(display.chordProStylesRev);
+    if (display.settingsProfilesRev != null) command += "&settings_profiles_rev=" + encodeURIComponent(display.settingsProfilesRev);
+    if (options?.settingsProfileId !== undefined) command += "&settings_profile=" + encodeURIComponent(options.settingsProfileId);
     if (options?.leaderId && options?.sessionId) throw new Error("A display query cannot target both a leader and a guest session");
     if (options?.sessionId) command += "&session=" + encodeURIComponent(options.sessionId);
     else if (options?.leaderId) {
@@ -1004,6 +1015,24 @@ export class CloudApiService {
     if (params.length > 0) endpoint += `?${params.join("&")}`;
     const response = await this.apiCall<unknown>(endpoint, undefined, { signal: options?.signal });
     return this.parseResponse(displayStylesQueryResponseCodec, response);
+  }
+
+  /** The settings profiles a LAN host shares, changed after revision `since`. */
+  async fetchSettingsProfilesQuery(since: number, options?: { signal?: AbortSignal }): Promise<SettingsProfilesQueryResponse> {
+    const response = await this.apiCall<unknown>(`/settings_profiles_query?since=${Math.max(0, Math.floor(since))}`, undefined, {
+      signal: options?.signal,
+    });
+    const parsed = parseSettingsProfilesQueryResponse(this.normalizeDecodedValue(response));
+    if (!parsed) throw new Error("Invalid settings profiles response");
+    return parsed;
+  }
+
+  /** Sends a settings profile change (patch, create, delete) to a LAN host. */
+  async sendSettingsProfileUpdate(request: SettingsProfileUpdateRequest): Promise<SettingsProfileUpdateResponse> {
+    const response = await this.apiCall<unknown>("/settings_profile_update", request, { headers: { "X-PP-Intent": "control-update" } });
+    const parsed = parseSettingsProfileUpdateResponse(this.normalizeDecodedValue(response));
+    if (!parsed) throw new Error("Invalid settings profile update response");
+    return parsed;
   }
 
   async sendDisplayStylesUpdate(

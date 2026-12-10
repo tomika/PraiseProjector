@@ -53,6 +53,11 @@ import {
 import { setSharedSongFilter, subscribeSharedSongFilter } from "./state/SongFilterStore";
 import { useSettings } from "./hooks/useSettings";
 import { useSettingsProfileBindings } from "./hooks/useSettingsProfileBindings";
+import { useSettingsProfilesHost } from "./services/settingsProfileSync/useSettingsProfilesHost";
+import { handleSettingsProfilesApiRequest } from "./services/settingsProfileSync/hostApi";
+import { getPublishedSettingsProfilesRev } from "./services/settingsProfileSync/hostPublisher";
+import type { SettingsProfilesHostConnection } from "./services/settingsProfileSync/clientSync";
+import { connectPpdSettingsProfilesHost } from "./services/settingsProfileSync/followHost";
 import { useMcpBridge } from "./services/mcp/useMcpBridge";
 import { useUpdate } from "./contexts/UpdateContext";
 import { useSessionUrl } from "./hooks/useSessionUrl";
@@ -271,6 +276,7 @@ const AppContent: React.FC = () => {
   } = useAuth();
   const { t, language } = useLocalization();
   useSettingsProfileBindings(isAuthenticated && !isGuest ? username : null, selectedLeader?.id);
+  useSettingsProfilesHost();
   const { showToast } = useToast();
   const {
     guestSessionId,
@@ -478,6 +484,7 @@ const AppContent: React.FC = () => {
                 ...display,
                 chordProStylesRev,
                 chordProStyles,
+                settingsProfilesRev: getPublishedSettingsProfilesRev(),
               };
             },
             (songId) => {
@@ -582,6 +589,8 @@ const AppContent: React.FC = () => {
   } | null>(null);
   const ppdDisconnectPromptGenerationRef = useRef(0);
   const watchPollingAbortRef = useRef<AbortController | null>(null);
+  /** Settings profile synchronization with the followed local (PPD) host. */
+  const ppdProfilesSyncRef = useRef<SettingsProfilesHostConnection | null>(null);
   const selectedLeaderRef = useRef<Leader | null>(selectedLeader);
   const settingsRef = useRef<Settings | null>(settings);
   const isWatching = watchedSessionId !== null;
@@ -1688,8 +1697,11 @@ const AppContent: React.FC = () => {
           data: { error: "Not found" },
         };
 
+        const profilesResponse = handleSettingsProfilesApiRequest(apiRequest);
         // Route handling
-        if (apiRequest.method === "GET" && apiRequest.path === "/songs") {
+        if (profilesResponse) {
+          response = profilesResponse;
+        } else if (apiRequest.method === "GET" && apiRequest.path === "/songs") {
           const songId = apiRequest.query.id as string;
           const languages = hostSongLanguageFilter(settingsRef.current);
           const songs = songId
@@ -2800,6 +2812,8 @@ const AppContent: React.FC = () => {
         watchedDisplayRef.current = getEmptyDisplay();
       }
 
+      // applyDisplay keeps only the projected fields: announce the profiles revision first.
+      ppdProfilesSyncRef.current?.announce(display.settingsProfilesRev);
       // Use unified display handler
       applyDisplay(display);
     },
@@ -2807,6 +2821,7 @@ const AppContent: React.FC = () => {
   );
 
   const handlePpdAccessUpdate = useCallback((access: PpdSessionAccess) => {
+    ppdProfilesSyncRef.current?.retry();
     setPpdWatchAccess(access);
     if (!access.leaderModeAvailable) setPpdLeaderMode(false);
   }, []);
@@ -2875,6 +2890,8 @@ const AppContent: React.FC = () => {
 
     // Stop local UDP watching via HostDevice bridge
     stopHostDeviceWatching();
+    ppdProfilesSyncRef.current?.disconnect();
+    ppdProfilesSyncRef.current = null;
 
     // Clear watched display state (matching C# watchedDisplay = null in ExitSessionWatchingMode)
     watchedDisplayRef.current = null;
@@ -2972,6 +2989,8 @@ const AppContent: React.FC = () => {
           return;
         }
         void initHostDevicePpd();
+        ppdProfilesSyncRef.current?.disconnect();
+        ppdProfilesSyncRef.current = connectPpdSettingsProfilesHost(sessionId);
         const restart = (waitForResponse = false) =>
           startHostDeviceWatching(
             sessionId,

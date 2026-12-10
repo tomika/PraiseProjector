@@ -36,6 +36,8 @@ export interface PpdHostInfo {
   getChordProStylesRev(): string;
   /** Inline fallback for pure UDP/Nearby peers with no HTTP endpoint. */
   getInlineChordProStyles(): Display["chordProStyles"];
+  /** The shared settings profiles revision ("" when nothing is shared). */
+  getSettingsProfilesRev?(): string;
 }
 
 /** Tracks a remote viewer subscribed to our display (leader mode). */
@@ -291,6 +293,8 @@ export class PpdProtocolHandler {
       delete clientDisplay.chordProStylesRev;
       watcher.pendingInlineStylesRev = "";
     }
+    // Always present (also empty), so a viewer can tell a host sharing nothing from an older host.
+    if (this.host.getSettingsProfilesRev) clientDisplay.settingsProfilesRev = this.host.getSettingsProfilesRev();
 
     return clientDisplay;
   }

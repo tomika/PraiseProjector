@@ -69,6 +69,8 @@ import type {
 } from "../ClientApi";
 import { sortSongEntriesByTitle, type ClientApi } from "../ClientApi";
 import { readSessionToggleSettings, saveSessionFeatureSetting } from "../sessionFeatureSettings";
+import type { SettingsProfilesHostConnection } from "../../../services/settingsProfileSync/clientSync";
+import { connectPpdSettingsProfilesHost } from "../../../services/settingsProfileSync/followHost";
 import { isWebServerRuntimeAvailable } from "../../../services/webServerBridge";
 import { openLanSessionUrl } from "../../../services/sessionNavigation";
 import { filterOwnSessionEntries } from "../../../shared/sessionList";
@@ -124,6 +126,8 @@ export class DirectClientApi implements ClientApi {
   private readonly ppdSongCache = new Map<string, SongData>();
   private leaderMode = false;
   private lastFollow: { kind: "cloud"; leaderId?: string } | { kind: "ppd"; info: P2PSessionInfo } | null = null;
+  /** Settings profile synchronization with the followed PPD host. */
+  private profilesSync: SettingsProfilesHostConnection | null = null;
   /** Local working playlist hidden while this App follows a remote session. */
   private playlistBeforeFollow: NonNullable<Display["playlist"]> | null = null;
 
@@ -706,11 +710,15 @@ export class DirectClientApi implements ClientApi {
     this.ppdSongCache.clear();
     this.lastFollow = { kind: "ppd", info };
     this.setNetworkState({ status: "startup", transport: "ppd" });
+    this.profilesSync?.disconnect();
+    const profilesSync = connectPpdSettingsProfilesHost(info.name ?? "");
+    this.profilesSync = profilesSync;
     this.ppdWatching = await startHostDeviceWatching(
       info.id,
       { address: info.address ?? "", port: info.port ?? 0, hostId: info.hostId },
       (display) => {
         this.setNetworkState({ status: "watching", transport: "ppd" });
+        profilesSync.announce(display.settingsProfilesRev);
         this.relayFollowedDisplay(display);
       },
       (reason: PpdWatchEndReason) => {
@@ -726,6 +734,7 @@ export class DirectClientApi implements ClientApi {
       (access) => {
         this.ppdAccess = access;
         this.refreshHostState();
+        profilesSync.retry();
       },
       { waitForResponse }
     );
@@ -807,6 +816,8 @@ export class DirectClientApi implements ClientApi {
     }
     this.ppdAccess = null;
     this.ppdSongCache.clear();
+    this.profilesSync?.disconnect();
+    this.profilesSync = null;
     this.displaySource.stopFollowing();
     if (stoppedPpdFollow) this.refreshHostState();
   }

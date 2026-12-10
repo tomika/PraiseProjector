@@ -3713,3 +3713,21 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   box-shadow: 0 2px 10px #0004;
   pointer-events: none;
 }
+
+/* The followed host stopped sharing the active profile (it stays as a local copy). */
+.cv-profile-notice {
+  position: fixed;
+  left: 50%;
+  bottom: max(64px, calc(env(safe-area-inset-bottom, 0px) + 48px));
+  z-index: 1200;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 12px 18px;
+  transform: translateX(-50%);
+  border: 1px solid var(--cv-panel-border);
+  border-radius: 12px;
+  background: var(--cv-panel-solid);
+  color: var(--cv-panel-fg);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.38);
+  cursor: pointer;
+}

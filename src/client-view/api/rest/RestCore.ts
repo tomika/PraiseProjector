@@ -31,6 +31,14 @@ import {
   requestHostDevicePpdHighlightPermission,
   requestHostDevicePpdSongData,
 } from "../../../services/hostDevicePpd";
+import {
+  activeHostProfileId,
+  connectSettingsProfilesHost,
+  type SettingsProfilesHostConnection,
+  type SettingsProfilesTransport,
+} from "../../../services/settingsProfileSync/clientSync";
+import { httpSettingsProfilesTransport } from "../../../services/settingsProfileSync/transports";
+import { connectPpdSettingsProfilesHost } from "../../../services/settingsProfileSync/followHost";
 import type { PpdRemoteDisplayUpdate, PpdSessionAccess, PpdWatchEndReason } from "../../../../common/ppd-control";
 import { isWebServerRuntimeAvailable } from "../../../services/webServerBridge";
 import { NO_CAPABILITIES } from "../ClientApi";
@@ -208,6 +216,8 @@ export class RestCore {
   private lastFollow: { kind: "cloud"; leaderId?: string } | { kind: "ppd"; info: P2PSessionInfo } | null = null;
   private ppdWatching = false;
   private ppdAccess: PpdSessionAccess | null = null;
+  /** Settings profile synchronization with the followed host (when it shares profiles). */
+  private profilesSync: SettingsProfilesHostConnection | null = null;
   private readonly ppdSongCache = new Map<string, SongData>();
   /** Local working playlist hidden while this App follows a remote session. */
   private playlistBeforeFollow: PlaylistEntry[] | null = null;
@@ -646,6 +656,11 @@ export class RestCore {
     this.playlistBeforeFollow = this.playlist.map((entry) => ({ ...entry }));
   }
 
+  private connectProfilesSync(transport: SettingsProfilesTransport | null, fallbackName: string): void {
+    this.profilesSync?.disconnect();
+    this.profilesSync = transport ? connectSettingsProfilesHost(transport, fallbackName) : null;
+  }
+
   private async startPpdFollow(info: P2PSessionInfo, waitForResponse = false): Promise<void> {
     this.snapshotPlaylistBeforeFollow();
     this.ppdSongCache.clear();
@@ -657,6 +672,10 @@ export class RestCore {
     this.followAbort = controller;
     const stylesApi = /^https?:\/\//i.test(info.url) ? new CloudApiService() : null;
     stylesApi?.setBaseUrl(info.url.replace(/\/+$/, ""));
+    // Over the PPD control plane on every transport: the host's webserver may be
+    // unreachable from here (Electron's proxy and the Android cloud transport refuse LAN hosts).
+    this.profilesSync?.disconnect();
+    this.profilesSync = connectPpdSettingsProfilesHost(info.name ?? "");
     this.setNetworkState({ status: "startup", transport: "ppd" });
     this.ppdWatching = await startHostDeviceWatching(
       info.id,
@@ -679,6 +698,7 @@ export class RestCore {
           });
           if (stylesApi) void this.syncChordProStyles(stylesRev, token, controller.signal, stylesApi, undefined, stylesRev);
         }
+        this.profilesSync?.announce(display.settingsProfilesRev);
         this.setNetworkState({ status: "watching", transport: "ppd" });
       },
       (reason: PpdWatchEndReason) => {
@@ -695,6 +715,7 @@ export class RestCore {
       (access) => {
         this.ppdAccess = access;
         this.emitCapabilities();
+        this.profilesSync?.retry();
       },
       { waitForResponse }
     );
@@ -724,6 +745,8 @@ export class RestCore {
     this.followAbort = controller;
     // Connecting until the first response confirms (or fails) the link.
     this.setNetworkState({ status: "startup", transport: "web" });
+    // Only a LAN host announces shared profiles; a cloud follow never triggers a query.
+    this.connectProfilesSync(httpSettingsProfilesTransport(cloudApi), hostNameOf(cloudApi.getBaseUrl()));
 
     const loop = async (): Promise<void> => {
       let forced = forceFirst;
@@ -733,6 +756,7 @@ export class RestCore {
             leaderId: this.followLeaderId,
             signal: controller.signal,
             forced,
+            settingsProfileId: activeHostProfileId(),
           });
           forced = false;
           if (token !== this.followToken) return;
@@ -742,6 +766,7 @@ export class RestCore {
             chordProStyles: display.chordProStylesRev ? (this.chordProStyles ?? undefined) : undefined,
           });
           void this.syncChordProStyles(display.chordProStylesRev, token, controller.signal, cloudApi, this.followLeaderId);
+          this.profilesSync?.announce(display.settingsProfilesRev);
           this.setNetworkState({ status: "watching", transport: "web" });
         } catch (error) {
           if (controller.signal.aborted || token !== this.followToken) return;
@@ -774,6 +799,7 @@ export class RestCore {
     this.ppdSongCache.clear();
     if (stoppedPpdFollow) this.emitCapabilities();
     this.resetChordProStyles(true);
+    this.connectProfilesSync(null, "");
   }
 
   /** Exit follow mode and restore the local client state without a page reload. */
@@ -786,5 +812,14 @@ export class RestCore {
     this.ownSession.reset();
     this.setDisplay({ ...getEmptyDisplay(), playlist });
     this.setNetworkState({ status: "online" });
+  }
+}
+
+/** The host part of a base URL, as a fallback name of a host that sends none. */
+function hostNameOf(baseUrl: string): string {
+  try {
+    return baseUrl ? new URL(baseUrl).hostname : typeof location !== "undefined" ? location.hostname : "";
+  } catch {
+    return "";
   }
 }

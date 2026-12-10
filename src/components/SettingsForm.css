@@ -587,11 +587,6 @@
   overflow: auto;
 }
 
-/* Admin client row - clickable */
-.admin-client-row {
-  cursor: pointer;
-}
-
 .clients-settings-list {
   max-height: 320px;
 }
@@ -606,12 +601,43 @@
   font-size: 0.75rem;
 }
 
-.client-access-list.disabled {
+/* Everybody may lead: only the leader badges are inactive (the profile rights stay editable). */
+.client-access-list.disabled .admin-client-badge {
   opacity: 0.65;
+  cursor: default;
 }
 
-.client-access-list.disabled .admin-client-row {
-  cursor: default;
+.admin-client-badge {
+  cursor: pointer;
+}
+
+/* Text-sized icons instead of the global 2rem toolbar icon size (`.btn i`), as on the Images page. */
+.client-profile-rights .btn i,
+.client-access-list .btn i {
+  width: auto;
+  height: auto;
+  font-size: 1em;
+}
+
+.client-profile-rights {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.client-profile-rights--row {
+  flex-wrap: nowrap;
+}
+
+.client-profile-right {
+  padding: 0 0.35rem;
+  line-height: 1.4;
+}
+
+.client-active-profile {
+  display: inline-flex;
+  margin-right: 0.25rem;
 }
 
 /* The global dark button border (#2f2630) is nearly invisible on the dialog

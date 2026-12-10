@@ -6,11 +6,41 @@ import {
   PPD_MIN_WATCH_TIMEOUT_SECONDS,
   normalizePpdWatchTimeoutSeconds,
 } from "../../../common/ppd-control";
+import { PROFILE_CLIENT_RIGHTS, type ProfileClientRight } from "../../../common/settings-profiles-sync";
 import type { Settings } from "../../types";
-import { useLocalization } from "../../localization/LocalizationContext";
-import { buildManagedClients, getMatchingLeaderEntries, type ManagedClient, type ManagedClientProtocol } from "../../services/clientManagement";
+import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
+import {
+  buildManagedClients,
+  getMatchingLeaderEntries,
+  toggleClientProfileRight,
+  type ManagedClient,
+  type ManagedClientProtocol,
+} from "../../services/clientManagement";
+import { useSettingsProfiles } from "../../hooks/useSettingsProfiles";
+import { SettingsProfileBadge } from "../../shared/SettingsProfilesDialog";
 import { getHostedPpdClients, onHostedPpdClientsChanged } from "../../services/hostedPpdClients";
 import { getWebServerInterface } from "../../services/webServerBridge";
+
+const PROFILE_RIGHT_ICONS: Record<ProfileClientRight, string> = {
+  edit: "fa-sliders",
+  rename: "fa-pencil",
+  create: "fa-plus",
+  delete: "fa-trash",
+};
+
+const PROFILE_RIGHT_LABELS: Record<ProfileClientRight, StringKey> = {
+  edit: "ProfileRightEdit",
+  rename: "ProfileRightRename",
+  create: "ProfileRightCreate",
+  delete: "ProfileRightDelete",
+};
+
+const PROFILE_RIGHT_DESCRIPTIONS: Record<ProfileClientRight, StringKey> = {
+  edit: "ProfileRightEditDescription",
+  rename: "ProfileRightRenameDescription",
+  create: "ProfileRightCreateDescription",
+  delete: "ProfileRightDeleteDescription",
+};
 
 interface ClientsSettingsProps {
   settings: Settings;
@@ -19,6 +49,7 @@ interface ClientsSettingsProps {
 
 const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetting }) => {
   const { t } = useLocalization();
+  const profilesState = useSettingsProfiles();
   const [clients, setClients] = useState<ManagedClient[]>([]);
   const [pendingRevokedClients, setPendingRevokedClients] = useState<Set<string>>(new Set());
   const refreshSequence = useRef(0);
@@ -37,7 +68,13 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
     }
     if (sequence !== refreshSequence.current) return;
 
-    const current = buildManagedClients(settings.leaderModeClients, webClients, getHostedPpdClients(), settings.allClientsCanUseLeaderMode);
+    const current = buildManagedClients(
+      settings.leaderModeClients,
+      webClients,
+      getHostedPpdClients(),
+      settings.allClientsCanUseLeaderMode,
+      settings.profileClientRights
+    );
     setClients((previous) => {
       const merged = new Map(current.map((client) => [client.key, client]));
       const previousByKey = new Map(previous.map((client) => [client.key, client]));
@@ -56,7 +93,7 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
       }
       return [...merged.values()];
     });
-  }, [pendingRevokedClients, settings.allClientsCanUseLeaderMode, settings.leaderModeClients]);
+  }, [pendingRevokedClients, settings.allClientsCanUseLeaderMode, settings.leaderModeClients, settings.profileClientRights]);
 
   useEffect(() => {
     const initialRefresh = window.setTimeout(() => void refreshClients(), 0);
@@ -90,6 +127,41 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
       return next;
     });
     setClients((previous) => previous.map((row) => (row.key === client.key ? { ...row, isLeaderModeClient: true } : row)));
+  };
+
+  const toggleClientProfileRightSetting = (client: ManagedClient, right: ProfileClientRight) => {
+    const enabled = !client.profileRights.includes(right);
+    updateSetting("profileClientRights", toggleClientProfileRight(client, settings.profileClientRights, right, enabled));
+    setClients((previous) =>
+      previous.map((row) =>
+        row.key === client.key
+          ? {
+              ...row,
+              profileRights: PROFILE_CLIENT_RIGHTS.filter((item) => (item === right ? enabled : row.profileRights.includes(item))),
+            }
+          : row
+      )
+    );
+  };
+
+  const toggleAllClientsProfileRight = (right: ProfileClientRight) => {
+    const current = settings.allClientsProfileRights;
+    const enabled = !current.includes(right);
+    updateSetting(
+      "allClientsProfileRights",
+      PROFILE_CLIENT_RIGHTS.filter((item) => (item === right ? enabled : current.includes(item)))
+    );
+  };
+
+  const renderActiveProfile = (client: ManagedClient) => {
+    const profile = client.activeProfileId ? profilesState.profiles.find((item) => item.id === client.activeProfileId) : undefined;
+    if (!profile) return null;
+    const name = profile.name || t("SettingsProfileDefaultName");
+    return (
+      <span className="client-active-profile" title={t("ClientActiveProfile").replace("{0}", name)}>
+        <SettingsProfileBadge profile={profile} name={name} />
+      </span>
+    );
   };
 
   const protocolLabel = (protocol: ManagedClientProtocol): string => {
@@ -200,6 +272,29 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
         </label>
       </div>
 
+      <div className="mt-3" data-tutorial-id="settings-clients-profile-rights-all">
+        <div className="form-label mb-1">{t("ProfileRightsForAll")}</div>
+        <div className="client-profile-rights">
+          {PROFILE_CLIENT_RIGHTS.map((right) => {
+            const on = settings.allClientsProfileRights.includes(right);
+            return (
+              <button
+                key={right}
+                type="button"
+                className={`btn btn-sm ${on ? "btn-success" : "btn-outline-secondary"}`}
+                aria-pressed={on}
+                title={t(PROFILE_RIGHT_DESCRIPTIONS[right])}
+                onClick={() => toggleAllClientsProfileRight(right)}
+              >
+                <i className={`fa ${PROFILE_RIGHT_ICONS[right]} me-1`} aria-hidden="true"></i>
+                {t(PROFILE_RIGHT_LABELS[right])}
+              </button>
+            );
+          })}
+        </div>
+        <small className="form-text text-muted d-block">{t("ProfileRightsDescription")}</small>
+      </div>
+
       <div className={`client-access-list mt-3 ${settings.allClientsCanUseLeaderMode ? "disabled" : ""}`}>
         <div className="d-flex justify-content-between align-items-center mb-2">
           <label className="form-label mb-0">{t("AdminClients")}</label>
@@ -220,12 +315,13 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
                   <th className="small">{t("DeviceName")}</th>
                   <th className="small">{t("ClientProtocol")}</th>
                   <th className="small">{t("Identifier")}</th>
+                  <th className="small text-center">{t("ClientProfilesColumn")}</th>
                   <th className="small text-center">{t("Status")}</th>
                 </tr>
               </thead>
               <tbody>
                 {clients.map((client) => (
-                  <tr key={client.key} className="admin-client-row" onClick={() => toggleClientLeaderMode(client)}>
+                  <tr key={client.key}>
                     <td className="small text-center align-middle" title={client.isConnected ? t("ClientConnected") : t("ClientDisconnected")}>
                       <i className={`fa fa-circle ${client.isConnected ? "text-success" : "text-secondary"}`} aria-hidden="true"></i>
                     </td>
@@ -254,12 +350,40 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
                         ))}
                       {client.address && client.address !== client.identifier && <div className="text-muted client-address">{client.address}</div>}
                     </td>
+                    <td className="small text-center" data-tutorial-id="settings-clients-profile-rights">
+                      <span className="client-profile-rights client-profile-rights--row">
+                        {renderActiveProfile(client)}
+                        {PROFILE_CLIENT_RIGHTS.map((right) => {
+                          const own = client.profileRights.includes(right);
+                          const everyone = settings.allClientsProfileRights.includes(right);
+                          const label = t(PROFILE_RIGHT_LABELS[right]);
+                          return (
+                            <button
+                              key={right}
+                              type="button"
+                              className={`btn btn-sm client-profile-right ${own || everyone ? "btn-success" : "btn-outline-secondary"}`}
+                              aria-pressed={own || everyone}
+                              aria-label={label}
+                              title={everyone ? `${label} — ${t("ProfileRightGrantedToAll")}` : label}
+                              disabled={everyone}
+                              onClick={() => toggleClientProfileRightSetting(client, right)}
+                            >
+                              <i className={`fa ${PROFILE_RIGHT_ICONS[right]}`} aria-hidden="true"></i>
+                            </button>
+                          );
+                        })}
+                      </span>
+                    </td>
                     <td className="small text-center">
-                      {client.isLeaderModeClient ? (
-                        <span className="badge bg-success">{t("Admin")}</span>
-                      ) : (
-                        <span className="badge bg-secondary">{t("Guest")}</span>
-                      )}
+                      <button
+                        type="button"
+                        className={`badge border-0 admin-client-badge ${client.isLeaderModeClient ? "bg-success" : "bg-secondary"}`}
+                        disabled={settings.allClientsCanUseLeaderMode}
+                        title={t("ClientToggleLeaderMode")}
+                        onClick={() => toggleClientLeaderMode(client)}
+                      >
+                        {client.isLeaderModeClient ? t("Admin") : t("Guest")}
+                      </button>
                     </td>
                   </tr>
                 ))}

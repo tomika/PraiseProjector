@@ -1,5 +1,5 @@
 import { Display as PPDisplay, DisplayUpdateRequest as PPDisplayUpdateRequest } from "../../common/pp-types";
-import type { WebServerInterface } from "../../common/webserver-interface";
+import type { WebServerApiClient, WebServerInterface } from "../../common/webserver-interface";
 import type { McpBridgeRequest, McpBridgeResponse, McpServerStatus } from "../../common/mcp-bridge";
 import type { PpConvBridgeResult, PpConvHttpRequest } from "../../common/pp-conv";
 import type {
@@ -98,6 +98,7 @@ export interface IElectronAPI {
       query: Record<string, unknown>;
       body: unknown;
       headers: Record<string, unknown>;
+      client?: WebServerApiClient;
     }) => void
   ) => () => void;
   sendWebserverApiResponse?: (response: { requestId?: string; status?: number; data: unknown; headers?: Record<string, string> }) => void;
@@ -121,6 +122,8 @@ export interface IElectronAPI {
 
   // Sync leader name (for UDP offer - C# uses cmbLeader.Text which is the name, not ID)
   syncLeaderName?: (leaderName: string) => void;
+  /** Announces the shared settings profiles revision to the webserver and PPD followers. */
+  syncSettingsProfilesRev?: (rev: string) => void;
 
   // Internal Electron display window update (lossless frame)
   setDisplayWindowImage?: (
@@ -130,7 +133,7 @@ export interface IElectronAPI {
 
   // Get connected clients from webserver (for leader-mode client selection)
   getProjectingClientsCount?: () => Promise<number>;
-  getConnectedClients?: () => Promise<Array<{ id: string; deviceName: string; isLeaderModeClient: boolean }>>;
+  getConnectedClients?: () => Promise<Array<{ id: string; deviceName: string; isLeaderModeClient: boolean; activeProfileId?: string }>>;
 
   // Highlight access control - matching C# WebServer HighlightAccessRequest/HighlightChanged pattern
   onHighlightAccessRequest?: (callback: (data: { clientId: string }) => void) => () => void;

@@ -415,3 +415,32 @@
 .settings-profiles-link:hover {
   filter: brightness(1.15);
 }
+
+.settings-profiles-marker {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--sp-muted);
+  font-size: 0.75rem;
+}
+
+.settings-profiles-marker--changed {
+  color: #e0a800;
+}
+
+.settings-profiles-marker--detached {
+  opacity: 0.7;
+}
+
+.settings-profile-host-icon {
+  display: block;
+}
+
+.settings-profiles-sync {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+  color: var(--sp-muted);
+  cursor: pointer;
+}

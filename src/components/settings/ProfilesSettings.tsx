@@ -2,12 +2,13 @@ import React, { useRef, useState } from "react";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 import { useMessageBox } from "../../contexts/MessageBoxContext";
 import { HardwareDialog } from "./hardware/HardwareDialog";
-import { SettingsProfileBadge } from "../../shared/SettingsProfilesDialog";
+import { SettingsProfileBadge, SettingsProfileHostIcon } from "../../shared/SettingsProfilesDialog";
 import { FileSaveUnsupportedError, saveGeneratedFile } from "../../services/fileSave";
 import { CLIENT_VIEW_PROFILE_PARTICIPANT } from "../../services/settingsProfiles";
 import {
   DEFAULT_SETTINGS_PROFILE_ID,
   SETTINGS_PROFILE_COLORS,
+  hasRemoteProfileRight,
   SETTINGS_PROFILE_NAME_MAX_LENGTH,
   nextSettingsProfileColor,
   parseSettingsProfilesFile,
@@ -42,6 +43,8 @@ interface EditorState {
   source: SettingsProfileSource;
   bindUser: string;
   bindLeaderId: string;
+  /** A host's profile this device may not rename: name and color are the host's. */
+  nameLocked?: boolean;
 }
 
 const GROUP_ORDER: readonly ProfileSettingGroup[] = ["ui", "editor", "songs", "printing", "control", "client-view", "projection"];
@@ -84,6 +87,7 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
       source: "current",
       bindUser: profile.bindUser ?? "",
       bindLeaderId: profile.bindLeaderId ?? "",
+      nameLocked: !!profile.remote && !hasRemoteProfileRight(profile.remote, "rename"),
     });
 
   const nameError = editor ? validateSettingsProfileName(state, editor.name, editor.id) : null;
@@ -94,7 +98,11 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
     if (!editor || !canSubmit) return;
     let id = editor.id;
     if (!id) id = draft.create({ name: editor.name, color: editor.color, source: editor.source });
-    draft.update(id, { name: editor.name, color: editor.color, bindUser: editor.bindUser, bindLeaderId: editor.bindLeaderId });
+    draft.update(id, {
+      ...(editor.nameLocked ? {} : { name: editor.name, color: editor.color }),
+      bindUser: editor.bindUser,
+      bindLeaderId: editor.bindLeaderId,
+    });
     setEditor(null);
   };
 
@@ -394,6 +402,22 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
             <li key={profile.id} className={`profiles-row${editing ? " is-editing" : ""}`}>
               <SettingsProfileBadge profile={profile} name={displayName(profile)} />
               <span className="profiles-row-name">{displayName(profile)}</span>
+              {profile.remote && (
+                <span
+                  className="profiles-row-marker"
+                  title={t(profile.remote.share === "edit" ? "SettingsProfileFromHostEditable" : "SettingsProfileFromHostReadOnly").replace(
+                    "{0}",
+                    profile.remote.hostName
+                  )}
+                >
+                  <SettingsProfileHostIcon />
+                </span>
+              )}
+              {profile.detachedFrom && (
+                <span className="profiles-row-marker" title={t("SettingsProfileDetached").replace("{0}", profile.detachedFrom)}>
+                  <SettingsProfileHostIcon crossed />
+                </span>
+              )}
               {active && <span className="badge bg-success">{t("SettingsProfileActive")}</span>}
               {pending && !active && <span className="badge bg-warning text-dark">{t("SettingsProfileActivatesOnOk")}</span>}
               {editing && <span className="badge bg-info text-dark">{t("SettingsProfileEditing")}</span>}
@@ -410,6 +434,22 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
                 </span>
               )}
               <span className="profiles-row-actions">
+                {!profile.remote && (
+                  <select
+                    className={`form-select form-select-sm profiles-share${profile.share ? " is-shared" : ""}`}
+                    data-tutorial-id="settings-profile-share"
+                    aria-label={t("SettingsProfileShare")}
+                    title={t("SettingsProfileShare")}
+                    value={profile.share ?? ""}
+                    onChange={(e) =>
+                      draft.update(profile.id, { share: e.target.value === "read" || e.target.value === "edit" ? e.target.value : null })
+                    }
+                  >
+                    <option value="">{t("SettingsProfileShareOff")}</option>
+                    <option value="read">{t("SettingsProfileShareRead")}</option>
+                    <option value="edit">{t("SettingsProfileShareEdit")}</option>
+                  </select>
+                )}
                 {!pending && (
                   <button
                     type="button"
@@ -459,7 +499,7 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
                 >
                   <i className="fa fa-download" aria-hidden="true"></i>
                 </button>
-                {!active && (
+                {!active && !profile.remote && (
                   <button
                     type="button"
                     className="btn btn-sm btn-outline-danger"
@@ -563,6 +603,7 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
                 id="settingsProfileName"
                 className="form-control"
                 autoFocus
+                disabled={editor.nameLocked}
                 maxLength={SETTINGS_PROFILE_NAME_MAX_LENGTH}
                 placeholder={allowEmptyName ? t("SettingsProfileDefaultName") : ""}
                 value={editor.name}
@@ -581,6 +622,7 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
                     aria-checked={editor.color === color}
                     aria-label={`${t("SettingsProfileColor")} ${index + 1}`}
                     className={`profiles-color${editor.color === color ? " is-selected" : ""}`}
+                    disabled={editor.nameLocked}
                     style={{ backgroundColor: color }}
                     onClick={() => setEditor({ ...editor, color })}
                   />

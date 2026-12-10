@@ -20,6 +20,14 @@ import {
 import { readPersistedSettings } from "./settingsStore";
 import { isWebServerRuntimeAvailable } from "./webServerBridge";
 import { clearHostedPpdClients, isHostedPpdClientActivity, noteHostedPpdClient, removeHostedPpdClient } from "./hostedPpdClients";
+import {
+  parsePpdProfilesRequest,
+  parsePpdProfilesResult,
+  type PpdProfilesRequest,
+  type PpdProfilesResult,
+} from "../../common/settings-profiles-sync";
+import { handlePpdSettingsProfilesRequest } from "./settingsProfileSync/hostPublisher";
+import { activeHostProfileId } from "./settingsProfileSync/clientSync";
 import { dispatchClientViewDisplayUpdate } from "./clientViewDisplayUpdate";
 
 type PpdMessage = PpdWireMessage;
@@ -432,6 +440,10 @@ const getControlHost = (): PpdControlHost => {
       window.dispatchEvent(new CustomEvent<PpdHighlightUpdate>(PPD_HIGHLIGHT_CHANGED_EVENT, { detail: highlight }));
     },
     getSongData: (_peer, songId) => hostSongProvider?.(songId),
+    handleSettingsProfiles: (peer, payload) => {
+      const request = parsePpdProfilesRequest(payload);
+      return request ? handlePpdSettingsProfilesRequest({ kind: "ppd", peer }, request) : null;
+    },
     onHighlightControllerChanged: (clientId) => {
       window.dispatchEvent(new CustomEvent<string>(PPD_HIGHLIGHT_CONTROLLER_CHANGED_EVENT, { detail: clientId }));
     },
@@ -666,6 +678,7 @@ const sendViewRequest = async () => {
       name: await getSelfDeviceName(),
       port: listenPort || undefined,
       watchId: watchedSession.watchId,
+      settingsProfile: activeHostProfileId(),
     },
     watchedSession.details.address,
     String(watchedSession.details.port)
@@ -931,7 +944,7 @@ const onIncomingPpdMessage = async (packet: HostDevicePacket, message: PpdMessag
     // A scan merely discovers another host. Only traffic explicitly addressed to
     // our hosted session proves that this peer is one of our PPD clients.
     if (isHostedPpdClientActivity(message, deviceId)) {
-      noteHostedPpdClient(peer);
+      noteHostedPpdClient(peer, typeof message.settingsProfile === "string" ? message.settingsProfile : undefined);
     }
     const handled = await getControlHost().handle(message, peer, (response) =>
       sendHostPpd({ ...response, watchId: response.watchId ?? message.watchId }, packet.from, message.port ?? packet.port)
@@ -988,6 +1001,7 @@ const onIncomingPpdMessage = async (packet: HostDevicePacket, message: PpdMessag
           device: selfDevice,
           port: listenPort || undefined,
           stylesRev: message.display.chordProStylesRev ?? "",
+          settingsProfile: activeHostProfileId(),
           watchId: watchedSession.watchId,
         },
         watchedSession.details.address,
@@ -1579,6 +1593,23 @@ export const requestHostDevicePpdSongData = async (songId: string): Promise<Song
     throw new Error("Invalid PPD song response");
   }
   return result.songData;
+};
+
+/** Whether the followed PPD host serves settings profile requests over the control plane. */
+export const isHostDevicePpdSettingsProfilesAvailable = (): boolean =>
+  !!watchedSession && watchedAccess?.version === PPD_PROTOCOL_VERSION && watchedAccess.capabilities.includes("settings-profiles.sync");
+
+/** One settings profile request to the followed PPD host. */
+export const requestHostDevicePpdSettingsProfiles = async (request: PpdProfilesRequest): Promise<PpdProfilesResult> => {
+  // The first display can arrive before the host's session answer that lists its capabilities.
+  for (let waited = 0; !isHostDevicePpdSettingsProfilesAvailable() && watchedSession && waited < 4000; waited += 200) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  if (!isHostDevicePpdSettingsProfilesAvailable()) throw new Error("PPD settings profiles are not available");
+  const result = requireOkResult(await sendWatchedControlRequest({ op: "command", command: "settings_profiles", profiles: request }, 5000));
+  const parsed = parsePpdProfilesResult(result.profiles);
+  if (!parsed) throw new Error("Invalid PPD settings profiles response");
+  return parsed;
 };
 
 export const sendHostDevicePpdDisplayUpdate = async (update: PpdRemoteDisplayUpdate): Promise<void> => {

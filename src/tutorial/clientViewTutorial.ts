@@ -971,6 +971,17 @@ export const clientViewTutorial: TutorialDefinition = {
             { helpIcons: ["images/user.svg"], prepare: openClientMoreMenu }
           ),
           s(
+            "more-profiles-host",
+            "[data-tutorial-id='client-more-profiles']",
+            tx(
+              "A követett gép profiljai",
+              "Ha olyan gép vetítését követed, amely profilokat oszt meg, azok a profilok a sajátjaid mellett jelennek meg, egy kis monitor ikonnal. Amikor elkezded a követést, a Profilok ablak magától megnyílik, hogy kiválaszd, kinek a beállításaival dolgozol. A módosíthatóan megosztott profil változásai visszajutnak a géphez, ha a gép erre engedélyt adott. A csak olvasható profilt is átállíthatod, de a változás csak ezen az eszközön marad: a profil mellett pont jelzi, a ↺ gomb pedig visszaállítja a gép szerinti változatot. Ha a gép ugyanazt a beállítást később módosítja, az ő értéke érvényes. Ha a gép már nem osztja meg az éppen használt profilt, az saját másolatként itt marad, áthúzott monitor ikonnal. Az ablak alján a szinkronizálás kikapcsolható; ha a gép engedi, új profilt közvetlenül a gépen is létrehozhatsz.",
+              "The followed computer's profiles",
+              "If you follow a computer that shares profiles, those profiles appear next to your own with a small monitor icon. When you start following, the Profiles window opens by itself so you can choose whose settings to use. Changes to a profile shared as editable go back to the computer if it allows that. You can change a read-only profile too, but the change stays on this device: a dot marks the profile, and the ↺ button brings back the computer's version. If the computer later changes the same setting, its value applies. If the computer stops sharing the profile in use, it stays here as your own copy with a crossed monitor icon. Synchronization can be turned off at the bottom of the window; if the computer allows it, you can create a new profile directly on the computer."
+            ),
+            { helpIcons: ["images/user.svg", "fa fa-desktop", { label: "●" }, { label: "↺" }], prepare: openClientMoreMenu }
+          ),
+          s(
             "more-about",
             ["[data-tutorial-id='client-more-about']", ".cv-more-menu"],
             tx(

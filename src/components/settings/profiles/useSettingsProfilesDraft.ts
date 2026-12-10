@@ -66,6 +66,8 @@ export interface SettingsProfilesDraftApi {
 }
 
 interface DraftState {
+  /** The stored state when the dialog opened: OK writes only the changes made since. */
+  base: SettingsProfilesState;
   state: SettingsProfilesState;
   editingId: string;
   pendingActiveId: string;
@@ -75,7 +77,7 @@ interface DraftState {
 
 function initialDraft(): DraftState {
   const state = readSettingsProfiles();
-  return { state, editingId: state.activeId, pendingActiveId: state.activeId, extrasTouched: new Set(), dirty: false };
+  return { base: state, state, editingId: state.activeId, pendingActiveId: state.activeId, extrasTouched: new Set(), dirty: false };
 }
 
 function setProfileSetting(state: SettingsProfilesState, profileId: string, key: SettingsProfileKey, value: unknown): SettingsProfilesState {
@@ -330,7 +332,7 @@ export function useSettingsProfilesDraft(
     const activeSettings = d.editingId === active.id ? live : compose(live, active.settings, keys);
     const finalize = () => {
       if (!d.dirty && d.editingId === active.id) return;
-      commitSettingsProfilesState(state, d.extrasTouched);
+      commitSettingsProfilesState(state, d.extrasTouched, d.base);
       // The settings save keeps theme and language (other contexts own them): write the active profile's.
       const persisted = readPersistedSettings();
       const patch: Partial<Settings> = {};
