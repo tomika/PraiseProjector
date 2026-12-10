@@ -931,6 +931,7 @@ export class ClientViewStore {
     // their initial capability snapshot cannot yet tell us that local database /
     // filter navigation is permitted.
     this.api.setLeaderMode(this.state.leaderMode);
+    this.adoptHighlightControl();
 
     const hasInitialTarget = !!config.initialPlaylistId || !!config.initialSongId;
     try {
@@ -980,17 +981,21 @@ export class ClientViewStore {
     // restored snapshot DID hold highlight control, Client mode requires the
     // leader switch to be on: with it off the restored control drops to a plain
     // visible highlight; with it on, re-confirm the leader still grants control
-    // (verifyOnly → no prompt) and relinquish it if not.
-    if (this.api.mode === "Client" && this.state.highlightControl) {
+    // (verifyOnly → no prompt) and relinquish it if not. A follower that may
+    // control the display holds control by right (as a lamp click would give it).
+    if (this.api.mode === "Client" && this.state.highlightControl && !this.state.capabilities.canControlDisplay) {
       if (!this.state.leaderMode) {
         this.set({ highlightControl: false });
       } else {
+        const dropUnlessByRight = () => {
+          if (!this.state.capabilities.canControlDisplay) this.set({ highlightControl: false });
+        };
         void this.api.auth
           .requestHighlightPermission(true)
           .then((granted) => {
-            if (!granted) this.set({ highlightControl: false });
+            if (!granted) dropUnlessByRight();
           })
-          .catch(() => this.set({ highlightControl: false }));
+          .catch(dropUnlessByRight);
       }
     }
 
@@ -1186,7 +1191,8 @@ export class ClientViewStore {
     });
     if (!live) return;
     this.api.setLeaderMode(leaderMode);
-    if (verifyControl && leaderMode) {
+    this.adoptHighlightControl();
+    if (verifyControl && leaderMode && !this.state.highlightControl) {
       void this.api.auth
         .requestHighlightPermission(true)
         .then((granted) => {
@@ -1373,8 +1379,16 @@ export class ClientViewStore {
       this.api.session.subscribeSessions((sessions) => this.setSessionGroup(sessions, "local")),
       this.api.auth.subscribeAuth((authed) => this.set({ authed, leader: this.api.auth.currentLeader() })),
       this.api.subscribeCapabilities((capabilities) => {
+        const couldControl = this.state.capabilities.canControlDisplay;
         this.set({ capabilities });
-        if (capabilities.canControlDisplay) void this.tryRestorePendingLocalSong();
+        if (capabilities.canControlDisplay) {
+          // Gaining the right (leader mode switched on, or granted by the backend)
+          // must not leave a visible highlight without control.
+          if (!couldControl) this.adoptHighlightControl();
+          void this.tryRestorePendingLocalSong();
+        } else if (couldControl) {
+          this.recheckHighlightControlAfterLosingRight();
+        }
       }),
       this.api.playlist.subscribePlaylist((playlist) => {
         this.set({ playlist });
@@ -1887,6 +1901,34 @@ export class ClientViewStore {
     } else if (mode === "Client" || isAppWatching(this.state)) {
       void this.requestHighlightPermission();
     }
+  }
+
+  /**
+   * Where the display may be controlled the lamp toggles off ↔ control, so a visible
+   * highlight without control is a state the user cannot get out of by clicking (the
+   * clear button shows, but taps push nothing). Called whenever that right arrives
+   * after the highlight was turned on (leader mode switched on, backend grant) and
+   * after a restore (snapshot, settings profile).
+   */
+  private adoptHighlightControl(): void {
+    const { highlightOn, highlightControl } = this.state;
+    if (highlightOn && !highlightControl && this.api.getCapabilities().canControlDisplay) this.set({ highlightControl: true });
+  }
+
+  /**
+   * A follower that took highlight control by right (leader mode) lost that right:
+   * keep control only if the leader still grants it (silent verify, never a prompt).
+   */
+  private recheckHighlightControlAfterLosingRight(): void {
+    if (this.api.mode !== "Client" || !this.state.highlightControl) return;
+    void this.api.auth
+      .requestHighlightPermission(true)
+      .then((granted) => {
+        if (!granted && this.state.highlightControl && !this.state.capabilities.canControlDisplay) this.set({ highlightControl: false });
+      })
+      .catch(() => {
+        if (this.state.highlightControl && !this.state.capabilities.canControlDisplay) this.set({ highlightControl: false });
+      });
   }
 
   /** Push a highlight range to the display/followers (the tapped lyrics section). */

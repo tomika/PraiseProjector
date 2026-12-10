@@ -58,3 +58,52 @@ test("a follower's stored highlight control is only re-verified silently on a sw
   assert.equal(lamp(f), "on");
   assert.deepEqual(f.fake.callsTo("auth.requestHighlightPermission"), [[true]]);
 });
+
+test("switching leader mode on after the highlight puts the highlight in control", async () => {
+  const f = (fixture = await createStoreFixture({ mode: "Client", capabilities: { leaderModeAvailable: true } }));
+  f.store.toggleHighlight();
+  assert.equal(lamp(f), "on");
+
+  f.store.toggleLeaderMode(true);
+  f.fake.emitCapabilities({ canControlDisplay: true });
+  assert.equal(lamp(f), "control");
+
+  // Losing the right keeps control only with the leader's grant (silent verify).
+  f.store.toggleLeaderMode(false);
+  f.fake.emitCapabilities({ canControlDisplay: false });
+  await tick();
+  assert.equal(lamp(f), "on");
+  assert.deepEqual(f.fake.callsTo("auth.requestHighlightPermission").at(-1), [true]);
+});
+
+test("a profile restoring a visible highlight where the display may be controlled restores control", async () => {
+  const f = (fixture = await createStoreFixture({ mode: "Client", capabilities: { leaderModeAvailable: true, canControlDisplay: true } }));
+  const id = createSettingsProfile({ name: "B", color: "#123456", source: "defaults", account: null, activate: false });
+  mutateSettingsProfiles((state) => ({
+    ...state,
+    profiles: state.profiles.map((profile) =>
+      profile.id === id
+        ? { ...profile, extras: { [CLIENT_VIEW_PROFILE_PARTICIPANT]: { leaderMode: true, highlightOn: true, highlightControl: false } } }
+        : profile
+    ),
+  }));
+
+  switchSettingsProfile(id);
+  await tick();
+  assert.equal(lamp(f), "control");
+  assert.deepEqual(f.fake.callsTo("auth.requestHighlightPermission"), []);
+});
+
+for (const highlightControl of [false, true]) {
+  test(`a reload restoring the highlight (control: ${highlightControl}) in leader mode starts in control`, async () => {
+    const f = (fixture = await createStoreFixture({
+      mode: "Client",
+      capabilities: { leaderModeAvailable: true, canControlDisplay: true },
+      preferences: {
+        "client-view-state": JSON.stringify({ version: 3, leaderMode: true, highlightOn: true, highlightControl }),
+      },
+    }));
+    await tick();
+    assert.equal(lamp(f), "control");
+  });
+}
