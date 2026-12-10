@@ -2907,6 +2907,14 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Wide landscape with the options closed: the toolbar is a 56px column on the right (see above),
+   so the corner is the song's, left of it. */
+@media (min-aspect-ratio: 1/1) and (min-width: 768px) {
+  #mainView:not(.options-open) .cv-chord-transition-mini {
+    right: calc(56px + 10px);
+  }
+}
+
 #mainView.dark .cv-chord-transition-mini {
   background: rgba(230, 230, 230, 0.35);
 }
