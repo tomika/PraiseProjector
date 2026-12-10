@@ -306,7 +306,7 @@ test("the active profile deleted elsewhere stays here as a device profile", () =
   const kept = profileNamed(tablet, "Anna");
   assert.ok(kept);
   assert.equal(kept.account, undefined);
-  assert.equal(kept.detachedFrom, LOGIN);
+  assert.equal(kept.detachedFromAccount, LOGIN);
   assert.ok(tablet.events.includes(SETTINGS_PROFILE_ACCOUNT_DETACHED_EVENT));
   assert.equal(
     on(tablet, () => readSettingsProfiles().activeId),

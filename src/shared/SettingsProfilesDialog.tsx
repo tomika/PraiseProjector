@@ -57,8 +57,11 @@ export function SettingsProfileHostIcon({ className, crossed }: { className?: st
   );
 }
 
-/** A profile of the signed-in cloud account: a cloud. Same artwork as public/images/profile-account.svg (tutorial help icon). */
-export function SettingsProfileAccountIcon({ className }: { className?: string }) {
+/**
+ * A profile of the signed-in cloud account: a cloud (crossed: a copy of one deleted from the account).
+ * Same artwork as public/images/profile-account.svg and profile-account-off.svg (tutorial help icons).
+ */
+export function SettingsProfileAccountIcon({ className, crossed }: { className?: string; crossed?: boolean }) {
   return (
     <svg className={`settings-profile-account-icon${className ? ` ${className}` : ""}`} viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
       <path
@@ -68,6 +71,7 @@ export function SettingsProfileAccountIcon({ className }: { className?: string }
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
+      {crossed && <path d="M2 15L14 1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />}
     </svg>
   );
 }
@@ -332,6 +336,15 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
                           title={t("SettingsProfileDetached").replace("{0}", profile.detachedFrom)}
                         >
                           <SettingsProfileHostIcon crossed />
+                        </span>
+                      )}
+                      {profile.detachedFromAccount && (
+                        <span
+                          className="settings-profiles-marker settings-profiles-marker--detached"
+                          data-tutorial-id="settings-profile-account-detached-marker"
+                          title={t("SettingsProfileDetachedFromAccount").replace("{0}", profile.detachedFromAccount)}
+                        >
+                          <SettingsProfileAccountIcon crossed />
                         </span>
                       )}
                       {active && <span className="settings-profiles-check">✓</span>}

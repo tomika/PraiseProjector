@@ -455,6 +455,11 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
                   <SettingsProfileHostIcon crossed />
                 </span>
               )}
+              {profile.detachedFromAccount && (
+                <span className="profiles-row-marker" title={t("SettingsProfileDetachedFromAccount").replace("{0}", profile.detachedFromAccount)}>
+                  <SettingsProfileAccountIcon crossed />
+                </span>
+              )}
               {active && <span className="badge bg-success">{t("SettingsProfileActive")}</span>}
               {pending && !active && <span className="badge bg-warning text-dark">{t("SettingsProfileActivatesOnOk")}</span>}
               {editing && <span className="badge bg-info text-dark">{t("SettingsProfileEditing")}</span>}

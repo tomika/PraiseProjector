@@ -132,9 +132,10 @@ export interface SettingsProfile {
   share?: ProfileShareMode;
   /** Client side: a copy of a host's shared profile, kept in sync while following that host. */
   remote?: SettingsProfileRemote;
-  /** A former host profile that the host deleted or stopped sharing (the host's name), or a
-   *  former account profile deleted from the account on another device (the account's login). */
+  /** A former host profile that the host deleted or stopped sharing (the host's name). */
   detachedFrom?: string;
+  /** A former account profile that was deleted from the account on another device (the account's login). */
+  detachedFromAccount?: string;
   /**
    * The cloud account (login) this profile belongs to: it is synchronized with the
    * account's other devices and listed only while that account is signed in.
@@ -248,6 +249,8 @@ function normalizeProfile(item: Record<string, unknown>, id: string): SettingsPr
   if (remote) profile.remote = remote;
   const detachedFrom = optionalText(item.detachedFrom);
   if (detachedFrom && !remote) profile.detachedFrom = detachedFrom;
+  const detachedFromAccount = optionalText(item.detachedFromAccount);
+  if (detachedFromAccount && !remote) profile.detachedFromAccount = detachedFromAccount;
   const account = optionalText(item.account);
   if (account && !remote && id !== DEFAULT_SETTINGS_PROFILE_ID) profile.account = account;
   return profile;
@@ -446,6 +449,7 @@ export function updateSettingsProfileState(state: SettingsProfilesState, id: str
         if (value && !next.remote && next.id !== DEFAULT_SETTINGS_PROFILE_ID) {
           next.account = value;
           delete next.detachedFrom;
+          delete next.detachedFromAccount;
         } else delete next.account;
       }
       return next;

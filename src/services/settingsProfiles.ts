@@ -322,7 +322,7 @@ function sameJson(a: unknown, b: unknown): boolean {
 export function applySettingsProfileContent(
   id: string,
   content: SettingsProfileContent,
-  fields: Partial<Pick<SettingsProfile, "remote" | "share" | "detachedFrom" | "account">> = {}
+  fields: Partial<Pick<SettingsProfile, "remote" | "share" | "detachedFrom" | "detachedFromAccount" | "account">> = {}
 ): boolean {
   const state = readSettingsProfiles();
   const profile = state.profiles.find((item) => item.id === id);

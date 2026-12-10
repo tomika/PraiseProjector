@@ -316,7 +316,7 @@ function removeLocally(id: string, login: string): void {
       ...current,
       profiles: current.profiles.map((item) => {
         if (item.id !== id) return item;
-        const detached: SettingsProfile = { ...item, detachedFrom: login };
+        const detached: SettingsProfile = { ...item, detachedFromAccount: login };
         delete detached.account;
         return detached;
       }),

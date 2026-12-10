@@ -1977,6 +1977,7 @@
   "SettingsProfileFromHostReadOnly": "Kept on {0}, read only: the changes made here stay on this device",
   "SettingsProfileLocallyModified": "Changed on this device (the host has the original)",
   "SettingsProfileDetached": "A copy of a profile that {0} no longer shares",
+  "SettingsProfileDetachedFromAccount": "A copy of a profile deleted from the {0} account on another device",
   "SettingsProfileResetToHost": "Back to the host's version",
   "SettingsProfilesSyncWithHost": "Synchronize profiles with the followed host",
   "SettingsProfilesSyncWithHostNamed": "Synchronize profiles with {0}",

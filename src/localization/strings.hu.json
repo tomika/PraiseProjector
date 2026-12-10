@@ -1978,6 +1978,7 @@
   "SettingsProfileFromHostReadOnly": "A(z) {0} tárolja, csak olvasható: az itteni módosítások ezen az eszközön maradnak",
   "SettingsProfileLocallyModified": "Ezen az eszközön módosítva (az eredeti a hoston van)",
   "SettingsProfileDetached": "Másolat egy profilról, amelyet a(z) {0} már nem oszt meg",
+  "SettingsProfileDetachedFromAccount": "Másolat egy profilról, amelyet egy másik eszközön töröltek a(z) {0} fiókból",
   "SettingsProfileResetToHost": "Vissza a host szerinti változatra",
   "SettingsProfilesSyncWithHost": "Profilok szinkronizálása a követett hosttal",
   "SettingsProfilesSyncWithHostNamed": "Profilok szinkronizálása ezzel: {0}",
