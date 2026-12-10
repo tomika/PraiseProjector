@@ -51,7 +51,8 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
   const { t } = useLocalization();
   const profilesState = useSettingsProfiles();
   const [clients, setClients] = useState<ManagedClient[]>([]);
-  const [pendingRevokedClients, setPendingRevokedClients] = useState<Set<string>>(new Set());
+  /** Rows changed while the dialog is open: they stay listed even when their last own permission is taken away. */
+  const [editedClients, setEditedClients] = useState<Set<string>>(new Set());
   const refreshSequence = useRef(0);
 
   const refreshClients = useCallback(async () => {
@@ -78,22 +79,31 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
     setClients((previous) => {
       const merged = new Map(current.map((client) => [client.key, client]));
       const previousByKey = new Map(previous.map((client) => [client.key, client]));
-      // The webserver still uses the last saved settings until OK is pressed. Keep
-      // a just-revoked offline row visible as Guest instead of making it vanish.
-      for (const key of pendingRevokedClients) {
+      // An offline client is listed only while it has an own permission saved. Keep a
+      // row edited in this dialog visible without them, so a misclick can be undone.
+      for (const key of editedClients) {
         if (!merged.has(key)) {
           const oldClient = previousByKey.get(key);
           const representedByActivePpdRow = oldClient?.ppdPeers.some((oldPeer) =>
             current.some((client) => client.ppdPeers.some((peer) => peer.deviceId === oldPeer.deviceId))
           );
           if (oldClient && !representedByActivePpdRow) {
-            merged.set(key, { ...oldClient, isConnected: false, isLeaderModeClient: false });
+            merged.set(key, {
+              ...oldClient,
+              isConnected: false,
+              isLeaderModeClient: settings.allClientsCanUseLeaderMode,
+              profileRights: [],
+            });
           }
         }
       }
       return [...merged.values()];
     });
-  }, [pendingRevokedClients, settings.allClientsCanUseLeaderMode, settings.leaderModeClients, settings.profileClientRights]);
+  }, [editedClients, settings.allClientsCanUseLeaderMode, settings.leaderModeClients, settings.profileClientRights]);
+
+  const markEdited = (client: ManagedClient) => {
+    setEditedClients((previous) => (previous.has(client.key) ? previous : new Set(previous).add(client.key)));
+  };
 
   useEffect(() => {
     const initialRefresh = window.setTimeout(() => void refreshClients(), 0);
@@ -108,6 +118,7 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
 
   const toggleClientLeaderMode = (client: ManagedClient) => {
     if (settings.allClientsCanUseLeaderMode) return;
+    markEdited(client);
     const matchingEntries = getMatchingLeaderEntries(client, settings.leaderModeClients);
     if (matchingEntries.length > 0) {
       const revoked = new Set(matchingEntries);
@@ -115,22 +126,17 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
         "leaderModeClients",
         settings.leaderModeClients.filter((entry) => !revoked.has(entry))
       );
-      setPendingRevokedClients((previous) => new Set(previous).add(client.key));
       setClients((previous) => previous.map((row) => (row.key === client.key ? { ...row, isLeaderModeClient: false } : row)));
       return;
     }
 
     updateSetting("leaderModeClients", [...settings.leaderModeClients, client.id]);
-    setPendingRevokedClients((previous) => {
-      const next = new Set(previous);
-      next.delete(client.key);
-      return next;
-    });
     setClients((previous) => previous.map((row) => (row.key === client.key ? { ...row, isLeaderModeClient: true } : row)));
   };
 
   const toggleClientProfileRightSetting = (client: ManagedClient, right: ProfileClientRight) => {
     const enabled = !client.profileRights.includes(right);
+    markEdited(client);
     updateSetting("profileClientRights", toggleClientProfileRight(client, settings.profileClientRights, right, enabled));
     setClients((previous) =>
       previous.map((row) =>
@@ -259,46 +265,56 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
 
       <hr />
       <h5>{t("SettingsClientPermissions")}</h5>
-      <div className="form-check">
-        <input
-          className="form-check-input"
-          type="checkbox"
-          id="allClientsAdmin"
-          checked={settings.allClientsCanUseLeaderMode}
-          onChange={(event) => updateSetting("allClientsCanUseLeaderMode", event.target.checked)}
-        />
-        <label className="form-check-label" htmlFor="allClientsAdmin">
-          {t("AllClientsAreAdmins")}
-        </label>
-      </div>
-
-      <div className="mt-3" data-tutorial-id="settings-clients-profile-rights-all">
-        <div className="form-label mb-1">{t("ProfileRightsForAll")}</div>
-        <div className="client-profile-rights">
-          {PROFILE_CLIENT_RIGHTS.map((right) => {
-            const on = settings.allClientsProfileRights.includes(right);
-            return (
-              <button
-                key={right}
-                type="button"
-                className={`btn btn-sm ${on ? "btn-success" : "btn-outline-secondary"}`}
-                aria-pressed={on}
-                title={t(PROFILE_RIGHT_DESCRIPTIONS[right])}
-                onClick={() => toggleAllClientsProfileRight(right)}
-              >
-                <i className={`fa ${PROFILE_RIGHT_ICONS[right]} me-1`} aria-hidden="true"></i>
-                {t(PROFILE_RIGHT_LABELS[right])}
-              </button>
-            );
-          })}
+      <div className="client-permissions-all border rounded p-2" data-tutorial-id="settings-clients-permissions-all">
+        <div className="form-label fw-semibold mb-1">{t("ClientPermissionsForAll")}</div>
+        <div className="form-check">
+          <input
+            className="form-check-input"
+            type="checkbox"
+            id="allClientsAdmin"
+            checked={settings.allClientsCanUseLeaderMode}
+            onChange={(event) => updateSetting("allClientsCanUseLeaderMode", event.target.checked)}
+          />
+          <label className="form-check-label" htmlFor="allClientsAdmin">
+            {t("AllClientsAreAdmins")}
+          </label>
+          <small className="form-text text-muted d-block">{t("AllClientsAreAdminsDescription")}</small>
         </div>
-        <small className="form-text text-muted d-block">{t("ProfileRightsDescription")}</small>
+
+        <div className="mt-2" data-tutorial-id="settings-clients-profile-rights-all">
+          <div className="mb-1">{t("ClientProfileRightsLabel")}</div>
+          <div className="client-profile-rights">
+            {PROFILE_CLIENT_RIGHTS.map((right) => {
+              const on = settings.allClientsProfileRights.includes(right);
+              return (
+                <button
+                  key={right}
+                  type="button"
+                  className={`btn btn-sm ${on ? "btn-success" : "btn-outline-secondary"}`}
+                  aria-pressed={on}
+                  title={t(PROFILE_RIGHT_DESCRIPTIONS[right])}
+                  onClick={() => toggleAllClientsProfileRight(right)}
+                >
+                  <i className={`fa ${PROFILE_RIGHT_ICONS[right]} me-1`} aria-hidden="true"></i>
+                  {t(PROFILE_RIGHT_LABELS[right])}
+                </button>
+              );
+            })}
+          </div>
+          <small className="form-text text-muted d-block">{t("ProfileRightsDescription")}</small>
+        </div>
       </div>
 
-      <div className={`client-access-list mt-3 ${settings.allClientsCanUseLeaderMode ? "disabled" : ""}`}>
+      <div className="client-access-list mt-3">
         <div className="d-flex justify-content-between align-items-center mb-2">
-          <label className="form-label mb-0">{t("AdminClients")}</label>
-          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => void refreshClients()} title={t("Refresh")}>
+          <label className="form-label fw-semibold mb-0">{t("AdminClients")}</label>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-secondary"
+            onClick={() => void refreshClients()}
+            title={t("Refresh")}
+            aria-label={t("Refresh")}
+          >
             <i className="fa fa-refresh"></i>
           </button>
         </div>
@@ -316,7 +332,7 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
                   <th className="small">{t("ClientProtocol")}</th>
                   <th className="small">{t("Identifier")}</th>
                   <th className="small text-center">{t("ClientProfilesColumn")}</th>
-                  <th className="small text-center">{t("Status")}</th>
+                  <th className="small text-center">{t("ClientLeaderModeColumn")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -374,12 +390,17 @@ const ClientsSettings: React.FC<ClientsSettingsProps> = ({ settings, updateSetti
                         })}
                       </span>
                     </td>
-                    <td className="small text-center">
+                    <td className="small text-center" data-tutorial-id="settings-clients-leader-mode">
                       <button
                         type="button"
                         className={`badge border-0 admin-client-badge ${client.isLeaderModeClient ? "bg-success" : "bg-secondary"}`}
+                        aria-pressed={client.isLeaderModeClient}
                         disabled={settings.allClientsCanUseLeaderMode}
-                        title={t("ClientToggleLeaderMode")}
+                        title={
+                          settings.allClientsCanUseLeaderMode
+                            ? `${t("ClientToggleLeaderMode")} — ${t("ProfileRightGrantedToAll")}`
+                            : t("ClientToggleLeaderMode")
+                        }
                         onClick={() => toggleClientLeaderMode(client)}
                       >
                         {client.isLeaderModeClient ? t("Admin") : t("Guest")}

@@ -601,14 +601,14 @@
   font-size: 0.75rem;
 }
 
-/* Everybody may lead: only the leader badges are inactive (the profile rights stay editable). */
-.client-access-list.disabled .admin-client-badge {
-  opacity: 0.65;
-  cursor: default;
-}
-
 .admin-client-badge {
   cursor: pointer;
+}
+
+/* Granted to every client: shown, but not changeable per client (like the profile right buttons). */
+.admin-client-badge:disabled {
+  opacity: 0.65;
+  cursor: default;
 }
 
 /* Text-sized icons instead of the global 2rem toolbar icon size (`.btn i`), as on the Images page. */
