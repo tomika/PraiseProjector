@@ -9,8 +9,9 @@
 
 .profiles-row {
   display: flex;
+  flex-wrap: wrap; /* a narrow window moves the actions to a second line instead of clipping them */
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   padding: 4px 6px;
   border-radius: 6px;
   min-width: 0;
@@ -29,9 +30,12 @@
 
 .profiles-row-actions {
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 4px;
   margin-left: auto;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .profiles-table-wrap {

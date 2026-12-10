@@ -3265,6 +3265,10 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   color: #fff;
 }
 
+.cv-dialog-ok--danger {
+  background: #dc3545;
+}
+
 .cv-dialog-ok:disabled {
   opacity: 0.5;
   cursor: default;

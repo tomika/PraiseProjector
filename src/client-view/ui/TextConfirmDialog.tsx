@@ -50,8 +50,13 @@ export function TextConfirmDialog() {
           <button type="button" className="cv-dialog-cancel" onClick={() => store.resolveTextConfirm(false)}>
             {t("Cancel")}
           </button>
-          <button type="button" className="cv-dialog-ok" autoFocus onClick={() => store.resolveTextConfirm(true)}>
-            {t("Continue")}
+          <button
+            type="button"
+            className={`cv-dialog-ok${request.danger ? " cv-dialog-ok--danger" : ""}`}
+            autoFocus
+            onClick={() => store.resolveTextConfirm(true)}
+          >
+            {t(request.confirmKey ?? "Continue")}
           </button>
         </div>
       </div>

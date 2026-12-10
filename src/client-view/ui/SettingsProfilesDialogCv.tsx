@@ -17,7 +17,10 @@ export function SettingsProfilesDialogCv({ onHome }: { onHome?: () => void }) {
   const close = useCallback(() => store.closeSettingsProfiles(), [store]);
   const confirmDelete = useCallback(
     (profile: SettingsProfile) =>
-      store.confirmMessage("SettingsProfileDelete", profile.account ? "SettingsProfileDeleteFromAccountConfirm" : "SettingsProfileDeleteConfirm"),
+      store.confirmMessage("SettingsProfileDelete", profile.account ? "SettingsProfileDeleteFromAccountConfirm" : "SettingsProfileDeleteConfirm", {
+        confirmKey: "Delete",
+        danger: true,
+      }),
     [store]
   );
   const manage = useCallback(() => {

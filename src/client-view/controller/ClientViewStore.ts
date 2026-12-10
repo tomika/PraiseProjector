@@ -576,7 +576,7 @@ export interface ClientViewState {
   /** The open text confirmation (localization keys for its title and question),
    *  or null when none is showing. Separate from {@link confirmAnim}, whose body
    *  IS a legacy animated SVG and therefore cannot carry an arbitrary question. */
-  confirmText: { titleKey: StringKey; messageKey: StringKey } | null;
+  confirmText: { titleKey: StringKey; messageKey: StringKey; confirmKey?: StringKey; danger?: boolean } | null;
   displaySettings: DisplaySettings;
   /** The shared light/dark preference (auto/light/dark), mirrored from the
    *  `pp-settings.theme` key the full view also owns. Not persisted in the
@@ -2856,12 +2856,13 @@ export class ClientViewStore {
   }
 
   /** Ask a plain yes/no question (localized by the dialog) and resolve true on OK.
-   *  The animated confirm above has no room for one-off wording. */
-  confirmMessage(titleKey: StringKey, messageKey: StringKey): Promise<boolean> {
+   *  The animated confirm above has no room for one-off wording. `confirmKey`
+   *  labels the OK button (default "Continue"); `danger` paints it red. */
+  confirmMessage(titleKey: StringKey, messageKey: StringKey, options: { confirmKey?: StringKey; danger?: boolean } = {}): Promise<boolean> {
     this.confirmTextResolver?.(false);
     return new Promise<boolean>((resolve) => {
       this.confirmTextResolver = resolve;
-      this.set({ confirmText: { titleKey, messageKey } });
+      this.set({ confirmText: { titleKey, messageKey, ...options } });
     });
   }
 
