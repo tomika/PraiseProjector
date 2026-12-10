@@ -1901,6 +1901,7 @@
   "SettingsProfileDelete": "Delete profile",
   "SettingsProfileDeleteConfirm": "Delete this profile and its settings?",
   "SettingsProfileActive": "Active profile",
+  "SettingsProfileActiveClose": "Active profile (click to close the window)",
   "SettingsProfileSwitch": "Switch to this profile",
   "SettingsProfileName": "Name",
   "SettingsProfileNameTaken": "A profile with this name already exists.",

@@ -1902,6 +1902,7 @@
   "SettingsProfileDelete": "Profil törlése",
   "SettingsProfileDeleteConfirm": "Törlöd ezt a profilt a beállításaival együtt?",
   "SettingsProfileActive": "Aktív profil",
+  "SettingsProfileActiveClose": "Aktív profil (kattintásra bezárja az ablakot)",
   "SettingsProfileSwitch": "Váltás erre a profilra",
   "SettingsProfileName": "Név",
   "SettingsProfileNameTaken": "Már van ilyen nevű profil.",

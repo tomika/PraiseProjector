@@ -140,6 +140,21 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
   const [hostError, setHostError] = useState(false);
   const sync = useSettingsProfilesSyncInfo();
   const nameInputRef = useRef<HTMLInputElement>(null);
+  /** The profile last switched to with a click: the next click on it closes the window even before the list re-renders (double-click). */
+  const pickedIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    // Switched elsewhere meanwhile (hardware command, host): a click on the picked profile switches again.
+    if (state.activeId !== pickedIdRef.current) pickedIdRef.current = null;
+  }, [state.activeId]);
+
+  /** The first click on a profile switches to it, a click on the active one (the second click, a double-click) closes the window. */
+  const pick = (profileId: string) => {
+    if (profileId === state.activeId || profileId === pickedIdRef.current) {
+      onClose();
+      return;
+    }
+    if (switchSettingsProfile(profileId)) pickedIdRef.current = profileId;
+  };
 
   const editorKey = editor ? (editor.id ?? "new") : null;
   useEffect(() => {
@@ -298,8 +313,8 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
                       className="settings-profiles-pick"
                       data-profile-id={profile.id}
                       aria-pressed={active}
-                      title={active ? t("SettingsProfileActive") : t("SettingsProfileSwitch")}
-                      onClick={() => switchSettingsProfile(profile.id)}
+                      title={active ? t("SettingsProfileActiveClose") : t("SettingsProfileSwitch")}
+                      onClick={() => pick(profile.id)}
                     >
                       <SettingsProfileBadge profile={profile} name={name} />
                       <span className="settings-profiles-name">{name}</span>
