@@ -411,6 +411,11 @@ interface ClientViewProfileState {
   showInstructions: boolean;
   showSongComments: boolean;
   highlightOpacity: number;
+  /** The leader-mode switch (only acted on where the right exists). */
+  leaderMode: boolean;
+  /** The lamp: off / on / control (control is re-verified where it needs a grant). */
+  highlightOn: boolean;
+  highlightControl: boolean;
 }
 
 /** Display settings from a stored snapshot, merged over the defaults so a snapshot
@@ -905,7 +910,7 @@ export class ClientViewStore {
     this.unsubscribes.push(
       registerSettingsProfileParticipant(SETTINGS_PROFILE_PARTICIPANT, {
         capture: () => this.captureProfileState(),
-        apply: (value) => this.applyProfileState(value),
+        apply: (value) => this.applyProfileState(value, true),
       })
     );
     // App mode (desktop embed): bind the database filter box to the host's
@@ -1147,13 +1152,30 @@ export class ClientViewStore {
       showInstructions: s.showInstructions,
       showSongComments: s.showSongComments,
       highlightOpacity: s.highlightOpacity,
+      leaderMode: s.leaderMode,
+      highlightOn: s.highlightOn,
+      highlightControl: s.highlightControl,
     };
   }
 
-  /** Applies a settings profile's client view state; anything missing gets its default. */
-  private applyProfileState(value: unknown): void {
+  /**
+   * Applies a settings profile's client view state; anything missing gets its default.
+   * `live`: a profile switch while the client view runs (init re-applies the leader
+   * mode and re-verifies a restored highlight control itself).
+   */
+  private applyProfileState(value: unknown, live = false): void {
     const stored = (value && typeof value === "object" ? value : {}) as Partial<ClientViewProfileState>;
+    const leaderMode = typeof stored.leaderMode === "boolean" ? stored.leaderMode : false;
+    const highlightOn = typeof stored.highlightOn === "boolean" ? stored.highlightOn : false;
+    // Control implies a visible highlight.
+    const wantsControl = highlightOn && stored.highlightControl === true;
+    // In Client mode control needs the leader switch and the leader's grant: keep it
+    // only when a silent verify (never a prompt) confirms the grant, as at startup.
+    const verifyControl = live && wantsControl && this.api.mode === "Client";
     this.set({
+      leaderMode,
+      highlightOn,
+      highlightControl: wantsControl && !verifyControl,
       displaySettings:
         stored.displaySettings && typeof stored.displaySettings === "object"
           ? restoreDisplaySettings(stored.displaySettings)
@@ -1162,6 +1184,16 @@ export class ClientViewStore {
       showSongComments: typeof stored.showSongComments === "boolean" ? stored.showSongComments : false,
       highlightOpacity: typeof stored.highlightOpacity === "number" ? Math.max(0, Math.min(1, stored.highlightOpacity)) : 1,
     });
+    if (!live) return;
+    this.api.setLeaderMode(leaderMode);
+    if (verifyControl && leaderMode) {
+      void this.api.auth
+        .requestHighlightPermission(true)
+        .then((granted) => {
+          if (granted && this.state.highlightOn && this.state.leaderMode) this.set({ highlightControl: true });
+        })
+        .catch(() => undefined);
+    }
   }
 
   /** Read the persisted snapshot, dropping anything from an incompatible version. */

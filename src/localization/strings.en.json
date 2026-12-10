@@ -1911,7 +1911,7 @@
   "ProfileSettingBackgroundColor": "Background color",
   "ProfileSettingBackgroundImage": "Background image",
   "ProfileSettingChordTransitions": "Chord transition suggestions",
-  "ProfileSettingClientViewDisplay": "Song view display options (zoom, chords, layout)",
+  "ProfileSettingClientViewDisplay": "Client view options (zoom, chords, layout, leader mode, highlight)",
   "ProfileSettingColumnSetting": "Setting",
   "ProfileSettingCopyToAll": "Copy the edited profile's value to every profile",
   "ProfileSettingCopyToAllFromActive": "Copy the active profile's value to every profile",

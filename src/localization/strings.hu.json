@@ -1912,7 +1912,7 @@
   "ProfileSettingBackgroundColor": "Háttérszín",
   "ProfileSettingBackgroundImage": "Háttérkép",
   "ProfileSettingChordTransitions": "Akkordváltás-javaslatok",
-  "ProfileSettingClientViewDisplay": "Dalnézet megjelenítése (zoom, akkordok, elrendezés)",
+  "ProfileSettingClientViewDisplay": "Kliensnézet beállításai (zoom, akkordok, elrendezés, vezető mód, kiemelés)",
   "ProfileSettingColumnSetting": "Beállítás",
   "ProfileSettingCopyToAll": "A szerkesztett profil értékének másolása minden profilba",
   "ProfileSettingCopyToAllFromActive": "Az aktív profil értékének másolása minden profilba",
