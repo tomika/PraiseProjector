@@ -14,8 +14,8 @@ import {
  *  - device level: everything that belongs to the machine (projector monitor,
  *    webserver, services, performance, logging, update channel). Switching profile
  *    never changes these.
- *  - profile level: the keys in {@link SETTINGS_PROFILE_KEYS} (what the client view
- *    itself changes: theme and the client view's own settings) by default.
+ *  - profile level: the keys in {@link SETTINGS_PROFILE_KEYS} (theme, interface
+ *    language and the client view's own settings) by default.
  *
  * {@link OPTIONAL_PROFILE_KEYS} (the full view's own settings, the projection look)
  * are device level by default.
@@ -36,6 +36,7 @@ export const SETTINGS_PROFILE_KEYS = [
   // What the client view itself changes (its display settings travel as the
   // client view participant's state in `extras`).
   "theme",
+  "language",
   "clientViewChordTransitions",
   "clientViewKeepOptionsOpenInLandscape",
   "clientViewListRowFontSize",
@@ -43,8 +44,7 @@ export const SETTINGS_PROFILE_KEYS = [
 
 /** Keys that are device level unless the device moves them to the profiles: the full view's own settings and the projection look. */
 export const OPTIONAL_PROFILE_KEYS = [
-  // Look and language of the full view
-  "language",
+  // Look of the full view
   "baseFontSize",
   "fontSizeMode",
   "useFontAwesomeIcons",
