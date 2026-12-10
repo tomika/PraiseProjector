@@ -265,7 +265,15 @@ export function useSettingsProfilesDraft(
       const d = draftRef.current;
       const source = d.state.profiles.find((profile) => profile.id === sourceId);
       const id = newSettingsProfileId();
-      addProfile({ id, name, color: source?.color ?? "#7a7a7a", settings: valuesOf(d, sourceId), extras: { ...(source?.extras ?? {}) } });
+      addProfile({
+        id,
+        name,
+        color: source?.color ?? "#7a7a7a",
+        settings: valuesOf(d, sourceId),
+        extras: { ...(source?.extras ?? {}) },
+        // A copy of an account profile stays in the account.
+        ...(source?.account ? { account: source.account } : {}),
+      });
       return id;
     },
     [addProfile, valuesOf]

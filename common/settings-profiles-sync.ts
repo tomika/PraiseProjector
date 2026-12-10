@@ -26,6 +26,10 @@ export type ProfileClientRight = (typeof PROFILE_CLIENT_RIGHTS)[number];
 /** How a host profile is shared with clients (absent: not shared). */
 export type ProfileShareMode = "read" | "edit";
 
+/** Which of a host's shared profiles reach the clients: its device profiles, the signed-in account's profiles or both. */
+export const SETTINGS_PROFILES_SHARE_SOURCES = ["device", "account", "both"] as const;
+export type SettingsProfilesShareSource = (typeof SETTINGS_PROFILES_SHARE_SOURCES)[number];
+
 /** One row of the host's per-client rights (`client` uses the `Device name@identifier` form of the leader list). */
 export interface ProfileClientRightsEntry {
   client: string;

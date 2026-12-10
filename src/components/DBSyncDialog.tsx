@@ -13,6 +13,8 @@ import "./DBSyncDialog.css";
 import { SyncRequest, SyncResponse } from "../../common/pp-types";
 import { useTooltips } from "../localization/TooltipContext";
 import { suppressCloudNetworkToast } from "../utils/cloudNetworkToastSuppression";
+import { parseCloudProfilesSyncResponse } from "../../common/settings-profiles-cloud";
+import { applySettingsProfilesSync, prepareSettingsProfilesSync } from "../services/settingsProfileCloud/accountProfiles";
 
 const CompareDialog = lazy(() => import("./CompareDialog"));
 
@@ -438,11 +440,15 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
         uploadedLeaders = uploadedLeaders.filter((leader) => !skippedLeaderIdsRef.current.has(leader.id));
       }
 
+      // The account's settings profiles travel with the database (newer change wins, no decisions to ask).
+      const syncLogin = Database.getCurrentUsername();
+      const settingsProfiles = prepareSettingsProfilesSync(syncLogin);
       const request: SyncRequest = {
         version: database.version,
         clientId,
         songs: uploadedSongs.map((s) => s.ToUpdate()),
         profiles: uploadedLeaders.map((l) => l.toJSON()),
+        ...(settingsProfiles ? { settingsProfiles } : {}),
       };
 
       syncAbortRef.current?.abort();
@@ -452,6 +458,14 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
       const response = await cloudApi.syncDatabase(request, { signal: abortController.signal });
       if (isStaleRun(runId)) return false; // cancelled while the request was in flight
       console.debug("Sync", "Got response", response);
+      if (settingsProfiles) {
+        try {
+          applySettingsProfilesSync(syncLogin, settingsProfiles, parseCloudProfilesSyncResponse(response.settingsProfiles));
+        } catch (error) {
+          // The profiles must not fail the database synchronization: their changes stay pending.
+          console.error("Sync", "Applying the account's settings profiles failed", error);
+        }
+      }
       await processDBResponse(response, uploadedSongs, uploadedLeaders);
       // Refresh the read-only public-leader mirror alongside the synced DB;
       // non-blocking, failure must not affect the sync result.

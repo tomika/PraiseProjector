@@ -56,6 +56,23 @@ export interface SettingsProfileParticipant {
 }
 
 const participants = new Map<string, SettingsProfileParticipant>();
+/** The signed-in cloud account whose profiles are listed (see `settingsProfileCloud/`); "" when none. */
+let currentAccount = "";
+
+/** The cloud account whose profiles are listed now ("" when none is signed in). */
+export function readSettingsProfilesAccount(): string {
+  return currentAccount;
+}
+
+/** Set by the account synchronization when the signed-in account changes. */
+export function setSettingsProfilesAccount(login: string): void {
+  currentAccount = login.trim();
+}
+
+/** The participants whose state a profile holds (the registered ones and the client view). */
+export function knownSettingsProfileParticipants(): string[] {
+  return Array.from(new Set([CLIENT_VIEW_PROFILE_PARTICIPANT, ...participants.keys()]));
+}
 let cachedText: string | null | undefined;
 let cachedState: SettingsProfilesState | null = null;
 
@@ -157,6 +174,8 @@ export interface CreateSettingsProfileOptions {
   source: SettingsProfileSource;
   /** Switch to the new profile right away (default). */
   activate?: boolean;
+  /** The cloud account to store it in; the signed-in account when omitted, null for a device profile. */
+  account?: string | null;
 }
 
 /** Creates a profile and, by default, activates it. Returns its id. */
@@ -166,7 +185,13 @@ export function createSettingsProfile(options: CreateSettingsProfileOptions): st
   writeState(
     addSettingsProfileState(
       readSettingsProfiles(),
-      { id, name: options.name, color: options.color, source: options.source },
+      {
+        id,
+        name: options.name,
+        color: options.color,
+        source: options.source,
+        account: options.account === undefined ? currentAccount : options.account,
+      },
       current,
       captureExtras()
     )
@@ -297,7 +322,7 @@ function sameJson(a: unknown, b: unknown): boolean {
 export function applySettingsProfileContent(
   id: string,
   content: SettingsProfileContent,
-  fields: Partial<Pick<SettingsProfile, "remote" | "share" | "detachedFrom">> = {}
+  fields: Partial<Pick<SettingsProfile, "remote" | "share" | "detachedFrom" | "account">> = {}
 ): boolean {
   const state = readSettingsProfiles();
   const profile = state.profiles.find((item) => item.id === id);

@@ -9,12 +9,17 @@ import { useCallback } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { SettingsProfilesDialog } from "../../shared/SettingsProfilesDialog";
 import { icon } from "./assets";
+import type { SettingsProfile } from "../../services/settingsProfileModel";
 
 export function SettingsProfilesDialogCv({ onHome }: { onHome?: () => void }) {
   const store = useClientViewStore();
   const state = useClientViewState();
   const close = useCallback(() => store.closeSettingsProfiles(), [store]);
-  const confirmDelete = useCallback(() => store.confirmMessage("SettingsProfileDelete", "SettingsProfileDeleteConfirm"), [store]);
+  const confirmDelete = useCallback(
+    (profile: SettingsProfile) =>
+      store.confirmMessage("SettingsProfileDelete", profile.account ? "SettingsProfileDeleteFromAccountConfirm" : "SettingsProfileDeleteConfirm"),
+    [store]
+  );
   const manage = useCallback(() => {
     if (!onHome) return;
     store.closeSettingsProfiles();

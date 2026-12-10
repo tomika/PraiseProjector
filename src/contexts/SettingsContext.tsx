@@ -170,6 +170,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       allClientsProfileRights: [],
       profileClientRights: [],
       syncSettingsProfilesWithHost: true,
+      settingsProfilesShareSource: "both",
       printingBB: false,
       printingMetaData: true, // C# default: True
       printingSuperScript: false,

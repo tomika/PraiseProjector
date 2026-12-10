@@ -477,6 +477,8 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
           draft={profilesDraft}
           leaders={leaders.items.map((leader) => ({ id: leader.id, name: leader.name }))}
           currentUser={username}
+          shareSource={settings.settingsProfilesShareSource}
+          onShareSourceChange={(source) => updateSetting("settingsProfilesShareSource", source)}
         />
       ),
       "client-view": <ClientViewSettings settings={settings} updateSetting={updateSetting} />,

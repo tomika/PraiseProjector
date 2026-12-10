@@ -8,7 +8,7 @@
  * out on purpose: an assistant must not be able to widen its own access.
  */
 import { PPD_MAX_WATCH_TIMEOUT_SECONDS, PPD_MIN_WATCH_TIMEOUT_SECONDS } from "../../../common/ppd-control";
-import { PROFILE_CLIENT_RIGHTS } from "../../../common/settings-profiles-sync";
+import { PROFILE_CLIENT_RIGHTS, SETTINGS_PROFILES_SHARE_SOURCES } from "../../../common/settings-profiles-sync";
 import type { Settings } from "../../types";
 import { McpToolError } from "./types";
 import { SONG_META_LAYOUTS } from "../../shared/metaLayoutSetting";
@@ -190,6 +190,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   { key: "leaderModeClients", page: "clients", labelKey: "AdminClients", type: "stringList" },
   { key: "allClientsProfileRights", page: "clients", labelKey: "ProfileRightsForAll", type: "stringList", values: PROFILE_CLIENT_RIGHTS },
   bool("syncSettingsProfilesWithHost", "profiles", "SettingsProfilesSyncWithHost"),
+  choice("settingsProfilesShareSource", "profiles", "SettingsProfilesShareSource", SETTINGS_PROFILES_SHARE_SOURCES),
 
   bool("iWebEnabled", "webserver", "EnableWebServer"),
   int("webServerPort", "webserver", "ServerPort", 1024, 65535),

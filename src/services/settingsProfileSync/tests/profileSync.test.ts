@@ -76,7 +76,14 @@ function seedHost(rights: { all?: string[]; share?: "read" | "edit" } = {}): voi
         activeId: "default",
         profiles: [
           { id: "default", name: "", color: "#000", settings: {}, extras: {} },
-          { id: "anna", name: "Anna", color: "#4a7bd0", settings: { theme: "light", baseFontSize: 18 }, extras: {}, share: rights.share ?? "edit" },
+          {
+            id: "anna",
+            name: "Anna",
+            color: "#4a7bd0",
+            settings: { theme: "light", clientViewListRowFontSize: 18 },
+            extras: {},
+            share: rights.share ?? "edit",
+          },
         ],
         scope: {},
         askAtStartup: false,
@@ -148,10 +155,10 @@ test("a change on the active editable mirror reaches the host as a patch", async
   );
   const before = on(host, () => getPublishedSettingsProfilesRev());
 
-  on(client, () => writePersistedSettings({ baseFontSize: 22 }));
+  on(client, () => writePersistedSettings({ clientViewListRowFontSize: 22 }));
   await on(client, () => flushSettingsProfilesSync());
 
-  assert.equal(hostProfile("anna")?.settings.baseFontSize, 22);
+  assert.equal(hostProfile("anna")?.settings.clientViewListRowFontSize, 22);
   assert.equal(hostProfile("anna")?.settings.theme, "light");
   assert.notEqual(
     on(host, () => getPublishedSettingsProfilesRev()),
@@ -171,9 +178,9 @@ test("the host's change is applied live on the client's active mirror, local edi
   on(client, () => switchSettingsProfile(mirrorId));
 
   // Read-only: the local change stays local.
-  on(client, () => writePersistedSettings({ language: "en" }));
+  on(client, () => writePersistedSettings({ clientViewKeepOptionsOpenInLandscape: false }));
   await on(client, () => flushSettingsProfilesSync());
-  assert.equal(hostProfile("anna")?.settings.language, undefined);
+  assert.equal(hostProfile("anna")?.settings.clientViewKeepOptionsOpenInLandscape, undefined);
   assert.equal(
     on(client, () => hasLocalProfileChanges(mirrorId)),
     true
@@ -184,14 +191,14 @@ test("the host's change is applied live on the client's active mirror, local edi
     mutateSettingsProfiles((state) => ({
       ...state,
       profiles: state.profiles.map((profile) =>
-        profile.id === "anna" ? { ...profile, settings: { ...profile.settings, baseFontSize: 30, theme: "dark" } } : profile
+        profile.id === "anna" ? { ...profile, settings: { ...profile.settings, clientViewListRowFontSize: 30, theme: "dark" } } : profile
       ),
     }));
     refreshPublishedSettingsProfiles();
   });
   await follow();
   assert.equal(
-    on(client, () => readPersistedSettings().baseFontSize),
+    on(client, () => readPersistedSettings().clientViewListRowFontSize),
     30
   );
   assert.equal(
@@ -199,13 +206,13 @@ test("the host's change is applied live on the client's active mirror, local edi
     "dark"
   );
   assert.equal(
-    on(client, () => readPersistedSettings().language),
-    "en"
+    on(client, () => readPersistedSettings().clientViewKeepOptionsOpenInLandscape),
+    false
   );
 
   on(client, () => resetProfileToHost(mirrorId));
   assert.equal(
-    on(client, () => readPersistedSettings().language),
+    on(client, () => readPersistedSettings().clientViewKeepOptionsOpenInLandscape),
     undefined
   );
   assert.equal(
@@ -220,12 +227,18 @@ test("without the edit right the change is not sent", async () => {
   const hostId = parseSettingsProfilesRev(on(host, () => getPublishedSettingsProfilesRev()))!.hostId;
   const mirrorId = mirrorProfileId(hostId, "anna");
   on(client, () => switchSettingsProfile(mirrorId));
-  on(client, () => writePersistedSettings({ baseFontSize: 9 }));
+  on(client, () => writePersistedSettings({ clientViewListRowFontSize: 9 }));
   await on(client, () => flushSettingsProfilesSync());
-  assert.equal(hostProfile("anna")?.settings.baseFontSize, 18);
+  assert.equal(hostProfile("anna")?.settings.clientViewListRowFontSize, 18);
   // The host refuses a forged patch as well.
   const forged = on(host, () =>
-    updateSettingsProfile(requester, { op: "patch", hostId, id: "anna", baseRev: 0, patch: { set: [[["settings", "baseFontSize"], 1]] } })
+    updateSettingsProfile(requester, {
+      op: "patch",
+      hostId,
+      id: "anna",
+      baseRev: 0,
+      patch: { set: [[["settings", "clientViewListRowFontSize"], 1]] },
+    })
   );
   assert.equal(forged.status, "denied");
 });
@@ -337,14 +350,14 @@ test("saving the Settings dialog keeps the changes synchronization made meanwhil
     mutateSettingsProfiles((state) => ({
       ...state,
       profiles: state.profiles.map((profile) =>
-        profile.id === "anna" ? { ...profile, settings: { ...profile.settings, baseFontSize: 30 } } : profile
+        profile.id === "anna" ? { ...profile, settings: { ...profile.settings, clientViewListRowFontSize: 30 } } : profile
       ),
     }));
     refreshPublishedSettingsProfiles();
   });
   await follow();
   assert.equal(
-    on(client, () => readSettingsProfiles().profiles.find((profile) => profile.id === mirrorId)?.settings.baseFontSize),
+    on(client, () => readSettingsProfiles().profiles.find((profile) => profile.id === mirrorId)?.settings.clientViewListRowFontSize),
     30
   );
   // The dialog changed another value of the same profile and saves.
@@ -356,7 +369,7 @@ test("saving the Settings dialog keeps the changes synchronization made meanwhil
   };
   on(client, () => commitSettingsProfilesState(draft, new Set(), base));
   const saved = on(client, () => readSettingsProfiles().profiles.find((profile) => profile.id === mirrorId));
-  assert.equal(saved?.settings.baseFontSize, 30);
+  assert.equal(saved?.settings.clientViewListRowFontSize, 30);
   assert.equal(saved?.settings.theme, "dark");
   assert.ok(saved?.remote);
 });
@@ -417,7 +430,7 @@ test("over the PPD control plane a following device without leader access gets t
     await on(client, () => flushSettingsProfilesSync());
     const mirror = on(client, () => readSettingsProfiles().profiles.find((profile) => profile.remote));
     assert.equal(mirror?.name, "Anna");
-    assert.equal(mirror?.settings.baseFontSize, 18);
+    assert.equal(mirror?.settings.clientViewListRowFontSize, 18);
   } finally {
     on(client, () => ppdConnection.disconnect());
   }

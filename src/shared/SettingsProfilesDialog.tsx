@@ -57,6 +57,21 @@ export function SettingsProfileHostIcon({ className, crossed }: { className?: st
   );
 }
 
+/** A profile of the signed-in cloud account: a cloud. Same artwork as public/images/profile-account.svg (tutorial help icon). */
+export function SettingsProfileAccountIcon({ className }: { className?: string }) {
+  return (
+    <svg className={`settings-profile-account-icon${className ? ` ${className}` : ""}`} viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path
+        d="M4.5 13h7.2a3 3 0 0 0 .4-6 4 4 0 0 0-7.7-.9A3.4 3.4 0 0 0 4.5 13z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /** Profile synchronization with the followed host: the host monitor between two turning arrows (crossed: off). Same artwork as public/images/profile-sync.svg (tutorial help icon). */
 export function SettingsProfileSyncIcon({ off }: { off?: boolean }) {
   return (
@@ -284,6 +299,15 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
                     >
                       <SettingsProfileBadge profile={profile} name={name} />
                       <span className="settings-profiles-name">{name}</span>
+                      {profile.account && (
+                        <span
+                          className="settings-profiles-marker"
+                          data-tutorial-id="settings-profile-account-marker"
+                          title={t("SettingsProfileInAccount").replace("{0}", profile.account)}
+                        >
+                          <SettingsProfileAccountIcon />
+                        </span>
+                      )}
                       {remote && (
                         <span
                           className="settings-profiles-marker"

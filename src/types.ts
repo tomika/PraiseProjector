@@ -1,4 +1,4 @@
-import type { ProfileClientRight, ProfileClientRightsEntry } from "../common/settings-profiles-sync";
+import type { ProfileClientRight, ProfileClientRightsEntry, SettingsProfilesShareSource } from "../common/settings-profiles-sync";
 import type { ChordProStylesSettings } from "../common/chordpro-styles";
 import type { ChordTransitionSettings } from "../common/chord-transition-settings";
 import type { ClientViewInputProfile } from "../common/client-view-input";
@@ -173,6 +173,8 @@ export interface Settings {
   profileClientRights: ProfileClientRightsEntry[];
   /** Client: mirror and update the settings profiles the followed host shares. */
   syncSettingsProfilesWithHost: boolean;
+  /** Host: which shared profiles reach the clients: the device profiles, the signed-in account's or both. */
+  settingsProfilesShareSource: SettingsProfilesShareSource;
   minWebRenderSize: { width: number; height: number };
 
   // Chord system for new songs (G = German/Hungarian, S = Standard/English)

@@ -153,8 +153,11 @@ export function refreshPublishedSettingsProfiles(): boolean {
   const store = readStore();
   const state = readSettingsProfiles();
   const settings = readPersistedSettings();
-  // A mirror of another host is never passed on.
-  const shared = state.profiles.filter((profile) => profile.share && !profile.remote);
+  // A mirror of another host is never passed on; the source setting picks the device or the account profiles.
+  const source = settings.settingsProfilesShareSource ?? "both";
+  const shared = state.profiles.filter(
+    (profile) => profile.share && !profile.remote && (source === "both" || (source === "account") === !!profile.account)
+  );
   const order = shared.map((profile) => profile.id);
   const rightsSig = rightsSignature(settings);
 

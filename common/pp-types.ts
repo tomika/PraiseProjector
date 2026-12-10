@@ -13,6 +13,7 @@
  */
 
 import * as t from "io-ts";
+import type { CloudProfilesSyncRequest } from "./settings-profiles-cloud";
 import {
   chordSystemCodec,
   songSettingCodec,
@@ -222,7 +223,8 @@ export type SyncResponse = t.TypeOf<typeof syncResponseCodec>;
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export type SongUpdate = t.TypeOf<typeof songUpdateCodec>;
-export type SyncRequest = t.TypeOf<typeof syncRequestCodec>;
+/** `settingsProfiles`: the account's changed settings profiles (settings-profiles-cloud.ts), validated by its own parser. */
+export type SyncRequest = t.TypeOf<typeof syncRequestCodec> & { settingsProfiles?: CloudProfilesSyncRequest };
 export type SessionRequest = t.TypeOf<typeof sessionRequestCodec>;
 export type EditSongRequest = t.TypeOf<typeof editSongRequestCodec>;
 export type SuggestRequest = t.TypeOf<typeof suggestRequestCodec>;

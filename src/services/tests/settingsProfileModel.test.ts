@@ -23,7 +23,15 @@ import {
 } from "../settingsProfileModel";
 import { missingProfileSettingDescriptors } from "../../components/settings/profiles/profileSettingDescriptors";
 
-const current = (): Partial<Settings> => ({ theme: "dark", language: "hu", webServerPort: 19740, displayMonitorId: "m1", editorChordSystem: "S" });
+const current = (): Partial<Settings> => ({
+  theme: "dark",
+  clientViewListRowFontSize: 18,
+  webServerPort: 19740,
+  displayMonitorId: "m1",
+  clientViewKeepOptionsOpenInLandscape: false,
+  // A full view setting: device level by default.
+  language: "hu",
+});
 
 test("normalize falls back to one default profile and repairs the active id", () => {
   assert.deepEqual(normalizeSettingsProfilesState(null), initialSettingsProfilesState());
@@ -43,7 +51,7 @@ test("normalize falls back to one default profile and repairs the active id", ()
 
 test("withProfileSettings keeps device keys and drops profile keys the profile lacks", () => {
   const next = withProfileSettings(current(), { theme: "light" });
-  assert.deepEqual(next, { webServerPort: 19740, displayMonitorId: "m1", theme: "light" });
+  assert.deepEqual(next, { webServerPort: 19740, displayMonitorId: "m1", language: "hu", theme: "light" });
 });
 
 test("switch stores the left profile and applies the target", () => {
@@ -53,15 +61,22 @@ test("switch stores the left profile and applies the target", () => {
   assert.ok(result);
   assert.equal(result.state.activeId, "b");
   const left = result.state.profiles.find((p) => p.id === DEFAULT_SETTINGS_PROFILE_ID)!;
-  assert.deepEqual(left.settings, { theme: "dark", language: "hu", editorChordSystem: "S" });
+  assert.deepEqual(left.settings, { theme: "dark", clientViewListRowFontSize: 18, clientViewKeepOptionsOpenInLandscape: false });
   assert.deepEqual(left.extras, { "client-view": { zoom: 2 } });
   // The defaults profile holds nothing: only device keys remain.
-  assert.deepEqual(result.settings, { webServerPort: 19740, displayMonitorId: "m1" });
+  assert.deepEqual(result.settings, { webServerPort: 19740, displayMonitorId: "m1", language: "hu" });
 
   // Switching back restores the stored values over the (possibly changed) device keys.
   const back = switchSettingsProfileState(result.state, { ...result.settings, webServerPort: 8080, theme: "light" }, {}, DEFAULT_SETTINGS_PROFILE_ID);
   assert.ok(back);
-  assert.deepEqual(back.settings, { webServerPort: 8080, displayMonitorId: "m1", theme: "dark", language: "hu", editorChordSystem: "S" });
+  assert.deepEqual(back.settings, {
+    webServerPort: 8080,
+    displayMonitorId: "m1",
+    language: "hu",
+    theme: "dark",
+    clientViewListRowFontSize: 18,
+    clientViewKeepOptionsOpenInLandscape: false,
+  });
   assert.deepEqual(back.state.profiles.find((p) => p.id === "b")!.settings, { theme: "light" });
   assert.deepEqual(back.target.extras, { "client-view": { zoom: 2 } });
 });
@@ -77,7 +92,7 @@ test("a copy starts with the current values and participant state", () => {
   state = addSettingsProfileState(state, { id: "c", name: " Cili ", color: "#333", source: "current" }, current(), { other: true });
   const copy = state.profiles.find((p) => p.id === "c")!;
   assert.equal(copy.name, "Cili");
-  assert.deepEqual(copy.settings, { theme: "dark", language: "hu", editorChordSystem: "S" });
+  assert.deepEqual(copy.settings, { theme: "dark", clientViewListRowFontSize: 18, clientViewKeepOptionsOpenInLandscape: false });
   assert.deepEqual(copy.extras, { "client-view": { zoom: 1 }, other: true });
   assert.equal(state.activeId, DEFAULT_SETTINGS_PROFILE_ID);
 });

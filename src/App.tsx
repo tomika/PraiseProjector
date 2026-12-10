@@ -54,6 +54,7 @@ import { setSharedSongFilter, subscribeSharedSongFilter } from "./state/SongFilt
 import { useSettings } from "./hooks/useSettings";
 import { useSettingsProfileBindings } from "./hooks/useSettingsProfileBindings";
 import { useSettingsProfilesHost } from "./services/settingsProfileSync/useSettingsProfilesHost";
+import { useSettingsProfilesAccount } from "./services/settingsProfileCloud/useSettingsProfilesAccount";
 import { handleSettingsProfilesApiRequest } from "./services/settingsProfileSync/hostApi";
 import { getPublishedSettingsProfilesRev } from "./services/settingsProfileSync/hostPublisher";
 import type { SettingsProfilesHostConnection } from "./services/settingsProfileSync/clientSync";
@@ -277,6 +278,7 @@ const AppContent: React.FC = () => {
   const { t, language } = useLocalization();
   useSettingsProfileBindings(isAuthenticated && !isGuest ? username : null, selectedLeader?.id);
   useSettingsProfilesHost();
+  useSettingsProfilesAccount();
   const { showToast } = useToast();
   const {
     guestSessionId,

@@ -14,10 +14,11 @@ import {
  *  - device level: everything that belongs to the machine (projector monitor,
  *    webserver, services, performance, logging, update channel). Switching profile
  *    never changes these.
- *  - profile level: the keys in {@link SETTINGS_PROFILE_KEYS} (look and language of
- *    the UI, editor, search, printing, hardware bindings, client view) by default.
+ *  - profile level: the keys in {@link SETTINGS_PROFILE_KEYS} (what the client view
+ *    itself changes: theme and the client view's own settings) by default.
  *
- * {@link OPTIONAL_PROFILE_KEYS} (the projection look) are device level by default.
+ * {@link OPTIONAL_PROFILE_KEYS} (the full view's own settings, the projection look)
+ * are device level by default.
  * Per device, any eligible key can be moved to the other level ({@link SettingsProfilesState.scope}).
  * The lists are explicit, so a newly added setting stays device level until it is
  * consciously added here.
@@ -32,8 +33,17 @@ import {
  */
 
 export const SETTINGS_PROFILE_KEYS = [
-  // Look and language of the UI
+  // What the client view itself changes (its display settings travel as the
+  // client view participant's state in `extras`).
   "theme",
+  "clientViewChordTransitions",
+  "clientViewKeepOptionsOpenInLandscape",
+  "clientViewListRowFontSize",
+] as const satisfies readonly (keyof Settings)[];
+
+/** Keys that are device level unless the device moves them to the profiles: the full view's own settings and the projection look. */
+export const OPTIONAL_PROFILE_KEYS = [
+  // Look and language of the full view
   "language",
   "baseFontSize",
   "fontSizeMode",
@@ -78,14 +88,7 @@ export const SETTINGS_PROFILE_KEYS = [
   "printingSectionLabels",
   // Hardware control (keyboard / MIDI bindings)
   "hardwareInput",
-  // Client view
-  "clientViewChordTransitions",
-  "clientViewKeepOptionsOpenInLandscape",
-  "clientViewListRowFontSize",
-] as const satisfies readonly (keyof Settings)[];
-
-/** Keys that are device level unless the device moves them to the profiles: the projection look. */
-export const OPTIONAL_PROFILE_KEYS = [
+  // Projection look
   "displayFontName",
   "displayFontSize",
   "displayFontAlign",
@@ -129,8 +132,20 @@ export interface SettingsProfile {
   share?: ProfileShareMode;
   /** Client side: a copy of a host's shared profile, kept in sync while following that host. */
   remote?: SettingsProfileRemote;
-  /** A former host profile that the host deleted or stopped sharing: the host's name. */
+  /** A former host profile that the host deleted or stopped sharing (the host's name), or a
+   *  former account profile deleted from the account on another device (the account's login). */
   detachedFrom?: string;
+  /**
+   * The cloud account (login) this profile belongs to: it is synchronized with the
+   * account's other devices and listed only while that account is signed in.
+   * Absent: a device profile. Never set on the built-in default profile or a mirror.
+   */
+  account?: string;
+}
+
+/** Whether two account logins name the same account (logins compare case-insensitively). */
+export function sameSettingsProfileAccount(a: string | null | undefined, b: string | null | undefined): boolean {
+  return !!a && !!b && a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 }
 
 /** The host a mirrored profile belongs to and what this device may do with it. */
@@ -233,6 +248,8 @@ function normalizeProfile(item: Record<string, unknown>, id: string): SettingsPr
   if (remote) profile.remote = remote;
   const detachedFrom = optionalText(item.detachedFrom);
   if (detachedFrom && !remote) profile.detachedFrom = detachedFrom;
+  const account = optionalText(item.account);
+  if (account && !remote && id !== DEFAULT_SETTINGS_PROFILE_ID) profile.account = account;
   return profile;
 }
 
@@ -366,6 +383,8 @@ export interface NewSettingsProfile {
   name: string;
   color: string;
   source: SettingsProfileSource;
+  /** The cloud account to store it in (empty or absent: a device profile). */
+  account?: string | null;
 }
 
 /** Adds a profile (without activating it). "current" copies the active profile's present values. */
@@ -383,6 +402,8 @@ export function addSettingsProfileState(
     settings: copy ? { ...copy.settings } : {},
     extras: copy ? { ...copy.extras } : {},
   };
+  const account = optionalText(profile.account);
+  if (account && profile.id !== DEFAULT_SETTINGS_PROFILE_ID) created.account = account;
   return { ...state, profiles: [...state.profiles, created] };
 }
 
@@ -394,6 +415,8 @@ export interface SettingsProfileMetaPatch {
   bindLeaderId?: string;
   /** Host side sharing; null stops sharing. */
   share?: ProfileShareMode | null;
+  /** The cloud account to store the profile in; null makes it a device profile. */
+  account?: string | null;
 }
 
 export function updateSettingsProfileState(state: SettingsProfilesState, id: string, patch: SettingsProfileMetaPatch): SettingsProfilesState {
@@ -417,6 +440,13 @@ export function updateSettingsProfileState(state: SettingsProfilesState, id: str
       if (patch.share !== undefined) {
         if (patch.share) next.share = patch.share;
         else delete next.share;
+      }
+      if (patch.account !== undefined) {
+        const value = optionalText(patch.account);
+        if (value && !next.remote && next.id !== DEFAULT_SETTINGS_PROFILE_ID) {
+          next.account = value;
+          delete next.detachedFrom;
+        } else delete next.account;
       }
       return next;
     }),

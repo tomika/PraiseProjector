@@ -2,9 +2,10 @@ import React, { useRef, useState } from "react";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 import { useMessageBox } from "../../contexts/MessageBoxContext";
 import { HardwareDialog } from "./hardware/HardwareDialog";
-import { SettingsProfileBadge, SettingsProfileHostIcon } from "../../shared/SettingsProfilesDialog";
+import { SettingsProfileAccountIcon, SettingsProfileBadge, SettingsProfileHostIcon } from "../../shared/SettingsProfilesDialog";
 import { FileSaveUnsupportedError, saveGeneratedFile } from "../../services/fileSave";
-import { CLIENT_VIEW_PROFILE_PARTICIPANT } from "../../services/settingsProfiles";
+import { CLIENT_VIEW_PROFILE_PARTICIPANT, readSettingsProfilesAccount } from "../../services/settingsProfiles";
+import { SETTINGS_PROFILES_SHARE_SOURCES, type SettingsProfilesShareSource } from "../../../common/settings-profiles-sync";
 import {
   DEFAULT_SETTINGS_PROFILE_ID,
   SETTINGS_PROFILE_COLORS,
@@ -33,7 +34,15 @@ interface ProfilesSettingsProps {
   draft: SettingsProfilesDraftApi;
   leaders: readonly { id: string; name: string }[];
   currentUser: string | null;
+  shareSource: SettingsProfilesShareSource;
+  onShareSourceChange: (source: SettingsProfilesShareSource) => void;
 }
+
+const SHARE_SOURCE_LABELS: Record<SettingsProfilesShareSource, StringKey> = {
+  device: "SettingsProfilesShareSourceDevice",
+  account: "SettingsProfilesShareSourceAccount",
+  both: "SettingsProfilesShareSourceBoth",
+};
 
 interface EditorState {
   /** Undefined while creating. */
@@ -45,6 +54,10 @@ interface EditorState {
   bindLeaderId: string;
   /** A host's profile this device may not rename: name and color are the host's. */
   nameLocked?: boolean;
+  /** Store it in the signed-in account (synchronized with the account's other devices). */
+  inAccount: boolean;
+  /** Whether the profile may be stored in the account at all (not the default profile, not a mirror). */
+  accountAllowed: boolean;
 }
 
 const GROUP_ORDER: readonly ProfileSettingGroup[] = ["ui", "editor", "songs", "printing", "control", "client-view", "projection"];
@@ -64,7 +77,7 @@ function fileSafeName(name: string): string {
   );
 }
 
-const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, currentUser }) => {
+const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, currentUser, shareSource, onShareSourceChange }) => {
   const { t } = useLocalization();
   const { showMessage, showConfirmAsync } = useMessageBox();
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -75,10 +88,21 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
 
   const label = (value: ProfileSettingLabel) => (typeof value === "string" ? t(value as StringKey) : value.map((key) => t(key)).join(": "));
   const displayName = (profile: SettingsProfile) => profile.name || t("SettingsProfileDefaultName");
+  /** The signed-in cloud account whose profiles are listed ("" when none). */
+  const account = readSettingsProfilesAccount();
 
   // ── profile list actions ──────────────────────────────────────────────────────
 
-  const openCreate = () => setEditor({ name: "", color: nextSettingsProfileColor(state), source: "current", bindUser: "", bindLeaderId: "" });
+  const openCreate = () =>
+    setEditor({
+      name: "",
+      color: nextSettingsProfileColor(state),
+      source: "current",
+      bindUser: "",
+      bindLeaderId: "",
+      inAccount: !!account,
+      accountAllowed: true,
+    });
   const openEdit = (profile: SettingsProfile) =>
     setEditor({
       id: profile.id,
@@ -88,6 +112,8 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
       bindUser: profile.bindUser ?? "",
       bindLeaderId: profile.bindLeaderId ?? "",
       nameLocked: !!profile.remote && !hasRemoteProfileRight(profile.remote, "rename"),
+      inAccount: !!profile.account,
+      accountAllowed: !profile.remote && profile.id !== DEFAULT_SETTINGS_PROFILE_ID,
     });
 
   const nameError = editor ? validateSettingsProfileName(state, editor.name, editor.id) : null;
@@ -102,12 +128,14 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
       ...(editor.nameLocked ? {} : { name: editor.name, color: editor.color }),
       bindUser: editor.bindUser,
       bindLeaderId: editor.bindLeaderId,
+      ...(editor.accountAllowed && account ? { account: editor.inAccount ? account : null } : {}),
     });
     setEditor(null);
   };
 
   const remove = async (profile: SettingsProfile) => {
-    const confirmed = await showConfirmAsync(t("SettingsProfileDelete"), t("SettingsProfileDeleteConfirm"), {
+    const message = t(profile.account ? "SettingsProfileDeleteFromAccountConfirm" : "SettingsProfileDeleteConfirm");
+    const confirmed = await showConfirmAsync(t("SettingsProfileDelete"), message, {
       confirmText: t("Delete"),
       confirmDanger: true,
     });
@@ -402,6 +430,15 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
             <li key={profile.id} className={`profiles-row${editing ? " is-editing" : ""}`}>
               <SettingsProfileBadge profile={profile} name={displayName(profile)} />
               <span className="profiles-row-name">{displayName(profile)}</span>
+              {profile.account && (
+                <span
+                  className="profiles-row-marker"
+                  data-profile-marker="account"
+                  title={t("SettingsProfileInAccount").replace("{0}", profile.account)}
+                >
+                  <SettingsProfileAccountIcon />
+                </span>
+              )}
               {profile.remote && (
                 <span
                   className="profiles-row-marker"
@@ -530,6 +567,28 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
         <small className="form-text text-muted d-block">{t("SettingsProfilesAskAtStartupDescription")}</small>
       </div>
 
+      <div className="mb-3" data-tutorial-id="settings-profiles-share-source">
+        <label className="form-label mb-1" htmlFor="settingsProfilesShareSource">
+          {t("SettingsProfilesShareSource")}
+        </label>
+        <select
+          id="settingsProfilesShareSource"
+          className="form-select form-select-sm profiles-share-source"
+          value={shareSource}
+          onChange={(e) => {
+            const value = SETTINGS_PROFILES_SHARE_SOURCES.find((source) => source === e.target.value);
+            if (value) onShareSourceChange(value);
+          }}
+        >
+          {SETTINGS_PROFILES_SHARE_SOURCES.map((source) => (
+            <option key={source} value={source}>
+              {t(SHARE_SOURCE_LABELS[source])}
+            </option>
+          ))}
+        </select>
+        <small className="form-text text-muted d-block">{t("SettingsProfilesShareSourceDescription")}</small>
+      </div>
+
       <h6 className="mt-3">{t("SettingsProfilesTableTitle")}</h6>
       <p className="text-muted small">{t("SettingsProfilesTableHint")}</p>
       <input
@@ -629,6 +688,22 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
                 ))}
               </div>
             </div>
+            {editor.accountAllowed && (
+              <div className="form-check mb-2" data-tutorial-id="settings-profile-in-account">
+                <input
+                  className="form-check-input"
+                  type="checkbox"
+                  id="settingsProfileInAccount"
+                  disabled={!account}
+                  checked={!!account && editor.inAccount}
+                  onChange={(e) => setEditor({ ...editor, inAccount: e.target.checked })}
+                />
+                <label className="form-check-label" htmlFor="settingsProfileInAccount">
+                  {account ? t("SettingsProfileStoreInAccount").replace("{0}", account) : t("SettingsProfileStoreInAccountSignedOut")}
+                </label>
+                <small className="form-text text-muted d-block">{t("SettingsProfileStoreInAccountDescription")}</small>
+              </div>
+            )}
             {!editor.id && (
               <fieldset className="mb-2">
                 <legend className="form-label fs-6">{t("SettingsProfileStartFrom")}</legend>

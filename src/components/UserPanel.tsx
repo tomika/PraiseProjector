@@ -322,11 +322,15 @@ const UserPanel: React.FC<UserPanelProps> = ({
   const settingsProfilesLabel = t("SettingsProfilesButton").replace("{0}", activeSettingsProfileName);
   const closeSettingsProfiles = useCallback(() => setShowSettingsProfiles(false), []);
   const confirmSettingsProfileDelete = useCallback(
-    (_profile: SettingsProfile, name: string) =>
-      showConfirmAsync(t("SettingsProfileDelete"), `${t("SettingsProfileDeleteConfirm")}\n\n${name}`, {
-        confirmText: t("Delete"),
-        confirmDanger: true,
-      }),
+    (profile: SettingsProfile, name: string) =>
+      showConfirmAsync(
+        t("SettingsProfileDelete"),
+        `${t(profile.account ? "SettingsProfileDeleteFromAccountConfirm" : "SettingsProfileDeleteConfirm")}\n\n${name}`,
+        {
+          confirmText: t("Delete"),
+          confirmDanger: true,
+        }
+      ),
     [showConfirmAsync, t]
   );
   // By event, not onSettingsClick: the regular desktop layout gives this panel no

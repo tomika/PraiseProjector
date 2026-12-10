@@ -499,5 +499,7 @@ export const syncResponseCodec = t.intersection([
   }),
   t.partial({
     token: t.string,
+    /** The account's settings profiles (settings-profiles-cloud.ts), only when the request asked for them. */
+    settingsProfiles: t.unknown,
   }),
 ]);
