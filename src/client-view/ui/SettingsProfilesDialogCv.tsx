@@ -1,12 +1,14 @@
 /**
- * Client view host of the shared settings profile manager (More menu → Profiles).
- * Embedded in the full app (`onHome`), its Settings → Profiles link switches to the
- * full view and opens that settings page; the standalone client view has no full view.
+ * Client view host of the shared settings profile manager (More menu → Profiles), in its
+ * compact look (icons instead of the title, the hint and the "New profile" label).
+ * Embedded in the full app (`onHome`), its gear button switches to the full view and
+ * opens Settings → Profiles; the standalone client view has no full view.
  */
 
 import { useCallback } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { SettingsProfilesDialog } from "../../shared/SettingsProfilesDialog";
+import { icon } from "./assets";
 
 export function SettingsProfilesDialogCv({ onHome }: { onHome?: () => void }) {
   const store = useClientViewStore();
@@ -21,6 +23,14 @@ export function SettingsProfilesDialogCv({ onHome }: { onHome?: () => void }) {
     window.dispatchEvent(new CustomEvent("pp-open-settings", { detail: { tab: "profiles" } }));
   }, [onHome, store]);
   return (
-    <SettingsProfilesDialog variant="cv" isDark={state.isDark} onClose={close} confirmDelete={confirmDelete} onManage={onHome ? manage : undefined} />
+    <SettingsProfilesDialog
+      variant="cv"
+      isDark={state.isDark}
+      onClose={close}
+      confirmDelete={confirmDelete}
+      onManage={onHome ? manage : undefined}
+      titleIcon={icon("user.svg")}
+      manageIcon={icon("gear.svg")}
+    />
   );
 }

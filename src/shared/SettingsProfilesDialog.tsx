@@ -57,6 +57,21 @@ export function SettingsProfileHostIcon({ className, crossed }: { className?: st
   );
 }
 
+/** Profile synchronization with the followed host: the host monitor between two turning arrows (crossed: off). Same artwork as public/images/profile-sync.svg (tutorial help icon). */
+export function SettingsProfileSyncIcon({ off }: { off?: boolean }) {
+  return (
+    <svg className="settings-profile-sync-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <rect x="7" y="7" width="10" height="7" rx="1" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M10 17h4M12 14v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M4 10.5A8.5 8.5 0 0 1 18.5 5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M18.8 1.8V5.3H15.3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M20 13.5A8.5 8.5 0 0 1 5.5 19" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M5.2 22.2V18.7H8.7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      {off && <path d="M3 21L21 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />}
+    </svg>
+  );
+}
+
 /** The colored circle with the profile's initial. */
 export function SettingsProfileBadge({ profile, name, className }: { profile: SettingsProfile; name: string; className?: string }) {
   return (
@@ -88,9 +103,13 @@ export interface SettingsProfilesDialogProps {
   confirmDelete: (profile: SettingsProfile, name: string) => Promise<boolean>;
   /** Opens Settings → Profiles in the full view (every setting of every profile); without it the hint names the page as plain text. */
   onManage?: () => void;
+  /** The compact client-view look: this image instead of the list's title, no hint, "+" for a new profile. */
+  titleIcon?: string;
+  /** With `titleIcon`: the image of the header button standing for the hint's Settings → Profiles link. */
+  manageIcon?: string;
 }
 
-export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete, onManage }: SettingsProfilesDialogProps) {
+export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete, onManage, titleIcon, manageIcon }: SettingsProfilesDialogProps) {
   const { t } = useLocalization();
   const state = useSettingsProfiles();
   const displayName = useSettingsProfileName();
@@ -172,6 +191,9 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
     }
   };
 
+  const showSyncToggle = !!sync.host || !sync.enabled || state.profiles.some((profile) => profile.remote);
+  const syncLabel = sync.host ? t("SettingsProfilesSyncWithHostNamed").replace("{0}", sync.host.hostName) : t("SettingsProfilesSyncWithHost");
+
   const classes = [
     "settings-profiles-backdrop",
     variant === "cv" ? "settings-profiles--cv" : "settings-profiles--desktop",
@@ -191,8 +213,30 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
       >
         <div className="settings-profiles-head">
           <h2 className="settings-profiles-title">
-            {editor ? (editor.id ? t("SettingsProfileEdit") : t("SettingsProfileNew")) : t("SettingsProfiles")}
+            {editor ? (
+              editor.id ? (
+                t("SettingsProfileEdit")
+              ) : (
+                t("SettingsProfileNew")
+              )
+            ) : titleIcon ? (
+              <img className="settings-profiles-title-icon" src={titleIcon} alt={t("SettingsProfiles")} title={t("SettingsProfiles")} />
+            ) : (
+              t("SettingsProfiles")
+            )}
           </h2>
+          {!editor && titleIcon && manageIcon && onManage && (
+            <button
+              type="button"
+              className="settings-profiles-icon settings-profiles-manage"
+              data-tutorial-id="settings-profile-manage"
+              aria-label={t("SettingsProfilesPageLink")}
+              title={t("SettingsProfilesPageLink")}
+              onClick={onManage}
+            >
+              <img src={manageIcon} alt="" />
+            </button>
+          )}
           <button type="button" className="settings-profiles-x" aria-label={t("Close")} title={t("Close")} onClick={onClose}>
             &times;
           </button>
@@ -200,25 +244,27 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
 
         {!editor && (
           <>
-            <p className="settings-profiles-hint">
-              {(() => {
-                const [before, after = ""] = t("SettingsProfilesHint").split("{0}");
-                const page = t("SettingsProfilesPageLink");
-                return (
-                  <>
-                    {before}
-                    {onManage ? (
-                      <button type="button" className="settings-profiles-link" data-tutorial-id="settings-profile-manage" onClick={onManage}>
-                        {page}
-                      </button>
-                    ) : (
-                      page
-                    )}
-                    {after}
-                  </>
-                );
-              })()}
-            </p>
+            {!titleIcon && (
+              <p className="settings-profiles-hint">
+                {(() => {
+                  const [before, after = ""] = t("SettingsProfilesHint").split("{0}");
+                  const page = t("SettingsProfilesPageLink");
+                  return (
+                    <>
+                      {before}
+                      {onManage ? (
+                        <button type="button" className="settings-profiles-link" data-tutorial-id="settings-profile-manage" onClick={onManage}>
+                          {page}
+                        </button>
+                      ) : (
+                        page
+                      )}
+                      {after}
+                    </>
+                  );
+                })()}
+              </p>
+            )}
             <ul className="settings-profiles-list" data-tutorial-id="settings-profiles-list">
               {state.profiles.map((profile) => {
                 const active = profile.id === state.activeId;
@@ -307,14 +353,34 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
               })}
             </ul>
             <div className="settings-profiles-actions">
-              <button type="button" className="settings-profiles-button" data-tutorial-id="settings-profile-new" onClick={startCreate}>
-                + {t("SettingsProfileNew")}
+              {titleIcon && showSyncToggle && (
+                <button
+                  type="button"
+                  className={`settings-profiles-icon settings-profiles-sync-icon${sync.enabled ? " is-on" : ""}`}
+                  data-tutorial-id="settings-profiles-sync-toggle"
+                  aria-pressed={sync.enabled}
+                  aria-label={syncLabel}
+                  title={syncLabel}
+                  onClick={() => setSettingsProfilesSyncEnabled(!sync.enabled)}
+                >
+                  <SettingsProfileSyncIcon off={!sync.enabled} />
+                </button>
+              )}
+              <button
+                type="button"
+                className={`settings-profiles-button${titleIcon ? " settings-profiles-button--add" : ""}`}
+                data-tutorial-id="settings-profile-new"
+                aria-label={titleIcon ? t("SettingsProfileNew") : undefined}
+                title={titleIcon ? t("SettingsProfileNew") : undefined}
+                onClick={startCreate}
+              >
+                {titleIcon ? "+" : `+ ${t("SettingsProfileNew")}`}
               </button>
             </div>
-            {(sync.host || !sync.enabled || state.profiles.some((profile) => profile.remote)) && (
+            {!titleIcon && showSyncToggle && (
               <label className="settings-profiles-sync" data-tutorial-id="settings-profiles-sync-toggle">
                 <input type="checkbox" checked={sync.enabled} onChange={(event) => setSettingsProfilesSyncEnabled(event.target.checked)} />{" "}
-                {sync.host ? t("SettingsProfilesSyncWithHostNamed").replace("{0}", sync.host.hostName) : t("SettingsProfilesSyncWithHost")}
+                {syncLabel}
               </label>
             )}
           </>

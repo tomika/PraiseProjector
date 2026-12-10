@@ -283,6 +283,55 @@
   height: 2.3em;
 }
 
+/* The compact look's icons (title, Settings → Profiles button): the same artwork as the More menu. */
+.settings-profiles-title-icon {
+  display: block;
+  width: 28px;
+  height: 28px;
+}
+
+.settings-profiles-manage {
+  margin-left: auto;
+  padding: 0;
+}
+
+.settings-profiles-manage img {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: auto;
+}
+
+/* The user icon is black artwork; the gear is coloured and stays as it is. */
+.settings-profiles--dark .settings-profiles-title-icon {
+  filter: invert(1);
+}
+
+/* The compact look's sync switch: at the start of the action row, muted while off. */
+.settings-profiles-sync-icon {
+  margin-right: auto;
+  padding: 0;
+  color: var(--sp-muted);
+}
+
+.settings-profiles-sync-icon.is-on {
+  border-color: var(--sp-primary);
+  background: var(--sp-row-active);
+  color: var(--sp-primary);
+}
+
+.settings-profile-sync-icon {
+  display: block;
+  margin: auto;
+}
+
+.settings-profiles-button--add {
+  min-width: 2.6em;
+  padding: 2px 10px;
+  font-size: 1.4rem;
+  line-height: 1.2;
+}
+
 /* Startup question: large tiles, above everything (also the loading gates). */
 .settings-profiles-startup {
   z-index: 2000;
