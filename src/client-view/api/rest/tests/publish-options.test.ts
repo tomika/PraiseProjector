@@ -96,6 +96,7 @@ test("a song switch is settled to this client's values, not the account's saved 
   // complete update then sets what this client shows (and never writes them).
   assert.deepEqual(sent(send, 1), {
     songId: "next",
+    playlistIndex: -1,
     from: 0,
     to: 0,
     section: undefined,
@@ -135,6 +136,20 @@ test("a highlight or preference after an unpublished open first moves the sessio
     assert.equal(sent(send, 0)?.instructions, "Verse");
     send.mock.restore();
   }
+});
+
+test("publishing a locally opened duplicate row keeps that row on the cloud display", async (t) => {
+  const { core, send } = signedInCore(t);
+  const second = { ...SHARED[0], transpose: 5, capo: 3, instructions: "Chorus" };
+  await createPlaylistApi(core).setPlaylist([...SHARED, second], { publish: false });
+  const display = createDisplayApi(core);
+  await display.project({ ...second, playlistIndex: 2 }, { publish: false });
+
+  await display.highlight(3, 5, 1);
+  assert.deepEqual(
+    send.mock.calls.map((call) => call.arguments[0]?.playlistIndex),
+    [2, 2]
+  );
 });
 
 test("a highlight never lands on another song after a failed song switch", async (t) => {

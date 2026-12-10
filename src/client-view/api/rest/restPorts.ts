@@ -141,13 +141,14 @@ function publishesOwnCloudSession(core: RestCore): boolean {
 
 type SongValues = Pick<
   DisplayUpdateData,
-  "from" | "to" | "section" | "abcRange" | "sectionRepeatCounts" | "sectionRepeatNonce" | "transpose" | "capo" | "instructions"
+  "playlistIndex" | "from" | "to" | "section" | "abcRange" | "sectionRepeatCounts" | "sectionRepeatNonce" | "transpose" | "capo" | "instructions"
 >;
 
 /** Every value of the song `display` shows, as a complete update sends them.
  *  `explicit` values win (an instructions save the display does not show yet). */
 function songValuesOf(display: Display, explicit?: Partial<SongValues>): SongValues {
   return {
+    playlistIndex: display.playlistIndex ?? -1,
     from: display.from,
     to: display.to,
     section: display.section,
@@ -165,6 +166,7 @@ function songValuesOf(display: Display, explicit?: Partial<SongValues>): SongVal
 function sameSongValues(a: SongValues, b: SongValues): boolean {
   const key = (v: SongValues) =>
     JSON.stringify([
+      v.playlistIndex ?? -1,
       v.from,
       v.to,
       v.section ?? null,

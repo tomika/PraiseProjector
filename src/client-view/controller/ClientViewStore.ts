@@ -1352,12 +1352,14 @@ export class ClientViewStore {
         if (!this.shouldAcceptDisplayUpdate(display)) return;
         // Capo is a per-client local preference: keep the user's chosen capo
         // across leader / display_query updates so a follower can hold its own
-        // capo. Reset it only when the song itself changes (a new song carries
-        // its own capo). Transpose still follows the incoming value — it is a
+        // capo. A different song or playlist row carries its own capo.
+        // Transpose still follows the incoming value — it is a
         // leader-shared setting and the transpose control is hidden for followers.
-        const songChanged = display.songId !== this.state.display.songId;
-        const capo = songChanged ? (display.capo ?? 0) : this.state.capo;
-        const viewed = songChanged ? display : { ...display, capo };
+        const previous = this.state.display;
+        const entryChanged =
+          display.songId !== previous.songId || (display.playlistIndex != null && display.playlistIndex !== previous.playlistIndex);
+        const capo = entryChanged ? (display.capo ?? 0) : this.state.capo;
+        const viewed = entryChanged ? display : { ...display, capo };
         const localInstructions = this.localTransitionInstructions(display.songId);
         this.set({
           display: localInstructions == null ? viewed : { ...viewed, instructions: localInstructions },
@@ -1642,6 +1644,7 @@ export class ClientViewStore {
       display: {
         ...this.state.display,
         songId: entry.songId,
+        playlistIndex: undefined,
         song: data.text,
         system: data.system,
         language: data.language,

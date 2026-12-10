@@ -19,7 +19,7 @@ afterEach(() => {
 const PLAYLIST: PlaylistEntry[] = [
   { songId: "a", title: "A", instructions: "first time" },
   { songId: "b", title: "B" },
-  { songId: "a", title: "A", transpose: 2, instructions: "second time" },
+  { songId: "a", title: "A", transpose: 2, capo: 3, instructions: "second time" },
   { songId: "c", title: "C" },
 ];
 
@@ -77,6 +77,17 @@ test("a display without a row (an older host) still navigates from the song's fi
   await tick();
   assert.equal(shownPlaylistRow(f.state()), 0);
   assert.equal(f.store.neighbourEntry(true)?.songId, "b");
+});
+
+test("the capo changes with the playlist row, even when the song is the same", async () => {
+  const f = await setup();
+  await showRow(f, 0);
+  assert.equal(f.state().capo, 0);
+  await showRow(f, 2);
+  assert.equal(f.state().capo, 3);
+  assert.equal(f.state().display.capo, 3);
+  await showRow(f, 0);
+  assert.equal(f.state().capo, 0);
 });
 
 test("the hotkey cursor steps over rows and starts from the shown row", async () => {
