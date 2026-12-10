@@ -1673,13 +1673,14 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
             onPointerEnter={clearZoomModeToastTimer}
             onPointerLeave={armZoomModeToastTimer}
           >
-            <button type="button" className="cv-zoom-mode-toast-btn" onClick={openZoomSettingsFromToast}>
+            <button
+              type="button"
+              className="cv-zoom-mode-toast-btn"
+              aria-label={`${t(zoomModeToast.mode.label)}: ${t("CvZoomSettings")}`}
+              onClick={openZoomSettingsFromToast}
+            >
               <ZoomSizingModeGlyph mode={zoomModeToast.mode} className="cv-zoom-mode-toast-glyph" />
               <span className="cv-zoom-mode-toast-label">{t(zoomModeToast.mode.label)}</span>
-              <span className="cv-zoom-mode-toast-more">
-                <img className="btnImg" src={icon("gear.svg")} alt="" />
-                {t("CvZoomSettings")}
-              </span>
             </button>
           </div>,
           document.body

@@ -145,7 +145,7 @@ export const clientViewTutorial: TutorialDefinition = {
               "Two-finger tap and hold",
               "Tap with two fingers without moving. Modes cycle Off → Fit page → Fit width → Manual, and the new mode shows at the bottom of the screen for a few seconds. Tap or click it to open the zoom panel. Hold two fingers still on the song to open the panel without changing the mode."
             ),
-            { helpIcons: ["images/zoom.svg", "images/fitpage.svg", "images/scrollpage.svg", { label: "M" }, "images/gear.svg"] }
+            { helpIcons: ["images/zoom.svg", "images/fitpage.svg", "images/scrollpage.svg", { label: "M" }] }
           ),
           s(
             "song-zoom-modes",
@@ -722,7 +722,7 @@ export const clientViewTutorial: TutorialDefinition = {
               "A short click or tap toggles zoom. Hold or right-click to open the zoom panel, where you can set up both the zoomed view and the view without zoom. With the options panel closed, the zoom panel opens at the top of the song. Its background is translucent, so most of the song stays visible behind it. Drag it by any part to move it. To open it, hold two fingers still on the song, or tap the zoom mode label when it appears. You can also assign it to a key or MIDI button under Settings → Hardware control in full view, with the Zoom settings panel command. It has no default assignment."
             ),
             {
-              helpIcons: ["images/zoom.svg", "images/gear.svg"],
+              helpIcons: ["images/zoom.svg"],
               details: [
                 s(
                   "display-zoom-panel",

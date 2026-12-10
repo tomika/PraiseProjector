@@ -1906,7 +1906,7 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   min-width: 112px;
   max-width: calc(100vw - 32px);
   box-sizing: border-box;
-  padding: 16px 20px 12px;
+  padding: 16px 20px;
   transform: translateX(-50%);
   border: 1px solid var(--cv-panel-border);
   border-radius: 12px;
@@ -1935,23 +1935,6 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   color: inherit;
   font: inherit;
   cursor: pointer;
-}
-
-.cv-zoom-mode-toast-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border: 1px solid var(--cv-panel-border);
-  border-radius: 999px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.cv-zoom-mode-toast-more > .btnImg {
-  width: 14px;
-  height: 14px;
-  filter: var(--cv-icon-invert);
 }
 
 .cv-zoom-mode-toast-glyph {
