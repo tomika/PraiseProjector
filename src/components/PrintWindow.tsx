@@ -277,6 +277,7 @@ const PrintWindow: React.FC = () => {
         song={song}
         settings={settings}
         previewOnly
+        readingMetaLayout
         forceThemeMode="light"
         onLineSelect={() => {
           void markEditorReadyWhenSettled();

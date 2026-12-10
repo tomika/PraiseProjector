@@ -57,6 +57,7 @@ import { icon } from "./assets";
 import { ZOOM_MODE_ROTATION, ZoomSizingModeGlyph, zoomSizingModeMeta, type ZoomSizingModeMeta } from "./zoomSizingModes";
 import { planSongFit, usesVerticalScroll, type FitLayoutState, type FitPane, type SongFit } from "./songFit";
 import type { ColumnBreak } from "../../../chordpro/layout/column-split";
+import { metaLayoutOptions } from "../../shared/metaLayoutSetting";
 import { localizeChordSelectorLabels } from "../../shared/chordSelectorLabels";
 
 type BoundEditor = ReturnType<typeof chordProAPI.bind>;
@@ -558,8 +559,9 @@ function flowOptions(settings: DisplaySettings) {
   return {
     inlineTags: view.tagMode !== "HIDDEN" && view.tagInline,
     mergeSectionLines: view.wrapMode === "REFLOW",
-    // Key, time and tempo have their own switch, so "other meta" never hides them.
+    // Key, time, tempo and capo have their own switch, so "other meta" never hides them.
     musicMeta: view.hideMusicMeta ? ("hidden" as const) : ("corner" as const),
+    metaLayout: metaLayoutOptions(view.metaLayout, view.musicBesideTitle, view.hideMetaLabels),
   };
 }
 

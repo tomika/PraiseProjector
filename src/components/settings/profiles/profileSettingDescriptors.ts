@@ -1,5 +1,6 @@
 import type { StringKey } from "../../../localization/LocalizationContext";
 import { ELIGIBLE_PROFILE_KEYS, type SettingsProfileKey } from "../../../services/settingsProfileModel";
+import { SONG_META_LAYOUT_CHOICES } from "../../../shared/metaLayoutSetting";
 
 /**
  * How the Profiles settings page shows and edits each profile-eligible setting.
@@ -145,6 +146,15 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
     ],
   },
   bool("hideChordsInReadonlyEditor", "editor", "SettingsHideChordsInEditor"),
+  {
+    key: "metaLayoutInReadonlyEditor",
+    group: "editor",
+    label: "SettingsReadonlyMetaLayout",
+    kind: "select",
+    options: SONG_META_LAYOUT_CHOICES.map((choice) => ({ value: choice.value, label: choice.label })),
+  },
+  bool("musicBesideTitleInReadonlyEditor", "editor", ["SettingsReadonlyMetaLayout", "MetaMusicBesideTitle"]),
+  bool("hideMetaLabelsInReadonlyEditor", "editor", ["SettingsReadonlyMetaLayout", "MetaHideLabels"]),
   bool("sectionHighlightInEditor", "editor", "HighlightCurrentSection"),
   bool("sectionSelByEditorLineSel", "editor", "ProfileSettingSectionSelByClick"),
   bool("sectionSelByEditorDblclk", "editor", "ProfileSettingSectionSelByDoubleClick"),

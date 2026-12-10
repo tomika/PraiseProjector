@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Metadata in as many table columns as fit (PraiseProjector). -->
+<svg width="800px" height="800px" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+  <rect width="48" height="48" fill="none"/>
+  <rect x="13" y="3" width="22" height="7" rx="2"/>
+  <rect x="4" y="17" width="12" height="4" rx="2"/>
+  <rect x="19" y="17" width="12" height="4" rx="2"/>
+  <rect x="34" y="16" width="10" height="6" rx="1"/>
+  <rect x="4" y="26" width="12" height="4" rx="2"/>
+  <rect x="19" y="26" width="9" height="4" rx="2"/>
+  <rect x="4" y="35" width="10" height="4" rx="2"/>
+  <rect x="19" y="35" width="12" height="4" rx="2"/>
+</svg>

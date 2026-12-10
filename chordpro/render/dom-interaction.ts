@@ -152,7 +152,7 @@ export interface SongGeometryIndex {
  * must follow the same shift as the visible song; the pure layout stays local.
  */
 export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, leftOffset = 0): SongGeometryIndex {
-  const metaHeight = layout.meta.reduce((total, entry) => total + entry.height, 0);
+  const metaHeight = layout.metaHeight;
   const firstTagBoundary = leftOffset + plan.display.horizontalMargin + layout.tagLaneWidth;
   // Keep the trailing label caret reachable without covering lyric clicks.
   const tagHitExtension = Math.min(layout.tagGap, plan.display.lyricsLineHeight / 2);

@@ -5,6 +5,7 @@ import { defaultDisplayProperties, defaultStyles } from "../chordpro_styles";
 import { layoutSong, META_PART_GAP } from "../layout/song-layout";
 import { buildDisplayPlan, DisplayIdentityRegistry, projectDisplaySequence, type MusicMetaPlacement } from "../render/display-plan";
 import type { TextMeasurer } from "../render/text-measurer";
+import type { MetaLayoutOptions } from "../layout/meta-layout";
 import { analyzeDocumentKeys } from "../key-analysis";
 import { UnicodeSymbol } from "../../common/symbols";
 
@@ -24,7 +25,7 @@ const SONG = `{title: Song}
 
 function plan(
   musicMeta: MusicMetaPlacement | undefined,
-  options: { showMeta?: boolean; readOnly?: boolean; song?: string; estimateKey?: boolean } = {}
+  options: { showMeta?: boolean; readOnly?: boolean; song?: string; estimateKey?: boolean; metaLayout?: MetaLayoutOptions } = {}
 ) {
   const system = getChordSystem("G");
   const document = new ChordProDocument(system, options.song ?? SONG);
@@ -42,6 +43,7 @@ function plan(
     showTags: true,
     abbreviateTags: false,
     musicMeta,
+    metaLayout: options.metaLayout,
     musicMetaKeyAnalysis: options.estimateKey ? analyzeDocumentKeys(document) : undefined,
     readOnly,
     sequence: projectDisplaySequence({ document, readOnly, instructionsMode: "" }),
@@ -81,13 +83,83 @@ test("the corner row ignores the other-metadata switch", () => {
   );
 });
 
-test("the corner row overlays the metadata under the title and reserves only the height they do not cover", () => {
-  const withSubtitle = plan("corner").meta;
-  const corner = withSubtitle.find((entry) => entry.name === "music")!;
-  assert.equal(corner.height, 0, "the subtitle row covers the corner row");
-  assert.equal(corner.lineHeight, 14);
-  const alone = plan("corner", { showMeta: false }).meta.find((entry) => entry.name === "music")!;
-  assert.equal(alone.height, 14, "with nothing under the title the corner row keeps its own height");
+test("the corner block is pinned and places the metadata, at least stacked", () => {
+  const result = plan("corner");
+  assert.deepEqual(result.metaLayout, { mode: "stacked" });
+  const corner = result.meta.find((entry) => entry.name === "music")!;
+  assert.equal(corner.pinned, true);
+  assert.equal(corner.side, "right");
+  assert.equal(plan(undefined).metaLayout, undefined, "without a corner block the rows stay in flow");
+});
+
+test("the corner block shares the subtitle's row when both fit, and takes its own row otherwise", () => {
+  const result = plan("corner");
+  const wide = layoutSong(result, measurer, {
+    tagWidths: new Map(),
+    tagHeights: new Map(),
+    overlayRevMoveCost: 1,
+    overlayFwdMoveCost: 1,
+    widthPolicy: "PRINT",
+    contentWidth: 1000,
+  });
+  const title = result.meta.find((entry) => entry.name === "title")!;
+  // One row whose height grows a little by aligning the 12px key's baseline with the 10px subtitle's.
+  assert.ok(wide.metaHeight > title.height + 14 - 1e-9 && wide.metaHeight < title.height + 16, String(wide.metaHeight));
+  const narrow = layoutSong(result, measurer, {
+    tagWidths: new Map(),
+    tagHeights: new Map(),
+    overlayRevMoveCost: 1,
+    overlayFwdMoveCost: 1,
+    clipMetaToSongWidth: true,
+  });
+  assert.equal(narrow.metaHeight, title.height + 2 * 14, "a narrow song puts the block above the subtitle");
+  const subtitle = narrow.meta.find((entry) => entry.id.endsWith(":subtitle"))!;
+  const music = narrow.meta.find((entry) => entry.id.endsWith(":music"))!;
+  assert.ok(music.y! + 14 <= subtitle.y!, "no overlap");
+});
+
+test("the corner block carries the capo; a zero capo is left out", () => {
+  const withCapo = plan("corner", { song: `${SONG}\n{capo: 2}` }).meta.find((entry) => entry.name === "music")!;
+  assert.deepEqual(
+    withCapo.parts?.map((part) => part.name),
+    ["key", "time", "tempo", "capo"]
+  );
+  assert.equal(withCapo.parts![3].text, "Capo\u00a02");
+  const zero = plan("corner", { song: `${SONG}\n{capo: 0}` }).meta.find((entry) => entry.name === "music")!;
+  assert.ok(!zero.parts?.some((part) => part.name === "capo"));
+  const hidden = plan("hidden", { song: `${SONG}\n{capo: 2}` }).meta.map((entry) => entry.name);
+  assert.ok(!hidden.includes("capo"), "hiding the block hides the capo too");
+});
+
+test("hideLabels drops the descriptive labels, keeps them for the accessible name and marks a copyright", () => {
+  const song = `${SONG}\n{composer: Someone}\n{copyright: 2006 Hillsong}\n{capo: 2}`;
+  const meta = plan(undefined, { song, metaLayout: { mode: "flow", hideLabels: true } }).meta;
+  const byName = new Map(meta.map((entry) => [entry.name, entry] as const));
+  assert.equal(byName.get("composer")!.text, "Someone");
+  assert.equal(byName.get("composer")!.label, "Composer");
+  assert.equal(byName.get("copyright")!.text, "©\u00a02006 Hillsong");
+  assert.match(byName.get("key")!.text, /^Key:/, "a bare key would say nothing");
+  assert.match(byName.get("capo")!.text, /^Capo:/);
+});
+
+test("a meta layout reads title, subtitle, then the rest", () => {
+  const song = `{title: Song}\n{composer: Someone}\n{subtitle: Sub}\n[C]Line`;
+  const names = plan(undefined, { song, metaLayout: { mode: "grid" } }).meta.map((entry) => entry.name);
+  assert.deepEqual(names.slice(0, 2), ["title", "subtitle"]);
+});
+
+test("the single meta layout ranks the authors first and the copyright late", () => {
+  const song = `{title: Song}\n{subtitle: Sub}\n{copyright: Hillsong}\n{composer: Someone}\n[C]Line`;
+  const meta = plan(undefined, { song, metaLayout: { mode: "single" } }).meta;
+  const rank = new Map(meta.map((entry) => [entry.name, entry.priority] as const));
+  assert.ok(rank.get("composer")! < rank.get("subtitle")!);
+  assert.ok(rank.get("subtitle")! < rank.get("copyright")!);
+  assert.equal(plan(undefined, { song, metaLayout: { mode: "flow" } }).meta.find((entry) => entry.name === "composer")!.priority, undefined);
+});
+
+test("editing views ignore the meta layout", () => {
+  const result = plan("corner", { readOnly: false, metaLayout: { mode: "grid" } });
+  assert.equal(result.metaLayout, undefined);
 });
 
 test("hidden drops key, time and tempo but keeps the other metadata", () => {

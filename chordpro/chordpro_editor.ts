@@ -47,6 +47,7 @@ import { buildChordVisualModel } from "./render/chord-visual";
 import { collectChordDiagramLabels } from "./render/diagram-chords";
 import { safeMetaAlignment } from "./layout/meta-alignment";
 import type { ColumnBreak } from "./layout/column-split";
+import type { MetaLayoutOptions } from "./layout/meta-layout";
 import {
   hitTestChord,
   hitTestDiagram,
@@ -557,12 +558,18 @@ export type InstructionsRenderMode = "" | "COMMENT" | "FIRST_LINE" | "FULL";
 export type HighlightingParams = { lyrics: string; from: number; to: number; section?: number; abcRange?: AbcRange };
 export type SectionRepeatCount = SharedSectionRepeatCount;
 export type ChordProSelectionState = { commentBlockedByChords: boolean };
-export type { MusicMetaPlacement };
+export type { MusicMetaPlacement, MetaLayoutOptions };
 /** Read-only flow options; see `ChordProEditor.setFlowOptions`. */
 export interface ChordProFlowOptions {
   readonly inlineTags?: boolean;
   readonly mergeSectionLines?: boolean;
   readonly musicMeta?: MusicMetaPlacement;
+  readonly metaLayout?: MetaLayoutOptions;
+}
+
+function sameMetaLayout(a: MetaLayoutOptions | undefined, b: MetaLayoutOptions | undefined) {
+  if (!a || !b) return a === b;
+  return a.mode === b.mode && !!a.musicBesideTitle === !!b.musicBesideTitle && !!a.hideLabels === !!b.hideLabels;
 }
 
 export interface ChordProEditorEventHandlers {
@@ -895,6 +902,7 @@ export class ChordProEditor extends ChordDrawer {
   private mergeSectionLines = false;
   /** Read-only flow option: where key, time and tempo show (see `setFlowOptions`). */
   private musicMeta: MusicMetaPlacement = "stacked";
+  private metaLayout: MetaLayoutOptions | undefined = undefined;
   /** Read-only flow option: the body in side-by-side columns (see `setColumns`). */
   private columns: { readonly count: number; readonly breakAt: ColumnBreak } | null = null;
   private autoSplitLines = false;
@@ -1823,18 +1831,27 @@ export class ChordProEditor extends ChordDrawer {
    * above their rows instead of a lane beside them, leaving the lyrics the full
    * width. `mergeSectionLines` joins each section's lines into paragraphs that
    * re-wrap to the layout width; it needs line wrapping on to take effect.
-   * `musicMeta` places the key, time and tempo (`MusicMetaPlacement`; omitted
-   * = among the other metadata). Editing, Compare and the instruction panes
-   * keep the plain layout.
+   * `musicMeta` places the key, time, tempo and capo (`MusicMetaPlacement`;
+   * omitted = among the other metadata), `metaLayout` the metadata under the
+   * title (`MetaLayoutOptions`; omitted = one row each). Editing, Compare and
+   * the instruction panes keep the plain layout.
    */
   setFlowOptions(options: ChordProFlowOptions, draw = true) {
     const inlineTags = !!options.inlineTags;
     const mergeSectionLines = !!options.mergeSectionLines;
     const musicMeta = options.musicMeta ?? "stacked";
-    if (this.inlineTags === inlineTags && this.mergeSectionLines === mergeSectionLines && this.musicMeta === musicMeta) return;
+    const metaLayout = options.metaLayout;
+    if (
+      this.inlineTags === inlineTags &&
+      this.mergeSectionLines === mergeSectionLines &&
+      this.musicMeta === musicMeta &&
+      sameMetaLayout(this.metaLayout, metaLayout)
+    )
+      return;
     this.inlineTags = inlineTags;
     this.mergeSectionLines = mergeSectionLines;
     this.musicMeta = musicMeta;
+    this.metaLayout = metaLayout;
     this.invalidateDisplaySemantics();
     if (draw) this.draw();
   }
@@ -2070,6 +2087,7 @@ export class ChordProEditor extends ChordDrawer {
       inlineTags: this.inlineTags,
       mergeSectionLines: this.mergeSectionLines,
       musicMeta: this.musicMeta,
+      metaLayout: this.metaLayout,
       columns: this.columns,
       readOnly: this.readOnly,
       differential: this.differentialDisplay,

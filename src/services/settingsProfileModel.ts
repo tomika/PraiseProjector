@@ -42,6 +42,9 @@ export const SETTINGS_PROFILE_KEYS = [
   // Editor
   "editorChordSystem",
   "hideChordsInReadonlyEditor",
+  "metaLayoutInReadonlyEditor",
+  "musicBesideTitleInReadonlyEditor",
+  "hideMetaLabelsInReadonlyEditor",
   "sectionHighlightInEditor",
   "sectionSelByEditorLineSel",
   "sectionSelByEditorDblclk",

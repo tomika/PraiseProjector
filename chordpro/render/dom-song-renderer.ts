@@ -15,11 +15,13 @@ import {
   layoutSong,
   META_PART_GAP,
   type LayoutLyricRun,
+  type LayoutMeta,
   type SongLayoutOptions,
   type SongLayoutResult,
   type SongWidthPolicy,
 } from "../layout/song-layout";
 import { segmentVisualUnits } from "../layout/text-units";
+import { META_FLOW_GAP, type MetaLayoutOptions } from "../layout/meta-layout";
 import type { ChordVisualModel } from "./chord-visual";
 import { createChordNode, createDifferentialTextNode, createLyricRunNode, createTagNode } from "./dom-nodes";
 import {
@@ -418,8 +420,10 @@ export interface DomSongRendererInput extends SemanticRevisions {
    * honoured only where `flowOptionsApply`.
    */
   readonly mergeSectionLines?: boolean;
-  /** Key, time and tempo placement (`MusicMetaPlacement`); honoured only where `flowOptionsApply`. */
+  /** Key, time, tempo and capo placement (`MusicMetaPlacement`); honoured only where `flowOptionsApply`. */
   readonly musicMeta?: MusicMetaPlacement;
+  /** Where the metadata goes under the title (`MetaLayoutOptions`); honoured only where `flowOptionsApply`. */
+  readonly metaLayout?: MetaLayoutOptions;
   /**
    * Lay the body out in this many side-by-side columns (`planColumns`), broken
    * at section boundaries or, preferring those, at any line. Honoured only where
@@ -790,6 +794,8 @@ export class DomSongRenderer {
   private readonly decorationRoot: HTMLDivElement;
   /** Keyed meta rows, by meta NAME — stable across document replacement. */
   private readonly metaRowNodes = new Map<string, HTMLDivElement>();
+  /** The `flow` meta layout's separators, rebuilt with every meta render. */
+  private metaSeparatorLayer: HTMLDivElement | null = null;
   private chordStripNode: HTMLDivElement | null = null;
   private bodyNode: HTMLDivElement | null = null;
   private diagramsNode: HTMLDivElement | null = null;
@@ -975,6 +981,7 @@ export class DomSongRenderer {
     this.abcNodes.clear();
     this.diagramNodes.clear();
     this.metaRowNodes.clear();
+    this.metaSeparatorLayer = null;
     this.chordStripNode = null;
     this.bodyNode = null;
     this.diagramsNode = null;
@@ -1162,6 +1169,7 @@ export class DomSongRenderer {
       inlineTags: !!input.inlineTags && flowOptionsApply(input),
       tagChips: flowOptionsApply(input) && tagChipStyle(input.display, input.inlineTags ? "inline" : "lane").show,
       musicMeta: flowOptionsApply(input) ? input.musicMeta : undefined,
+      metaLayout: flowOptionsApply(input) ? input.metaLayout : undefined,
       readOnly: input.readOnly,
       differential: input.differential,
       instructionsMode: input.instructionsMode,
@@ -1715,6 +1723,14 @@ export class DomSongRenderer {
     if (metaBox > 0) metaRoot.style.width = `${metaBox}px`;
     else metaRoot.style.removeProperty("width");
 
+    // A meta layout positions every value but the title, which stays the first
+    // row in flow; the block's height comes from the layout.
+    const positioned = !!plan.metaLayout;
+    metaRoot.classList.toggle("chp-dom-meta-positioned", positioned);
+    if (positioned) metaRoot.style.height = `${layout.metaHeight}px`;
+    else metaRoot.style.removeProperty("height");
+    const placedMeta = new Map(layout.meta.map((entry) => [entry.id, entry] as const));
+
     const host = this.input.readOnly ? null : (this.input.metaInputs ?? null);
     const measuredMeta = new Map(layout.meta.map((entry) => [entry.id, entry.width] as const));
     const viewportTitleWidth = Math.max(1, this.lastViewportWidth - 2 * plan.display.horizontalMargin);
@@ -1730,7 +1746,10 @@ export class DomSongRenderer {
       }
       row.dataset.metaId = entry.id;
       row.style.height = `${entry.height}px`;
-      row.style.lineHeight = `${entry.lineHeight ?? entry.height}px`;
+      row.style.lineHeight = `${entry.height}px`;
+      // A value shown without its label still names it to assistive technology.
+      if (entry.label) row.setAttribute("aria-label", `${entry.label}: ${entry.text}`);
+      else row.removeAttribute("aria-label");
       row.style.font = entry.font;
       row.style.color = entry.color;
       row.style.paddingLeft = `${entry.indent}px`;
@@ -1750,10 +1769,15 @@ export class DomSongRenderer {
           compositeWidth: layout.width,
           songOffsetX: 0,
         };
+      } else if (positioned && entry.name !== "title") {
+        this.placeMetaRow(row, placedMeta.get(entry.id));
       } else {
+        row.classList.remove("chp-dom-meta-row-placed");
         row.style.removeProperty("position");
         row.style.removeProperty("left");
+        row.style.removeProperty("top");
         row.style.removeProperty("width");
+        row.style.removeProperty("display");
         row.style.textAlign = entry.align;
       }
       if (entry.parts) {
@@ -1779,12 +1803,62 @@ export class DomSongRenderer {
       this.metaRowNodes.delete(name);
     }
     host?.prune(live);
+    const separators = this.renderMetaSeparators(plan, layout);
+    if (separators) desired.push(separators);
     // Enforce document order WITHOUT re-appending rows already in place: moving
     // a node re-inserts it, which would blur a focused metadata input. Only a
     // changed meta set (a rare structural edit) pays the reordering move.
     let ordered = metaRoot.children.length === desired.length;
     if (ordered) for (let index = 0; index < desired.length; index += 1) if (metaRoot.children[index] !== desired[index]) ordered = false;
     if (!ordered) for (const row of desired) metaRoot.appendChild(row);
+  }
+
+  /** A value of a meta layout: an absolutely placed box, clipped with an ellipsis when narrower than its text. */
+  private placeMetaRow(row: HTMLDivElement, placed: LayoutMeta | undefined) {
+    row.classList.add("chp-dom-meta-row-placed");
+    row.style.position = "absolute";
+    row.style.left = `${placed?.x ?? 0}px`;
+    row.style.top = `${placed?.y ?? 0}px`;
+    row.style.width = `${Math.max(0, Math.ceil(placed?.boxWidth ?? placed?.width ?? 0))}px`;
+    row.style.textAlign = placed?.textAlign ?? "left";
+    row.style.display = placed?.hidden ? "none" : "";
+  }
+
+  /** The `flow` separators in one layer over the metadata block; null when the layout has none. */
+  private renderMetaSeparators(plan: DisplayPlan, layout: SongLayoutResult) {
+    const separators = layout.metaSeparators ?? [];
+    if (!separators.length) {
+      this.metaSeparatorLayer?.remove();
+      this.metaSeparatorLayer = null;
+      return null;
+    }
+    let layer = this.metaSeparatorLayer;
+    if (!layer) {
+      layer = this.doc.createElement("div");
+      layer.className = "chp-dom-meta-separators";
+      layer.setAttribute("aria-hidden", "true");
+      this.metaSeparatorLayer = layer;
+    }
+    const entries = new Map(plan.meta.map((entry) => [entry.id, entry] as const));
+    layer.replaceChildren(
+      ...separators.map((separator) => {
+        const next = entries.get(separator.before);
+        const dot = this.doc.createElement("span");
+        dot.className = "chp-dom-meta-separator";
+        dot.textContent = "\u00b7";
+        dot.style.left = `${separator.x - META_FLOW_GAP / 2}px`;
+        dot.style.top = `${separator.y}px`;
+        dot.style.width = `${META_FLOW_GAP}px`;
+        dot.style.height = `${separator.height}px`;
+        dot.style.lineHeight = `${separator.height}px`;
+        if (next) {
+          dot.style.font = next.font;
+          dot.style.color = next.color;
+        }
+        return dot;
+      })
+    );
+    return layer;
   }
 
   /**
@@ -1871,7 +1945,7 @@ export class DomSongRenderer {
     // placement. An absolutely positioned child is placed from the root's padding
     // box, so these are root-local coordinates — the same space the geometry
     // index uses, hence the vertical margin is included explicitly.
-    const metaHeight = layout.meta.reduce((total, entry) => total + entry.height, 0);
+    const metaHeight = layout.metaHeight;
     const gap = input.gap;
     strip.style.top = `${plan.display.verticalMargin + metaHeight}px`;
 
@@ -2050,7 +2124,7 @@ export class DomSongRenderer {
     );
     if (!decoration) return root;
 
-    const metaHeight = layout.meta.reduce((total, entry) => total + entry.height, 0);
+    const metaHeight = layout.metaHeight;
     const bodyOrigin = plan.display.verticalMargin + metaHeight;
     for (const band of decoration.bands) {
       const height = band.bottom - band.top;
@@ -2170,7 +2244,7 @@ export class DomSongRenderer {
         verticalMargin: this.input.display.verticalMargin,
         // Only a viewport-aligned title can extend over the diagram region.
         // Song-width metadata leaves the side columns available from the top.
-        headerHeight: this.input.viewportAlignedTitle ? layout.meta.reduce((height, entry) => height + entry.height, 0) : 0,
+        headerHeight: this.input.viewportAlignedTitle ? layout.metaHeight : 0,
       },
       diagrams.canRender
     );

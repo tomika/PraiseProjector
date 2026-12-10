@@ -4,6 +4,7 @@ import { useTheme, ThemeSetting } from "../../contexts/ThemeContext";
 import { useLocalization, LanguageSetting } from "../../localization/LocalizationContext";
 import { calculateAutoFontSize } from "../../hooks/useResponsiveFontSize";
 import { requestTutorialStart } from "../../tutorial/tutorialEvents";
+import { SONG_META_LAYOUT_CHOICES, type SongMetaLayout } from "../../shared/metaLayoutSetting";
 import "./GeneralSettings.css";
 interface GeneralSettingsProps {
   settings: Settings;
@@ -152,6 +153,45 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ settings, updateSetti
             <label className="form-check-label" htmlFor="hideChordsInEditor">
               {t("SettingsHideChordsInEditor")}
             </label>
+          </div>
+          <div className="form-group mt-2" data-tutorial-id="settings-readonly-meta-layout">
+            <label htmlFor="metaLayoutInReadonlyEditor">{t("SettingsReadonlyMetaLayout")}</label>
+            <select
+              id="metaLayoutInReadonlyEditor"
+              className="form-control"
+              value={settings.metaLayoutInReadonlyEditor}
+              onChange={(e) => updateSetting("metaLayoutInReadonlyEditor", e.target.value as SongMetaLayout)}
+            >
+              {SONG_META_LAYOUT_CHOICES.map((choice) => (
+                <option key={choice.value} value={choice.value}>
+                  {t(choice.label)}
+                </option>
+              ))}
+            </select>
+            <div className="form-check">
+              <input
+                className="form-check-input"
+                type="checkbox"
+                id="musicBesideTitleInReadonlyEditor"
+                checked={settings.musicBesideTitleInReadonlyEditor}
+                onChange={(e) => updateSetting("musicBesideTitleInReadonlyEditor", e.target.checked)}
+              />
+              <label className="form-check-label" htmlFor="musicBesideTitleInReadonlyEditor">
+                {t("MetaMusicBesideTitle")}
+              </label>
+            </div>
+            <div className="form-check">
+              <input
+                className="form-check-input"
+                type="checkbox"
+                id="hideMetaLabelsInReadonlyEditor"
+                checked={settings.hideMetaLabelsInReadonlyEditor}
+                onChange={(e) => updateSetting("hideMetaLabelsInReadonlyEditor", e.target.checked)}
+              />
+              <label className="form-check-label" htmlFor="hideMetaLabelsInReadonlyEditor">
+                {t("MetaHideLabels")}
+              </label>
+            </div>
           </div>
           <div className="form-check">
             <input

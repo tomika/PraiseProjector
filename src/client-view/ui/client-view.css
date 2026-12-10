@@ -1483,7 +1483,9 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   z-index: 200;
   display: flex;
   flex-direction: column;
-  width: 300px;
+  /* --cv-zp-scrollbar: the room of a classic scrollbar while the panel has one
+     (compensateScrollbar), so the tiles keep their width. */
+  width: calc(300px + var(--cv-zp-scrollbar, 0px));
   max-width: calc(100vw - 16px);
   box-sizing: border-box;
   max-height: calc(100vh - 80px);
@@ -1680,6 +1682,104 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   padding: 6px 10px;
   font-size: 12px;
   text-align: left;
+}
+
+/* A tile with a small control in its bottom right corner, over the tile. */
+.cv-zp-tile-host {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+/* The gear that unfolds the metadata layout block; a generous tap area around a
+   small glyph. Opening turns the glyph 90° about its horizontal axis in 3D until
+   only its edge shows, a horizontal line. The perspective is part of the
+   glyph's own transform, so it is centred on the glyph. The turning element
+   takes no opacity or filter, which would flatten its 3D children. */
+.cv-zp-meta-gear {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cv-zp-gear-coin {
+  position: relative;
+  display: block;
+  width: 15px;
+  height: 15px;
+  transform: perspective(40px) rotateX(0deg);
+  transform-style: preserve-3d;
+  transition: transform 250ms ease;
+}
+
+.cv-zp-meta-gear:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.cv-zp-meta-gear.open .cv-zp-gear-coin {
+  transform: perspective(40px) rotateX(90deg);
+}
+
+.cv-zp-gear-face {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0.8;
+  filter: var(--cv-icon-invert);
+}
+
+/* The gear's rim: a thin band across its middle, perpendicular to its face, so
+   it faces the viewer exactly when the face is edge-on. */
+.cv-zp-gear-edge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 1.25px);
+  height: 2.5px;
+  border-radius: 1px;
+  background: #000;
+  opacity: 0.8;
+  filter: var(--cv-icon-invert);
+  transform: rotateX(-90deg);
+}
+
+/* A block folded to no height; it unfolds with the gear's turn. The negative
+   margin takes back the body's gap while it is folded. */
+.cv-zp-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: -8px;
+  transition:
+    grid-template-rows 250ms ease,
+    margin-top 250ms ease;
+}
+
+.cv-zp-fold.open {
+  grid-template-rows: 1fr;
+  margin-top: 0;
+}
+
+.cv-zp-fold-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-zp-gear-coin,
+  .cv-zp-fold {
+    transition: none;
+  }
 }
 
 .cv-zp-caption {

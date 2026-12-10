@@ -65,6 +65,39 @@
   }
 }
 
+/* A meta layout (`DisplayPlan.metaLayout`) places every value but the title in
+ * its own box; a box narrower than its text (a value wider than the song) ends
+ * in an ellipsis. */
+.chp-dom-meta-row.chp-dom-meta-row-placed {
+  overflow-x: clip;
+  overflow-y: visible;
+  text-overflow: ellipsis;
+}
+
+@supports not (overflow-x: clip) {
+  .chp-dom-meta-row.chp-dom-meta-row-placed {
+    -webkit-clip-path: inset(-100vh 0);
+    clip-path: inset(-100vh 0);
+  }
+}
+
+.chp-dom-meta-positioned .chp-dom-run,
+.chp-dom-meta-positioned .chp-dom-diff-run {
+  display: inline;
+}
+
+.chp-dom-meta-separators {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.chp-dom-meta-separator {
+  position: absolute;
+  text-align: center;
+  white-space: pre;
+}
+
 .chp-dom-meta-clipped .chp-dom-run,
 .chp-dom-meta-clipped .chp-dom-diff-run {
   display: inline;

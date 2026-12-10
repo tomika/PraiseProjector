@@ -9,6 +9,7 @@ import { layoutRow, wordStretchWeight, type RowCaretStop, type RowGlyphRequest }
 import { segmentVisualUnits } from "./text-units";
 import { buildWordSources, computeBreakCosts, computeWordMetrics, isWhitespaceText, type WordSource } from "./word-metrics";
 import { planColumns, type ColumnBreak, type ColumnSplitItem } from "./column-split";
+import { estimateBaseline, layoutMetaItems, type MetaSeparator } from "./meta-layout";
 
 export type SongWidthPolicy = "FIT_PAGE" | "FIT_WIDTH" | "WRAP_CONTENT" | "PRINT";
 
@@ -54,8 +55,21 @@ export interface LayoutColumn {
 
 export interface LayoutMeta {
   readonly id: string;
+  /** The measured width of its text. */
   readonly width: number;
   readonly height: number;
+  /**
+   * With `DisplayPlan.metaLayout`: the room it may take relative to the
+   * metadata block (the title's row included; `MetaBox` slot), its text aligned
+   * by `textAlign`. `boxWidth` is at most the block's width, which clips a
+   * longer value.
+   */
+  readonly x?: number;
+  readonly y?: number;
+  readonly boxWidth?: number;
+  readonly textAlign?: "left" | "center" | "right";
+  /** With `DisplayPlan.metaLayout`: a value the layout left out for want of room. */
+  readonly hidden?: true;
 }
 
 export interface LayoutLyricRun {
@@ -176,6 +190,10 @@ export interface SongLayoutResult {
   readonly tagLaneWidth: number;
   readonly tagGap: number;
   readonly meta: readonly LayoutMeta[];
+  /** The height of the metadata block above the body. */
+  readonly metaHeight: number;
+  /** The `flow` meta layout's separators, relative to the metadata block. */
+  readonly metaSeparators?: readonly MetaSeparator[];
   readonly occurrences: readonly LayoutOccurrence[];
   /**
    * Present only when more than one column was requested. `bodyWidth`,
@@ -842,18 +860,69 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
     });
 
   const width = Math.max(1, Math.ceil(maximumWidth));
+  const placedMeta = placeMeta(plan, meta, metaHeight, width);
   return {
     pending,
     width,
-    height: Math.max(1, Math.ceil(2 * plan.display.verticalMargin + metaHeight + bodyHeight)),
+    height: Math.max(1, Math.ceil(2 * plan.display.verticalMargin + placedMeta.height + bodyHeight)),
     bodyWidth:
       Number.isFinite(bodyMeasure) && widthPolicy !== "WRAP_CONTENT"
         ? Math.max(0, bodyMeasure)
         : Math.max(0, width - 2 * plan.display.horizontalMargin - tagLaneWidth - tagGap),
     tagLaneWidth,
     tagGap,
-    meta,
+    meta: placedMeta.meta,
+    metaHeight: placedMeta.height,
+    ...(placedMeta.separators.length ? { metaSeparators: placedMeta.separators } : {}),
     occurrences,
+  };
+}
+
+/**
+ * Places the metadata in the song's final width when the plan asks for a meta
+ * layout; otherwise every entry is a row of its own, as tall as its style says.
+ * The block may widen the song only by its widest single value (the loop in
+ * `layoutSong`), so several values share a row only when they fit beside the
+ * body's width.
+ */
+function placeMeta(plan: DisplayPlan, meta: readonly LayoutMeta[], stackedHeight: number, songWidth: number) {
+  const layout = plan.metaLayout;
+  if (!layout) return { meta, height: stackedHeight, separators: [] as MetaSeparator[] };
+  const available = Math.max(0, songWidth - 2 * plan.display.horizontalMargin);
+  const sizes = new Map(meta.map((entry) => [entry.id, entry] as const));
+  const titleEntry = plan.meta.find((entry) => entry.name === "title");
+  const title = titleEntry
+    ? {
+        id: titleEntry.id,
+        width: sizes.get(titleEntry.id)?.width ?? 0,
+        height: titleEntry.height,
+        baseline: estimateBaseline(titleEntry.height, titleEntry.font),
+        align: titleEntry.align,
+      }
+    : null;
+  const items = plan.meta
+    .filter((entry) => entry !== titleEntry)
+    .map((entry) => ({
+      id: entry.id,
+      width: sizes.get(entry.id)?.width ?? 0,
+      height: entry.height,
+      baseline: estimateBaseline(entry.height, entry.font),
+      align: entry.align,
+      side: entry.side ?? "left",
+      ...(entry.pinned ? { pinned: true } : {}),
+      ...(entry.priority !== undefined ? { priority: entry.priority } : {}),
+    }));
+  const result = layoutMetaItems(title, items, available, layout);
+  const boxes = new Map(result.boxes.map((box) => [box.id, box] as const));
+  return {
+    meta: meta.map((entry) => {
+      const box = boxes.get(entry.id);
+      if (box) return { ...entry, x: box.slotX, y: box.y, boxWidth: box.slotWidth, textAlign: box.textAlign };
+      // A value the layout left out (`single`); the title is never placed absolutely.
+      return entry.id === titleEntry?.id ? entry : { ...entry, hidden: true as const };
+    }),
+    height: result.height,
+    separators: [...result.separators],
   };
 }
 
@@ -895,15 +964,18 @@ function layoutColumns(plan: DisplayPlan, options: SongLayoutOptions, input: Col
   // Metadata spans the columns, so it widens the song only beyond all of them.
   const width = Math.max(1, Math.ceil(Math.max(filled, columnsWidth, input.metaWidth)));
   const bodyHeight = columns.reduce((maximum, column) => Math.max(maximum, column.height), 0);
+  const placedMeta = placeMeta(plan, input.meta, input.metaHeight, width);
   return {
     pending: input.pending,
     width,
-    height: Math.max(1, Math.ceil(2 * plan.display.verticalMargin + input.metaHeight + bodyHeight)),
+    height: Math.max(1, Math.ceil(2 * plan.display.verticalMargin + placedMeta.height + bodyHeight)),
     bodyWidth:
       Number.isFinite(input.bodyMeasure) && input.widthPolicy !== "WRAP_CONTENT" ? Math.max(0, input.bodyMeasure) : Math.max(0, columnWidth - lane),
     tagLaneWidth: input.tagLaneWidth,
     tagGap: input.tagGap,
-    meta: input.meta,
+    meta: placedMeta.meta,
+    metaHeight: placedMeta.height,
+    ...(placedMeta.separators.length ? { metaSeparators: placedMeta.separators } : {}),
     occurrences: input.occurrences,
     columns,
     columnWidth,

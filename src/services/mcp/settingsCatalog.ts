@@ -10,6 +10,7 @@
 import { PPD_MAX_WATCH_TIMEOUT_SECONDS, PPD_MIN_WATCH_TIMEOUT_SECONDS } from "../../../common/ppd-control";
 import type { Settings } from "../../types";
 import { McpToolError } from "./types";
+import { SONG_META_LAYOUTS } from "../../shared/metaLayoutSetting";
 
 export type SettingValueType = "boolean" | "number" | "string" | "enum" | "color" | "stringList";
 
@@ -90,6 +91,9 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   bool("keepAwake", "general", "SettingsKeepAwake"),
   bool("fullscreen", "general", "SettingsFullscreen"),
   bool("hideChordsInReadonlyEditor", "general", "SettingsHideChordsInEditor"),
+  choice("metaLayoutInReadonlyEditor", "general", "SettingsReadonlyMetaLayout", SONG_META_LAYOUTS),
+  bool("musicBesideTitleInReadonlyEditor", "general", "MetaMusicBesideTitle"),
+  bool("hideMetaLabelsInReadonlyEditor", "general", "MetaHideLabels"),
   bool("showTooltips", "general", "SettingsShowTooltips"),
   { ...choice("language", "general", "Language", ["en", "hu", "auto"]), writable: false },
   { ...choice("theme", "general", "Theme", ["light", "dark", "auto"]), writable: false },

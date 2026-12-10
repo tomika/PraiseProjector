@@ -17,6 +17,7 @@ import "./ChordProEditor.css";
 import type { ChordProEditorEventHandlers, ChordProEditorOptions, ChordProFlowOptions } from "../../../chordpro/chordpro_editor";
 import type { CommentDisplayMode } from "../../../chordpro/render/display-plan";
 import { resolvePerformanceFeature } from "../../shared/performanceSettings";
+import { metaLayoutOptions } from "../../shared/metaLayoutSetting";
 import type { PerformanceFeatureMode } from "../../types";
 import SongLanguageSelect from "../SongLanguageSelect";
 import {
@@ -126,6 +127,8 @@ interface ChordProEditorProps {
   previewOnly?: boolean; // Hide tabs and toolbar, like C# PreviewOnly()
   forceThemeMode?: "light" | "dark"; // Optional forced theme for embedded previews
   inlineTags?: boolean; // Read-only only: section labels above their rows (the styles preview shows that placement)
+  /** Read-only only: arrange the metadata as the reading view's settings say (`metaLayoutInReadonlyEditor`). */
+  readingMetaLayout?: boolean;
   // Called before entering edit mode - return Promise<boolean> to allow/cancel, or just await for sync confirmation
   onBeforeEnterEditMode?: () => Promise<boolean>;
   // Called after leaving edit mode with the current text - parent can decide to prompt save.
@@ -452,7 +455,8 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
 
     // Check if hideChordsInReadonlyEditor setting changed
     const hideChordsSetting = prevProps.settings?.hideChordsInReadonlyEditor !== this.props.settings?.hideChordsInReadonlyEditor;
-    if ((hideChordsSetting || prevProps.inlineTags !== this.props.inlineTags) && !this.isEditable) {
+    const metaSetting = this.readingMetaChanged(prevProps.settings);
+    if ((hideChordsSetting || metaSetting || prevProps.inlineTags !== this.props.inlineTags) && !this.isEditable) {
       // Only update if we're in readonly mode (edit mode always shows chords)
       this.updateDisplay();
     }
@@ -474,6 +478,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     if (
       prevProps.settings?.chordProStyles !== this.props.settings?.chordProStyles ||
       prevProps.settings?.hideChordsInReadonlyEditor !== this.props.settings?.hideChordsInReadonlyEditor ||
+      this.readingMetaChanged(prevProps.settings) ||
       prevProps.forceThemeMode !== this.props.forceThemeMode
     ) {
       this.loadedPrevKey = null;
@@ -854,6 +859,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     api.load(song.Text, false, undefined, undefined, undefined, { ...this.editorOptions, language: song.Language, system: song.System });
     const shouldHideChords = this.props.settings?.hideChordsInReadonlyEditor ?? false;
     api.setDisplay(true, true, false, false, "Am", "Full", 1.0, shouldHideChords);
+    api.setFlowOptions({ inlineTags: !!this.props.inlineTags, ...this.readingMetaOptions() }, false);
     api.setStyles?.(this.props.settings?.chordProStyles ?? null);
     const isDark = this.props.forceThemeMode ? this.props.forceThemeMode === "dark" : document.documentElement.getAttribute("data-theme") === "dark";
     api.darkMode?.(isDark);
@@ -1123,7 +1129,33 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     const shouldHideChords = !this.isEditable && (this.props.settings?.hideChordsInReadonlyEditor ?? false);
 
     api.setDisplay(true, true, false, false, "Am", "Full", 1.0, shouldHideChords);
-    api.setFlowOptions({ inlineTags: !!this.props.inlineTags });
+    api.setFlowOptions({ inlineTags: !!this.props.inlineTags, ...this.readingMetaOptions() });
+  }
+
+  /**
+   * The reading view's metadata layout (`metaLayoutInReadonlyEditor`), for the
+   * hosts that opt in (`readingMetaLayout`). The default keeps every value on a
+   * row of its own, as the editor shows them; any other choice puts the key,
+   * time, tempo and capo in one block in the top right corner.
+   */
+  private readingMetaOptions(): Pick<ChordProFlowOptions, "musicMeta" | "metaLayout"> {
+    const settings = this.props.settings;
+    if (!this.props.readingMetaLayout || !settings) return {};
+    const layout = settings.metaLayoutInReadonlyEditor ?? "STACKED";
+    const besideTitle = !!settings.musicBesideTitleInReadonlyEditor;
+    const hideLabels = !!settings.hideMetaLabelsInReadonlyEditor;
+    if (layout === "STACKED" && !besideTitle && !hideLabels) return {};
+    return { musicMeta: "corner", metaLayout: metaLayoutOptions(layout, besideTitle, hideLabels) };
+  }
+
+  /** Whether a settings change touches what `readingMetaOptions` gives. */
+  private readingMetaChanged(previous: Settings | null | undefined) {
+    const settings = this.props.settings;
+    return (
+      previous?.metaLayoutInReadonlyEditor !== settings?.metaLayoutInReadonlyEditor ||
+      previous?.musicBesideTitleInReadonlyEditor !== settings?.musicBesideTitleInReadonlyEditor ||
+      previous?.hideMetaLabelsInReadonlyEditor !== settings?.hideMetaLabelsInReadonlyEditor
+    );
   }
 
   private applyControlledEditMode(enable: boolean) {

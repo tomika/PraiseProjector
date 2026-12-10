@@ -9,7 +9,9 @@ import {
   isClientSplitLayout,
   openClientMoreMenu,
   openClientTutorialValuePicker,
+  openClientMetaLayoutPanel,
   openClientZoomPanel,
+  preparesClientZoomPanel,
   tutorialLabel as tl,
   tutorialStep as s,
   tutorialText as tx,
@@ -30,7 +32,7 @@ const options = () => {
 // through them instead of closing and reopening (or failing to reopen) at every step.
 const displayOptions = (activeStep: TutorialStep) => {
   ensureClientOptions(true);
-  if (activeStep.prepare !== openClientZoomPanel) closeClientZoomPanel();
+  if (!preparesClientZoomPanel(activeStep.prepare)) closeClientZoomPanel();
 };
 const databaseList = () => {
   options();
@@ -749,11 +751,38 @@ export const clientViewTutorial: TutorialDefinition = {
                   "[data-tutorial-id='client-zoom-visible']",
                   tx(
                     "Cím és adatok",
-                    "A Cím gomb a dal címét jeleníti meg vagy rejti el. A Hangnem, ütem, tempó gomb a dal hangnemét, ütemét és tempóját a jobb felső sarokban, a cím alatt, egymás mellett mutatja; kikapcsolva ezek nem látszanak. Az Egyéb meta gomb a dalhoz tartozó többi adatot, például a szerzőt jeleníti meg vagy rejti el. A bekapcsolt gombot kék keret és kitöltés jelzi.",
+                    "A Cím gomb a dal címét jeleníti meg vagy rejti el. A Hangnem, ütem, tempó, capo gomb a dal hangnemét, ütemét, tempóját és capóját egy blokkban, egymás mellett mutatja a cím alatti adatok jobb felső sarkában; kikapcsolva ezek nem látszanak. Az Egyéb meta gomb a dalhoz tartozó többi adatot, például a szerzőt jeleníti meg vagy rejti el. Bekapcsolt állapotában a gomb jobb alsó sarkában lévő kis fogaskerék kinyitja az adatok elrendezésének beállításait; kinyitva a fogaskerék vízszintes vonallá fordul, erre koppintva a beállítások újra összecsukódnak. Az Egyéb meta kikapcsolása a beállításokat is összecsukja. A bekapcsolt gombot kék keret és kitöltés jelzi.",
                     "Title and details",
-                    "The Title button shows or hides the song title. The Key, time, tempo button shows the song's key, time signature and tempo side by side in the top right corner, under the title; when it is off, they are not shown. Other meta shows or hides the song's other details, such as its author. A blue frame and fill mark a button that is on."
+                    "The Title button shows or hides the song title. The Key, time, tempo, capo button shows the song's key, time signature, tempo and capo side by side in one block, in the top right corner of the details under the title; when it is off, they are not shown. Other meta shows or hides the song's other details, such as its author. While it is on, the small gear in its bottom right corner unfolds the details layout options; once they are open, the gear turns into a horizontal line, which folds them away again. Turning Other meta off folds them too. A blue frame and fill mark a button that is on."
                   ),
-                  { helpIcons: [{ label: "T" }, "images/meta-music.svg", "images/meta-info.svg"], prepare: openClientZoomPanel }
+                  {
+                    helpIcons: [{ label: "T" }, "images/meta-music.svg", "images/meta-info.svg", "images/meta-layout-toggle.svg", { label: "—" }],
+                    prepare: openClientZoomPanel,
+                  }
+                ),
+                s(
+                  "display-meta-layout",
+                  "[data-tutorial-id='client-zoom-meta-layout']",
+                  tx(
+                    "Adatok elrendezése",
+                    "Itt választhatod ki, hogyan kerüljenek a cím alá a dal adatai; ezt a részt az Egyéb meta gomb sarkában lévő fogaskerék nyitja ki és csukja össze. Egymás alatt: minden adat külön sorban. Két oldal: két egyforma hosszú oszlop, egy balra és egy jobbra igazítva; a leírók (alcím, szerzők, copyright) inkább balra, a játékhoz szükségesek (hangnem, tempó, capo) inkább jobbra kerülnek. Táblázat: annyi oszlopban, amennyi kifér, hogy a legkevesebb sort foglalják. Folyó sor: egymás után, ponttal elválasztva, és ha a sor betelt, a következőben folytatódnak. Sorkizárt: mint a folyó sor, de minden sor a teljes szélességre széthúzva. Egysoros: mindig csak egy sort foglal; ami nem fér ki, az kimarad, előbb a kevésbé fontos adatok (copyright, album, év), utoljára a szerzők. Egy sorba mindig csak annyi adat kerül, amennyi kifér, így nem futnak egymásra; a hangnem-blokk mindig a jobb felső sarokban van. A Hangnem a cím mellett kapcsolóval a blokk a cím sorába kerül, ha ott elfér. Az Értékek címke nélkül kapcsoló a „Zeneszerző:” és hasonló címkéket elhagyja, így több adat fér egy sorba; a copyright elé ilyenkor © kerül.",
+                    "Details layout",
+                    "Choose how the song's details are arranged under the title; the gear in the corner of the Other meta button unfolds and folds this part. One per row: each detail on its own row. Two sides: two columns of equal length, one aligned left and one right; the descriptions (subtitle, authors, copyright) go to the left where they can, what you need to play it (key, tempo, capo) to the right. Table: in as many columns as fit, taking the fewest rows. Flowing: one after the other, separated by dots, continuing on the next row when a row is full. Justified: like flowing, with every row spread over the full width. Single row: always takes just one row; what does not fit is left out, the less important details (copyright, album, year) first and the authors last. A row only takes as many details as fit, so they never run into each other; the key block always stays in the top right corner. Key beside the title moves the block into the title's row when it fits there. Values without labels drops labels such as “Composer:”, so more details fit on a row; a copyright then gets a ©."
+                  ),
+                  {
+                    helpIcons: [
+                      "images/meta-layout-stacked.svg",
+                      "images/meta-layout-sides.svg",
+                      "images/meta-layout-grid.svg",
+                      "images/meta-layout-flow.svg",
+                      "images/meta-layout-justify.svg",
+                      "images/meta-layout-single.svg",
+                      "images/meta-beside-title.svg",
+                      "images/meta-no-labels.svg",
+                      "images/meta-layout-toggle.svg",
+                    ],
+                    prepare: openClientMetaLayoutPanel,
+                  }
                 ),
                 s(
                   "display-wrap",

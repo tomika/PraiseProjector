@@ -33,6 +33,7 @@ import {
   type DifferentialTextUnit,
 } from "./differential";
 import type { MergedLine } from "./merge-section-lines";
+import type { MetaLayoutOptions } from "../layout/meta-layout";
 
 export type DisplayLineKind = "lyrics" | "comment" | "grid" | "abc";
 
@@ -81,12 +82,6 @@ export interface DisplayMeta {
   readonly color: string;
   /** The vertical space the row takes in the metadata stack. */
   readonly height: number;
-  /**
-   * The row's own line height when it differs from `height`: a corner row
-   * (`MusicMetaPlacement` "corner") overlays the rows after it and reserves
-   * only what they do not already cover, so its text runs on below its box.
-   */
-  readonly lineHeight?: number;
   readonly indent: number;
   readonly align: "left" | "center" | "right";
   /**
@@ -95,6 +90,14 @@ export interface DisplayMeta {
    * summarize them; layout and rendering use the parts.
    */
   readonly parts?: readonly DisplayMetaPart[];
+  /** Its column in the `sides` meta layout: how to play it on the right, the rest on the left. */
+  readonly side?: "left" | "right";
+  /** The key/time/tempo/capo block of `MusicMetaPlacement` "corner": the top right corner of every meta layout. */
+  readonly pinned?: true;
+  /** The label left out of `text` (`MetaLayoutOptions.hideLabels`), for the row's accessible name. */
+  readonly label?: string;
+  /** Its rank in the `single` meta layout, the most important lowest. */
+  readonly priority?: number;
 }
 
 /** One value of a {@link DisplayMeta} row that holds several. */
@@ -107,16 +110,33 @@ export interface DisplayMetaPart {
 }
 
 /**
- * Where a read-only view shows the song's key, time signature and tempo:
+ * Where a read-only view shows the song's key, time signature, tempo and capo:
  * - `stacked`: among the other metadata rows, as their directive styles say;
- * - `corner`: their bare values side by side in one right-aligned row under the
- *   title (or at the top without one), whatever the other metadata does;
+ * - `corner`: their bare values side by side in one block in the top right
+ *   corner of the metadata (`MetaLayoutOptions`), whatever the other metadata does;
  * - `hidden`: not at all.
  */
 export type MusicMetaPlacement = "stacked" | "corner" | "hidden";
 
 /** The metadata `MusicMetaPlacement` moves, in their corner order. */
-export const MUSIC_META_NAMES: readonly string[] = ["key", "time", "tempo"];
+export const MUSIC_META_NAMES: readonly string[] = ["key", "time", "tempo", "capo"];
+
+/** The metadata the `sides` meta layout puts on the right: how to play the song. */
+const RIGHT_SIDE_META_NAMES: readonly string[] = [...MUSIC_META_NAMES, "duration"];
+
+/**
+ * What the `single` meta layout keeps first when its row is full, the most
+ * important first; any other value comes after these. The corner block always stays.
+ */
+const SINGLE_ROW_META_PRIORITY: readonly string[] = ["composer", "lyricist", "artist", "subtitle", "copyright", "album", "year", "duration"];
+
+/** The descriptive metadata whose labels `MetaLayoutOptions.hideLabels` leaves out; a bare key or capo would say nothing. */
+const LABEL_OPTIONAL_META_NAMES: readonly string[] = ["subtitle", "artist", "composer", "lyricist", "copyright", "album", "year"];
+
+function singleRowPriority(name: string) {
+  const index = SINGLE_ROW_META_PRIORITY.indexOf(name);
+  return index < 0 ? SINGLE_ROW_META_PRIORITY.length : index;
+}
 
 export interface DisplayTag {
   readonly name: string;
@@ -227,6 +247,12 @@ export interface DisplayPlan {
   readonly sectionLabels?: readonly string[];
   /** The song's language (`common/song-language.ts`): where its words may be split into syllables. */
   readonly language?: string;
+  /**
+   * The metadata is placed by `layoutMetaItems` (`meta-layout.ts`): the title
+   * stays a row of its own, the other values get positioned boxes. Absent: one
+   * row each in document flow, as the editor shows them.
+   */
+  readonly metaLayout?: MetaLayoutOptions;
 }
 
 interface IndexedChord {
@@ -805,8 +831,14 @@ export interface BuildDisplayPlanOptions {
   readonly inlineTags?: boolean;
   /** Section labels on a chip; see `DisplayPlan.tagChips`. */
   readonly tagChips?: boolean;
-  /** Key, time and tempo placement (default `stacked`); honoured only read-only and outside Compare. */
+  /** Key, time, tempo and capo placement (default `stacked`); honoured only read-only and outside Compare. */
   readonly musicMeta?: MusicMetaPlacement;
+  /**
+   * Where the metadata goes under the title (`DisplayPlan.metaLayout`); honoured
+   * only read-only and outside Compare. Absent: one row each, as the styles say,
+   * unless `musicMeta` is "corner", which needs the `stacked` placement at least.
+   */
+  readonly metaLayout?: MetaLayoutOptions;
   readonly readOnly: boolean;
   /** Enables explicit before/after coordinates for the Compare middle pane. */
   readonly differential?: boolean;
@@ -875,7 +907,7 @@ function formatMetaKey(system: ChordSystem, value: string, keyIsAuto: boolean) {
   return text;
 }
 
-/** A bare corner value: the key as the key row shows it, a plain tempo as "♩=N". */
+/** A bare corner value: the key as the key row shows it, a plain tempo as "♩=N", the capo with its short label. */
 function musicMetaPart(options: BuildDisplayPlanOptions, name: string): DisplayMetaPart | null {
   const style = options.directives[name];
   const inferredKey = name === "key" && !options.document.key ? (options.musicMetaKeyAnalysis ?? options.keyAnalysis)?.key : null;
@@ -883,6 +915,10 @@ function musicMetaPart(options: BuildDisplayPlanOptions, name: string): DisplayM
   if (!text) return null;
   if (name === "key") text = formatMetaKey(options.system, text, !!inferredKey);
   else if (name === "tempo" && /^\d+(\.\d+)?$/.test(text)) text = `♩=${text}`;
+  else if (name === "capo") {
+    if (/^0*$/.test(text)) return null;
+    text = `${style?.prefix || "Capo"}\u00a0${text}`;
+  }
   return {
     name,
     text,
@@ -896,7 +932,7 @@ function musicMetaPart(options: BuildDisplayPlanOptions, name: string): DisplayM
 function musicMetaCorner(options: BuildDisplayPlanOptions): DisplayMeta | null {
   const parts = MUSIC_META_NAMES.map((name) => musicMetaPart(options, name)).filter((part): part is DisplayMetaPart => !!part);
   if (!parts.length) return null;
-  const height = Math.max(...MUSIC_META_NAMES.map((name) => options.directives[name]?.height || 0), 14);
+  const height = Math.max(...parts.map((part) => options.directives[part.name]?.height || 0), 14);
   const text = parts.map((part) => part.text).join("  ");
   return {
     id: `${options.identities.documentId}:meta:music`,
@@ -909,12 +945,34 @@ function musicMetaCorner(options: BuildDisplayPlanOptions): DisplayMeta | null {
     indent: 0,
     align: "right",
     parts,
+    side: "right",
+    pinned: true,
   };
+}
+
+/** The value of a meta row: its label in front unless `hideLabels` drops it (a copyright then keeps a "©"). */
+function metaRowText(name: string, value: string | DifferentialText, prefix: string | undefined, hideLabels: boolean) {
+  const units = differentialTextUnits(value);
+  if (!prefix) return { textUnits: units };
+  if (hideLabels && LABEL_OPTIONAL_META_NAMES.includes(name)) {
+    const flat = typeof value === "string" ? value : value.flatten();
+    const mark = name === "copyright" && !/©|\(c\)/i.test(flat) ? "©\u00a0" : "";
+    return { textUnits: mark ? prefixDifferentialTextUnits(mark, units) : units, label: prefix };
+  }
+  return { textUnits: prefixDifferentialTextUnits(`${prefix}:\u00a0`, units) };
+}
+
+/** The meta layout a plan gets: only plain read-only views place the metadata; a corner block needs it. */
+function effectiveMetaLayout(options: BuildDisplayPlanOptions): MetaLayoutOptions | undefined {
+  if (!options.readOnly || options.differential) return undefined;
+  return options.metaLayout ?? (options.musicMeta === "corner" ? { mode: "stacked" } : undefined);
 }
 
 function buildMeta(options: BuildDisplayPlanOptions): DisplayMeta[] {
   const result: DisplayMeta[] = [];
   const musicPlacement = options.readOnly && !options.differential ? (options.musicMeta ?? "stacked") : "stacked";
+  const layout = effectiveMetaLayout(options);
+  const hideLabels = !!layout?.hideLabels;
   for (const [name, style] of Object.entries(options.directives)) {
     if (musicPlacement !== "stacked" && MUSIC_META_NAMES.includes(name)) continue;
     const inferredKey = name === "key" && !options.differential && !options.document.key ? options.keyAnalysis?.key : null;
@@ -929,8 +987,7 @@ function buildMeta(options: BuildDisplayPlanOptions): DisplayMeta[] {
     if (name === "title" ? !options.showTitle : !options.showMeta) continue;
     let value: string | DifferentialText = options.differential ? options.document.differentialMeta(name) : options.document.getMeta(name);
     if (name === "key" && typeof value === "string") value = formatMetaKey(options.system, inferredKey || value, !!inferredKey);
-    const prefix = style.prefix ? `${style.prefix}:\u00a0` : "";
-    const textUnits = prefixDifferentialTextUnits(prefix, differentialTextUnits(value));
+    const { textUnits, label } = metaRowText(name, value, style.prefix, hideLabels);
     result.push({
       id: `${options.identities.documentId}:meta:${name}`,
       name,
@@ -941,16 +998,17 @@ function buildMeta(options: BuildDisplayPlanOptions): DisplayMeta[] {
       height: style.height,
       indent: safeNumber(style.indent),
       align: alignment(style.align),
+      ...(layout ? { side: RIGHT_SIDE_META_NAMES.includes(name) ? ("right" as const) : ("left" as const) } : {}),
+      ...(label ? { label } : {}),
+      ...(layout?.mode === "single" ? { priority: singleRowPriority(name) } : {}),
     });
   }
+  if (!layout) return result;
+  // Placed metadata reads title, subtitle, then the rest; the corner block is placed by the layout.
+  const order = (entry: DisplayMeta) => (entry.name === "title" ? 0 : entry.name === "subtitle" ? 1 : 2);
+  result.sort((a, b) => order(a) - order(b));
   const corner = musicPlacement === "corner" ? musicMetaCorner(options) : null;
-  if (corner) {
-    // The other metadata keeps its place right under the title; the corner row
-    // overlays it on the right and reserves only the height it does not cover.
-    const at = result.findIndex((entry) => entry.name === "title") + 1;
-    const covered = result.slice(at).reduce((sum, entry) => sum + entry.height, 0);
-    result.splice(at, 0, { ...corner, height: Math.max(0, corner.height - covered), lineHeight: corner.height });
-  }
+  if (corner) result.splice(result.findIndex((entry) => entry.name === "title") + 1, 0, corner);
   return result;
 }
 
@@ -1215,10 +1273,12 @@ export function buildDisplayPlan(options: BuildDisplayPlanOptions): DisplayPlan 
     });
   }
 
+  const metaLayout = effectiveMetaLayout(options);
   return {
     epoch: identities.epoch,
     documentId: identities.documentId,
     meta: buildMeta(options),
+    ...(metaLayout ? { metaLayout } : {}),
     occurrences,
     display: options.display,
     chordFormat: options.chordFormat,

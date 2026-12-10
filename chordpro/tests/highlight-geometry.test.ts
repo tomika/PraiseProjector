@@ -27,6 +27,7 @@ function geometryWithTagLayout(tagLaneWidth: number, tagGap: number) {
     tagLaneWidth,
     tagGap,
     meta: [],
+    metaHeight: 0,
     occurrences: [
       {
         id: "line-1",

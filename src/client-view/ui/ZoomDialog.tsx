@@ -10,7 +10,10 @@
  *   for each state (see `SongViewOptions`); the panel opens on the current
  *   state's tab, and switching tabs switches the zoom state too, so the panel
  *   always edits the set that is on screen.
- * - The set's blocks: what is shown (title, key/time/tempo, other meta), line
+ * - The set's blocks: what is shown (title, key/time/tempo/capo, other meta),
+ *   how the metadata is arranged (six layouts, the key block beside the title,
+ *   values without labels; folded away until the gear in the corner of the
+ *   "Other meta" tile opens it), line
  *   handling (none / wrap long lines / join each section and wrap), section
  *   labels (full / short / none, above the sections or beside them), columns
  *   (the full page only: at most 1–4, may break inside sections), Manual's font
@@ -23,12 +26,13 @@
  * zoom mode toast or by the `zoom-settings` hardware command.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { activeSongView, MAX_SONG_COLUMNS, type SongWrapMode, type ZoomTagMode } from "../controller/ClientViewStore";
 import { icon } from "./assets";
 import { SIZING_MODES, ZoomSizingModeGlyph } from "./zoomSizingModes";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
+import { SONG_META_LAYOUT_CHOICES } from "../../shared/metaLayoutSetting";
 
 const WRAP_MODES: ReadonlyArray<{ value: SongWrapMode; label: StringKey; icon: string }> = [
   { value: "NONE", label: "CvWrapNone", icon: "wrap-none.svg" },
@@ -81,6 +85,52 @@ function TileIcon({ name }: { name: string }) {
   return <img className="cv-zp-icon" src={icon(name)} alt="" />;
 }
 
+/**
+ * The little gear that unfolds the metadata layout block. Opening turns it
+ * 90° about its horizontal axis in 3D, together with the block's unfolding,
+ * until only its edge shows: a horizontal line, which folds the block again.
+ */
+function MetaLayoutToggle({ open, disabled, controls, onToggle }: { open: boolean; disabled: boolean; controls: string; onToggle: () => void }) {
+  const { t } = useLocalization();
+  return (
+    <button
+      type="button"
+      className={`cv-zp-meta-gear${open ? " open" : ""}`}
+      aria-expanded={open}
+      aria-controls={controls}
+      disabled={disabled}
+      aria-label={t("MetaLayoutPanel")}
+      title={t("MetaLayoutPanel")}
+      data-tutorial-id="client-zoom-meta-layout-toggle"
+      onClick={onToggle}
+    >
+      <span className="cv-zp-gear-coin" aria-hidden="true">
+        <img className="cv-zp-gear-face" src={icon("meta-layout-toggle.svg")} alt="" />
+        <span className="cv-zp-gear-edge" />
+      </span>
+    </button>
+  );
+}
+
+/**
+ * Folds its content to no height. The content is inert while folded, so its
+ * tiles are neither focusable nor read out.
+ */
+function Foldable({ id, open, children }: { id: string; open: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // React 18 does not know the `inert` attribute.
+  useLayoutEffect(() => {
+    ref.current?.toggleAttribute("inert", !open);
+  }, [open]);
+  return (
+    <div id={id} className={`cv-zp-fold${open ? " open" : ""}`}>
+      <div ref={ref} className="cv-zp-fold-inner">
+        {children}
+      </div>
+    </div>
+  );
+}
+
 const ANCHOR_GAP = 4;
 const VIEWPORT_MARGIN = 8;
 const MIN_PANEL_HEIGHT = 120;
@@ -111,6 +161,8 @@ function panelBounds(panel: HTMLElement): { left: number; top: number; right: nu
  *  height. A fixed viewport-relative cap gave a scrollbar although the panel
  *  would have fitted. */
 function useAnchoredPanelFit(ref: RefObject<HTMLDivElement | null>, enabled: boolean) {
+  // Whether the panel has been placed since it opened.
+  const placed = useRef(false);
   const fit = useCallback(() => {
     const panel = ref.current;
     const anchor = panel?.parentElement;
@@ -120,10 +172,19 @@ function useAnchoredPanelFit(ref: RefObject<HTMLDivElement | null>, enabled: boo
 
     // Width first: a narrower panel wraps its captions and grows taller.
     panel.style.maxWidth = `${Math.max(0, Math.floor(bounds.right - bounds.left - 2 * VIEWPORT_MARGIN))}px`;
-    const width = panel.offsetWidth;
-    const left = Math.max(bounds.left + VIEWPORT_MARGIN, Math.min(rect.right - width, bounds.right - VIEWPORT_MARGIN - width));
-    panel.style.left = `${Math.round(left - rect.left)}px`;
-    panel.style.right = "auto";
+    const minLeft = bounds.left + VIEWPORT_MARGIN;
+    const maxRight = bounds.right - VIEWPORT_MARGIN;
+    // Once placed, the panel keeps its left edge (relative to the button) while
+    // it still fits: a width change, such as the scrollbar's room, must not move it.
+    const placeHorizontally = (keep: boolean) => {
+      const width = panel.offsetWidth;
+      const current = keep ? rect.left + (parseFloat(panel.style.left) || 0) : NaN;
+      const left =
+        current >= minLeft - 0.5 && current + width <= maxRight + 0.5 ? current : Math.max(minLeft, Math.min(rect.right - width, maxRight - width));
+      panel.style.left = `${Math.round(left - rect.left)}px`;
+      panel.style.right = "auto";
+    };
+    placeHorizontally(placed.current);
 
     const minTop = bounds.top + VIEWPORT_MARGIN;
     const maxBottom = bounds.bottom - VIEWPORT_MARGIN;
@@ -132,8 +193,14 @@ function useAnchoredPanelFit(ref: RefObject<HTMLDivElement | null>, enabled: boo
     const border = panel.offsetHeight - panel.clientHeight;
     const natural = panel.scrollHeight + border;
     const fits = natural <= maxBottom - minTop;
+    // Once placed, the panel stays where it is while it still fits there
+    // (relative to the button, which a resize may move): folding a block that
+    // made it move up must not make it jump back down.
+    const current = placed.current ? rect.top + (parseFloat(panel.style.top) || 0) : NaN;
+    placed.current = true;
     let top: number;
-    if (natural <= maxBottom - belowTop) top = belowTop;
+    if (current >= minTop - 0.5 && current + natural <= maxBottom + 0.5) top = current;
+    else if (natural <= maxBottom - belowTop) top = belowTop;
     else if (natural <= aboveBottom - minTop) top = aboveBottom - natural;
     else if (fits) {
       // Fits neither below nor above the button, but in the pane: shifted over
@@ -146,7 +213,12 @@ function useAnchoredPanelFit(ref: RefObject<HTMLDivElement | null>, enabled: boo
     // A panel that fits gets no cap: one exactly as tall as the (rounded)
     // natural height could still overflow by a fraction and show a scrollbar.
     panel.style.maxHeight = fits ? "none" : `${Math.max(MIN_PANEL_HEIGHT, Math.floor(maxBottom - minTop))}px`;
+    if (compensateScrollbar(panel)) placeHorizontally(true);
   }, [ref, enabled]);
+
+  useEffect(() => {
+    if (!enabled) placed.current = false;
+  }, [enabled]);
 
   // Every render: a tab switch or a shown/hidden block changes the height.
   useLayoutEffect(fit);
@@ -154,8 +226,41 @@ function useAnchoredPanelFit(ref: RefObject<HTMLDivElement | null>, enabled: boo
   useEffect(() => {
     if (!enabled) return;
     window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [enabled, fit]);
+    // A folding block changes the height in every frame of its transition.
+    const stopObserving = observeContentSize(ref.current, fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      stopObserving();
+    };
+  }, [ref, enabled, fit]);
+}
+
+/**
+ * Widens the panel by its scrollbar while it has one, so its tiles keep their
+ * width when, for example, an unfolding block makes the panel scroll. Overlay
+ * scrollbars take no room and change nothing. Returns whether the width changed.
+ */
+function compensateScrollbar(panel: HTMLElement): boolean {
+  const style = getComputedStyle(panel);
+  const borders = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+  const scrollbar = Math.max(0, panel.offsetWidth - panel.clientWidth - borders);
+  const current = parseFloat(panel.style.getPropertyValue("--cv-zp-scrollbar")) || 0;
+  if (Math.abs(scrollbar - current) < 0.5) return false;
+  if (scrollbar > 0) panel.style.setProperty("--cv-zp-scrollbar", `${scrollbar}px`);
+  else panel.style.removeProperty("--cv-zp-scrollbar");
+  return true;
+}
+
+/**
+ * Calls `onResize` whenever a section of the panel changes its size. Only the
+ * sections are observed: changing the panel's own size and position from the
+ * callback does not report back to it.
+ */
+function observeContentSize(panel: HTMLElement | null, onResize: () => void): () => void {
+  if (!panel || typeof ResizeObserver === "undefined") return () => undefined;
+  const observer = new ResizeObserver(() => onResize());
+  for (const section of Array.from(panel.children)) observer.observe(section);
+  return () => observer.disconnect();
 }
 
 export function ZoomPanel({ floating = false }: { readonly floating?: boolean }) {
@@ -167,8 +272,30 @@ export function ZoomPanel({ floating = false }: { readonly floating?: boolean })
   // The plain view always fits the page; zoom does in FIT_PAGE only.
   const fitsPage = !zoomOn || s.zoomSizingMode === "FIT_PAGE";
   const set = store.setSongViewOption.bind(store);
+  // Nothing under the title to arrange.
+  const noMeta = view.hideMeta && view.hideMusicMeta;
+  // The metadata layout block takes much room and is seldom changed: folded
+  // until the gear opens it. Without the other metadata its controls would all
+  // be disabled or pointless, so it folds and the gear is disabled.
+  const [metaLayoutUnfolded, setMetaLayoutUnfolded] = useState(false);
+  // Folded for good, so it stays folded when the other metadata comes back (state adjusted while rendering).
+  if (view.hideMeta && metaLayoutUnfolded) setMetaLayoutUnfolded(false);
+  const metaLayoutOpen = metaLayoutUnfolded && !view.hideMeta;
+  const metaLayoutId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   useAnchoredPanelFit(panelRef, !floating);
+  // The floating panel is placed by its frame, which renders only with its own
+  // state: an unfolding block re-places it (height, touch panning) and makes
+  // room for the scrollbar.
+  useEffect(() => {
+    const panel = panelRef.current;
+    const frame = panel?.parentElement;
+    if (!floating || !panel || !(frame instanceof HTMLDivElement)) return;
+    return observeContentSize(panel, () => {
+      placeFloatingFrame(frame);
+      if (compensateScrollbar(panel)) placeFloatingFrame(frame);
+    });
+  }, [floating]);
 
   return (
     <div ref={panelRef} className="cv-zoom-panel">
@@ -223,10 +350,56 @@ export function ZoomPanel({ floating = false }: { readonly floating?: boolean })
           >
             <TileIcon name="meta-music.svg" />
           </ZoomTile>
-          <ZoomTile caption={t("CvOtherMeta")} on={!view.hideMeta} onClick={() => set("hideMeta", !view.hideMeta)}>
-            <TileIcon name="meta-info.svg" />
-          </ZoomTile>
+          <div className="cv-zp-tile-host">
+            <ZoomTile caption={t("CvOtherMeta")} on={!view.hideMeta} onClick={() => set("hideMeta", !view.hideMeta)}>
+              <TileIcon name="meta-info.svg" />
+            </ZoomTile>
+            <MetaLayoutToggle
+              open={metaLayoutOpen}
+              disabled={view.hideMeta}
+              controls={metaLayoutId}
+              onToggle={() => setMetaLayoutUnfolded((open) => !open)}
+            />
+          </div>
         </div>
+
+        <Foldable id={metaLayoutId} open={metaLayoutOpen}>
+          <div className="cv-zp-block" data-tutorial-id="client-zoom-meta-layout">
+            <div className="cv-zp-grid">
+              {SONG_META_LAYOUT_CHOICES.map((layout) => (
+                <ZoomTile
+                  key={layout.value}
+                  caption={t(layout.label)}
+                  on={view.metaLayout === layout.value}
+                  disabled={noMeta}
+                  onClick={() => set("metaLayout", layout.value)}
+                >
+                  <TileIcon name={layout.icon} />
+                </ZoomTile>
+              ))}
+            </div>
+            <ZoomTile
+              wide
+              caption={t("MetaMusicBesideTitle")}
+              on={view.musicBesideTitle}
+              disabled={view.hideMusicMeta || view.hideTitle}
+              tutorialId="client-zoom-music-beside-title"
+              onClick={() => set("musicBesideTitle", !view.musicBesideTitle)}
+            >
+              <TileIcon name="meta-beside-title.svg" />
+            </ZoomTile>
+            <ZoomTile
+              wide
+              caption={t("MetaHideLabels")}
+              on={view.hideMetaLabels}
+              disabled={view.hideMeta}
+              tutorialId="client-zoom-meta-labels"
+              onClick={() => set("hideMetaLabels", !view.hideMetaLabels)}
+            >
+              <TileIcon name="meta-no-labels.svg" />
+            </ZoomTile>
+          </div>
+        </Foldable>
 
         <div className="cv-zp-block cv-zp-grid" data-tutorial-id="client-zoom-wrap">
           {WRAP_MODES.map((mode) => (
@@ -346,8 +519,8 @@ function songAreaRect(frame: HTMLElement): { left: number; top: number; width: n
 }
 
 /** Places the floating frame inside the song area: at the remembered offset or
- *  top centre, kept inside the area, and lets the panel grow to the area's full
- *  height. */
+ *  top centre, kept inside the area (which updates the remembered offset), and
+ *  lets the panel grow to the area's full height. */
 function placeFloatingFrame(frame: HTMLDivElement) {
   const panel = frame.firstElementChild as HTMLElement | null;
   if (!panel) return;
@@ -355,9 +528,16 @@ function placeFloatingFrame(frame: HTMLDivElement) {
   panel.style.maxHeight = `${Math.floor(area.height)}px`;
   const width = frame.offsetWidth;
   const height = frame.offsetHeight;
-  const wanted = floatingOffset ?? { x: (area.width - width) / 2, y: 0 };
+  // Until dragged it opens at the top centre, then keeps its place while it
+  // fits: a width change, such as the scrollbar's room, must not move it.
+  const placedX = frame.dataset.placedX === undefined ? NaN : Number(frame.dataset.placedX);
+  const wanted = floatingOffset ?? { x: Number.isFinite(placedX) ? placedX : (area.width - width) / 2, y: 0 };
   const x = Math.max(0, Math.min(wanted.x, area.width - width));
   const y = Math.max(0, Math.min(wanted.y, area.height - height));
+  // A dragged panel pushed in by a taller (unfolded) panel stays where it went,
+  // so folding the block again does not make it jump back.
+  if (floatingOffset) floatingOffset = { x, y };
+  frame.dataset.placedX = String(x);
   frame.style.left = `${Math.round(area.left + x)}px`;
   frame.style.top = `${Math.round(area.top + y)}px`;
   // A touch drag would scroll a panel taller than the area; one that fits can
@@ -444,7 +624,11 @@ export function FloatingZoomPanel() {
 
   // Every render: the panel's height changes with its tab and blocks.
   useLayoutEffect(() => {
-    if (open && ref.current) placeFloatingFrame(ref.current);
+    const frame = ref.current;
+    if (!open || !frame) return;
+    placeFloatingFrame(frame);
+    const panel = frame.firstElementChild;
+    if (panel instanceof HTMLElement && compensateScrollbar(panel)) placeFloatingFrame(frame);
   });
 
   useEffect(() => {

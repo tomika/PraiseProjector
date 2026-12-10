@@ -119,6 +119,39 @@ export function openClientZoomPanel(): void {
   button?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, view: window }));
 }
 
+/** Frames to wait for the zoom panel to mount before unfolding its metadata layout block. */
+const META_LAYOUT_UNFOLD_MAX_FRAMES = 30;
+
+/**
+ * Opens the zoom panel and unfolds its metadata layout block (the gear on the
+ * "Other meta" tile). The block stays open for the following steps, so the
+ * controls under it do not move while the tour shows them.
+ */
+export function openClientMetaLayoutPanel(): () => void {
+  openClientZoomPanel();
+  let frame: number | null = null;
+  let frames = 0;
+  const unfold = () => {
+    frame = null;
+    const gear = visibleElement("[data-tutorial-id='client-zoom-meta-layout-toggle']");
+    if (gear) {
+      if (gear.getAttribute("aria-expanded") === "false") gear.click();
+      return;
+    }
+    frames += 1;
+    if (frames <= META_LAYOUT_UNFOLD_MAX_FRAMES) frame = requestAnimationFrame(unfold);
+  };
+  unfold();
+  return () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+  };
+}
+
+/** The preparations that show the zoom panel's controls, so the display options keep the panel open for them. */
+export function preparesClientZoomPanel(prepare: unknown): boolean {
+  return prepare === openClientZoomPanel || prepare === openClientMetaLayoutPanel;
+}
+
 export function closeClientZoomPanel(): void {
   if (!visibleElement(".cv-zoom-panel")) return;
   const outside = visibleElement("#filterRow") ?? visibleElement("#options");

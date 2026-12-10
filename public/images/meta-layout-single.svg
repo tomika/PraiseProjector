@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Metadata in one row, the least important left out (PraiseProjector). -->
+<svg width="800px" height="800px" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+  <rect width="48" height="48" fill="none"/>
+  <rect x="13" y="9" width="22" height="7" rx="2"/>
+  <rect x="4" y="24" width="9" height="4" rx="2"/>
+  <circle cx="16.5" cy="26" r="1.5"/>
+  <rect x="20" y="24" width="8" height="4" rx="2"/>
+  <rect x="32" y="23" width="12" height="6" rx="1"/>
+</svg>

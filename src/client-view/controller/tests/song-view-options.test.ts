@@ -21,6 +21,9 @@ test("the plain view starts like the classic view: everything shown, one column,
     hideTitle: false,
     hideMeta: false,
     hideMusicMeta: false,
+    metaLayout: "GRID",
+    musicBesideTitle: false,
+    hideMetaLabels: false,
     wrapMode: "NONE",
     tagMode: "VISIBLE",
     tagInline: false,
@@ -49,6 +52,9 @@ test("an older snapshot's flat zoom fields become the zoom view set", async () =
     hideTitle: false,
     hideMeta: true,
     hideMusicMeta: true,
+    metaLayout: "GRID",
+    musicBesideTitle: false,
+    hideMetaLabels: false,
     wrapMode: "REFLOW",
     tagMode: "HIDDEN",
     tagInline: true,
@@ -78,6 +84,18 @@ test("a view set saved before the key/time/tempo switch shows them as it showed 
   assert.equal(settings.zoomView.hideMusicMeta, false);
   const g = await setup({ plainView: { hideMeta: true, hideMusicMeta: false } });
   assert.equal(g.state().displaySettings.plainView.hideMusicMeta, false);
+});
+
+test("the meta layout and its switches are checked against the known values", async () => {
+  const f = await setup({
+    plainView: { metaLayout: "FLOW", musicBesideTitle: true, hideMetaLabels: "yes" },
+    zoomView: { metaLayout: "DIAGONAL" },
+  });
+  const settings = f.state().displaySettings;
+  assert.equal(settings.plainView.metaLayout, "FLOW");
+  assert.equal(settings.plainView.musicBesideTitle, true);
+  assert.equal(settings.plainView.hideMetaLabels, false);
+  assert.equal(settings.zoomView.metaLayout, "GRID");
 });
 
 test("a view option changes the set of the current zoom state only", async () => {

@@ -93,6 +93,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       previewFontInSections: false,
       nonSplittingWordList: ["Isten", "Jézus", "Krisztus", "Úr", "Ur", "Fiú", "Bárány"], // C# defaults
       hideChordsInReadonlyEditor: false,
+      metaLayoutInReadonlyEditor: "STACKED",
+      musicBesideTitleInReadonlyEditor: false,
+      hideMetaLabelsInReadonlyEditor: false,
       sectionHighlightInEditor: false,
       sectionSelByEditorLineSel: false,
       sectionSelByEditorDblclk: false,

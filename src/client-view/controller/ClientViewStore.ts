@@ -13,6 +13,7 @@
  * injected ClientApi). The same store therefore drives every runtime context.
  */
 
+import { normalizeSongMetaLayout, type SongMetaLayout } from "../../shared/metaLayoutSetting";
 import { getEmptyDisplay } from "../../../common/pp-utils";
 import { hasFavoriteLabel, isFavoritePlaylist } from "../../../common/favorite-playlists";
 import { validateCommand } from "../../../common/hardware-action-catalog";
@@ -99,8 +100,14 @@ export interface SongViewOptions {
   hideTitle: boolean;
   /** The metadata other than key, time and tempo. */
   hideMeta: boolean;
-  /** Key, time and tempo; shown side by side in the top right corner under the title. */
+  /** Key, time, tempo and capo; shown side by side in the top right corner under the title. */
   hideMusicMeta: boolean;
+  /** How the metadata is arranged under the title. */
+  metaLayout: SongMetaLayout;
+  /** The key/time/tempo/capo block goes in the title's row when it fits beside the title. */
+  musicBesideTitle: boolean;
+  /** The descriptive metadata shows its bare values, without "Composer:" style labels. */
+  hideMetaLabels: boolean;
   wrapMode: SongWrapMode;
   tagMode: ZoomTagMode;
   /** Section labels in a band above their rows instead of a column beside
@@ -118,6 +125,9 @@ const defaultPlainView: SongViewOptions = {
   hideTitle: false,
   hideMeta: false,
   hideMusicMeta: false,
+  metaLayout: "GRID",
+  musicBesideTitle: false,
+  hideMetaLabels: false,
   wrapMode: "NONE",
   tagMode: "VISIBLE",
   tagInline: false,
@@ -130,6 +140,9 @@ const defaultZoomView: SongViewOptions = {
   hideTitle: true,
   hideMeta: true,
   hideMusicMeta: true,
+  metaLayout: "GRID",
+  musicBesideTitle: false,
+  hideMetaLabels: false,
   wrapMode: "NONE",
   tagMode: "ABBREV",
   tagInline: false,
@@ -153,6 +166,9 @@ function normalizeSongView(raw: unknown, defaults: SongViewOptions): SongViewOpt
     hideMeta: typeof v.hideMeta === "boolean" ? v.hideMeta : defaults.hideMeta,
     // A set saved before the key/time/tempo switch showed them with the other metadata.
     hideMusicMeta: typeof v.hideMusicMeta === "boolean" ? v.hideMusicMeta : typeof v.hideMeta === "boolean" ? v.hideMeta : defaults.hideMusicMeta,
+    metaLayout: normalizeSongMetaLayout(v.metaLayout, defaults.metaLayout),
+    musicBesideTitle: typeof v.musicBesideTitle === "boolean" ? v.musicBesideTitle : defaults.musicBesideTitle,
+    hideMetaLabels: typeof v.hideMetaLabels === "boolean" ? v.hideMetaLabels : defaults.hideMetaLabels,
     wrapMode: pick<SongWrapMode>(v.wrapMode, ["NONE", "WRAP", "REFLOW"], defaults.wrapMode),
     tagMode: pick<ZoomTagMode>(v.tagMode, ["VISIBLE", "ABBREV", "HIDDEN"], defaults.tagMode),
     tagInline: typeof v.tagInline === "boolean" ? v.tagInline : defaults.tagInline,

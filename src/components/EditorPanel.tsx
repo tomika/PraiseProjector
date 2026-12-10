@@ -152,6 +152,7 @@ class EditorPanel extends React.Component<EditorPanelProps, EditorPanelState> {
           onActiveTabChange={onActiveTabChange}
           onOpenChordSystemSettings={this.props.onOpenChordSystemSettings}
           pageTurnMode={settings?.fullViewChordProPageTurnMode ?? "auto"}
+          readingMetaLayout
         />
       </div>
     );

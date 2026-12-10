@@ -3,6 +3,7 @@ import type { ChordTransitionSettings } from "../common/chord-transition-setting
 import type { ClientViewInputProfile } from "../common/client-view-input";
 import type { HardwareInputSettings } from "../common/hardware-input";
 import type { ScoreDefaults } from "../common/score-settings";
+import type { SongMetaLayout } from "../common/meta-layout-setting";
 
 /**
  * Startup session auto-scan preference for the client view. `off` disables the
@@ -45,6 +46,12 @@ export interface Settings {
   previewFontInSections: boolean;
   nonSplittingWordList: string[];
   hideChordsInReadonlyEditor: boolean;
+  /** How the read-only full-view editor and the print window arrange the metadata under the title. */
+  metaLayoutInReadonlyEditor: SongMetaLayout;
+  /** There: the key/time/tempo/capo block in the title's row when it fits. */
+  musicBesideTitleInReadonlyEditor: boolean;
+  /** There: the descriptive metadata without "Composer:" style labels. */
+  hideMetaLabelsInReadonlyEditor: boolean;
   sectionHighlightInEditor: boolean;
   sectionSelByEditorLineSel: boolean;
   sectionSelByEditorDblclk: boolean;

@@ -19,6 +19,7 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
     },
     SettingsPicturePdfImport: { hu: ["képkonvertálás", "kottafelismerés"], en: ["picture conversion", "score recognition"] },
     hideChordsInEditor: { hu: ["csak dalszöveg a szerkesztőben"], en: ["lyrics only in editor"] },
+    metaLayoutInReadonlyEditor: { hu: ["szerző és hangnem elrendezése", "dal fejléce"], en: ["author and key layout", "song header"] },
     showTooltips: { hu: ["súgóbuborék", "lebegő súgó"], en: ["hover tips", "hover help"] },
     showCloudNetworkErrorToasts: { hu: ["kapcsolati hibajelzések"], en: ["connection error popups"] },
     searchMaxResults: { hu: ["találati korlát", "találatok száma"], en: ["result limit", "number of matches"] },
