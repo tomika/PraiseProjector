@@ -59,6 +59,46 @@ test("a follower's stored highlight control is only re-verified silently on a sw
   assert.deepEqual(f.fake.callsTo("auth.requestHighlightPermission"), [[true]]);
 });
 
+for (const snapshot of [undefined, { version: 3, settingsProfileId: "active", leaderMode: false, highlightOn: false }]) {
+  test(`client-view entry uses the active profile ${snapshot ? "over an outdated snapshot of the same profile" : "without a previous view snapshot"}`, async () => {
+    const f = (fixture = await createStoreFixture({
+      ...(snapshot ? { preferences: { "client-view-state": JSON.stringify(snapshot) } } : {}),
+      window: {
+        storage: {
+          "pp-settings-profiles": JSON.stringify({
+            version: 1,
+            activeId: "active",
+            profiles: [
+              {
+                id: "active",
+                name: "Anna",
+                color: "#123456",
+                extras: { [CLIENT_VIEW_PROFILE_PARTICIPANT]: { leaderMode: true, highlightOn: true } },
+              },
+            ],
+          }),
+        },
+      },
+    }));
+    assert.equal(f.state().leaderMode, true);
+    assert.equal(lamp(f), "on");
+  });
+}
+
+test("a highlight grant requested by one profile does not turn on the next profile's lamp", async () => {
+  const f = (fixture = await createStoreFixture({ mode: "Client" }));
+  let grant = (_granted: boolean) => {};
+  f.fake.api.auth.requestHighlightPermission = () => new Promise<boolean>((resolve) => (grant = resolve));
+  const request = f.store.requestHighlightPermission();
+  assert.equal(f.state().highlightPending, true);
+
+  createSettingsProfile({ name: "B", color: "#123456", source: "defaults", account: null });
+  assert.equal(f.state().highlightPending, false);
+  grant(true);
+  await request;
+  assert.equal(lamp(f), "off");
+});
+
 test("switching leader mode on after the highlight puts the highlight in control", async () => {
   const f = (fixture = await createStoreFixture({ mode: "Client", capabilities: { leaderModeAvailable: true } }));
   f.store.toggleHighlight();

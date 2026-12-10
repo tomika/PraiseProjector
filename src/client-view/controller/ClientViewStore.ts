@@ -781,6 +781,7 @@ export class ClientViewStore {
   private leaderSelectionRevision = 0;
   private disposed = false;
   private lifecycleToken = 0;
+  private profileStateRevision = 0;
   /** Bumped by every song selection; see {@link loadLocalEntry}. */
   private songSelectionRevision = 0;
   private lastSongHighlight: SongHighlight | undefined;
@@ -902,11 +903,10 @@ export class ClientViewStore {
     // entry targets (URL song/list, embedded playlist mode) are applied below so
     // they win over whatever the previous client-view session persisted.
     this.applyPersisted(persisted, config);
-    // The snapshot was written under another settings profile (switched while this
-    // data world was closed): the active profile's client view state wins.
-    if (persisted?.settingsProfileId && persisted.settingsProfileId !== readActiveSettingsProfileId()) {
-      this.applyProfileState(readActiveSettingsProfileExtra(SETTINGS_PROFILE_PARTICIPANT));
-    }
+    // The profile can be switched or synchronized while this view is closed.
+    // Unstamped snapshots are the fallback for installations predating profiles.
+    const profileState = readActiveSettingsProfileExtra(SETTINGS_PROFILE_PARTICIPANT);
+    if (profileState !== undefined || persisted?.settingsProfileId) this.applyProfileState(profileState);
     this.unsubscribes.push(
       registerSettingsProfileParticipant(SETTINGS_PROFILE_PARTICIPANT, {
         capture: () => this.captureProfileState(),
@@ -987,8 +987,9 @@ export class ClientViewStore {
       if (!this.state.leaderMode) {
         this.set({ highlightControl: false });
       } else {
+        const isCurrent = this.highlightProfileGuard();
         const dropUnlessByRight = () => {
-          if (!this.state.capabilities.canControlDisplay) this.set({ highlightControl: false });
+          if (isCurrent() && !this.state.capabilities.canControlDisplay) this.set({ highlightControl: false });
         };
         void this.api.auth
           .requestHighlightPermission(true)
@@ -1169,6 +1170,7 @@ export class ClientViewStore {
    * mode and re-verifies a restored highlight control itself).
    */
   private applyProfileState(value: unknown, live = false): void {
+    this.profileStateRevision++;
     const stored = (value && typeof value === "object" ? value : {}) as Partial<ClientViewProfileState>;
     const leaderMode = typeof stored.leaderMode === "boolean" ? stored.leaderMode : false;
     const highlightOn = typeof stored.highlightOn === "boolean" ? stored.highlightOn : false;
@@ -1181,6 +1183,7 @@ export class ClientViewStore {
       leaderMode,
       highlightOn,
       highlightControl: wantsControl && !verifyControl,
+      highlightPending: false,
       displaySettings:
         stored.displaySettings && typeof stored.displaySettings === "object"
           ? restoreDisplaySettings(stored.displaySettings)
@@ -1193,10 +1196,11 @@ export class ClientViewStore {
     this.api.setLeaderMode(leaderMode);
     this.adoptHighlightControl();
     if (verifyControl && leaderMode && !this.state.highlightControl) {
+      const isCurrent = this.highlightProfileGuard();
       void this.api.auth
         .requestHighlightPermission(true)
         .then((granted) => {
-          if (granted && this.state.highlightOn && this.state.leaderMode) this.set({ highlightControl: true });
+          if (isCurrent() && granted && this.state.highlightOn && this.state.leaderMode) this.set({ highlightControl: true });
         })
         .catch(() => undefined);
     }
@@ -1868,12 +1872,13 @@ export class ClientViewStore {
     // and never enters control, even if a prior server grant still stands. Taking
     // control deliberately remains the long-press toggleHighlightControl gesture.
     if (this.state.mode === "Client" && this.state.leaderMode) {
+      const isCurrent = this.highlightProfileGuard();
       void this.api.auth
         .requestHighlightPermission(true)
         .then((granted) => {
           // Only adopt control if highlight is still on (user may have toggled off
           // again while the verify was in flight).
-          if (granted && this.state.highlightOn) this.set({ highlightControl: true });
+          if (isCurrent() && granted && this.state.highlightOn && this.state.leaderMode) this.set({ highlightControl: true });
         })
         .catch(() => undefined);
     }
@@ -1924,14 +1929,23 @@ export class ClientViewStore {
    */
   private recheckHighlightControlAfterLosingRight(): void {
     if (this.api.mode !== "Client" || !this.state.highlightControl) return;
+    const isCurrent = this.highlightProfileGuard();
+    const dropUnlessByRight = () => {
+      if (isCurrent() && this.state.highlightControl && !this.state.capabilities.canControlDisplay) this.set({ highlightControl: false });
+    };
     void this.api.auth
       .requestHighlightPermission(true)
       .then((granted) => {
-        if (!granted && this.state.highlightControl && !this.state.capabilities.canControlDisplay) this.set({ highlightControl: false });
+        if (!granted) dropUnlessByRight();
       })
-      .catch(() => {
-        if (this.state.highlightControl && !this.state.capabilities.canControlDisplay) this.set({ highlightControl: false });
-      });
+      .catch(dropUnlessByRight);
+  }
+
+  /** A delayed permission response belongs to the profile that requested it. */
+  private highlightProfileGuard(): () => boolean {
+    const revision = this.profileStateRevision;
+    const lifecycle = this.lifecycleToken;
+    return () => revision === this.profileStateRevision && this.isLifecycleActive(lifecycle);
   }
 
   /** Push a highlight range to the display/followers (the tapped lyrics section). */
@@ -1965,15 +1979,18 @@ export class ClientViewStore {
   async requestHighlightPermission(): Promise<void> {
     // The request leg prompts the leader on the other device, so it can take a
     // few seconds — show the spinning gear meanwhile (legacy #highlight_loader).
+    if (this.state.highlightPending) return;
+    const isCurrent = this.highlightProfileGuard();
     this.set({ highlightPending: true });
     try {
       let granted = await this.api.auth.requestHighlightPermission(true);
+      if (!isCurrent()) return;
       if (!granted) granted = await this.api.auth.requestHighlightPermission(false);
-      if (granted) this.set({ highlightOn: true, highlightControl: true });
+      if (isCurrent() && granted) this.set({ highlightOn: true, highlightControl: true });
     } catch {
       /* permission request failures are non-fatal — stay at "on" */
     } finally {
-      this.set({ highlightPending: false });
+      if (isCurrent()) this.set({ highlightPending: false });
     }
   }
 
