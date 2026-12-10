@@ -251,6 +251,61 @@ test("a deletion reaches the other device", () => {
   assert.equal(profileNamed(tablet, "Anna"), undefined);
 });
 
+test("reverting to the last synced value during an upload stays pending", () => {
+  signIn(laptop);
+  const id = createAccountProfile(laptop, "Anna", "light", 1000);
+  sync(laptop);
+  setTheme(laptop, id, "dark", 2000);
+  const sent = on(laptop, () => prepareSettingsProfilesSync(LOGIN))!;
+  // Another device synced an edit before this upload was handled.
+  cloud.sync({ since: 0, changes: [{ id, modified: 2500, doc: doc({ theme: "auto" }) }] });
+  const response = cloud.sync(sent);
+
+  setTheme(laptop, id, "light", 3000);
+  on(laptop, () => applySettingsProfilesSync(LOGIN, sent, response));
+
+  assert.equal(profileNamed(laptop, "Anna")?.settings.theme, "light");
+  assert.equal(on(laptop, () => prepareSettingsProfilesSync(LOGIN))?.changes[0]?.modified, 3000);
+  sync(laptop);
+  assert.equal(cloud.rows.get(id)?.doc?.settings.theme, "light");
+  assert.deepEqual(on(laptop, () => prepareSettingsProfilesSync(LOGIN))?.changes, []);
+});
+
+test("deleting a new profile during its first upload also deletes the cloud copy", () => {
+  signIn(laptop);
+  const id = createAccountProfile(laptop, "Anna", "light", 1000);
+  const sent = on(laptop, () => prepareSettingsProfilesSync(LOGIN))!;
+  cloud.sync(sent);
+  cloud.sync({ since: 0, changes: [{ id, modified: 1500, doc: doc({ theme: "dark" }) }] });
+  const response = cloud.sync(sent);
+
+  on(laptop, () => {
+    assert.ok(deleteSettingsProfile(id));
+    trackSettingsProfileChanges(2000);
+    applySettingsProfilesSync(LOGIN, sent, response);
+  });
+
+  assert.equal(profileNamed(laptop, "Anna"), undefined);
+  assert.deepEqual(on(laptop, () => prepareSettingsProfilesSync(LOGIN))?.changes, [{ id, modified: 2000, deleted: true }]);
+  sync(laptop);
+  assert.equal(cloud.rows.get(id)?.deleted, true);
+  assert.equal(profileNamed(laptop, "Anna"), undefined);
+});
+
+test("a retried deletion clears if an interrupted creation never reached the server", () => {
+  signIn(laptop);
+  const id = createAccountProfile(laptop, "Anna", "light", 1000);
+  on(laptop, () => {
+    assert.equal(prepareSettingsProfilesSync(LOGIN)?.changes.length, 1);
+    assert.ok(deleteSettingsProfile(id));
+    trackSettingsProfileChanges(2000);
+    assert.deepEqual(prepareSettingsProfilesSync(LOGIN)?.changes, [{ id, modified: 2000, deleted: true }]);
+  });
+  sync(laptop);
+  assert.deepEqual(on(laptop, () => prepareSettingsProfilesSync(LOGIN))?.changes, []);
+  assert.equal(cloud.rows.size, 0);
+});
+
 test("an edit made after the deletion brings the profile back", () => {
   signIn(laptop);
   const id = createAccountProfile(laptop, "Anna", "light", 1000);
@@ -327,6 +382,23 @@ test("making a profile a device profile deletes it from the account", () => {
   sync(laptop);
   assert.equal(cloud.rows.get(id)?.deleted, true);
   assert.ok(profileNamed(laptop, "Anna"));
+});
+
+test("a later cloud deletion leaves a device-only copy alone", () => {
+  signIn(laptop);
+  const id = createAccountProfile(laptop, "Anna", "light", 1000);
+  sync(laptop);
+  on(laptop, () => {
+    updateSettingsProfile(id, { account: null });
+    trackSettingsProfileChanges(2000);
+  });
+  sync(laptop);
+
+  cloud.sync({ since: 0, changes: [{ id, modified: 3000, doc: doc({ theme: "dark" }) }] });
+  cloud.sync({ since: 0, changes: [{ id, modified: 4000, deleted: true }] });
+  sync(laptop);
+  assert.equal(profileNamed(laptop, "Anna")?.settings.theme, "light");
+  assert.equal(profileNamed(laptop, "Anna")?.account, undefined);
 });
 
 test("signing out parks the account's profiles; signing in brings them back active", () => {

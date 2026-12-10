@@ -1,4 +1,5 @@
 import {
+  CLOUD_PROFILE_MAX_CHANGES,
   buildCloudProfileDoc,
   cloudProfileSignature,
   type CloudProfileChange,
@@ -65,6 +66,8 @@ interface PendingEntry {
   deleted?: true;
   doc?: SyncedProfileDoc;
   sig?: string;
+  /** A request may have changed the server's copy before its answer arrived. */
+  attempted?: true;
 }
 
 interface AccountState {
@@ -176,7 +179,7 @@ export function trackSettingsProfileChanges(now = Date.now()): void {
     const sig = cloudProfileSignature(doc);
     const pending = account.pending[profile.id];
     if (pending && !pending.deleted && pending.sig === sig) continue;
-    if (synced && synced.localSig === sig) {
+    if (synced && synced.localSig === sig && !pending?.attempted) {
       // Changed back to what the server holds.
       if (pending) {
         delete account.pending[profile.id];
@@ -184,7 +187,12 @@ export function trackSettingsProfileChanges(now = Date.now()): void {
       }
       continue;
     }
-    account.pending[profile.id] = { modified: now, doc, sig };
+    account.pending[profile.id] = {
+      modified: Math.max(now, (pending?.modified ?? 0) + 1),
+      doc,
+      sig,
+      attempted: pending?.attempted,
+    };
     changed = true;
   }
 
@@ -193,9 +201,13 @@ export function trackSettingsProfileChanges(now = Date.now()): void {
     if (listed.has(id) || parked.has(id)) continue;
     const pending = account.pending[id];
     if (pending?.deleted) continue;
-    if (account.synced[id]) account.pending[id] = { modified: now, deleted: true };
-    // Created and removed before it ever reached the server: nothing to tell.
-    else delete account.pending[id];
+    if (account.synced[id] || pending?.attempted) {
+      account.pending[id] = {
+        modified: Math.max(now, (pending?.modified ?? 0) + 1),
+        deleted: true,
+        attempted: pending?.attempted,
+      };
+    } else delete account.pending[id];
     changed = true;
   }
   if (changed) writeStore(store);
@@ -299,10 +311,14 @@ export function reconcileSettingsProfilesAccount(login: string): void {
 export function prepareSettingsProfilesSync(login: string): CloudProfilesSyncRequest | null {
   if (!login || !sameSettingsProfileAccount(login, currentLogin)) return null;
   trackSettingsProfileChanges();
-  const account = accountOf(readStore(), login);
-  const changes: CloudProfileChange[] = Object.entries(account.pending).map(([id, pending]) =>
-    pending.deleted ? { id, modified: pending.modified, deleted: true } : { id, modified: pending.modified, doc: pending.doc! }
-  );
+  const store = readStore();
+  const account = accountOf(store, login);
+  const changes: CloudProfileChange[] = [];
+  for (const [id, pending] of Object.entries(account.pending).slice(0, CLOUD_PROFILE_MAX_CHANGES)) {
+    pending.attempted = true;
+    changes.push(pending.deleted ? { id, modified: pending.modified, deleted: true } : { id, modified: pending.modified, doc: pending.doc! });
+  }
+  if (changes.length > 0) writeStore(store);
   return { since: account.since, changes };
 }
 
@@ -310,7 +326,7 @@ export function prepareSettingsProfilesSync(login: string): CloudProfilesSyncReq
 function removeLocally(id: string, login: string): void {
   const state = readSettingsProfiles();
   const profile = state.profiles.find((item) => item.id === id);
-  if (!profile) return;
+  if (!profile || !ownedBy(profile, login)) return;
   if (state.activeId === id) {
     mutateSettingsProfiles((current) => ({
       ...current,
@@ -356,13 +372,22 @@ export function applySettingsProfilesSync(login: string, sent: CloudProfilesSync
   const store = readStore();
   const account = accountOf(store, login);
   const sentById = new Map(sent.changes.map((change) => [change.id, change]));
+  const returnedIds = new Set(response.profiles.map((profile) => profile.id));
+  for (const change of sent.changes) {
+    if (!change.deleted || returnedIds.has(change.id)) continue;
+    // The server returns the row for every uploaded deletion that has one.
+    // An absent row already satisfies this deletion.
+    delete account.synced[change.id];
+    const pending = account.pending[change.id];
+    if (pending?.deleted && pending.modified === change.modified) delete account.pending[change.id];
+  }
   const toApply: Array<{ id: string; deleted: boolean; doc?: SyncedProfileDoc; modified: number }> = [];
 
   for (const entry of response.profiles) {
     const pending = account.pending[entry.id];
     const sentChange = sentById.get(entry.id);
     const sentSig = sentChange?.doc ? cloudProfileSignature(sentChange.doc) : undefined;
-    const changedSinceSent = !!pending && (pending.deleted ? !sentChange?.deleted : pending.sig !== sentSig);
+    const changedSinceSent = !!pending && pending.modified !== sentChange?.modified;
 
     if (sentChange && !!entry.deleted === !!sentChange.deleted && (entry.deleted || cloudProfileSignature(entry.doc) === sentSig)) {
       // The server holds what this device sent.
