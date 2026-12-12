@@ -932,9 +932,9 @@ export const fullViewTutorial: TutorialDefinition = {
                 ".editor-panel-wrapper",
                 tx(
                   "Online szerkesztés",
-                  "A bejelentkezés szinkronizálást, valamint új dalok és javítások beküldését teszi lehetővé. A helyi felhasználói adatbázisban a változás azonnal megjelenik, a publikus adatbázisban viszont csak üzemeltetői jóváhagyás után.",
+                  "A bejelentkezés szinkronizálást, valamint új dalok és javítások beküldését teszi lehetővé. A helyi felhasználói adatbázisban a változás azonnal megjelenik, a publikus adatbázisban viszont csak üzemeltetői jóváhagyás után. Ha egy tétel az ellenőrzés közben változik, az alkalmazás frissíti a listát. Döntés előtt nézd át az aktuális változatot.",
                   "Online editing",
-                  "After signing in you can synchronize and submit new songs or corrections. Changes apply to your own database immediately and reach the public database only after operator approval."
+                  "After signing in you can synchronize and submit new songs or corrections. Changes apply to your own database immediately and reach the public database only after operator approval. If an entry changes during review, the app refreshes the list. Review the current version before deciding."
                 )
               ),
               s(

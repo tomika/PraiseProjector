@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Song } from "../../db-common/Song";
 import { SongDBPendingEntry, PendingSongOperation, PendingSongState } from "../../common/pp-types";
-import { cloudApi } from "../../common/cloudApi";
+import { cloudApi, CloudApiError } from "../../common/cloudApi";
 import { useLocalization, StringKey } from "../localization/LocalizationContext";
 import { useAuth } from "../contexts/AuthContext";
 import { useMessageBox } from "../contexts/MessageBoxContext";
@@ -78,7 +78,7 @@ const SongCheckDialog: React.FC<SongCheckDialogProps> = ({ onClose }) => {
     [username]
   );
 
-  const fetchPendingSongs = useCallback(async (): Promise<{ pending: SongDBPendingEntry[]; held: SongDBPendingEntry[] }> => {
+  const fetchPendingSongs = useCallback(async () => {
     try {
       setLoading(true);
       const list = await cloudApi.fetchPendingSongs(true, showHeldSongs);
@@ -89,9 +89,7 @@ const SongCheckDialog: React.FC<SongCheckDialogProps> = ({ onClose }) => {
       return { pending, held };
     } catch (error) {
       console.error("SongCheck", "Failed to fetch pending songs", error);
-      setPendingSongs([]);
-      setHeldSongs([]);
-      return { pending: [], held: [] };
+      return null;
     } finally {
       setLoading(false);
     }
@@ -131,35 +129,59 @@ const SongCheckDialog: React.FC<SongCheckDialogProps> = ({ onClose }) => {
   const handleSongCheckDecision = async (decision: SongCheckDecision) => {
     if (!selectedEntry || processing) return;
 
-    const confirmed = await showConfirmAsync(t("Confirm"), t(getConfirmMessage(decision, selectedEntry.state)));
-    if (!confirmed) return;
-
     const decidedSongId = selectedEntry.songId;
     const decidedVersion = selectedEntry.version;
     const decidedIndex = pendingSongs.findIndex((e) => e.songId === decidedSongId && e.version === decidedVersion);
 
     try {
       setProcessing(true);
+      const confirmed = await showConfirmAsync(t("Confirm"), t(getConfirmMessage(decision, selectedEntry.state)));
+      if (!confirmed) return;
+
       const operation = determineOperation(selectedEntry, decision);
       const error = await cloudApi.updatePendingSongState(selectedEntry.songId, selectedEntry.version, operation);
       if (error) {
         showMessage(t("Error"), error);
+        return;
+      }
+
+      const refreshed = await fetchPendingSongs();
+      window.dispatchEvent(new Event("pp-pending-songs-changed"));
+      if (!refreshed) {
+        setSelectedEntry(null);
+        showMessage(t("Error"), t("SongCheckRefreshFailed"));
+        return;
+      }
+
+      const remainingSongs = refreshed.pending.filter((e) => !(e.songId === decidedSongId && e.version === decidedVersion));
+      if (remainingSongs.length === 0) {
+        setSelectedEntry(null);
+        if (refreshed.held.length === 0) onClose();
       } else {
-        const refreshed = await fetchPendingSongs();
-        const remainingSongs = refreshed.pending.filter((e) => !(e.songId === decidedSongId && e.version === decidedVersion));
-
-        if (remainingSongs.length === 0) {
-          setSelectedEntry(null);
-          if (refreshed.held.length === 0) onClose();
-        } else {
-          const nextIndex = decidedIndex >= 0 && decidedIndex < remainingSongs.length ? decidedIndex : remainingSongs.length - 1;
-          setSelectedEntry(remainingSongs[nextIndex]);
-        }
-
-        // Notify UserPanel to refresh its pending count badge
-        window.dispatchEvent(new Event("pp-pending-songs-changed"));
+        const nextIndex = decidedIndex >= 0 && decidedIndex < remainingSongs.length ? decidedIndex : remainingSongs.length - 1;
+        setSelectedEntry(remainingSongs[nextIndex]);
       }
     } catch (error) {
+      // Older servers and decisions whose task disappeared report HTTP 400.
+      if (error instanceof CloudApiError && (error.status === 409 || error.status === 400)) {
+        const refreshed = await fetchPendingSongs();
+        if (!refreshed) {
+          showMessage(t("Error"), t("SongCheckRefreshFailed"));
+          return;
+        }
+
+        const candidates = refreshed.pending.filter((entry) => entry.songId === decidedSongId);
+        const unchanged = candidates.find((entry) => entry.version === decidedVersion && entry.state === selectedEntry.state);
+        if (unchanged) {
+          setSelectedEntry(unchanged);
+        } else {
+          setSelectedEntry(candidates.length === 1 ? candidates[0] : null);
+          window.dispatchEvent(new Event("pp-pending-songs-changed"));
+          const message = candidates.length === 0 ? "SongCheckNoLongerPending" : "SongCheckVersionChanged";
+          showMessage(t("SongCheckTitle"), t(message));
+          return;
+        }
+      }
       showMessage(t("Error"), error instanceof Error ? error.message : String(error));
     } finally {
       setProcessing(false);
