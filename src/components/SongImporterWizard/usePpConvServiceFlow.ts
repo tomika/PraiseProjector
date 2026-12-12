@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPpConvVersion, isLocalPpConvService, isPpConvInstalledHere } from "../../../common/pp-conv-installer";
 import type { PpConvStatus } from "../../hooks/usePpConvService";
 import { usePpConvInstallerTask } from "../../hooks/usePpConvInstallerTask";
@@ -26,7 +26,7 @@ interface ServiceFlowOptions {
   /** Settings → New songs and importing: start the installed service without asking. */
   autoStart: boolean;
   enableAutoStart: () => void;
-  ask: (prompt: ServicePrompt) => Promise<ServicePromptAnswer>;
+  ask: (prompt: ServicePrompt, signal?: AbortSignal) => Promise<ServicePromptAnswer>;
 }
 
 /** "Later" on the missing model question holds until the app restarts (per service address). */
@@ -42,9 +42,8 @@ function fill(text: string, ...args: string[]): string {
  *    first unless automatic start is on; the answer can turn automatic start on). When its
  *    wslc session stopped answering, it always asks, and restarts the session first;
  * 2. desktop app: a newer release (or default branch commit) on GitHub is offered as an
- *    update; a declined version is not offered again by itself;
- * 3. the service has no vision model yet: offers to open its model page.
- * `pending` is true until this is over: dropped pictures wait for it.
+ *    update; a declined version is not offered again by itself.
+ * `pending` is true until this is over: dropped files that use pp-conv wait for it.
  */
 export function usePpConvServiceFlow({ client, status, check, autoStart, enableAutoStart, ask }: ServiceFlowOptions) {
   const { t } = useLocalization();
@@ -143,7 +142,7 @@ export function usePpConvServiceFlow({ client, status, check, autoStart, enableA
             if (detection && engine) {
               const gpu = record ? record.gpu : detection.gpus.length > 0;
               const result = await latest.current.run("install", () => installer.install({ engine, gpu }));
-              if (result.ok) state = await latest.current.check();
+              if (result.ok) await latest.current.check();
               else if (!result.cancelled)
                 await latest.current.ask({
                   title: tr("PpConvUpdateTitle"),
@@ -156,19 +155,6 @@ export function usePpConvServiceFlow({ client, status, check, autoStart, enableA
           }
         }
       }
-      if (state.state !== "ready" || modelQuestionPostponed.has(service.baseUrl)) return;
-
-      const models = await service.models().catch(() => null);
-      if (models && models.installed === 0) {
-        const answer = await latest.current.ask({
-          title: tr("PpConvNoModelTitle"),
-          message: tr(models.downloading ? "PpConvModelDownloadingMessage" : "PpConvNoModelMessage"),
-          confirmText: tr("PpConvOpenModels"),
-          cancelText: tr("PpConvNoModelLater"),
-        });
-        if (answer === "confirm") openPpConvPage(service.baseUrl, "models");
-        else modelQuestionPostponed.add(service.baseUrl);
-      }
     };
 
     void flow(status)
@@ -176,9 +162,36 @@ export function usePpConvServiceFlow({ client, status, check, autoStart, enableA
       .finally(() => setDone(true));
   }, [answered, installer, status]);
 
+  const checkVisionModel = useCallback(
+    async (signal: AbortSignal): Promise<boolean> => {
+      if (!client || modelQuestionPostponed.has(client.baseUrl)) return !signal.aborted;
+      const models = await client.models(signal).catch(() => null);
+      if (signal.aborted) return false;
+      if (!models || models.installed > 0) return true;
+      const answer = await ask(
+        {
+          title: t("PpConvNoModelTitle"),
+          message: t(models.downloading ? "PpConvModelDownloadingMessage" : "PpConvNoModelMessage"),
+          confirmText: t("PpConvOpenModels"),
+          cancelText: t("PpConvNoModelLater"),
+        },
+        signal
+      );
+      if (signal.aborted) return false;
+      if (answer === "confirm") {
+        openPpConvPage(client.baseUrl, "models");
+        return false;
+      }
+      modelQuestionPostponed.add(client.baseUrl);
+      return true;
+    },
+    [ask, client, t]
+  );
+
   return {
-    /** Dropped pictures and Next wait while the service is started, checked or updated. */
+    /** Files for pp-conv and Next wait while the service is started, checked or updated. */
     pending: !done && status.state !== "off" && status.state !== "invalid-url",
+    checkVisionModel,
     task: runner.task,
     phase: runner.phase,
     log: runner.log,

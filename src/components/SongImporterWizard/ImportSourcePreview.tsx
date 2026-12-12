@@ -1,14 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { DocumentImporter, loadPdfJs } from "../../services/DocumentImporter";
-import { isPictureFile } from "../../services/ppConv/ppConvImport";
+import { isPictureFile, recordingKind } from "../../services/ppConv/ppConvImport";
 import { useLocalization } from "../../localization/LocalizationContext";
 
 /**
- * The importer's original file beside the song editor: a picture, the pages of a PDF or
- * the text of a document, zoomable, in a panel whose width the splitter sets.
+ * The importer's original file beside the song editor, in a panel whose width the splitter sets.
  */
 
-export type ImportSourceKind = "picture" | "pdf" | "text";
+export type ImportSourceKind = "picture" | "pdf" | "text" | "audio" | "video";
 
 const TEXT_SUFFIXES = [".txt", ".chp", ".abc", ".htm", ".html", ".docx"];
 const MAX_PDF_PAGES = 30;
@@ -19,9 +18,10 @@ const MIN_WIDTH_PERCENT = 20;
 const MAX_WIDTH_PERCENT = 75;
 
 /** What the source view can show of a file; null: nothing useful (e.g. MusicXML, which the editor shows itself). */
-export function importSourceKind(fileName: string): ImportSourceKind | null {
-  const suffix = fileName.substring(fileName.lastIndexOf(".")).toLowerCase();
-  if (isPictureFile(fileName)) return "picture";
+export function importSourceKind(file: File, fromRecording: boolean): ImportSourceKind | null {
+  if (fromRecording) return recordingKind(file.name, file.type) ?? "audio";
+  const suffix = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
+  if (isPictureFile(file.name)) return "picture";
   if (suffix === ".pdf") return "pdf";
   return TEXT_SUFFIXES.includes(suffix) ? "text" : null;
 }
@@ -29,7 +29,7 @@ export function importSourceKind(fileName: string): ImportSourceKind | null {
 type SourceContent =
   | { kind: "pages"; urls: string[]; loading: boolean; hiddenPages: number }
   | { kind: "text"; text: string }
-  /** No message: the browser cannot show this picture format. */
+  | { kind: "audio" | "video"; url: string }
   | { kind: "error"; message: string | null };
 
 interface ImportSourcePreviewProps {
@@ -69,6 +69,12 @@ const ImportSourcePreview: React.FC<ImportSourcePreviewProps> = ({
       if (!controller.signal.aborted) setContent({ kind: "error", message: error instanceof Error ? error.message : String(error) });
     };
     const load = async () => {
+      if (kind === "audio" || kind === "video") {
+        const url = URL.createObjectURL(file);
+        created.push(url);
+        setContent({ kind, url });
+        return;
+      }
       if (kind === "picture") {
         const url = URL.createObjectURL(file);
         created.push(url);
@@ -152,6 +158,9 @@ const ImportSourcePreview: React.FC<ImportSourcePreviewProps> = ({
     onWidthCommit();
   }, [onWidthCommit]);
 
+  const isRecording = kind === "audio" || kind === "video";
+  const playbackFailed = () => setContent({ kind: "error", message: t("SongImportSourceCannotPlay") });
+
   return (
     <>
       <div
@@ -173,21 +182,36 @@ const ImportSourcePreview: React.FC<ImportSourcePreviewProps> = ({
           <span className="import-source-name" title={file.name}>
             {file.name}
           </span>
-          <button type="button" onClick={() => zoomBy(-1)} disabled={zoom <= ZOOM_STEPS[0]} title={t("SongImportSourceZoomOut")}>
-            <i className="fa fa-search-minus" aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => setZoom(100)} title={t("SongImportSourceZoomFit")}>
-            {zoom}%
-          </button>
-          <button type="button" onClick={() => zoomBy(1)} disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]} title={t("SongImportSourceZoomIn")}>
-            <i className="fa fa-search-plus" aria-hidden="true" />
-          </button>
+          {!isRecording && (
+            <>
+              <button type="button" onClick={() => zoomBy(-1)} disabled={zoom <= ZOOM_STEPS[0]} title={t("SongImportSourceZoomOut")}>
+                <i className="fa fa-search-minus" aria-hidden="true" />
+              </button>
+              <button type="button" onClick={() => setZoom(100)} title={t("SongImportSourceZoomFit")}>
+                {zoom}%
+              </button>
+              <button
+                type="button"
+                onClick={() => zoomBy(1)}
+                disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+                title={t("SongImportSourceZoomIn")}
+              >
+                <i className="fa fa-search-plus" aria-hidden="true" />
+              </button>
+            </>
+          )}
           <button type="button" onClick={onClose} title={t("Close")} aria-label={t("Close")}>
             ×
           </button>
         </div>
         <div className="import-source-view">
           {!content && <p className="import-source-status">{t("SongImportSourceLoading")}</p>}
+          {content?.kind === "audio" && (
+            <audio className="import-source-media" src={content.url} controls preload="metadata" onError={playbackFailed} />
+          )}
+          {content?.kind === "video" && (
+            <video className="import-source-media" src={content.url} controls playsInline preload="metadata" onError={playbackFailed} />
+          )}
           {content?.kind === "error" && (
             <p className="import-source-status import-source-error" role="alert">
               {content.message ?? t("SongImportSourceCannotShow")}

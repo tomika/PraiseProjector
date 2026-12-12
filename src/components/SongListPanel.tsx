@@ -31,6 +31,7 @@ const CLIPBOARD_PICTURE_SUFFIXES: Record<string, string> = {
   "image/webp": ".webp",
   "image/tiff": ".tiff",
 };
+const CLIPBOARD_RECORDING_TYPE = /^(?:web )?(?:audio|video)\//;
 
 async function clipboardItemHasText(item: ClipboardItem): Promise<boolean> {
   if (item.types.includes("text/plain") && (await (await item.getType("text/plain")).text()).trim()) return true;
@@ -1722,10 +1723,11 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
     const CHORDPRO_TYPES = ["web text/chordpro", "text/chordpro", "text/html", "text/plain"];
     try {
       const items = await navigator.clipboard.read();
-      // A picture alone (e.g. a screenshot) can be imported when the pp-conv service is set.
-      const pictures = !!normalizePpConvUrl(this.props.settings.ppConvUrl ?? "");
+      const ppConvConfigured = !!normalizePpConvUrl(this.props.settings.ppConvUrl ?? "");
       const available = items.some(
-        (item) => CHORDPRO_TYPES.some((t) => item.types.includes(t)) || (pictures && item.types.some((type) => CLIPBOARD_PICTURE_SUFFIXES[type]))
+        (item) =>
+          CHORDPRO_TYPES.some((t) => item.types.includes(t)) ||
+          (ppConvConfigured && item.types.some((type) => CLIPBOARD_PICTURE_SUFFIXES[type] || CLIPBOARD_RECORDING_TYPE.test(type)))
       );
       this.setState({ clipboardImportAvailable: available });
     } catch {
@@ -1764,12 +1766,13 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
             }
           }
         }
-        // A screenshot or a copied picture goes to the picture converter, when one is set up.
         // Office applications put a picture of the copied text next to the text: the text wins.
-        const imageType = item.types.find((type) => CLIPBOARD_PICTURE_SUFFIXES[type]);
-        if (imageType && normalizePpConvUrl(this.props.settings.ppConvUrl ?? "") && !(await clipboardItemHasText(item))) {
-          const blob = await item.getType(imageType);
-          const file = new File([blob], `clipboard-picture${CLIPBOARD_PICTURE_SUFFIXES[imageType]}`, { type: imageType });
+        const mediaType = item.types.find((type) => CLIPBOARD_PICTURE_SUFFIXES[type] || CLIPBOARD_RECORDING_TYPE.test(type));
+        if (mediaType && normalizePpConvUrl(this.props.settings.ppConvUrl ?? "") && !(await clipboardItemHasText(item))) {
+          const blob = await item.getType(mediaType);
+          const suffix = CLIPBOARD_PICTURE_SUFFIXES[mediaType];
+          const name = suffix ? `clipboard-picture${suffix}` : "clipboard-recording";
+          const file = new File([blob], name, { type: mediaType.replace(/^web /, "") });
           this.props.onExternalFilesDropped?.([file]);
           return;
         }

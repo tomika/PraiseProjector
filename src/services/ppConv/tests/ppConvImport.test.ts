@@ -7,6 +7,7 @@ import {
   PDF_TEXT_METHOD,
   ppConvImportMethods,
   ppConvInputSuffixes,
+  ppConvRecordingAccept,
   ppConvResultFiles,
   readConvertedChordProBatch,
   RemainingTimeEstimator,
@@ -163,6 +164,25 @@ test("documents and unknown files are not sent to the service", () => {
     assert.deepEqual(ppConvImportMethods(name, OPERATIONS), [], name);
   }
   assert.deepEqual(ppConvImportMethods("a.png", []), []);
+});
+
+test("the audio operation enables recordings beyond the suffixes pp-conv advertises", () => {
+  const operations = [...OPERATIONS, { id: "audio-song", input: [".mp3", ".wav", ".flac", ".m4a", ".caf"], outputs: [".chp"] }];
+  for (const [name, mimeType] of [
+    ["song.FLAC", ""],
+    ["song.MP4", "application/octet-stream"],
+    ["song.webm", ""],
+    ["song.caf", ""],
+    ["recording", "audio/opus"],
+    ["recording", "video/quicktime"],
+  ]) {
+    assert.deepEqual(ppConvImportMethods(name, operations, mimeType), ["audio-song"], name);
+    assert.deepEqual(ppConvImportMethods(name, OPERATIONS, mimeType), [], name);
+  }
+  assert.deepEqual(ppConvImportMethods("song.bin", operations, "application/octet-stream"), []);
+  assert.deepEqual(ppConvImportMethods("song.pdf", operations), ["auto", PDF_TEXT_METHOD, "score"]);
+  assert.deepEqual(ppConvRecordingAccept(OPERATIONS), []);
+  for (const accept of ["audio/*", "video/*", ".mp4", ".caf"]) assert.ok(ppConvRecordingAccept(operations).includes(accept));
 });
 
 test("the file chooser lists every accepted suffix once", () => {

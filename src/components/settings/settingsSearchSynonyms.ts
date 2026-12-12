@@ -17,7 +17,10 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
       hu: ["német akkordok", "nemzetközi akkordok", "akkordrendszer"],
       en: ["German chords", "international chords", "chord system"],
     },
-    SettingsPicturePdfImport: { hu: ["képkonvertálás", "kottafelismerés"], en: ["picture conversion", "score recognition"] },
+    SettingsPicturePdfImport: {
+      hu: ["képkonvertálás", "kottafelismerés", "hangfelismerés", "dalszöveg felvételből"],
+      en: ["picture conversion", "score recognition", "audio transcription", "lyrics from a recording"],
+    },
     hideChordsInEditor: { hu: ["csak dalszöveg a szerkesztőben"], en: ["lyrics only in editor"] },
     metaLayoutInReadonlyEditor: { hu: ["szerző és hangnem elrendezése", "dal fejléce"], en: ["author and key layout", "song header"] },
     showTooltips: { hu: ["súgóbuborék", "lebegő súgó"], en: ["hover tips", "hover help"] },

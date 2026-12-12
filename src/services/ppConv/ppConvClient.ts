@@ -4,6 +4,8 @@ import {
   buildPpConvUrl,
   isBlockedMixedContent,
   pickPpConvResponseHeaders,
+  PP_CONV_AUDIO_CHORD_OPTIONS,
+  PP_CONV_AUDIO_OPERATION,
   PP_CONV_MAX_UPLOAD_BYTES,
   PP_CONV_SOURCE,
   type PpConvBridgeResult,
@@ -13,8 +15,8 @@ import {
 } from "../../../common/pp-conv";
 
 /**
- * Client of the pp-conv picture conversion service (see ../pp-conv/public/README.md):
- * checks the service, submits a picture, follows the job by long-polling and fetches
+ * Client of the pp-conv conversion service (see ../pp-conv/public/README.md):
+ * checks the service, submits a file, follows the job by long-polling and fetches
  * the result. The transport decides how a request travels: through the Electron main
  * process, or with the page's own fetch (then the service must allow the page's origin
  * with PPCONV_CORS_ORIGINS).
@@ -47,6 +49,7 @@ const JobCodec = t.intersection([
     operation: t.string,
     percent: t.number,
     stage: t.string,
+    stageDetail: t.string,
     error: t.string,
     revision: t.number,
     position: t.union([t.number, t.null]),
@@ -81,7 +84,7 @@ export function parsePpConvModels(data: unknown): PpConvModels {
 
 export interface PpConvOperation {
   id: string;
-  /** Accepted picture suffixes, lower case with the dot. */
+  /** Advertised file suffixes, lower case with the dot. */
   input: string[];
   outputs: string[];
 }
@@ -99,11 +102,12 @@ export interface PpConvJob {
   state: PpConvJobState | string;
   percent: number;
   stage: string;
+  stageDetail: string;
   error: string;
   revision: number;
   /** 1-based place in its queue while it waits. */
   position: number | null;
-  /** Where an automatic job went: `score` or `chords-auto`. */
+  /** Where an automatic job went: `score`, `chords-auto` or `audio-song`. */
   route: string | null;
   detected: { kind?: string; staves?: number | null; reason?: string } | null;
   resultName: string;
@@ -119,12 +123,11 @@ export interface PpConvResult {
   job: PpConvJob;
 }
 
-export interface PpConvPicture {
+export interface PpConvInput {
   data: ArrayBuffer;
-  /** The file name; its suffix tells the service the picture format. */
   name: string;
   mediaType?: string;
-  /** A pp-conv operation id; `auto` lets the picture decide. */
+  /** A pp-conv operation id. */
   operation: string;
 }
 
@@ -159,6 +162,7 @@ export function parsePpConvJob(data: unknown): PpConvJob {
     state: job.state,
     percent: Math.max(0, Math.min(100, job.percent ?? 0)),
     stage: job.stage ?? "",
+    stageDetail: job.stageDetail ?? "",
     error: job.error ?? "",
     revision: job.revision ?? 0,
     position: job.position ?? null,
@@ -249,7 +253,7 @@ export class PpConvClient {
     return data;
   }
 
-  /** Checks the address and the token; the operations tell which pictures are accepted. */
+  /** Checks the address and the token, and reads the available operations. */
   async capabilities(signal?: AbortSignal): Promise<PpConvService> {
     return parsePpConvCapabilities(await this.json({ method: "GET", path: "/api/capabilities", timeoutMs: 15_000 }, signal));
   }
@@ -259,19 +263,20 @@ export class PpConvClient {
     return parsePpConvModels(await this.json({ method: "GET", path: "/api/models", timeoutMs: 15_000 }, signal));
   }
 
-  async submit(picture: PpConvPicture, signal?: AbortSignal): Promise<PpConvJob> {
-    if (!picture.data.byteLength) throw new PpConvError("failed", "The picture is empty");
-    if (picture.data.byteLength > PP_CONV_MAX_UPLOAD_BYTES) throw new PpConvError("too-large", "The picture is too large");
-    const query: Record<string, string> = { operation: picture.operation, name: picture.name.slice(-200), source: PP_CONV_SOURCE };
-    const suffix = suffixOf(picture.name);
+  async submit(input: PpConvInput, signal?: AbortSignal): Promise<PpConvJob> {
+    if (!input.data.byteLength) throw new PpConvError("failed", "The file is empty");
+    if (input.data.byteLength > PP_CONV_MAX_UPLOAD_BYTES) throw new PpConvError("too-large", "The file is too large");
+    const query: Record<string, string> = { operation: input.operation, name: input.name.slice(-200), source: PP_CONV_SOURCE };
+    const suffix = suffixOf(input.name);
     if (suffix) query.format = suffix;
+    if (input.operation === PP_CONV_AUDIO_OPERATION) query.options = PP_CONV_AUDIO_CHORD_OPTIONS;
     const job = await this.json(
       {
         method: "POST",
         path: "/api/jobs",
         query,
-        headers: { "Content-Type": picture.mediaType || "application/octet-stream" },
-        body: picture.data,
+        headers: { "Content-Type": input.mediaType || "application/octet-stream" },
+        body: input.data,
         timeoutMs: 120_000,
       },
       signal
@@ -309,16 +314,16 @@ export class PpConvClient {
   }
 
   /**
-   * Converts one picture: submits it, reports every change of the job and returns the
+   * Converts one file: submits it, reports every change of the job and returns the
    * result. Aborting the signal cancels the job on the service as well.
    */
-  async convert(picture: PpConvPicture, options: { signal?: AbortSignal; onUpdate?: (job: PpConvJob) => void } = {}): Promise<PpConvResult> {
+  async convert(input: PpConvInput, options: { signal?: AbortSignal; onUpdate?: (job: PpConvJob) => void } = {}): Promise<PpConvResult> {
     const { signal, onUpdate } = options;
     if (signal?.aborted) throw abortError();
     // The upload itself is not interrupted: an abort just as the service creates the job would
     // drop the answer with the job's id, and the job would run on unseen. The caller hears of the
     // abort at once; the upload finishes on its own, and the job it created is cancelled.
-    const submitted = this.submit(picture);
+    const submitted = this.submit(input);
     let job: PpConvJob;
     try {
       job = await untilAborted(submitted, signal);

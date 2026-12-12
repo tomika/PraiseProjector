@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PpConvHttpRequest, PpConvHttpResponse } from "../../../../common/pp-conv";
+import { checkPpConvRequest, type PpConvHttpRequest, type PpConvHttpResponse } from "../../../../common/pp-conv";
 import { fetchPpConvTransport, PpConvClient, PpConvError, type PpConvJob, type PpConvTransport } from "../ppConvClient";
+import { ppConvResultFiles } from "../ppConvImport";
 
 const encoder = new TextEncoder();
 
@@ -126,6 +127,35 @@ test("a failed job reports the service's error", async () => {
     new PpConvClient("http://h:1", "", transport).convert({ data: new ArrayBuffer(1), name: "a.png", operation: "chords" }),
     (error: unknown) => error instanceof PpConvError && error.kind === "failed" && /no usable ChordPro/.test(error.message)
   );
+});
+
+test("a video upload keeps the chord system and the service's stage detail", async () => {
+  const baseUrl = "http://h:1";
+  const chart = "{title: Recording}\n{language: en}\n{key: B}\n{start_of_grid: Intro}\n| B H |\n{end_of_grid}\n[H]Lyrics\n";
+  const { requests, transport } = recordingTransport((request) => {
+    assert.notEqual(typeof checkPpConvRequest(baseUrl, request), "string");
+    if (request.method === "POST") return json(202, job(2, "queued"));
+    if (request.path.endsWith("/result")) {
+      return { status: 200, headers: { "content-type": "text/plain" }, body: encoder.encode(chart).slice().buffer };
+    }
+    return request.query?.since === "2"
+      ? json(200, job(3, "running", { stage: "recognize-vocal-clips", stageDetail: "Clip 2/4" }))
+      : json(200, job(4, "done", { resultName: "Recording.chp" }));
+  });
+  const stages: string[] = [];
+  const result = await new PpConvClient(baseUrl, "", transport).convert(
+    { data: new ArrayBuffer(16), name: "song.mp4", mediaType: "video/mp4", operation: "audio-song" },
+    { onUpdate: (current) => stages.push(current.stageDetail) }
+  );
+  assert.deepEqual(stages, ["", "Clip 2/4", ""]);
+  const upload = requests[0];
+  assert.equal(upload.query?.format, ".mp4");
+  assert.equal(upload.headers?.["Content-Type"], "video/mp4");
+  assert.deepEqual(JSON.parse(upload.query?.options ?? "null"), { audio_chord_system: "G" });
+  assert.equal(typeof checkPpConvRequest(baseUrl, { ...upload, query: { ...upload.query, options: '{"keep":true}' } }), "string");
+  const [file] = ppConvResultFiles(result, "song.mp4");
+  assert.equal(file.name, "song.chp");
+  assert.equal(await file.text(), chart);
 });
 
 test("aborting a conversion cancels the job on the service", async () => {

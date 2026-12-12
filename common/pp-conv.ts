@@ -1,5 +1,5 @@
 /**
- * The pp-conv picture conversion service (song sheet → ChordPro, sheet music → MusicXML)
+ * The pp-conv conversion service (song sheet or recording → ChordPro, sheet music → MusicXML)
  * as PraiseProjector reaches it over HTTP: the address rules, the few REST routes the app
  * uses and the checks the Electron main process applies before it sends a request.
  *
@@ -17,6 +17,9 @@ export const PP_CONV_MAX_RESULT_BYTES = 64 * 1024 * 1024;
 export const PP_CONV_MAX_TIMEOUT_MS = 5 * 60 * 1000;
 /** Passed as the job's `source`, shown on the service's job page. */
 export const PP_CONV_SOURCE = "PraiseProjector";
+export const PP_CONV_AUDIO_OPERATION = "audio-song";
+/** Recordings must use the app's stored chord system, including their key and bare grid chords. */
+export const PP_CONV_AUDIO_CHORD_OPTIONS = JSON.stringify({ audio_chord_system: "G" });
 
 export type PpConvMethod = "GET" | "POST";
 
@@ -149,6 +152,14 @@ export function checkPpConvRequest(baseUrl: unknown, request: unknown): CheckedP
   if (query !== undefined) {
     if (!isPlainStringRecord(query)) return "the query must map names to text";
     for (const [key, value] of Object.entries(query)) {
+      if (
+        key === "options" &&
+        method === "POST" &&
+        path === "/api/jobs" &&
+        query.operation === PP_CONV_AUDIO_OPERATION &&
+        value === PP_CONV_AUDIO_CHORD_OPTIONS
+      )
+        continue;
       if (!QUERY_KEYS.has(key)) return `the query field ${key} is not used by the app`;
       if (value.length > MAX_QUERY_VALUE) return `the query field ${key} is too long`;
     }
@@ -168,7 +179,7 @@ export function checkPpConvRequest(baseUrl: unknown, request: unknown): CheckedP
     const size = byteLength(body);
     if (size === null) return "the body must be binary";
     if (!routeTakesBody(method, path)) return "this pp-conv route takes no body";
-    if (size > PP_CONV_MAX_UPLOAD_BYTES) return "the picture is too large";
+    if (size > PP_CONV_MAX_UPLOAD_BYTES) return "the file is too large";
     checkedBody = body as ArrayBuffer | ArrayBufferView;
   }
   let timeout = 30_000;

@@ -1,11 +1,13 @@
 import { Unzip, UnzipInflate } from "fflate";
+import { PP_CONV_AUDIO_OPERATION } from "../../../common/pp-conv";
 import type { PpConvOperation, PpConvResult } from "./ppConvClient";
 
 /** The importer's own way of reading a PDF (its text), offered next to the service's operations. */
 export const PDF_TEXT_METHOD = "pdf-text";
 
-/** Picture suffixes the importer hands to pp-conv; any other file keeps the document import. */
-export const PICTURE_SUFFIXES = [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp"];
+const PICTURE_SUFFIXES = [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp"];
+const AUDIO_SUFFIXES = [".aac", ".aif", ".aiff", ".alac", ".amr", ".flac", ".m4a", ".mka", ".mp3", ".oga", ".ogg", ".opus", ".wav", ".wma"];
+const VIDEO_SUFFIXES = [".3gp", ".avi", ".flv", ".m2ts", ".m4v", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".ogv", ".webm", ".wmv"];
 
 function suffixOf(name: string): string {
   const dot = name.lastIndexOf(".");
@@ -16,18 +18,33 @@ export function isPictureFile(name: string): boolean {
   return PICTURE_SUFFIXES.includes(suffixOf(name));
 }
 
+export function recordingKind(fileName: string, mediaType: string): "audio" | "video" | null {
+  if (mediaType.startsWith("audio/")) return "audio";
+  if (mediaType.startsWith("video/")) return "video";
+  const suffix = suffixOf(fileName);
+  if (AUDIO_SUFFIXES.includes(suffix)) return "audio";
+  if (VIDEO_SUFFIXES.includes(suffix)) return "video";
+  return null;
+}
+
+/** pp-conv advertises common audio suffixes, and FFmpeg also reads other recordings. */
+export function ppConvRecordingAccept(operations: readonly PpConvOperation[]): string[] {
+  const operation = operations.find(({ id }) => id === PP_CONV_AUDIO_OPERATION);
+  return operation ? ["audio/*", "video/*", ...new Set([...AUDIO_SUFFIXES, ...VIDEO_SUFFIXES, ...operation.input])] : [];
+}
+
 /**
- * The ways a file can be imported with the service, the default first: `auto` (the
- * service decides) whenever it takes the file, then for a PDF the importer's own text
- * extraction, then every operation that accepts the file's suffix, so a wrong automatic
- * decision can be corrected. Empty: the service does not take this file (or the file is
- * not a picture or a PDF).
+ * Recordings go to `audio-song`. For pictures and PDFs, offer `auto` first, then PDF text
+ * extraction and the operations that accept the suffix.
  */
-export function ppConvImportMethods(fileName: string, operations: readonly PpConvOperation[]): string[] {
+export function ppConvImportMethods(fileName: string, operations: readonly PpConvOperation[], mediaType = ""): string[] {
   const suffix = suffixOf(fileName);
   const isPdf = suffix === ".pdf";
-  if (!isPdf && !PICTURE_SUFFIXES.includes(suffix)) return [];
-  const accepting = operations.filter((operation) => operation.input.includes(suffix));
+  if (!isPdf && !PICTURE_SUFFIXES.includes(suffix)) {
+    const audio = operations.find(({ id }) => id === PP_CONV_AUDIO_OPERATION);
+    return audio && (audio.input.includes(suffix) || recordingKind(fileName, mediaType)) ? [audio.id] : [];
+  }
+  const accepting = operations.filter((operation) => operation.id !== PP_CONV_AUDIO_OPERATION && operation.input.includes(suffix));
   const concrete = accepting.filter((operation) => operation.id !== "auto").map((operation) => operation.id);
   const auto = accepting.some((operation) => operation.id === "auto");
   if (!auto && !concrete.length) return [];
@@ -217,13 +234,13 @@ export function readConvertedChordProBatch(data: ArrayBuffer): File[] {
 }
 
 /**
- * The files the importer continues with: one `.chp` or `.mxl` named after the picture,
+ * The files the importer continues with: one `.chp` or `.mxl` named after the source,
  * or the songs of a ZIP. Throws when the result cannot be used.
  */
-export function ppConvResultFiles(result: PpConvResult, pictureName: string): File[] {
+export function ppConvResultFiles(result: PpConvResult, sourceName: string): File[] {
   if (!result.data.byteLength) throw new Error("Empty conversion result");
-  const dot = pictureName.lastIndexOf(".");
-  const stem = (dot > 0 ? pictureName.substring(0, dot) : pictureName) || "picture";
+  const dot = sourceName.lastIndexOf(".");
+  const stem = (dot > 0 ? sourceName.substring(0, dot) : sourceName) || "import";
   if (result.kind === "zip") {
     const songs = readConvertedChordProBatch(result.data);
     if (songs.length === 1) return [new File([songs[0]], `${stem}.chp`, { type: "text/plain" })];
