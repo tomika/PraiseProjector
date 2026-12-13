@@ -1918,6 +1918,7 @@
   "StorageChoiceEnergy": "Elfogadom, hogy a régi tárolás több energiát igényelhet.",
   "StorageChoiceWear": "Elfogadom, hogy a több írás jobban terheli a háttértárat, és növelheti az SSD elhasználódását.",
   "StorageChoiceOldAction": "A régi tárolást tartom meg…",
+  "AppLoading": "A PraiseProjector betöltése...",
   "StorageChoiceChecking": "A tárolási beállítás ellenőrzése…",
   "StorageChoiceSaving": "Adatok ellenőrzése és a választás mentése. Kérjük, várjon…",
   "StorageChoiceError": "A választást nem sikerült biztonságosan befejezni. Az alkalmazás nem indul el félkész adatokkal. Ellenőrizd a szabad tárhelyet, zárd be a többi alkalmazásverziót, majd próbáld újra. Ha továbbra is hibát kapsz, mentsd fájlba a tárolt adatokat, és kérj segítséget.",

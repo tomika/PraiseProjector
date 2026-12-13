@@ -1917,6 +1917,7 @@
   "StorageChoiceEnergy": "I accept that the old storage may use more energy.",
   "StorageChoiceWear": "I accept that more writes put more load on the drive and may increase SSD wear.",
   "StorageChoiceOldAction": "Keep the old storage…",
+  "AppLoading": "Loading PraiseProjector...",
   "StorageChoiceChecking": "Checking the storage setting…",
   "StorageChoiceSaving": "Checking data and saving your choice. Please wait…",
   "StorageChoiceError": "Your choice could not be completed safely. The app will not start with incomplete data. Check free disk space, close other app versions and try again. If the problem persists, save the stored data to a file and ask for help.",

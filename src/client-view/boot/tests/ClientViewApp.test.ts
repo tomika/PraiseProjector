@@ -57,6 +57,7 @@ test("later auth operations keep the started client view mounted", () => {
     "../ui/ClientView": {},
     "../../contexts/AuthContext": { useAuth: () => ({ isLoading }) },
     "../../localization/LocalizationContext": { LocalizationProvider: () => null, useLocalization: () => ({ t: (key: string) => key }) },
+    "../../shared/BootShell": { BootShell: () => "AppLoading" },
     "../ui/client-view.css": {},
   });
   const shown = () => {
@@ -103,6 +104,7 @@ test("embedded startup waits for the host's user database before creating its ad
       LocalizationProvider: ({ children }: { children: React.ReactNode }) => children,
       useLocalization: () => ({ t: (key: string) => key }),
     },
+    "../../shared/BootShell": { BootShell: () => "AppLoading" },
     "../ui/client-view.css": {},
   };
   const exports = loadClientViewApp(modules);

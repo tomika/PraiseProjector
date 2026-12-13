@@ -14,6 +14,7 @@ import { ClientView } from "../ui/ClientView";
 import type { ClientConfig } from "../api/ClientApi";
 import { isLocalDatabaseSwitchError, useAuth } from "../../contexts/AuthContext";
 import { LocalizationProvider, useLocalization } from "../../localization/LocalizationContext";
+import { BootShell } from "../../shared/BootShell";
 import "../ui/client-view.css";
 
 export function ClientViewApp({ config, onHome }: { config?: ClientConfig; onHome?: () => void }) {
@@ -31,9 +32,9 @@ export function ClientViewApp({ config, onHome }: { config?: ClientConfig; onHom
   );
 }
 
+/** The app's loading screen continues while the account's database opens. */
 function ClientViewLoading() {
-  const { t } = useLocalization();
-  return <div className="cv-loading">{t("Loading")}</div>;
+  return <BootShell />;
 }
 
 function ClientViewAppContent({ config, onHome }: { config?: ClientConfig; onHome?: () => void }) {

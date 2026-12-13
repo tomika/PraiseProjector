@@ -233,15 +233,6 @@ body,
   color: var(--cv-song-fg);
 }
 
-.cv-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100vh;
-  color: #888;
-  font-family: "Segoe UI", system-ui, sans-serif;
-}
-
 /* Toolbar — slim strip over the light song pane --------------------------- */
 
 #mainToolbar {

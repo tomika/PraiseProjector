@@ -83,7 +83,10 @@
         color: var(--pp-shell-text);
       }
 
+      /* Its own background: the app's stylesheet may restyle the body once loaded,
+         and BootShell keeps showing this screen after that. */
       .pp-shell {
+        background: var(--pp-shell-bg);
         min-height: 100vh;
         display: grid;
         place-items: center;
@@ -116,6 +119,14 @@
         font-weight: 600;
       }
 
+      /* StorageChoiceGate keeps this screen while it checks the storage; a slow
+         check (a conversion) says what it does under the title. */
+      .pp-shell-detail {
+        margin-top: 4px;
+        font-size: 14px;
+        opacity: 0.8;
+      }
+
       @keyframes pp-spin {
         to {
           transform: rotate(360deg);
@@ -132,6 +143,23 @@
         </div>
       </div>
     </div>
+    <script>
+      // The title in the interface language before the app loads, so it does not
+      // change when StorageChoiceGate takes this screen over. Keep the text in sync
+      // with AppLoading in src/localization/strings.*.json, the choice with
+      // LocalizationContext (pp-settings.language, "auto" = the system language).
+      (function () {
+        try {
+          var parsed = JSON.parse(localStorage.getItem("pp-settings") || "{}");
+          var language = parsed && (parsed.language === "hu" || parsed.language === "en") ? parsed.language : "auto";
+          if (language === "auto") language = (navigator.language || "en").toLowerCase().indexOf("hu") === 0 ? "hu" : "en";
+          var title = document.querySelector("#root .pp-shell-title");
+          if (title && language === "hu") title.textContent = "A PraiseProjector betöltése...";
+        } catch {
+          // Keep the English title.
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
     <script>
       // Register service worker for PWA support (web mode only)

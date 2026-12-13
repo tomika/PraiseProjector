@@ -39,6 +39,7 @@ import { ensureHardwareInputMigrated } from "./hardware-input/hardwareInputSetti
 import { getHardwareInputRuntime } from "./hardware-input/hardwareInputRuntime";
 import { stopAllAbcPlayback } from "../chordpro/abc-playback-registry";
 import { StorageChoiceGate } from "./components/StorageChoiceGate";
+import { BootShell } from "./shared/BootShell";
 
 /** Remembers whether the renderer was last showing the embedded new client view,
  *  so a reload (F5 / Ctrl+R) returns to the same UI instead of the full app. */
@@ -308,8 +309,8 @@ function RootView() {
       {/* Opaque while the handoff decides: the view underneath is the one that may
           still be replaced, and a half-second flash of the wrong UI reads as a bug. */}
       {decidingHandoff && (
-        <div className="pp-view-gate loading-overlay" role="status" aria-busy="true">
-          <div className="loading-spinner" />
+        <div className="pp-view-gate">
+          <BootShell />
         </div>
       )}
     </>

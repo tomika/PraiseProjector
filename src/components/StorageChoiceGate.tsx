@@ -4,6 +4,7 @@ import { useLocalization, type StringKey } from "../localization/LocalizationCon
 import { FileSaveUnsupportedError, saveGeneratedFile } from "../services/fileSave";
 import { createLegacyMigrationPack } from "../services/migrationPack";
 import { prepareStorageForThisRuntime, storageRuntimePolicy, takeStorageChoiceRequest } from "../services/storageRuntime";
+import { BootShell } from "../shared/BootShell";
 import "./StorageChoiceGate.css";
 
 /** Saves every stored database row unchanged, for when the app cannot start. */
@@ -251,12 +252,9 @@ export function StorageChoiceGate({ children }: { children: ReactNode }) {
       </div>
     );
   }
-  if (status === "checking")
-    return (
-      <div className="storage-choice-loading" role="status">
-        {t(policy === "automatic" ? "StorageAutoMigrationProgress" : "StorageChoiceChecking")}
-      </div>
-    );
+  // Every start checks the storage in a moment: the loading screen stays, and only a
+  // check slow enough to be a conversion says what it is doing.
+  if (status === "checking") return <BootShell detail={t(policy === "automatic" ? "StorageAutoMigrationProgress" : "StorageChoiceChecking")} />;
 
   const saving = status === "saving";
   const working = saving || backingUp;
