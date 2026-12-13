@@ -945,7 +945,7 @@ export const clientViewTutorial: TutorialDefinition = {
               "Use Save list to store the current playlist for one of the worship leader's days, or by name as a personal list. When the client view is embedded, it goes to the leader selected in full view; in the cloud app, to your account's leader. Highlighted days and the names already listed have a saved list, and the app asks before replacing one. Personal lists (🔒) cannot be shared or made public."
             ),
             {
-              helpIcons: ["images/store.svg", { label: "🔒" }],
+              helpIcons: ["images/save.svg", { label: "🔒" }],
               prepare: openClientMoreMenu,
               unavailable: tl(
                 "A mentéshez a teljes nézetben ki kell választanod egy dicsőítésvezetőt, a felhőben pedig be kell jelentkezned. Ha a kliens nézetet egy másik eszköz szolgálja ki, vagy egy vetítés linkjéről nyitottad meg, nem menthetsz.",

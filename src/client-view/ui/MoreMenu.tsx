@@ -87,7 +87,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
     {
       id: "save",
       label: t("CvSaveList"),
-      image: "store.svg",
+      image: "save.svg",
       show: caps.canPersistPlaylist,
       disabled: state.playlist.length === 0,
       run: () => void store.openSaveDialog(),
