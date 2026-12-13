@@ -39,6 +39,8 @@ export function LeaderPlaylistPicker() {
 
   const profiles = state.leaderProfiles;
   const filtering = state.leaderFilterText.trim().length > 0;
+  // While the mirror refresh runs, an empty listing is still loading.
+  const loading = state.leaderProfilesLoading || (state.leaderProfilesRefreshing && profiles.length === 0);
   // While filtering, the rows are title matches across the selected leader's
   // ALL dated playlists, each tagged with the date it was found in; otherwise
   // the single selected playlist's songs.
@@ -56,9 +58,9 @@ export function LeaderPlaylistPicker() {
       {rows.length === 0 ? (
         <div className="cv-playlist-empty">
           <p className="cv-playlist-empty-title">
-            {t(state.leaderProfilesLoading ? "CvLoadingLeaderPlaylists" : filtering ? "CvNoLeaderListMatches" : "CvNoSongsInList")}
+            {t(loading ? "CvLoadingLeaderPlaylists" : filtering ? "CvNoLeaderListMatches" : "CvNoSongsInList")}
           </p>
-          {!state.leaderProfilesLoading && profiles.length === 0 && <p className="cv-playlist-empty-hint">{t("CvNoSharedLeaderPlaylists")}</p>}
+          {!loading && profiles.length === 0 && <p className="cv-playlist-empty-hint">{t("CvNoSharedLeaderPlaylists")}</p>}
         </div>
       ) : (
         <table className="cv-database" id="list" ref={listRef} cellSpacing={0} cellPadding={0}>

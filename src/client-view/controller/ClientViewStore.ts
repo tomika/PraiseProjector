@@ -527,6 +527,9 @@ export interface ClientViewState {
   leaderProfiles: LeaderDBProfile[];
   /** Whether a leader-profiles fetch is in flight (drives the picker spinner). */
   leaderProfilesLoading: boolean;
+  /** Whether the adapter's leader mirror is being refreshed. The stored profiles
+   *  show meanwhile; an empty list only means "none" once this ends. */
+  leaderProfilesRefreshing: boolean;
   /** The leader currently chosen in the leader-playlists picker, or null. */
   selectedLeaderId: string | null;
   /** The dated playlist label chosen in the picker (the date select), or null. */
@@ -760,6 +763,7 @@ function initialState(): ClientViewState {
     navigationMode: "database",
     leaderProfiles: [],
     leaderProfilesLoading: false,
+    leaderProfilesRefreshing: false,
     selectedLeaderId: null,
     selectedPlaylistLabel: null,
     leaderFilterText: "",
@@ -809,6 +813,8 @@ export class ClientViewStore {
    *  an older answer arriving late must not replace a newer applied one. */
   private leaderProfilesRequestSeq = 0;
   private leaderProfilesAppliedSeq = 0;
+  /** Mirror refreshes in flight (pull-to-refresh may overlap the mode switch). */
+  private leaderRefreshesInFlight = 0;
   private disposed = false;
   private lifecycleToken = 0;
   private profileStateRevision = 0;
@@ -2426,7 +2432,7 @@ export class ClientViewStore {
    *  selection (most recent leader + newest dated playlist), preserving a valid
    *  current choice. Mirrors legacy updatePlaylistDroplist / updateLeaderPlaylist.
    *  Non-fatal on failure (offline / not authed). */
-  async loadLeaderPlaylists(): Promise<void> {
+  async loadLeaderPlaylists(options: { provisional?: boolean } = {}): Promise<void> {
     const selectionRevision = this.leaderSelectionRevision;
     const sequence = ++this.leaderProfilesRequestSeq;
     this.set({ leaderProfilesLoading: true });
@@ -2450,29 +2456,53 @@ export class ClientViewStore {
       this.leaderProfilesAppliedSeq = sequence;
       this.set({ leaderProfiles: profiles, leaderProfilesLoading: loading() });
       if (this.state.listMode === "leaderlists" && selectionRevision === this.leaderSelectionRevision) {
-        this.reconcileLeaderSelection(profiles);
+        this.reconcileLeaderSelection(profiles, options.provisional === true);
       }
     } catch {
       this.set({ leaderProfilesLoading: loading() });
     }
   }
 
-  /** Pull-to-refresh in leaderlists mode (the full-view 🔄 equivalent): refresh
-   *  the public-leader mirror behind the picker where the adapter supports it,
-   *  then reload the profiles. Non-fatal on failure (offline). */
+  /** Entering leaderlists mode and pull-to-refresh (the full-view 🔄 equivalent):
+   *  refresh the public-leader mirror behind the picker where the adapter
+   *  supports it, then reload the profiles. The stored profiles load at once, so
+   *  the user's own leaders do not wait for the network, and while the refresh
+   *  runs an empty list reads as loading, not as "no leaders". Non-fatal on
+   *  failure (offline). */
   async refreshLeaderPlaylists(): Promise<void> {
+    const playlistPort = this.api.playlist;
+    if (!playlistPort.refreshLeaderPlaylists) {
+      await this.loadLeaderPlaylists();
+      return;
+    }
+    this.leaderRefreshesInFlight += 1;
+    this.set({ leaderProfilesRefreshing: true });
+    const stored = this.loadLeaderPlaylists({ provisional: true });
     try {
-      await this.api.playlist.refreshLeaderPlaylists?.();
+      await playlistPort.refreshLeaderPlaylists();
     } catch {
       // Offline / backend without a mirror — the reload below still re-reads.
     }
-    await this.loadLeaderPlaylists();
+    await stored;
+    try {
+      await this.loadLeaderPlaylists();
+    } finally {
+      this.leaderRefreshesInFlight -= 1;
+      if (this.leaderRefreshesInFlight === 0 && !this.disposed) this.set({ leaderProfilesRefreshing: false });
+    }
   }
 
   /** Keep the chosen leader/date valid against a fresh profile set: keep the
    *  current pick when it still exists, otherwise fall back to the first leader
-   *  and that leader's newest playlist label. */
-  private reconcileLeaderSelection(profiles: LeaderDBProfile[]): void {
+   *  and that leader's newest playlist label. A provisional set (the stored
+   *  profiles before a mirror refresh) never drops a pick it lacks: the refreshed
+   *  set may still bring it. */
+  private reconcileLeaderSelection(profiles: LeaderDBProfile[], provisional = false): void {
+    if (provisional && this.state.selectedLeaderId !== null) {
+      const current = profiles.find((p) => p.leaderId === this.state.selectedLeaderId);
+      const label = this.state.selectedPlaylistLabel;
+      if (!current || (label !== null && !current.playlists.some((pl) => pl.label === label))) return;
+    }
     const leaderId = profiles.some((p) => p.leaderId === this.state.selectedLeaderId) ? this.state.selectedLeaderId : (profiles[0]?.leaderId ?? null);
     const labels = profiles.find((p) => p.leaderId === leaderId)?.playlists.map((pl) => pl.label) ?? [];
     const label =

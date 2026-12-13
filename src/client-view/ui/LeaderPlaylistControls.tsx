@@ -44,6 +44,8 @@ export function LeaderPlaylistControls() {
   const dates = store.leaderPlaylistOptions();
   const entries = store.selectedLeaderEntries();
   const filtering = state.leaderFilterText.trim().length > 0;
+  // Until the mirror refresh ends, no leaders means "not yet", not "none".
+  const awaitingLeaders = state.leaderProfilesLoading || state.leaderProfilesRefreshing;
 
   const treeItems = (list: LeaderDBProfile[]) => list.map((p) => ({ id: p.leaderId, name: p.leaderName, groupPath: p.groupPath }));
   const hasListedLeaders = groups.group.length + groups.public.length > 0;
@@ -58,7 +60,7 @@ export function LeaderPlaylistControls() {
           className="cv-leader-select"
           buttonClassName="cv-leader-select-button"
           label={t("Leader")}
-          emptyText={t(state.leaderProfilesLoading ? "CvLoading" : "CvNoLeaders")}
+          emptyText={t(awaitingLeaders ? "CvLoading" : "CvNoLeaders")}
           value={state.selectedLeaderId}
           disabled={state.leaderProfilesLoading || profiles.length === 0}
           onChange={(id) => store.selectLeader(id)}
