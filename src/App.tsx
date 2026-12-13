@@ -566,6 +566,12 @@ const AppContent: React.FC = () => {
   const isArrowKeyHeldRef = useRef(false);
   const preserveLoadedSongOnPlaylistSelectionRef = useRef(false);
   const playlistLoadTargetSongIdRef = useRef<string | null>(null);
+  // The playlist row the editor has already dealt with: loaded its song, or kept another
+  // one on purpose (restoration, client-view handoff). The playlist selection effect also
+  // runs when edit mode, auth loading or the remote songs change; such a run must not put
+  // the row's song over a song picked in the song tree since. An edit of the row (new entry
+  // object at the same index, same song) is the same row.
+  const editorPlaylistRowRef = useRef<{ item: PlaylistEntry; index: number } | null>(null);
   const pendingPlaylistSelectionIndexRef = useRef<number | null>(null);
   // Edit mode is intentionally session-only. Persisting it without also persisting
   // the draft can restore a stale DB version as editable after a cold start.
@@ -1996,21 +2002,38 @@ const AppContent: React.FC = () => {
           // Always set projected song from playlist
           setProjectedSong(clonedSong);
 
+          // Only a row not dealt with yet (or an empty editor) takes the song. A rerun for
+          // another reason (e.g. leaving edit mode) keeps the editor's song, a song tree
+          // choice and unsaved changes alike; a row selected during editing loads once
+          // editing ends.
+          const handled = editorPlaylistRowRef.current;
+          const sameRow =
+            !!handled && (handled.item === selectedPlaylistItem || (handled.index === selectedPlaylistIndex && handled.item.songId === targetSongId));
+          const newRow = !sameRow || !getEditedSong();
+          const thisRow = { item: selectedPlaylistItem, index: selectedPlaylistIndex };
+
           // Only update edited song if we're not currently editing AND not restoring
           // During restoration, we preserve the editor's song from savedState.selectedSongId
           if (!isEditing && !isRestoringStateRef.current && !preserveLoadedSong) {
-            setEditedSong(clonedSong);
-            updateCurrentSongText(clonedSong.Text);
+            if (newRow) {
+              editorPlaylistRowRef.current = thisRow;
+              setEditedSong(clonedSong);
+              updateCurrentSongText(clonedSong.Text);
+            }
           } else if (preserveLoadedSong) {
+            editorPlaylistRowRef.current = thisRow;
             console.debug("App", "Skipping editor song update during client-view handoff");
           } else if (isRestoringStateRef.current) {
+            editorPlaylistRowRef.current = thisRow;
             console.debug("App", "Skipping editor song update during restoration");
           }
 
           // Sync song tree selection - but NOT during restoration (we restore to savedState.selectedSongId instead)
           if (!isRestoringStateRef.current && !preserveLoadedSong) {
-            console.debug("App", `Syncing song tree selection: ${targetSongId}`);
-            leftPanelRef.current?.setSelectedSongId(targetSongId);
+            if (newRow) {
+              console.debug("App", `Syncing song tree selection: ${targetSongId}`);
+              leftPanelRef.current?.setSelectedSongId(targetSongId);
+            }
           } else if (preserveLoadedSong) {
             console.debug("App", "Skipping song tree sync during client-view handoff");
           } else {
@@ -2020,8 +2043,11 @@ const AppContent: React.FC = () => {
       };
 
       void loadSong();
+    } else {
+      // Selecting the same row again after a cleared selection is a new choice.
+      editorPlaylistRowRef.current = null;
     }
-  }, [selectedPlaylistItem, isEditing, isAuthLoading, ppdRemoteSongs]);
+  }, [selectedPlaylistItem, selectedPlaylistIndex, isEditing, isAuthLoading, ppdRemoteSongs]);
 
   // Handle song tree selection - sets editedSong (with confirmation if editing)
   const handleSongSelected = async (song: Song | null) => {
@@ -2044,6 +2070,7 @@ const AppContent: React.FC = () => {
           editorPanelRef.current?.leaveEditMode?.(true);
           setIsEditing(false);
           const cloned = song.clone();
+          editorPlaylistRowRef.current = selectedPlaylistItem && { item: selectedPlaylistItem, index: selectedPlaylistIndex };
           setEditedSong(cloned);
           updateCurrentSongText(cloned.Text);
           setSelectedSongId(song.Id);
@@ -2054,7 +2081,9 @@ const AppContent: React.FC = () => {
       return;
     }
 
+    // The tree's song wins over a playlist row still waiting for edit mode to end.
     const cloned = song.clone();
+    editorPlaylistRowRef.current = selectedPlaylistItem && { item: selectedPlaylistItem, index: selectedPlaylistIndex };
     setEditedSong(cloned);
     updateCurrentSongText(cloned.Text);
     setSelectedSongId(song.Id);
