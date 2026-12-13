@@ -7,6 +7,20 @@ export interface PlaylistOrigin {
   label: string;
 }
 
+export const STORED_PLAYLIST_CHANGED = "pp-stored-playlist-changed";
+
+export interface StoredPlaylistOriginChange {
+  origin: PlaylistOrigin;
+  newLabel: string | null;
+}
+
+export function updateStoredPlaylistOrigin(current: PlaylistOrigin | null, { origin, newLabel }: StoredPlaylistOriginChange): PlaylistOrigin | null {
+  if (!current || current.leaderId !== origin.leaderId || current.scheduledAt !== origin.scheduledAt || current.label !== origin.label)
+    return current;
+  if (newLabel === null) return null;
+  return newLabel === current.label ? current : { ...current, label: newLabel };
+}
+
 export interface ScheduledPlaylist {
   date: Date;
   playlist: Playlist;

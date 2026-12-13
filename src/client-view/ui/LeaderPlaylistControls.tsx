@@ -18,74 +18,55 @@
  * filtering (tapping a match first selects that match's dated list).
  */
 
-import type { LeaderDBProfile } from "../../../common/pp-types";
+import { useState } from "react";
+import type { LeaderDBProfile, PlayList } from "../../../common/pp-types";
 import { useLeaderTreeView } from "../../hooks/useLeaderTreeView";
-import { buildLeaderGroupTree, leaderTreeOptionText, sharesOneGroupPath } from "../../shared/leaderGroupTree";
+import { GroupedPicker } from "../../shared/GroupedPicker";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { icon } from "./assets";
 import { useLocalization } from "../../localization/LocalizationContext";
+import { StoredPlaylistActions, StoredPlaylistRenameDialog } from "./StoredPlaylistActions";
 
 export function LeaderPlaylistControls() {
   const store = useClientViewStore();
   const { t } = useLocalization();
   const state = useClientViewState();
   const [treeView, setTreeView] = useLeaderTreeView();
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState<string>();
+  const [renameTarget, setRenameTarget] = useState<{ profile: LeaderDBProfile; playlist: PlayList }>();
 
   const profiles = state.leaderProfiles;
+  const selectedProfile = profiles.find((profile) => profile.leaderId === state.selectedLeaderId);
+  const playlistsByLabel = new Map(selectedProfile?.playlists.map((playlist) => [playlist.label, playlist]));
   const groups = store.groupedLeaderProfiles();
   const dates = store.leaderPlaylistOptions();
   const entries = store.selectedLeaderEntries();
   const filtering = state.leaderFilterText.trim().length > 0;
 
-  const leaderOptions = (list: LeaderDBProfile[]) =>
-    list.map((profile) => (
-      <option key={profile.leaderId} value={profile.leaderId}>
-        {profile.leaderName}
-      </option>
-    ));
-
-  // The cloud-listed leaders (group circle and public), flat or by group tree.
-  // "My group" stays flat when all its leaders are in the same group.
   const treeItems = (list: LeaderDBProfile[]) => list.map((p) => ({ id: p.leaderId, name: p.leaderName, groupPath: p.groupPath }));
-  const listedLeaderOptions = (list: LeaderDBProfile[], flatWhenOnePath = false) =>
-    treeView && !(flatWhenOnePath && sharesOneGroupPath(treeItems(list)))
-      ? buildLeaderGroupTree(treeItems(list)).map((row) =>
-          row.kind === "group" ? (
-            <option key={row.key} value="" disabled>
-              {leaderTreeOptionText(row)}
-            </option>
-          ) : (
-            <option key={row.id} value={row.id}>
-              {leaderTreeOptionText(row)}
-            </option>
-          )
-        )
-      : leaderOptions(list);
   const hasListedLeaders = groups.group.length + groups.public.length > 0;
 
-  const playlistOptions = (list: typeof dates) =>
-    list.map((d) => (
-      <option key={d.label} value={d.label}>
-        {d.text}
-      </option>
-    ));
+  const playlistOptions = (list: typeof dates) => list.map(({ label, text }) => ({ id: label, name: text }));
 
   return (
     <div className="cv-leaderlists-controls">
       <div className="cv-leaderlists-fields">
-        <select
+        <GroupedPicker
+          searchable
           className="cv-leader-select"
-          aria-label={t("Leader")}
-          title={t("Leader")}
-          value={state.selectedLeaderId ?? ""}
+          buttonClassName="cv-leader-select-button"
+          label={t("Leader")}
+          emptyText={t(state.leaderProfilesLoading ? "CvLoading" : "CvNoLeaders")}
+          value={state.selectedLeaderId}
           disabled={state.leaderProfilesLoading || profiles.length === 0}
-          onChange={(e) => store.selectLeader(e.target.value)}
-        >
-          {profiles.length === 0 && <option value="">{t(state.leaderProfilesLoading ? "CvLoading" : "CvNoLeaders")}</option>}
-          {groups.own.length > 0 && <optgroup label={t("CvMyLeaders")}>{leaderOptions(groups.own)}</optgroup>}
-          {groups.group.length > 0 && <optgroup label={t("CvMyGroup")}>{listedLeaderOptions(groups.group, true)}</optgroup>}
-          {groups.public.length > 0 && <optgroup label={t("CvPublic")}>{listedLeaderOptions(groups.public)}</optgroup>}
-        </select>
+          onChange={(id) => store.selectLeader(id)}
+          sections={[
+            { id: "own", label: t("CvMyLeaders"), items: treeItems(groups.own) },
+            { id: "group", label: t("CvMyGroup"), items: treeItems(groups.group), tree: treeView, flatWhenOnePath: true },
+            { id: "public", label: t("CvPublic"), items: treeItems(groups.public), tree: treeView },
+          ]}
+        />
 
         {hasListedLeaders && (
           <button
@@ -101,24 +82,35 @@ export function LeaderPlaylistControls() {
         )}
 
         {!filtering && (
-          <select
+          <GroupedPicker
             className="cv-date-select"
-            aria-label={t("CvPlaylistDate")}
-            title={t("CvPlaylistDate")}
-            value={state.selectedPlaylistLabel ?? ""}
+            buttonClassName="cv-date-select-button"
+            label={t("CvPlaylistDate")}
+            value={state.selectedPlaylistLabel}
+            emptyText="—"
             disabled={state.leaderProfilesLoading || dates.length === 0}
-            onChange={(e) => store.selectLeaderDate(e.target.value)}
-          >
-            {dates.length === 0 && <option value="">—</option>}
-            {dates.some((d) => d.favorite) ? (
-              <>
-                <optgroup label={t("CvDates")}>{playlistOptions(dates.filter((d) => !d.favorite))}</optgroup>
-                <optgroup label={t("CvFavorites")}>{playlistOptions(dates.filter((d) => d.favorite))}</optgroup>
-              </>
-            ) : (
-              playlistOptions(dates)
-            )}
-          </select>
+            onChange={(id) => store.selectLeaderDate(id)}
+            renderItemAction={(id) => {
+              const playlist = playlistsByLabel.get(id);
+              return selectedProfile && playlist ? (
+                <StoredPlaylistActions
+                  profile={selectedProfile}
+                  playlist={playlist}
+                  disabled={actionBusy}
+                  onBusyChange={setActionBusy}
+                  onError={setActionError}
+                  onRename={() => {
+                    setActionError(undefined);
+                    setRenameTarget({ profile: selectedProfile, playlist });
+                  }}
+                />
+              ) : null;
+            }}
+            sections={[
+              { id: "dates", label: t("CvDates"), items: playlistOptions(dates.filter((d) => !d.favorite)) },
+              { id: "favorites", label: t("CvFavorites"), items: playlistOptions(dates.filter((d) => d.favorite)) },
+            ]}
+          />
         )}
 
         <input
@@ -150,6 +142,12 @@ export function LeaderPlaylistControls() {
       >
         :=
       </button>
+      {actionError && (
+        <div className="cv-leaderlist-action-error" role="alert">
+          {actionError}
+        </div>
+      )}
+      {renameTarget && <StoredPlaylistRenameDialog {...renameTarget} onClose={() => setRenameTarget(undefined)} />}
     </div>
   );
 }

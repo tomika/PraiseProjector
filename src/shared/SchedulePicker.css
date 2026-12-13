@@ -612,6 +612,11 @@
   min-width: 0;
 }
 
+.schedule-leader-select .leader-picker-trigger {
+  padding-inline-end: 0.6rem;
+  background-image: none;
+}
+
 .schedule-refresh-btn {
   flex: none;
   line-height: 1;

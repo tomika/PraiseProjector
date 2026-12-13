@@ -15,7 +15,7 @@
 
 import { normalizeSongMetaLayout, type SongMetaLayout } from "../../shared/metaLayoutSetting";
 import { getEmptyDisplay } from "../../../common/pp-utils";
-import { hasFavoriteLabel, isFavoritePlaylist } from "../../../common/favorite-playlists";
+import { favoriteLabel, hasFavoriteLabel, isFavoritePlaylist } from "../../../common/favorite-playlists";
 import { validateCommand } from "../../../common/hardware-action-catalog";
 import { UnicodeSymbol } from "../../../common/symbols";
 import type { PreselectionCommand } from "../../../common/hardware-input";
@@ -70,6 +70,7 @@ import type {
   SongData,
   SongEntry,
   SongFound,
+  StoredPlaylistChange,
   Unsubscribe,
 } from "../api/ClientApi";
 
@@ -581,7 +582,7 @@ export interface ClientViewState {
   /** The open text confirmation (localization keys for its title and question),
    *  or null when none is showing. Separate from {@link confirmAnim}, whose body
    *  IS a legacy animated SVG and therefore cannot carry an arbitrary question. */
-  confirmText: { titleKey: StringKey; messageKey: StringKey; confirmKey?: StringKey; danger?: boolean } | null;
+  confirmText: { titleKey: StringKey; messageKey: StringKey; confirmKey?: StringKey; danger?: boolean; values?: string[] } | null;
   displaySettings: DisplaySettings;
   /** The shared light/dark preference (auto/light/dark), mirrored from the
    *  `pp-settings.theme` key the full view also owns. Not persisted in the
@@ -2466,6 +2467,25 @@ export class ClientViewStore {
     this.set({ selectedPlaylistLabel: label });
   }
 
+  canManageStoredPlaylists(profile: LeaderDBProfile): boolean {
+    return profile.access === "own" && profile.updateable !== false && !!this.api.playlist.changeStoredPlaylist;
+  }
+
+  async changeStoredPlaylist(leaderId: string, label: string, expectedVersion: number, change: StoredPlaylistChange): Promise<string> {
+    const api = this.api.playlist;
+    const profile = this.state.leaderProfiles.find((candidate) => candidate.leaderId === leaderId);
+    if (!profile || !this.canManageStoredPlaylists(profile) || !api.changeStoredPlaylist) return "NOT_FOUND";
+    if (profile.version !== expectedVersion) return "CONFLICT";
+    const playlist = profile.playlists.find((candidate) => candidate.label === label);
+    if (!playlist) return "NOT_FOUND";
+    const result = await api.changeStoredPlaylist(profile, playlist, change);
+    if (result === "OK" && change.kind === "rename" && this.state.selectedLeaderId === leaderId && this.state.selectedPlaylistLabel === label) {
+      this.selectLeaderDate(favoriteLabel(change.name));
+    }
+    if (result === "OK" || result === "CONFLICT") await this.loadLeaderPlaylists();
+    return result;
+  }
+
   /** Set the local filter over the selected leader's playlists (leaderlists mode). */
   setLeaderFilterText(text: string): void {
     this.set({ leaderFilterText: text });
@@ -2952,7 +2972,11 @@ export class ClientViewStore {
   /** Ask a plain yes/no question (localized by the dialog) and resolve true on OK.
    *  The animated confirm above has no room for one-off wording. `confirmKey`
    *  labels the OK button (default "Continue"); `danger` paints it red. */
-  confirmMessage(titleKey: StringKey, messageKey: StringKey, options: { confirmKey?: StringKey; danger?: boolean } = {}): Promise<boolean> {
+  confirmMessage(
+    titleKey: StringKey,
+    messageKey: StringKey,
+    options: { confirmKey?: StringKey; danger?: boolean; values?: string[] } = {}
+  ): Promise<boolean> {
     this.confirmTextResolver?.(false);
     return new Promise<boolean>((resolve) => {
       this.confirmTextResolver = resolve;

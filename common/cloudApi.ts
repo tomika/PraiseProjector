@@ -1313,6 +1313,11 @@ export class CloudApiService {
     return result ?? "";
   }
 
+  /** Deletes one saved playlist, or renames a favorite when a name is supplied. */
+  async editStoredPlaylist(leaderId: string, label: string, version: number, name?: string): Promise<string> {
+    return this.apiCall<string>("/playlist_edit", { leaderId, label, version, name });
+  }
+
   /** Fetch device update data (e.g. initPage version/URL for Android) */
   async fetchDeviceData(data: string): Promise<DeviceDataResponse> {
     return this.apiCall<DeviceDataResponse>(`/device?data=${encodeURIComponent(data)}`);

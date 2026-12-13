@@ -45,7 +45,9 @@ export function TextConfirmDialog() {
     <div className="cv-modal-backdrop" onClick={() => store.resolveTextConfirm(false)}>
       <div className="cv-dialog cv-text-confirm-dialog" role="alertdialog" aria-label={t(request.titleKey)} onClick={(e) => e.stopPropagation()}>
         <div className="cv-dialog-title">{t(request.titleKey)}</div>
-        <div className="cv-text-confirm-message">{t(request.messageKey)}</div>
+        <div className="cv-text-confirm-message">
+          {t(request.messageKey).replace(/\{(\d+)\}/g, (match, index: string) => request.values?.[Number(index)] ?? match)}
+        </div>
         <div className="cv-dialog-actions">
           <button type="button" className="cv-dialog-cancel" onClick={() => store.resolveTextConfirm(false)}>
             {t("Cancel")}

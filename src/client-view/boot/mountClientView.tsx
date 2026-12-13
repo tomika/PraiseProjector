@@ -20,6 +20,7 @@ import { reportPageLoadedSuccessfully } from "../../services/webAppLaunchReport"
 import { reportUnsavedChanges } from "../../services/unsavedChangesReport";
 import { setMidiSoundfontUrl } from "../../../chordpro/midi";
 import { WebAppUpdateActivityBar } from "../../components/WebAppUpdateActivityBar";
+import { ShareDialogHost } from "../../components/ShareDialog";
 import { getHardwareInputRuntime } from "../../hardware-input/hardwareInputRuntime";
 import { startHyphenationModules } from "../../services/hyphenation/hyphenationModules";
 
@@ -91,6 +92,7 @@ export async function mountClientView(rootEl: HTMLElement, config: ClientConfig 
   createRoot(rootEl).render(
     <LocalizationProvider>
       <WebAppUpdateActivityBar />
+      <ShareDialogHost />
       <ClientViewProvider store={store}>
         <ClientView />
       </ClientViewProvider>

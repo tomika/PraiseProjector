@@ -22,6 +22,9 @@ import { Playlist } from "../../../../db-common/Playlist";
 import { PlaylistEntry } from "../../../../db-common/PlaylistEntry";
 import type { Leader } from "../../../../db-common/Leader";
 import { cloudApi, isCloudApiErrorKind } from "../../../../common/cloudApi";
+import { favoriteNameFromLabel, sameFavoriteName } from "../../../../common/favorite-playlists";
+import { setStoredPlaylistPublic } from "../../../services/storedPlaylistVisibility";
+import { createPlaylistOrigin, STORED_PLAYLIST_CHANGED, type StoredPlaylistOriginChange } from "../../../services/playlistOrigin";
 import { getEmptyDisplay } from "../../../../common/pp-utils";
 import { formatLocalDateKey, formatLocalDateLabel } from "../../../../common/date-only";
 import { getCurrentDisplay, getEditedSong, subscribeCurrentDisplayChange, updateCurrentDisplay } from "../../../state/CurrentSongStore";
@@ -556,6 +559,38 @@ export class DirectClientApi implements ClientApi {
       },
       refreshLeaderPlaylists: async () => {
         await Database.getInstance().updatePublicLeaders({ supersede: true });
+      },
+      changeStoredPlaylist: async (profile, playlist, change) => {
+        const db = Database.getInstance();
+        const leader = db.getLeaderById(profile.leaderId);
+        const date = playlist.scheduled;
+        const stored = date && leader?.getPlaylist(date);
+        if (!leader || !date || !stored || stored.name !== playlist.label) return "NOT_FOUND";
+        if (change.kind === "visibility") {
+          const result = await setStoredPlaylistPublic(leader.id, playlist, change.makePublic);
+          if (result === "OK" && db.getLeaderById(leader.id) === leader && leader.getPlaylist(date)?.name === playlist.label) {
+            db.setPlaylistPublic(leader, date, change.makePublic);
+          }
+          return result;
+        }
+        if (
+          change.kind === "rename" &&
+          leader
+            .getSchedule()
+            .some(
+              (other) => other.getTime() !== date.getTime() && sameFavoriteName(favoriteNameFromLabel(leader.getPlaylist(other)?.name), change.name)
+            )
+        )
+          return "LABEL_TAKEN";
+        const origin = createPlaylistOrigin(leader.id, date, stored);
+        const changed = change.kind === "delete" ? db.removeScheduledPlaylist(leader, date) : db.renameFavorite(leader, date, change.name);
+        if (!changed) return "NOT_FOUND";
+        window.dispatchEvent(
+          new CustomEvent<StoredPlaylistOriginChange>(STORED_PLAYLIST_CHANGED, {
+            detail: { origin, newLabel: leader.getPlaylist(date)?.name ?? null },
+          })
+        );
+        return "OK";
       },
       selectLeaderPlaylist: async (leaderId, label) => playlistOf(leaderId, label),
       replaceCurrentWithSelected: async (leaderId, label) => applyPlaylist(playlistOf(leaderId, label)),

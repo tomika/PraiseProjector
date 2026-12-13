@@ -244,7 +244,7 @@ export const leaderGroupPathCodec = new t.Type<LeaderGroupRef[] | undefined, Lea
 export const leaderDBProfileCodec = t.intersection([
   leaderProfileCodec,
   t.type({ version: t.number }),
-  t.partial({ access: leaderAccessCodec, visibility: leaderVisibilityCodec, groupPath: leaderGroupPathCodec }),
+  t.partial({ access: leaderAccessCodec, updateable: t.boolean, visibility: leaderVisibilityCodec, groupPath: leaderGroupPathCodec }),
 ]);
 
 export const leadersResponseCodec = t.array(leaderDBProfileCodec);

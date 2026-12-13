@@ -104,3 +104,35 @@ test("an in-process client never opens a shared list as its working list", async
   assert.deepEqual(fake.callsTo("playlist.setPlaylist"), [], "the host's list and projection stay untouched");
   assert.deepEqual(fake.callsTo("display.project"), []);
 });
+
+test("saved-list edits target only own profiles and keep a renamed favorite selected", async (context) => {
+  const { store, fake } = fixture(context);
+  const original = { label: "★ Próbák", scheduled: new Date("1980-02-01T00:00:00Z"), songs: SHARED };
+  const publicProfile = PROFILES[0];
+  const own: LeaderDBProfile = { ...publicProfile, leaderId: "own", access: "own", playlists: [original] };
+  const readOnly: LeaderDBProfile = { ...own, leaderId: "read-only", updateable: false };
+  let profiles = [publicProfile, readOnly, own];
+  fake.api.playlist.getLeaderPlaylists = async () => profiles;
+  fake.api.playlist.changeStoredPlaylist = async (profile, playlist, change) => {
+    assert.equal(profile, own);
+    assert.equal(playlist, original);
+    assert.deepEqual(change, { kind: "rename", name: "December" });
+    profiles = [publicProfile, readOnly, { ...own, playlists: [{ ...original, label: "★ December" }] }];
+    return "OK";
+  };
+  await store.init({ entryMode: "standalone" });
+  store.setListMode("leaderlists");
+  await store.loadLeaderPlaylists();
+  assert.equal(
+    await store.changeStoredPlaylist(publicProfile.leaderId, publicProfile.playlists[0].label, publicProfile.version, { kind: "delete" }),
+    "NOT_FOUND"
+  );
+  assert.equal(store.canManageStoredPlaylists(readOnly), false);
+  assert.equal(await store.changeStoredPlaylist(readOnly.leaderId, original.label, readOnly.version, { kind: "delete" }), "NOT_FOUND");
+  assert.equal(await store.changeStoredPlaylist(own.leaderId, original.label, own.version - 1, { kind: "delete" }), "CONFLICT");
+  store.selectLeader(own.leaderId);
+  assert.equal(await store.changeStoredPlaylist(own.leaderId, original.label, own.version, { kind: "rename", name: "December" }), "OK");
+  assert.equal(store.getSnapshot().selectedPlaylistLabel, "★ December");
+  assert.deepEqual(store.selectedLeaderEntries(), SHARED);
+  assert.deepEqual(fake.callsTo("playlist.setPlaylist"), []);
+});

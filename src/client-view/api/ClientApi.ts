@@ -23,6 +23,7 @@ import type {
   Display,
   LeaderDBProfile,
   OnlineSessionEntry,
+  PlayList,
   PlaylistEntry,
   SongData,
   SongEntry,
@@ -351,6 +352,8 @@ export interface UploadListOptions {
   forced?: boolean;
 }
 
+export type StoredPlaylistChange = { kind: "visibility"; makePublic: boolean } | { kind: "rename"; name: string } | { kind: "delete" };
+
 export interface PlaylistApi {
   /** The current working playlist (synchronous snapshot). */
   getPlaylist(): PlaylistEntry[];
@@ -372,6 +375,8 @@ export interface PlaylistApi {
    *  the backend already has (live data on the cloud, the host's stored mirror
    *  on the embedded webserver). */
   refreshLeaderPlaylists?(): Promise<void>;
+  /** Changes a saved playlist of a leader the user owns. Host-served viewers have read-only access. */
+  changeStoredPlaylist?(profile: LeaderDBProfile, playlist: PlayList, change: StoredPlaylistChange): Promise<string>;
   /** Load a leader playlist's entries (does not replace the working list). When
    *  `label` is given the matching dated playlist is returned, else the first. */
   selectLeaderPlaylist(leaderId: string, label?: string): Promise<PlaylistEntry[]>;

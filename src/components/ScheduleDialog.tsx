@@ -5,7 +5,7 @@ import { FAVORITE_NAME_MAX_LENGTH, favoriteNameFromLabel, isFavoriteScheduleDate
 import { useMessageBox } from "../contexts/MessageBoxContext";
 import { useLocalization } from "../localization/LocalizationContext";
 import { SchedulePicker, type ScheduleFavoriteItem } from "../shared/SchedulePicker";
-import { buildLeaderGroupTree, leaderTreeOptionText, sharesOneGroupPath } from "../shared/leaderGroupTree";
+import { GroupedPicker } from "../shared/GroupedPicker";
 import { useLeaderTreeView } from "../hooks/useLeaderTreeView";
 import { getAssetPath } from "../utils/assetPath";
 
@@ -122,47 +122,24 @@ export const ScheduleDialog: React.FC<ScheduleDialogProps> = ({
   const groupCircleLeaders = sortedPublicLeaders.filter((l) => l.visibility === "group");
   const otherPublicLeaders = sortedPublicLeaders.filter((l) => l.visibility !== "group");
 
-  const leaderOptions = (list: Leader[]) =>
-    list.map((l) => (
-      <option key={l.id} value={l.id}>
-        {l.name}
-      </option>
-    ));
-
-  // The cloud-listed leaders (group circle and public), flat or by group tree.
-  // "My group" stays flat when all its leaders are in the same group.
   const treeItems = (list: Leader[]) => list.map((l) => ({ id: l.id, name: l.name, groupPath: l.groupPath }));
-  const listedLeaderOptions = (list: Leader[], flatWhenOnePath = false) =>
-    treeView && !(flatWhenOnePath && sharesOneGroupPath(treeItems(list)))
-      ? buildLeaderGroupTree(treeItems(list)).map((row) =>
-          row.kind === "group" ? (
-            <option key={row.key} value="" disabled>
-              {leaderTreeOptionText(row)}
-            </option>
-          ) : (
-            <option key={row.id} value={row.id}>
-              {leaderTreeOptionText(row)}
-            </option>
-          )
-        )
-      : leaderOptions(list);
   const hasListedLeaders = groupCircleLeaders.length + otherPublicLeaders.length > 0;
 
   const headerSlot = showSwitcher ? (
     <div className="schedule-leader-row">
-      <select
-        className="form-select form-select-sm schedule-leader-select"
-        aria-label={t("Leader")}
+      <GroupedPicker
+        searchable
+        className="schedule-leader-select"
+        buttonClassName="form-select form-select-sm"
+        label={t("Leader")}
         value={activeLeader.id}
-        onChange={(e) => {
-          const next = findLeader(e.target.value);
-          if (next) setActiveLeaderId(next.id);
-        }}
-      >
-        {ownLeaders.length > 0 && <optgroup label={t("MyLeaders")}>{leaderOptions(ownLeaders)}</optgroup>}
-        {groupCircleLeaders.length > 0 && <optgroup label={t("GroupLeaders")}>{listedLeaderOptions(groupCircleLeaders, true)}</optgroup>}
-        {otherPublicLeaders.length > 0 && <optgroup label={t("PublicLeaders")}>{listedLeaderOptions(otherPublicLeaders)}</optgroup>}
-      </select>
+        onChange={setActiveLeaderId}
+        sections={[
+          { id: "own", label: t("MyLeaders"), items: treeItems(ownLeaders) },
+          { id: "group", label: t("GroupLeaders"), items: treeItems(groupCircleLeaders), tree: treeView, flatWhenOnePath: true },
+          { id: "public", label: t("PublicLeaders"), items: treeItems(otherPublicLeaders), tree: treeView },
+        ]}
+      />
       {hasListedLeaders && (
         <button
           type="button"

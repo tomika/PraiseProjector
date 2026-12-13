@@ -121,6 +121,7 @@ export type LeaderGroupRef = NonNullable<t.TypeOf<typeof leaderGroupPathCodec>>[
 export type LeaderDBProfile = LeaderProfile & {
   version: number;
   access?: LeaderAccess;
+  updateable?: boolean;
   visibility?: LeaderVisibility;
   groupPath?: LeaderGroupRef[];
 };

@@ -1,8 +1,7 @@
 /**
  * Group-tree arrangement of the leader pickers (the full-view load dialog and
  * the client view; see the `leaderTreeView` setting). The cloud sends every
- * listed leader's groups from the root down (`groupPath`); this turns them into
- * the rows of one native select, which cannot nest.
+ * listed leader's groups from the root down (`groupPath`).
  *
  * Pure: no React, no Electron, no localization.
  */
@@ -14,7 +13,19 @@ export interface LeaderTreeItem {
   groupPath?: readonly LeaderGroupRef[];
 }
 
+/** A match can span the leader's name and any of the groups above them. */
+export function filterLeaderTreeItems(items: LeaderTreeItem[], query: string): LeaderTreeItem[] {
+  const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const words = fold(query).trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return items;
+  return items.filter((item) => {
+    const text = fold([item.name, ...(item.groupPath ?? []).map((group) => group.name)].join(" "));
+    return words.every((word) => text.includes(word));
+  });
+}
+
 export type LeaderTreeRow = { kind: "group"; key: string; name: string; depth: number } | { kind: "leader"; id: string; name: string; depth: number };
+type GroupRow = Extract<LeaderTreeRow, { kind: "group" }>;
 
 interface GroupNode {
   name: string;
@@ -68,9 +79,11 @@ export function sharesOneGroupPath(items: readonly LeaderTreeItem[]): boolean {
   return !first || items.every((item) => pathKey(item) === pathKey(first));
 }
 
-const INDENT = "   ";
-
-/** A row's text in a native select: indented by depth; a group carries a ▾. */
-export function leaderTreeOptionText(row: LeaderTreeRow): string {
-  return INDENT.repeat(row.depth) + (row.kind === "group" ? `▾ ${row.name}` : row.name);
+export function visibleLeaderTreeRows(rows: LeaderTreeRow[], isExpanded: (row: GroupRow) => boolean): LeaderTreeRow[] {
+  let collapsedDepth = Infinity;
+  return rows.filter((row) => {
+    if (row.depth > collapsedDepth) return false;
+    collapsedDepth = row.kind === "group" && !isExpanded(row) ? row.depth : Infinity;
+    return true;
+  });
 }

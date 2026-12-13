@@ -28,10 +28,14 @@ import { generatePlaylistId } from "../../common/pp-utils";
 import { remapPlaylistIndex, resolvePlaylistIndex } from "../../common/playlist-position";
 import { cloudApi } from "../../common/cloudApi";
 import { buildPlaylistShareUrl, sharePublicLink } from "../services/shareService";
+import { setStoredPlaylistPublic } from "../services/storedPlaylistVisibility";
 import { FileSaveUnsupportedError, saveGeneratedFile } from "../services/fileSave";
 import { readPersistedSettings } from "../services/settingsStore";
 import {
   createPlaylistOrigin,
+  STORED_PLAYLIST_CHANGED,
+  updateStoredPlaylistOrigin,
+  type StoredPlaylistOriginChange,
   findScheduledPlaylist,
   parsePlaylistOrigin,
   PlaylistOrigin,
@@ -278,6 +282,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
 
     // Listen for settings changes to trigger color update
     window.addEventListener("pp-settings-changed", this.handleSettingsChange);
+    window.addEventListener(STORED_PLAYLIST_CHANGED, this.handleStoredPlaylistChange);
 
     this.tryRestoreInstructionsEditorAfterRemount();
   }
@@ -316,6 +321,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
 
   componentWillUnmount() {
     this.mounted = false;
+    window.removeEventListener(STORED_PLAYLIST_CHANGED, this.handleStoredPlaylistChange);
     // React drops setState callbacks when the component unmounts before commit.
     // Release their callers so the shared remote-display queue cannot freeze
     // during the paging/desktop LeftPanel swap.
@@ -1855,21 +1861,16 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     if (makePublic && !(await this.confirmMakePublic(playlist))) return;
     const { t } = this.props;
     try {
-      let result = await cloudApi.setPlaylistPublic(leader.id, playlist.name, makePublic);
-      if (result === "NOT_FOUND" && makePublic) {
-        result = await cloudApi.storeList(
-          false,
-          { label: playlist.name, scheduled: date.getTime(), songs: playlist.items.map((item) => item.toJSON()) },
-          leader.id,
-          { makePublic: true }
-        );
-        if (result === "OVERWRITE" || result === "EXPIRED") {
-          this.props.onError?.("SaveFailed", t(result === "EXPIRED" ? "PlaylistTooOldToStore" : "PlaylistPublicSyncFirst"));
-          return;
-        }
+      const result = await setStoredPlaylistPublic(
+        leader.id,
+        { label: playlist.name, scheduled: date, songs: playlist.items.map((item) => item.toJSON()) },
+        makePublic
+      );
+      if (result === "OVERWRITE" || result === "EXPIRED") {
+        this.props.onError?.("SaveFailed", t(result === "EXPIRED" ? "PlaylistTooOldToStore" : "PlaylistPublicSyncFirst"));
+        return;
       }
-      // Making a list private that the cloud does not have: it is private there too.
-      if (result === "OK" || (result === "NOT_FOUND" && !makePublic)) Database.getInstance().setPlaylistPublic(leader, date, makePublic);
+      if (result === "OK") Database.getInstance().setPlaylistPublic(leader, date, makePublic);
       else this.props.onError?.("SaveFailed", result || t("PlaylistPublicChangeFailed"));
     } catch (error) {
       const details = error instanceof Error ? error.message : String(error);
@@ -1990,30 +1991,38 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     this.setState((state) => ({ publicLeadersRevision: state.publicLeadersRevision + 1 }));
   }
 
-  private isPlaylistOriginOf(leaderId: string, date: Date): boolean {
-    const origin = this.state.playlistOrigin;
-    return !!origin && origin.leaderId === leaderId && origin.scheduledAt === date.getTime();
+  private handleStoredPlaylistChange = (event: Event): void => {
+    this.applyStoredPlaylistChange((event as CustomEvent<StoredPlaylistOriginChange>).detail);
+  };
+
+  private applyStoredPlaylistChange(change: StoredPlaylistOriginChange): void {
+    const updateSnapshot = (snapshot: PlaylistHistorySnapshot) => {
+      const origin = updateStoredPlaylistOrigin(snapshot.origin, change);
+      return origin === snapshot.origin ? snapshot : { ...snapshot, origin };
+    };
+    this.undoStack = this.undoStack.map(updateSnapshot);
+    this.redoStack = this.redoStack.map(updateSnapshot);
+    const playlistOrigin = updateStoredPlaylistOrigin(this.state.playlistOrigin, change);
+    if (playlistOrigin !== this.state.playlistOrigin) {
+      this.setState({ playlistOrigin });
+      this.persistPlaylistOrigin(playlistOrigin);
+    }
   }
 
   private handleDeleteScheduledPlaylist = (date: Date, leader: Leader): void => {
-    if (!Database.getInstance().removeScheduledPlaylist(leader, date)) return;
-    // The working list no longer has a saved source to update or share.
-    if (this.isPlaylistOriginOf(leader.id, date)) {
-      this.setState({ playlistOrigin: null });
-      this.persistPlaylistOrigin(null);
+    const playlist = leader.getPlaylist(date);
+    if (playlist && Database.getInstance().removeScheduledPlaylist(leader, date)) {
+      this.applyStoredPlaylistChange({ origin: createPlaylistOrigin(leader.id, date, playlist), newLabel: null });
     }
   };
 
   private handleRenameFavorite = (date: Date, leader: Leader, name: string): void => {
-    if (!Database.getInstance().renameFavorite(leader, date, name)) return;
-    // Keep the working list linked to the renamed favorite.
-    if (this.isPlaylistOriginOf(leader.id, date)) {
-      const scheduled = findScheduledPlaylist(leader, date);
-      if (scheduled) {
-        const origin = createPlaylistOrigin(leader.id, scheduled.date, scheduled.playlist);
-        this.setState({ playlistOrigin: origin });
-        this.persistPlaylistOrigin(origin);
-      }
+    const playlist = leader.getPlaylist(date);
+    if (playlist && Database.getInstance().renameFavorite(leader, date, name)) {
+      this.applyStoredPlaylistChange({
+        origin: createPlaylistOrigin(leader.id, date, playlist),
+        newLabel: leader.getPlaylist(date)?.name ?? null,
+      });
     }
   };
 

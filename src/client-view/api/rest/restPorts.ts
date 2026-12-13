@@ -27,6 +27,7 @@ import { saveSessionFeatureSetting } from "../sessionFeatureSettings";
 import { filterOwnSessionEntries } from "../../../shared/sessionList";
 import { subscribeProjectionClientPresence } from "../../../services/projectionClientPresence";
 import { transitionInstructionsPatch } from "../../../services/clientViewDisplayUpdate";
+import { setStoredPlaylistPublic } from "../../../services/storedPlaylistVisibility";
 
 const TOKEN_KEY = "sessionId";
 
@@ -479,6 +480,11 @@ export function createSongApi(core: RestCore): SongApi {
 }
 
 export function createPlaylistApi(core: RestCore): PlaylistApi {
+  const changeStoredPlaylist: NonNullable<PlaylistApi["changeStoredPlaylist"]> = async (profile, playlist, change) => {
+    if (profile.access !== "own" || profile.updateable === false) return "NOT_FOUND";
+    if (change.kind === "visibility") return setStoredPlaylistPublic(profile.leaderId, playlist, change.makePublic);
+    return cloudApi.editStoredPlaylist(profile.leaderId, playlist.label, profile.version, change.kind === "rename" ? change.name : undefined);
+  };
   const applyPlaylist = async (entries: PlaylistEntry[], publish = true) => {
     const shown = core.getDisplay();
     // The shown row stays the same occurrence of the song in the edited list.
@@ -524,6 +530,9 @@ export function createPlaylistApi(core: RestCore): PlaylistApi {
     },
     clear: async () => applyPlaylist([]),
     getLeaderPlaylists: () => cloudApi.fetchLeadersProfiles(undefined, { fresh: true }),
+    get changeStoredPlaylist() {
+      return core.mode === "App" ? changeStoredPlaylist : undefined;
+    },
     selectLeaderPlaylist: (leaderId, label) => entriesForLeader(leaderId, label),
     replaceCurrentWithSelected: async (leaderId, label) => applyPlaylist(await entriesForLeader(leaderId, label)),
     upload: async (options) =>

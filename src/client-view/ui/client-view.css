@@ -1997,7 +1997,8 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
    the row's remaining width; stretch so the replace button matches the selects'
    height regardless of its (text) content. */
 .cv-leaderlists-controls {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: stretch;
   gap: 6px;
   flex: 1 1 auto;
@@ -2014,8 +2015,8 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   min-width: 0;
 }
 
-.cv-leader-select,
-.cv-date-select {
+.cv-leader-select-button,
+.cv-date-select-button {
   font-size: inherit;
   padding: 4px 6px;
   background: var(--cv-select-bg);
@@ -2039,9 +2040,32 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   max-width: calc((100% - 12px) / 3);
 }
 
-.cv-leader-select:disabled,
-.cv-date-select:disabled {
+.cv-leader-select-button:disabled,
+.cv-date-select-button:disabled {
   opacity: 0.5;
+}
+
+.cv-date-select .leader-picker-panel {
+  width: max(100%, min(19rem, 42vw));
+}
+
+/* Keep the action buttons inside the options pane at phone widths and in a narrow split view. */
+@media (max-width: 700px), (min-aspect-ratio: 1/1) and (min-width: 768px) and (max-width: 1100px) {
+  .cv-leaderlists-fields {
+    position: relative;
+  }
+
+  .cv-date-select {
+    position: static;
+  }
+
+  .cv-date-select .leader-picker-panel {
+    width: min(19rem, 100%);
+  }
+}
+
+.cv-leaderlist-action-error {
+  grid-column: 1 / -1;
 }
 
 /* Group-tree switch of the leader select: dimmed when off, lit with the blue
@@ -2102,6 +2126,35 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
+}
+
+.cv-stored-playlist-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-inline-end: 4px;
+}
+
+.cv-stored-playlist-actions .cv-iconbtn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  color: inherit;
+}
+
+.cv-stored-playlist-actions .btnImg {
+  width: 20px;
+  height: 20px;
+}
+
+.cv-stored-playlist-actions .cv-iconbtn:disabled,
+.cv-stored-playlist-private {
+  opacity: 0.45;
+}
+
+.cv-stored-playlist-name {
+  display: block;
+  width: 100%;
 }
 
 /* The date a leader-list search match was found in, shown after the title. */
