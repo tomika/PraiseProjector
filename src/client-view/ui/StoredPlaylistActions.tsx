@@ -1,11 +1,11 @@
 import { useState } from "react";
 import {
-  FAVORITE_NAME_MAX_LENGTH,
-  favoriteNameFromLabel,
-  isFavoritePlaylist,
-  sameFavoriteName,
-  validateFavoriteName,
-} from "../../../common/favorite-playlists";
+  PERSONAL_NAME_MAX_LENGTH,
+  personalNameFromLabel,
+  isPersonalPlaylist,
+  samePersonalName,
+  validatePersonalName,
+} from "../../../common/personal-playlists";
 import type { LeaderDBProfile, PlayList } from "../../../common/pp-types";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 import { buildPlaylistShareUrl, sharePublicLink } from "../../services/shareService";
@@ -17,13 +17,13 @@ const changeErrors: Record<string, StringKey> = {
   EXPIRED: "PlaylistTooOldToStore",
   OVERWRITE: "PlaylistPublicSyncFirst",
   CONFLICT: "StoredPlaylistChanged",
-  LABEL_TAKEN: "FavoriteNameDuplicate",
+  LABEL_TAKEN: "PersonalNameDuplicate",
 };
 
 const nameErrors = {
-  empty: "FavoriteNameEmpty",
-  slash: "FavoriteNameSlash",
-  tooLong: "FavoriteNameTooLong",
+  empty: "PersonalNameEmpty",
+  slash: "PersonalNameSlash",
+  tooLong: "PersonalNameTooLong",
 } as const;
 
 interface StoredPlaylistActionsProps {
@@ -124,13 +124,13 @@ export function StoredPlaylistActions({ profile, playlist, disabled, onBusyChang
       >
         <img className="btnImg" src={icon("share.svg")} alt="" />
       </button>
-      {own && isFavoritePlaylist(playlist) && (
+      {own && isPersonalPlaylist(playlist) && (
         <button
           type="button"
           className="cv-iconbtn"
           data-playlist-action="rename"
-          title={t("RenameFavorite")}
-          aria-label={t("RenameFavorite")}
+          title={t("RenamePersonal")}
+          aria-label={t("RenamePersonal")}
           disabled={disabled}
           onClick={onRename}
         >
@@ -157,15 +157,15 @@ export function StoredPlaylistActions({ profile, playlist, disabled, onBusyChang
 export function StoredPlaylistRenameDialog({ profile, playlist, onClose }: { profile: LeaderDBProfile; playlist: PlayList; onClose: () => void }) {
   const { t } = useLocalization();
   const store = useClientViewStore();
-  const [name, setName] = useState(() => favoriteNameFromLabel(playlist.label));
+  const [name, setName] = useState(() => personalNameFromLabel(playlist.label));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const nameError = validateFavoriteName(name);
-  const duplicate = profile.playlists.some((other) => other !== playlist && sameFavoriteName(favoriteNameFromLabel(other.label), name));
+  const nameError = validatePersonalName(name);
+  const duplicate = profile.playlists.some((other) => other !== playlist && samePersonalName(personalNameFromLabel(other.label), name));
   const nameErrorMessage = nameError
-    ? t(nameErrors[nameError]).replace("{0}", String(FAVORITE_NAME_MAX_LENGTH))
+    ? t(nameErrors[nameError]).replace("{0}", String(PERSONAL_NAME_MAX_LENGTH))
     : duplicate
-      ? t("FavoriteNameDuplicate")
+      ? t("PersonalNameDuplicate")
       : null;
 
   async function rename() {
@@ -190,7 +190,7 @@ export function StoredPlaylistRenameDialog({ profile, playlist, onClose }: { pro
         className="cv-dialog cv-text-confirm-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={t("RenameFavorite")}
+        aria-label={t("RenamePersonal")}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
@@ -199,9 +199,9 @@ export function StoredPlaylistRenameDialog({ profile, playlist, onClose }: { pro
           }
         }}
       >
-        <div className="cv-dialog-title">{t("RenameFavorite")}</div>
+        <div className="cv-dialog-title">{t("RenamePersonal")}</div>
         <label>
-          {t("FavoriteName")}
+          {t("PersonalName")}
           <input
             className="cv-stored-playlist-name"
             value={name}
@@ -213,7 +213,7 @@ export function StoredPlaylistRenameDialog({ profile, playlist, onClose }: { pro
               }
             }}
             autoFocus
-            maxLength={FAVORITE_NAME_MAX_LENGTH}
+            maxLength={PERSONAL_NAME_MAX_LENGTH}
             disabled={busy}
           />
         </label>

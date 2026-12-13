@@ -256,11 +256,11 @@ test("leaders resolve by partial, accent-free name and prefer the own profile", 
   assert.equal(resolveLeader(host, "lantos").id, "pub1");
   assert.equal(resolveLeader(host, "").id, "own1");
   assert.throws(() => resolveLeader(host, "nobody"), /No leader matches/);
-  state.leaders.push({ id: "own2", name: "Lantos András", access: "own", scheduledDates: [], favorites: [] });
+  state.leaders.push({ id: "own2", name: "Lantos András", access: "own", scheduledDates: [], personalLists: [] });
   assert.equal(resolveLeader(host, "Lantos Andras").id, "own2");
-  state.leaders.push({ id: "own4", name: "pub1", access: "own", scheduledDates: [], favorites: [] });
+  state.leaders.push({ id: "own4", name: "pub1", access: "own", scheduledDates: [], personalLists: [] });
   assert.equal(resolveLeader(host, "pub1").id, "pub1");
-  state.leaders.push({ id: "own3", name: "Lantos Béla", access: "own", scheduledDates: [], favorites: [] });
+  state.leaders.push({ id: "own3", name: "Lantos Béla", access: "own", scheduledDates: [], personalLists: [] });
   assert.throws(() => resolveLeader(host, "lantos"), /several leaders/);
 });
 
@@ -306,7 +306,7 @@ test("song preferences list installed songs and retain the requested leader's co
   assert.ok(!("version" in detail));
   state.selectedLeaderId = null;
   assert.equal((await call("list_song_preferences")).error?.code, "NO_LEADER");
-  state.leaders.push({ id: "pub2", name: "Kiss András", access: "public", scheduledDates: [], favorites: [] });
+  state.leaders.push({ id: "pub2", name: "Kiss András", access: "public", scheduledDates: [], personalLists: [] });
   const ambiguous = await call("list_song_preferences", { leader: "Kiss" });
   assert.equal(ambiguous.error?.code, "LEADER_AMBIGUOUS");
   assert.deepEqual(
@@ -467,7 +467,7 @@ test("local state reports live library filters and distinguishes empty from unav
   assert.equal(state.confirmations.length, 0);
 });
 
-test("scenario: a top list of a leader's songs, titles prefixed with the key, saved as a favorite", async () => {
+test("scenario: a top list of a leader's songs, titles prefixed with the key, saved as a personal list", async () => {
   const state = fakeState();
   const songOf = (id: string) => {
     const { id: songId, title, language, kind, key, state: songState } = state.songs.find((candidate) => candidate.id === id)!;
@@ -492,11 +492,11 @@ test("scenario: a top list of a leader's songs, titles prefixed with the key, sa
     title: `${entry.leaderKey} – ${entry.song.title}`,
     transpose: entry.transpose,
   }));
-  // The source leader is a read-only public profile: the favorite cannot go there …
-  const refused = await call("create_stored_playlist", { favorite: "Lantos Top 10", items, leader: "Lantos András" });
+  // The source leader is a read-only public profile: the personal list cannot go there …
+  const refused = await call("create_stored_playlist", { personal: "Lantos Top 10", items, leader: "Lantos András" });
   assert.match(refused.text, /read-only/);
   // … it goes to the user's own (selected) profile, and the loaded playlist stays as it was.
-  const saved = await call("create_stored_playlist", { favorite: "Lantos Top 10", items });
+  const saved = await call("create_stored_playlist", { personal: "Lantos Top 10", items });
   assert.equal(saved.isError, false);
   assert.match(state.confirmations.at(-1)!, /1\. A – A jó pásztor \(transpose \+2\)\n2\. Am – The flock/);
   assert.deepEqual(
@@ -507,10 +507,10 @@ test("scenario: a top list of a leader's songs, titles prefixed with the key, sa
     ]
   );
   assert.deepEqual(state.playlist, []);
-  assert.match((await call("create_stored_playlist", { favorite: "Lantos Top 10", items })).text, /already has the favorite/);
-  assert.equal((await call("create_stored_playlist", { favorite: "Lantos Top 10", items, overwrite: true })).isError, false);
-  assert.match((await call("create_stored_playlist", { favorite: "x", items: [{ songId: "missing" }] })).text, /no song with id/);
-  assert.match((await call("create_stored_playlist", { favorite: "x", items: [] })).text, /empty/);
+  assert.match((await call("create_stored_playlist", { personal: "Lantos Top 10", items })).text, /already has the personal/);
+  assert.equal((await call("create_stored_playlist", { personal: "Lantos Top 10", items, overwrite: true })).isError, false);
+  assert.match((await call("create_stored_playlist", { personal: "x", items: [{ songId: "missing" }] })).text, /no song with id/);
+  assert.match((await call("create_stored_playlist", { personal: "x", items: [] })).text, /empty/);
 });
 
 test("the working list is replaced as a whole, items getting the leader's settings as the user's own add does", async () => {
@@ -775,7 +775,7 @@ test("the approved insertion ends on decline, changed context or revoked permiss
     [
       "CONTEXT_CHANGED",
       (state) => {
-        state.source = { leaderId: "own1", leader: "Kiss Tamás", favorite: "Advent" };
+        state.source = { leaderId: "own1", leader: "Kiss Tamás", personal: "Advent" };
       },
     ],
     [
@@ -948,28 +948,30 @@ test("stored playlists are loaded, saved and edited without mixing them up with 
   );
   assert.deepEqual(state.source, { leaderId: "pub1", leader: "Lantos András", date: "2026-09-13" });
   assert.match((await call("load_playlist", { date: "2026-09-14" })).text, /Kiss Tamás has no playlist of 2026-09-14/);
-  assert.match((await call("load_playlist", {})).text, /'favorite' \(its name\), or give file: true/);
-  assert.match((await call("get_stored_playlist", { date: "1985-03-01" })).text, /reserves this period for favorite playlists/);
+  assert.match((await call("load_playlist", {})).text, /'personal' \(its name\), or give file: true/);
+  assert.match((await call("get_stored_playlist", { date: "1985-03-01" })).text, /reserves this period for personal playlists/);
 
   // Saving goes into an own profile only; an existing list needs overwrite.
   assert.match((await call("save_playlist", { leader: "Lantos", date: "2026-09-13", overwrite: true })).text, /read-only/);
-  assert.equal((await call("save_playlist", { favorite: "Advent" })).isError, false);
-  assert.deepEqual(state.source, { leaderId: "own1", leader: "Kiss Tamás", favorite: "Advent" });
+  assert.equal((await call("save_playlist", { personal: "Advent" })).isError, false);
+  assert.deepEqual(state.source, { leaderId: "own1", leader: "Kiss Tamás", personal: "Advent" });
   state.confirmations.length = 0;
-  assert.match((await call("save_playlist", { favorite: "advent" })).text, /already has the favorite "advent"[\s\S]*overwrite=true/);
+  assert.match((await call("save_playlist", { personal: "advent" })).text, /already has the personal list "advent"[\s\S]*overwrite=true/);
   assert.equal(state.confirmations.length, 0);
 
   // Editing the stored copy leaves the working list alone, and says how the two relate.
-  const stored = (await call("get_stored_playlist", { favorite: "Advent" })).value as { revision: string; items: unknown[] };
+  const stored = (await call("get_stored_playlist", { personal: "Advent" })).value as { revision: string; items: unknown[] };
+  // The parameter's former name still names the same list.
+  assert.deepEqual((await call("get_stored_playlist", { favorite: "Advent" })).value, stored);
   assert.equal(stored.items.length, 2);
-  const edited = await call("edit_stored_playlist", { favorite: "ADVENT", revision: stored.revision, operations: [{ op: "remove", index: 1 }] });
+  const edited = await call("edit_stored_playlist", { personal: "ADVENT", revision: stored.revision, operations: [{ op: "remove", index: 1 }] });
   assert.equal(edited.isError, false, edited.text);
   assert.match((edited.value as { note: string }).note, /loaded from this list and stays as it is/);
   assert.match(state.confirmations.at(-1)!, /Removed: − The flock[\s\S]*stays as it is/);
   assert.equal(state.stored.get("own1/★advent")!.items.length, 1);
   assert.equal(state.playlist.length, 2);
   assert.match(
-    (await call("edit_stored_playlist", { favorite: "Advent", revision: stored.revision, operations: [{ op: "remove", index: 0 }] })).text,
+    (await call("edit_stored_playlist", { personal: "Advent", revision: stored.revision, operations: [{ op: "remove", index: 0 }] })).text,
     /changed since/
   );
 });

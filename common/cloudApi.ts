@@ -1313,7 +1313,7 @@ export class CloudApiService {
     return result ?? "";
   }
 
-  /** Deletes one saved playlist, or renames a favorite when a name is supplied. */
+  /** Deletes one saved playlist, or renames a personal list when a name is supplied. */
   async editStoredPlaylist(leaderId: string, label: string, version: number, name?: string): Promise<string> {
     return this.apiCall<string>("/playlist_edit", { leaderId, label, version, name });
   }

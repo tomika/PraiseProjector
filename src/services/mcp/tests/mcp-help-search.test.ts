@@ -21,7 +21,7 @@ test("both tours start with the introduction before highlighting controls", () =
   }
 });
 
-test("help search distinguishes song preferences from saved favorite playlists", () => {
+test("help search distinguishes song preferences from saved personal playlists", () => {
   const en = buildHelpTopics(appHelpSources, "en");
   const hu = buildHelpTopics(appHelpSources, "hu");
 
@@ -31,7 +31,7 @@ test("help search distinguishes song preferences from saved favorite playlists",
   for (const query of ["kedvelt dal", "szív ikon", "sziv ikon"]) {
     assert.equal(searchHelp(hu, query, 4)[0]?.id, "full/song-tree", query);
   }
-  assert.equal(searchHelp(en, "favorite playlist", 4)[0]?.id, "full/playlist");
+  assert.equal(searchHelp(en, "personal playlist", 4)[0]?.id, "full/playlist");
   assert.equal(searchHelp(hu, "kedvenc műsortár", 4)[0]?.id, "full/playlist");
 });
 

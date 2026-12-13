@@ -11,12 +11,12 @@ import type { MutableRefObject, RefObject } from "react";
 import { cloudApi } from "../../../common/cloudApi";
 import { formatLocalDateKey, parseScheduleDate } from "../../../common/date-only";
 import {
-  allocateFavoriteDate,
-  favoriteNameFromLabel,
-  isFavoriteScheduleDate,
-  sameFavoriteName,
-  validateFavoriteName,
-} from "../../../common/favorite-playlists";
+  allocatePersonalDate,
+  personalNameFromLabel,
+  isPersonalScheduleDate,
+  samePersonalName,
+  validatePersonalName,
+} from "../../../common/personal-playlists";
 import { resolvePlaylistIndex } from "../../../common/playlist-position";
 import type { DisplayUpdateRequest } from "../../../common/pp-types";
 import { getChordSystem } from "../../../chordpro/chordpro_base";
@@ -193,14 +193,14 @@ const toEntry = (item: McpPlaylistItem): PlaylistEntry => PlaylistEntry.fromJSON
 
 function describeLeader(leader: Leader, access: "own" | "public"): McpLeader {
   const scheduledDates: string[] = [];
-  const favorites: string[] = [];
+  const personalLists: string[] = [];
   for (const date of leader.getSchedule()) {
-    if (isFavoriteScheduleDate(date)) {
-      const name = favoriteNameFromLabel(leader.getPlaylist(date)?.name);
-      if (name) favorites.push(name);
+    if (isPersonalScheduleDate(date)) {
+      const name = personalNameFromLabel(leader.getPlaylist(date)?.name);
+      if (name) personalLists.push(name);
     } else scheduledDates.push(formatLocalDateKey(date));
   }
-  return { id: leader.id, name: leader.name, access, scheduledDates: scheduledDates.sort(), favorites };
+  return { id: leader.id, name: leader.name, access, scheduledDates: scheduledDates.sort(), personalLists };
 }
 
 function findLeader(db: Database, leaderId: string): { leader: Leader; own: boolean } | null {
@@ -210,15 +210,15 @@ function findLeader(db: Database, leaderId: string): { leader: Leader; own: bool
   return mirrored ? { leader: mirrored, own: false } : null;
 }
 
-/** The stored date of a calendar day's list or of a favorite, null when the leader has none. */
+/** The stored date of a calendar day's list or of a personal list, null when the leader has none. */
 function findStoredDate(leader: Leader, ref: McpStoredPlaylistRef): Date | null {
   return (
     leader
       .getSchedule()
       .find((date) =>
-        "favorite" in ref
-          ? isFavoriteScheduleDate(date) && sameFavoriteName(favoriteNameFromLabel(leader.getPlaylist(date)?.name), ref.favorite)
-          : !isFavoriteScheduleDate(date) && formatLocalDateKey(date) === ref.date
+        "personal" in ref
+          ? isPersonalScheduleDate(date) && samePersonalName(personalNameFromLabel(leader.getPlaylist(date)?.name), ref.personal)
+          : !isPersonalScheduleDate(date) && formatLocalDateKey(date) === ref.date
       ) ?? null
   );
 }
@@ -229,14 +229,14 @@ function playlistSource(db: Database | null, origin: PlaylistOrigin | null): Mcp
   if (!found || !origin) return null;
   const leader = { leaderId: found.leader.id, leader: found.leader.name };
   const date = new Date(origin.scheduledAt);
-  if (!isFavoriteScheduleDate(date)) return { ...leader, date: formatLocalDateKey(date) };
-  const favorite = favoriteNameFromLabel(found.leader.getPlaylist(date)?.name) || favoriteNameFromLabel(origin.label);
-  return favorite ? { ...leader, favorite } : null;
+  if (!isPersonalScheduleDate(date)) return { ...leader, date: formatLocalDateKey(date) };
+  const personal = personalNameFromLabel(found.leader.getPlaylist(date)?.name) || personalNameFromLabel(origin.label);
+  return personal ? { ...leader, personal } : null;
 }
 
-/** Where a stored list goes: its existing date, else a new favorite slot or the given day. */
+/** Where a stored list goes: its existing date, else a new personal-list slot or the given day. */
 function storageDate(leader: Leader, ref: McpStoredPlaylistRef): Date {
-  return findStoredDate(leader, ref) ?? ("favorite" in ref ? allocateFavoriteDate(leader.getSchedule()) : dateOf(ref.date));
+  return findStoredDate(leader, ref) ?? ("personal" in ref ? allocatePersonalDate(leader.getSchedule()) : dateOf(ref.date));
 }
 
 export function createAppMcpHost(bindings: MutableRefObject<McpAppBindings>, appVersion: () => string): McpHost {
@@ -379,7 +379,7 @@ export function createAppMcpHost(bindings: MutableRefObject<McpAppBindings>, app
       if (!db || !leader) return [];
       const counts = new Map<string, { count: number; lastUsed: string }>();
       for (const date of leader.getSchedule()) {
-        if (isFavoriteScheduleDate(date)) continue;
+        if (isPersonalScheduleDate(date)) continue;
         const day = formatLocalDateKey(date);
         if (since && day < since) continue;
         // A song repeated within one service still counts once for that day.
@@ -418,7 +418,7 @@ export function createAppMcpHost(bindings: MutableRefObject<McpAppBindings>, app
       const playlist = date && leader.getPlaylist(date);
       if (!playlist) return null;
       return {
-        name: "favorite" in ref ? favoriteNameFromLabel(playlist.name) : playlist.name,
+        name: "personal" in ref ? personalNameFromLabel(playlist.name) : playlist.name,
         items: playlist.items.map((entry) => toItem(entry, db)),
       };
     },
@@ -426,7 +426,7 @@ export function createAppMcpHost(bindings: MutableRefObject<McpAppBindings>, app
       const db = database();
       const found = db && findLeader(db, leaderId);
       if (!db || !found || !found.own) return "read-only";
-      if ("favorite" in ref && validateFavoriteName(ref.favorite)) return "invalid-name";
+      if ("personal" in ref && validatePersonalName(ref.personal)) return "invalid-name";
       if (findStoredDate(found.leader, ref) && !overwrite) return "exists";
       // The list only: its items (with titles that may carry the key) must not become the
       // leader's song preferences, which an app save would make of them.
@@ -434,7 +434,7 @@ export function createAppMcpHost(bindings: MutableRefObject<McpAppBindings>, app
         found.leader,
         storageDate(found.leader, ref),
         new Playlist("", items.map(toEntry)),
-        "favorite" in ref ? ref.favorite.trim() : undefined,
+        "personal" in ref ? ref.personal.trim() : undefined,
         {
           updatePreferences: false,
         }
@@ -501,9 +501,9 @@ export function createAppMcpHost(bindings: MutableRefObject<McpAppBindings>, app
       const panel = app().leftPanel.current;
       const found = db && findLeader(db, leaderId);
       if (!db || !found || !found.own) return "read-only";
-      if ("favorite" in ref && validateFavoriteName(ref.favorite)) return "invalid-name";
+      if ("personal" in ref && validatePersonalName(ref.personal)) return "invalid-name";
       if (!panel) return "failed";
-      return panel.saveToSchedule(found.leader, storageDate(found.leader, ref), "favorite" in ref ? ref.favorite.trim() : undefined)
+      return panel.saveToSchedule(found.leader, storageDate(found.leader, ref), "personal" in ref ? ref.personal.trim() : undefined)
         ? "saved"
         : "failed";
     },

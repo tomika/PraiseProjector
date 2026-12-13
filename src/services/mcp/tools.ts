@@ -6,7 +6,7 @@
  * the app), "control" tools drive the live projection and have their own switch.
  */
 import { createTwoFilesPatch } from "diff";
-import { isFavoriteScheduleDate } from "../../../common/favorite-playlists";
+import { isPersonalScheduleDate } from "../../../common/personal-playlists";
 import type { Settings } from "../../types";
 import { HelpLanguage, HelpSources, buildHelpTopics, foldText, renderHelpMarkdown, searchHelp } from "./help";
 import { SETTINGS_PAGES, describeSettings, validateSettingsPatch } from "./settingsCatalog";
@@ -187,7 +187,7 @@ const INSERT_PLAYLIST_OUTPUT_SCHEMA = object(
       oneOf: [
         { type: "null" },
         object({ ...playlistSourceFields, date: STRING }, [...playlistSourceRequired, "date"]),
-        object({ ...playlistSourceFields, favorite: STRING }, [...playlistSourceRequired, "favorite"]),
+        object({ ...playlistSourceFields, personal: STRING }, [...playlistSourceRequired, "personal"]),
       ],
     },
     readOnly: { type: "boolean" },
@@ -223,7 +223,8 @@ const OPERATION_SCHEMA = {
 const STORED_REF_SCHEMA = {
   leader: { type: "string", description: "Leader name or id. Default: the selected leader." },
   date: { type: "string", description: "Calendar day, yyyy-mm-dd." },
-  favorite: { type: "string", description: "Name of a favorite playlist (instead of date)." },
+  personal: { type: "string", description: "Name of a personal playlist (instead of date)." },
+  favorite: { type: "string", description: "Former name of 'personal', still accepted." },
 };
 
 function text(args: Args, key: string, required = true): string {
@@ -253,11 +254,11 @@ function dateKey(args: Args, key: string, required = true): string {
   return value;
 }
 
-/** A day a stored playlist can belong to (favorites occupy a reserved period). */
+/** A day a stored playlist can belong to (personal lists occupy a reserved period). */
 function calendarDay(args: Args, key: string): string {
   const value = dateKey(args, key, false);
-  if (value && isFavoriteScheduleDate(new Date(`${value}T00:00:00`))) {
-    throw new McpToolError(`'${key}': the app reserves this period for favorite playlists. Name a favorite with 'favorite' instead.`);
+  if (value && isPersonalScheduleDate(new Date(`${value}T00:00:00`))) {
+    throw new McpToolError(`'${key}': the app reserves this period for personal playlists. Name a personal list with 'personal' instead.`);
   }
   return value;
 }
@@ -479,22 +480,23 @@ function prepareSongPreference(rawArgs: Args, host: McpHost) {
   };
 }
 
-/** The stored playlist the arguments name: a calendar day or a favorite. */
+/** The stored playlist the arguments name: a calendar day or a personal list. */
 function storedRef(args: Args, fileAllowed = false): McpStoredPlaylistRef {
-  const favorite = text(args, "favorite", false);
+  // "favorite": the parameter's name before favorite playlists became personal lists.
+  const personal = text(args, "personal", false) || text(args, "favorite", false);
   const date = calendarDay(args, "date");
-  if (favorite && date) throw new McpToolError("Give either 'date' or 'favorite', not both.");
-  if (favorite) return { favorite };
+  if (personal && date) throw new McpToolError("Give either 'date' or 'personal', not both.");
+  if (personal) return { personal };
   if (date) return { date };
   throw new McpToolError(
-    `Name the stored playlist: 'date' (yyyy-mm-dd) or 'favorite' (its name)${fileAllowed ? ", or give file: true for a playlist file" : ""}.`
+    `Name the stored playlist: 'date' (yyyy-mm-dd) or 'personal' (its name)${fileAllowed ? ", or give file: true for a playlist file" : ""}.`
   );
 }
 
-const describeRef = (ref: McpStoredPlaylistRef) => ("date" in ref ? `the playlist of ${ref.date}` : `the favorite "${ref.favorite}"`);
+const describeRef = (ref: McpStoredPlaylistRef) => ("date" in ref ? `the playlist of ${ref.date}` : `the personal list "${ref.personal}"`);
 
 const sameRef = (a: McpStoredPlaylistRef, b: McpStoredPlaylistRef) =>
-  "date" in a ? "date" in b && a.date === b.date : "favorite" in b && foldText(a.favorite) === foldText(b.favorite);
+  "date" in a ? "date" in b && a.date === b.date : "personal" in b && foldText(a.personal) === foldText(b.personal);
 
 /** A short fingerprint of a playlist's content: it changes whenever an item is added, removed, moved or edited. */
 export function playlistRevision(items: readonly McpPlaylistItem[]): string {
@@ -668,7 +670,7 @@ const describeItems = (host: McpHost, items: readonly McpPlaylistItem[]) =>
 function sourceOf(host: McpHost, playlist: McpPlaylistState) {
   const source = playlist.source;
   if (!source) return null;
-  const ref: McpStoredPlaylistRef = "date" in source ? { date: source.date } : { favorite: source.favorite };
+  const ref: McpStoredPlaylistRef = "date" in source ? { date: source.date } : { personal: source.personal };
   const stored = host.getStoredPlaylist(source.leaderId, ref);
   return {
     leaderId: source.leaderId,
@@ -1410,10 +1412,10 @@ export function createMcpTools(content: McpContent): McpTool[] {
   };
   const storedEdit = (host: McpHost, args: Args) => {
     const { leader, ref, list } = stored(host, args, true);
-    if (!list) throw new McpToolError(`${leader.name} has no such playlist. list_leaders shows the stored dates and favorites.`);
+    if (!list) throw new McpToolError(`${leader.name} has no such playlist. list_leaders shows the stored dates and personal lists.`);
     assertRevision(list.items, text(args, "revision"), "The stored playlist");
-    // A favorite keeps its stored name (the reference may differ in case or accents).
-    const target: McpStoredPlaylistRef = "favorite" in ref ? { favorite: list.name } : ref;
+    // A personal list keeps its stored name (the reference may differ in case or accents).
+    const target: McpStoredPlaylistRef = "personal" in ref ? { personal: list.name } : ref;
     return { leader, target, edit: editPlaylistItems(host, list.items, args.operations, leader.id) };
   };
 
@@ -1428,7 +1430,7 @@ export function createMcpTools(content: McpContent): McpTool[] {
       case "read-only":
         throw new McpToolError(`${leader.name} is a public, read-only profile. Use one of the user's own leader profiles (list_leaders).`);
       default:
-        throw new McpToolError("Not a valid favorite name: it must not be empty, contain '/', or be longer than 80 characters.");
+        throw new McpToolError("Not a valid personal-list name: it must not be empty, contain '/', or be longer than 80 characters.");
     }
   };
 
@@ -1956,7 +1958,7 @@ export function createMcpTools(content: McpContent): McpTool[] {
       name: "list_leaders",
       title: "List leaders",
       description:
-        "Worship leader profiles: the user's own (editable) and public ones (read-only), each with the dates of its stored playlists and the names of its favorite playlists. Also tells which leader is selected.",
+        "Worship leader profiles: the user's own (editable) and public ones (read-only), each with the dates of its stored playlists and the names of its personal playlists. Also tells which leader is selected.",
       inputSchema: NO_ARGS,
       access: "read",
       run: (_args, host) => ({ selected: host.selectedLeader()?.name ?? null, leaders: host.listLeaders() }),
@@ -1999,7 +2001,7 @@ export function createMcpTools(content: McpContent): McpTool[] {
       name: "get_leader_song_usage",
       title: "A leader's most used songs",
       description:
-        "How often each song occurs in a leader's dated playlists, most used first, with the song's key and the key the leader plays it in (own transposition applied). Favorite playlists are not counted. Page with offset.",
+        "How often each song occurs in a leader's dated playlists, most used first, with the song's key and the key the leader plays it in (own transposition applied). Personal playlists are not counted. Page with offset.",
       inputSchema: object({
         leader: { type: "string", description: "Leader name or id. Default: the selected leader." },
         limit: { type: "integer", minimum: 1, maximum: 200, description: "Default 20." },
@@ -2024,7 +2026,7 @@ export function createMcpTools(content: McpContent): McpTool[] {
       name: "get_playlist",
       title: "Read the working playlist",
       description:
-        "Reads the working playlist open in the app and shared with participants in the local session. 'source' identifies its stored origin and whether the content still matches. Use the revision for insert_playlist_items, edit_playlist or replace_playlist. Use get_stored_playlist to read a leader's calendar or favorite playlist.",
+        "Reads the working playlist open in the app and shared with participants in the local session. 'source' identifies its stored origin and whether the content still matches. Use the revision for insert_playlist_items, edit_playlist or replace_playlist. Use get_stored_playlist to read a leader's calendar or personal list playlist.",
       inputSchema: NO_ARGS,
       access: "read",
       run: (_args, host) => workingPlaylistView(host),
@@ -2095,7 +2097,7 @@ export function createMcpTools(content: McpContent): McpTool[] {
       name: "load_playlist",
       title: "Load a playlist",
       description:
-        "Loads a playlist into the working list, replacing it, as the Load button does: a leader's calendar day (date) or favorite (favorite), public leaders' lists included, or a playlist file the user picks in the app's file dialog (file: true). The user can undo it with Ctrl+Z in the playlist.",
+        "Loads a playlist into the working list, replacing it, as the Load button does: a leader's calendar day (date) or personal list (personal), public leaders' lists included, or a playlist file the user picks in the app's file dialog (file: true). The user can undo it with Ctrl+Z in the playlist.",
       inputSchema: object({ ...STORED_REF_SCHEMA, file: { type: "boolean", description: "Let the user pick a playlist file." } }),
       access: "write",
       destructiveHint: true,
@@ -2119,7 +2121,7 @@ export function createMcpTools(content: McpContent): McpTool[] {
         const { leader, ref } = stored(host, args, false, true);
         if (!(await host.loadStoredPlaylist(leader.id, ref))) {
           throw new McpToolError(
-            `${leader.name} has no ${describeRef(ref).replace(/^the /, "")}. list_leaders shows the stored dates and favorites.`
+            `${leader.name} has no ${describeRef(ref).replace(/^the /, "")}. list_leaders shows the stored dates and personal lists.`
           );
         }
         return workingPlaylistView(host);
@@ -2129,7 +2131,7 @@ export function createMcpTools(content: McpContent): McpTool[] {
       name: "save_playlist",
       title: "Save the working playlist",
       description:
-        "Saves the working list, as the Save button does: into a calendar day (date) or a favorite (favorite) of one of the user's own leader profiles, after which the working list counts as loaded from there, or into a playlist file the user names in the app's file dialog (file: true). Like the app's own save, the items' titles, transpositions, capo and instructions also become the leader's song settings. An existing stored list is only replaced with overwrite=true.",
+        "Saves the working list, as the Save button does: into a calendar day (date) or a personal list (personal) of one of the user's own leader profiles, after which the working list counts as loaded from there, or into a playlist file the user names in the app's file dialog (file: true). Like the app's own save, the items' titles, transpositions, capo and instructions also become the leader's song settings. An existing stored list is only replaced with overwrite=true.",
       inputSchema: object({
         ...STORED_REF_SCHEMA,
         leader: { type: "string", description: "Own leader profile. Default: the selected leader." },
@@ -2162,12 +2164,12 @@ export function createMcpTools(content: McpContent): McpTool[] {
       name: "get_stored_playlist",
       title: "Read a stored playlist",
       description:
-        "A playlist stored in a leader's profile: a calendar day (date) or a favorite (favorite); list_leaders shows which exist. edit_stored_playlist needs the 'revision'.",
+        "A playlist stored in a leader's profile: a calendar day (date) or a personal list (personal); list_leaders shows which exist. edit_stored_playlist needs the 'revision'.",
       inputSchema: object(STORED_REF_SCHEMA),
       access: "read",
       run: (args, host) => {
         const { leader, ref, list } = stored(host, args, false);
-        if (!list) throw new McpToolError(`${leader.name} has no such playlist. list_leaders shows the stored dates and favorites.`);
+        if (!list) throw new McpToolError(`${leader.name} has no such playlist. list_leaders shows the stored dates and personal lists.`);
         return { leader: leader.name, ...ref, name: list.name, revision: playlistRevision(list.items), items: describeItems(host, list.items) };
       },
     },
@@ -2175,7 +2177,7 @@ export function createMcpTools(content: McpContent): McpTool[] {
       name: "create_stored_playlist",
       title: "Store a new playlist",
       description:
-        "Writes a playlist into a calendar day (date) or a favorite (favorite) of one of the user's own leader profiles, without touching the working list or the leader's song settings. Item titles are free text for this list only, so they can carry extra information such as the key. Items without title, transpose, capo or instructions get the leader's own settings for the song. An existing stored list is only replaced with overwrite=true.",
+        "Writes a playlist into a calendar day (date) or a personal list (personal) of one of the user's own leader profiles, without touching the working list or the leader's song settings. Item titles are free text for this list only, so they can carry extra information such as the key. Items without title, transpose, capo or instructions get the leader's own settings for the song. An existing stored list is only replaced with overwrite=true.",
       inputSchema: object(
         {
           ...STORED_REF_SCHEMA,
@@ -2210,7 +2212,7 @@ export function createMcpTools(content: McpContent): McpTool[] {
       name: "edit_stored_playlist",
       title: "Change a stored playlist",
       description:
-        "Changes a playlist stored in a calendar day (date) or a favorite (favorite) of one of the user's own leader profiles with the operations of edit_playlist, without touching the working list or the leader's song settings. Pass the revision from get_stored_playlist: if the list changed meanwhile, nothing happens.",
+        "Changes a playlist stored in a calendar day (date) or a personal list (personal) of one of the user's own leader profiles with the operations of edit_playlist, without touching the working list or the leader's song settings. Pass the revision from get_stored_playlist: if the list changed meanwhile, nothing happens.",
       inputSchema: object(
         {
           ...STORED_REF_SCHEMA,

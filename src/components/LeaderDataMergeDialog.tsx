@@ -6,7 +6,7 @@ import { Playlist } from "../../db-common/Playlist";
 import { PlaylistEntry } from "../../db-common/PlaylistEntry";
 import { Database } from "../../db-common/Database";
 import { formatLocalDateLabel } from "../../common/date-only";
-import { favoriteNameFromLabel, isFavoriteScheduleDate } from "../../common/favorite-playlists";
+import { personalNameFromLabel, isPersonalScheduleDate } from "../../common/personal-playlists";
 import { Icon, IconType } from "../services/IconService";
 import { useLocalization } from "../localization/LocalizationContext";
 import { useDialogResize } from "../hooks/useDialogResize";
@@ -228,8 +228,8 @@ const LeaderDataMergeDialog: React.FC<LeaderDataMergeDialogProps> = ({
         const matchingRemoteDate = remoteDateMap.get(date.getTime());
         const remotePlaylist = matchingRemoteDate ? remoteLeader.getPlaylist(matchingRemoteDate) : null;
 
-        // Check if playlists differ (a favorite's name counts too: a rename is a change)
-        const nameOf = (playlist: typeof localPlaylist) => (playlist && isFavoriteScheduleDate(date) ? `${playlist.name}\n` : "");
+        // Check if playlists differ (a personal list's name counts too: a rename is a change)
+        const nameOf = (playlist: typeof localPlaylist) => (playlist && isPersonalScheduleDate(date) ? `${playlist.name}\n` : "");
         const localStr = localPlaylist ? nameOf(localPlaylist) + localPlaylist.toString() : "";
         const remoteStr = remotePlaylist ? nameOf(remotePlaylist) + remotePlaylist.toString() : "";
 
@@ -884,8 +884,8 @@ const LeaderDataMergeDialog: React.FC<LeaderDataMergeDialogProps> = ({
                                   </button>
                                 </td>
                                 <td className="col-date">
-                                  {isFavoriteScheduleDate(conflict.date)
-                                    ? `★ ${favoriteNameFromLabel((conflict.remotePlaylist ?? conflict.localPlaylist)?.name) || formatLocalDateLabel(conflict.date)}`
+                                  {isPersonalScheduleDate(conflict.date)
+                                    ? `★ ${personalNameFromLabel((conflict.remotePlaylist ?? conflict.localPlaylist)?.name) || formatLocalDateLabel(conflict.date)}`
                                     : conflict.date.toLocaleDateString()}
                                 </td>
                                 <td className="col-source">

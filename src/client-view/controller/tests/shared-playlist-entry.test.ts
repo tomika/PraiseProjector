@@ -105,7 +105,7 @@ test("an in-process client never opens a shared list as its working list", async
   assert.deepEqual(fake.callsTo("display.project"), []);
 });
 
-test("saved-list edits target only own profiles and keep a renamed favorite selected", async (context) => {
+test("saved-list edits target only own profiles and keep a renamed personal list selected", async (context) => {
   const { store, fake } = fixture(context);
   const original = { label: "★ Próbák", scheduled: new Date("1980-02-01T00:00:00Z"), songs: SHARED };
   const publicProfile = PROFILES[0];

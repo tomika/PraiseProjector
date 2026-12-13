@@ -68,7 +68,7 @@ import { cloudApi, type DisplaySessionTarget, type DisplayUpdateResult } from ".
 import { useOnlineSession } from "./contexts/OnlineSessionContext";
 import { matchesSongLanguage, normalizeSongLanguage, normalizeSongLanguageFilter, songLanguageCodesOf } from "../common/song-language";
 import { readSongLanguageSettings } from "../common/song-language-settings";
-import { favoriteNameFromLabel, isFavoriteScheduleDate } from "../common/favorite-playlists";
+import { personalNameFromLabel, isPersonalScheduleDate } from "../common/personal-playlists";
 import { cloudApiHost } from "./config";
 import { Display, PlaylistEntry as DisplayPlaylistEntry, SongFound, SongDBEntryWithData, LeaderDBProfile } from "../common/pp-types";
 import * as t from "io-ts";
@@ -2471,21 +2471,21 @@ const AppContent: React.FC = () => {
       if (savedPlaylist && currentPlaylist.equals(savedPlaylist)) return true; // No changes
 
       const exit = before === "exit";
-      const question = isFavoriteScheduleDate(scheduleDate)
-        ? t(exit ? "AskUpdateFavoritePlaylistOnExit" : "AskUpdateFavoritePlaylist").replace(
+      const question = isPersonalScheduleDate(scheduleDate)
+        ? t(exit ? "AskUpdatePersonalPlaylistOnExit" : "AskUpdatePersonalPlaylist").replace(
             "{0}",
-            favoriteNameFromLabel(savedPlaylist?.name ?? origin.label) || origin.label
+            personalNameFromLabel(savedPlaylist?.name ?? origin.label) || origin.label
           )
         : t(exit ? "AskUpdateScheduledPlaylistOnExit" : "AskUpdateScheduledPlaylist").replace("{0}", formatLocalDateLabel(scheduleDate));
       const result = await showYesNoCancelAsync(t("UpdateScheduledPlaylist"), question, {
         confirmText: t("UpdatePlaylistConfirm"),
       });
       if (result === "yes") {
-        // A favorite deleted meanwhile (e.g. on another device) is recreated with
+        // A personal list deleted meanwhile (e.g. on another device) is recreated with
         // the name it was loaded with; an existing one keeps its current name.
-        const favoriteName = isFavoriteScheduleDate(scheduleDate) && !savedPlaylist ? favoriteNameFromLabel(origin.label) || undefined : undefined;
+        const personalName = isPersonalScheduleDate(scheduleDate) && !savedPlaylist ? personalNameFromLabel(origin.label) || undefined : undefined;
         const db = Database.getInstance();
-        db.schedule(sourceLeader, scheduleDate, currentPlaylist, favoriteName);
+        db.schedule(sourceLeader, scheduleDate, currentPlaylist, personalName);
         if (exit) {
           // The window may close only once the playlist is stored. A failed save
           // (already reported to the user) keeps it open.

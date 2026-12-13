@@ -9,7 +9,7 @@
  * (read-only) lists; the tree button arranges the latter two by the group tree
  * (useLeaderTreeView, saved in the settings). The playlist select lists the
  * dated playlists and,
- * in a separate group, the leader's named favorites. The filter input searches
+ * in a separate group, the leader's named personal lists. The filter input searches
  * ALL of the selected leader's playlists; while it is non-empty the date select
  * is hidden (matches span every list) and the picker below shows the matches
  * with their list label. The
@@ -107,8 +107,8 @@ export function LeaderPlaylistControls() {
               ) : null;
             }}
             sections={[
-              { id: "dates", label: t("CvDates"), items: playlistOptions(dates.filter((d) => !d.favorite)) },
-              { id: "favorites", label: t("CvFavorites"), items: playlistOptions(dates.filter((d) => d.favorite)) },
+              { id: "dates", label: t("CvDates"), items: playlistOptions(dates.filter((d) => !d.personal)) },
+              { id: "personalLists", label: t("CvPersonalLists"), items: playlistOptions(dates.filter((d) => d.personal)) },
             ]}
           />
         )}

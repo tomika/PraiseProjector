@@ -44,7 +44,7 @@ export interface LeftPanelMethods {
   /** Entries for changes made outside the playlist panel (the MCP assistant); see PlaylistPanel. */
   replacePlaylist: (items: PlaylistEntryData[]) => Promise<void>;
   applyPlaylistEdit: (items: PlaylistEntryData[], sources: readonly (number | null)[], storeInstructions?: readonly number[]) => Promise<void>;
-  saveToSchedule: (leader: Leader, date: Date, favoriteName?: string) => ScheduledPlaylist | null;
+  saveToSchedule: (leader: Leader, date: Date, personalName?: string) => ScheduledPlaylist | null;
   savePlaylistToFile: () => Promise<PlaylistFileResult>;
   loadPlaylistFromFile: () => Promise<PlaylistFileResult>;
   // Song tree methods
@@ -208,8 +208,8 @@ const LeftPanel = forwardRef<LeftPanelMethods, LeftPanelProps>(
         replacePlaylist: (items: PlaylistEntryData[]) => playlistPanelRef.current?.replacePlaylist(items) ?? Promise.reject(new Error(PANEL_MISSING)),
         applyPlaylistEdit: (items: PlaylistEntryData[], sources: readonly (number | null)[], storeInstructions?: readonly number[]) =>
           playlistPanelRef.current?.applyPlaylistEdit(items, sources, storeInstructions) ?? Promise.reject(new Error(PANEL_MISSING)),
-        saveToSchedule: (leader: Leader, date: Date, favoriteName?: string) =>
-          playlistPanelRef.current?.saveToSchedule(leader, date, favoriteName) ?? null,
+        saveToSchedule: (leader: Leader, date: Date, personalName?: string) =>
+          playlistPanelRef.current?.saveToSchedule(leader, date, personalName) ?? null,
         savePlaylistToFile: () => playlistPanelRef.current?.savePlaylistToFile() ?? Promise.resolve({ status: "failed", error: PANEL_MISSING }),
         loadPlaylistFromFile: () => playlistPanelRef.current?.loadPlaylistFromFile() ?? Promise.resolve({ status: "failed", error: PANEL_MISSING }),
         // Song tree methods

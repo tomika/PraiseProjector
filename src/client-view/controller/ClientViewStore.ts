@@ -15,7 +15,7 @@
 
 import { normalizeSongMetaLayout, type SongMetaLayout } from "../../shared/metaLayoutSetting";
 import { getEmptyDisplay } from "../../../common/pp-utils";
-import { favoriteLabel, hasFavoriteLabel, isFavoritePlaylist } from "../../../common/favorite-playlists";
+import { personalLabel, hasPersonalLabel, isPersonalPlaylist } from "../../../common/personal-playlists";
 import { validateCommand } from "../../../common/hardware-action-catalog";
 import { UnicodeSymbol } from "../../../common/symbols";
 import type { PreselectionCommand } from "../../../common/hardware-input";
@@ -2453,16 +2453,16 @@ export class ClientViewStore {
 
   /** The playlists offered by the currently selected leader: the dated ones
    *  newest first (labels are `YYYY.MM.DD` date strings, so a reverse string sort
-   *  is by date), then the named favorites (see common/favorite-playlists) by
+   *  is by date), then the named personal lists (see common/personal-playlists) by
    *  name. `text` is what the option shows. */
-  leaderPlaylistOptions(): { label: string; text: string; favorite: boolean }[] {
+  leaderPlaylistOptions(): { label: string; text: string; personal: boolean }[] {
     const playlists = this.state.leaderProfiles.find((p) => p.leaderId === this.state.selectedLeaderId)?.playlists ?? [];
-    const dated = playlists.filter((pl) => !isFavoritePlaylist(pl)).sort((a, b) => -a.label.localeCompare(b.label));
-    const favorites = playlists
-      .filter((pl) => isFavoritePlaylist(pl))
-      .map((pl) => ({ label: pl.label, text: hasFavoriteLabel(pl.label) ? pl.label : `★ ${pl.label}` }))
+    const dated = playlists.filter((pl) => !isPersonalPlaylist(pl)).sort((a, b) => -a.label.localeCompare(b.label));
+    const personalLists = playlists
+      .filter((pl) => isPersonalPlaylist(pl))
+      .map((pl) => ({ label: pl.label, text: hasPersonalLabel(pl.label) ? pl.label : `★ ${pl.label}` }))
       .sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: "base" }));
-    return [...dated.map((pl) => ({ label: pl.label, text: pl.label, favorite: false })), ...favorites.map((pl) => ({ ...pl, favorite: true }))];
+    return [...dated.map((pl) => ({ label: pl.label, text: pl.label, personal: false })), ...personalLists.map((pl) => ({ ...pl, personal: true }))];
   }
 
   /** The songs of the currently selected leader + dated playlist (the rows the
@@ -2495,7 +2495,7 @@ export class ClientViewStore {
     if (!playlist) return "NOT_FOUND";
     const result = await api.changeStoredPlaylist(profile, playlist, change);
     if (result === "OK" && change.kind === "rename" && this.state.selectedLeaderId === leaderId && this.state.selectedPlaylistLabel === label) {
-      this.selectLeaderDate(favoriteLabel(change.name));
+      this.selectLeaderDate(personalLabel(change.name));
     }
     if (result === "OK" || result === "CONFLICT") await this.loadLeaderPlaylists();
     return result;

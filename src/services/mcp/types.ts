@@ -99,11 +99,11 @@ export interface McpPlaylistItem {
   instructions: string;
 }
 
-/** A playlist stored in a leader's profile: the one of a calendar day, or a favorite by name. */
-export type McpStoredPlaylistRef = { date: string } | { favorite: string };
+/** A playlist stored in a leader's profile: the one of a calendar day, or a personal list by name. */
+export type McpStoredPlaylistRef = { date: string } | { personal: string };
 
 export interface McpStoredPlaylist {
-  /** The favorite's name, or the date label of a dated list. */
+  /** The personal list's name, or the date label of a dated list. */
   name: string;
   items: McpPlaylistItem[];
 }
@@ -137,8 +137,8 @@ export interface McpLeader {
   access: "own" | "public";
   /** Calendar days (yyyy-mm-dd) that have a stored playlist. */
   scheduledDates: string[];
-  /** Names of the favorite (named, undated) playlists. */
-  favorites: string[];
+  /** Names of the personal (named, undated) playlists. */
+  personalLists: string[];
 }
 
 export interface McpSection {
@@ -369,7 +369,7 @@ export interface McpHost {
 
   getStoredPlaylist(leaderId: string, ref: McpStoredPlaylistRef): McpStoredPlaylist | null;
   /**
-   * Writes a list into a leader's calendar or favorites. The working list and the leader's
+   * Writes a list into a leader's calendar or personal lists. The working list and the leader's
    * song preferences stay as they are (custom titles belong to this list only).
    */
   storePlaylist(

@@ -14,7 +14,7 @@ import { Song } from "./Song";
 import { leaderDBProfileCodec } from "../common/pp-codecs";
 import { LeaderDBProfile, LeaderGroupRef, LeaderVisibility, PlayList, PreferenceType } from "../common/pp-types";
 import { decode } from "../common/io-utils";
-import { isFavoriteScheduleDate } from "../common/favorite-playlists";
+import { isPersonalScheduleDate } from "../common/personal-playlists";
 import { parseScheduleDate } from "../common/date-only";
 
 export interface UpdatePreferenceOptions {
@@ -312,9 +312,9 @@ export class Leader {
     for (const [key, value] of this.schedule) {
       const o = other.getScheduleEntryByTimestamp(key.getTime());
       if (!o || !value.equals(o)) return false;
-      // A favorite's name is user data (a rename alone is a change); dated
+      // A personal list's name is user data (a rename alone is a change); dated
       // playlists are named after their date, so only their songs count.
-      if (isFavoriteScheduleDate(key) && value.name !== o.name) return false;
+      if (isPersonalScheduleDate(key) && value.name !== o.name) return false;
     }
 
     const empty = new SongPreference();

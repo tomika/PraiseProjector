@@ -22,7 +22,7 @@ import { Playlist } from "../../../../db-common/Playlist";
 import { PlaylistEntry } from "../../../../db-common/PlaylistEntry";
 import type { Leader } from "../../../../db-common/Leader";
 import { cloudApi, isCloudApiErrorKind } from "../../../../common/cloudApi";
-import { favoriteNameFromLabel, sameFavoriteName } from "../../../../common/favorite-playlists";
+import { personalNameFromLabel, samePersonalName } from "../../../../common/personal-playlists";
 import { setStoredPlaylistPublic } from "../../../services/storedPlaylistVisibility";
 import { createPlaylistOrigin, STORED_PLAYLIST_CHANGED, type StoredPlaylistOriginChange } from "../../../services/playlistOrigin";
 import { getEmptyDisplay } from "../../../../common/pp-utils";
@@ -584,12 +584,12 @@ export class DirectClientApi implements ClientApi {
           leader
             .getSchedule()
             .some(
-              (other) => other.getTime() !== date.getTime() && sameFavoriteName(favoriteNameFromLabel(leader.getPlaylist(other)?.name), change.name)
+              (other) => other.getTime() !== date.getTime() && samePersonalName(personalNameFromLabel(leader.getPlaylist(other)?.name), change.name)
             )
         )
           return "LABEL_TAKEN";
         const origin = createPlaylistOrigin(leader.id, date, stored);
-        const changed = change.kind === "delete" ? db.removeScheduledPlaylist(leader, date) : db.renameFavorite(leader, date, change.name);
+        const changed = change.kind === "delete" ? db.removeScheduledPlaylist(leader, date) : db.renamePersonal(leader, date, change.name);
         if (!changed) return "NOT_FOUND";
         window.dispatchEvent(
           new CustomEvent<StoredPlaylistOriginChange>(STORED_PLAYLIST_CHANGED, {

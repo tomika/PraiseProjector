@@ -10,7 +10,7 @@ import { TypesenseClient } from "../common/typesense-client";
 import { PlaylistEntry } from "./PlaylistEntry";
 import { cloudApi } from "../common/cloudApi";
 import { formatLocalDateLabel, parseScheduleDate } from "../common/date-only";
-import { favoriteLabel, hasFavoriteLabel, isFavoriteScheduleDate } from "../common/favorite-playlists";
+import { personalLabel, hasPersonalLabel, isPersonalScheduleDate } from "../common/personal-playlists";
 import { LeaderDBProfile, SongDBEntryWithData, SongFoundType } from "../common/pp-types";
 import { leaderDBProfileCodec, leadersResponseCodec, uniType } from "../common/pp-codecs";
 import { decode, parseAndDecode } from "../common/io-utils";
@@ -2486,23 +2486,23 @@ class Database {
   // Schedule a playlist for a leader on a specific date - matching C# Database.Schedule
   /**
    * Stores a playlist for a leader. A dated playlist is named after its date
-   * (YYYY.MM.DD). A favorite (see common/favorite-playlists) gets the label of
-   * `favoriteName` when given; otherwise it keeps the name it already has.
+   * (YYYY.MM.DD). A personal list (see common/personal-playlists) gets the label of
+   * `personalName` when given; otherwise it keeps the name it already has.
    */
   /**
-   * Stores a playlist for a date of the leader (a favorite on a reserved date). By default
+   * Stores a playlist for a date of the leader (a personal list on a reserved date). By default
    * its items also become the leader's song preferences (titles, transposition, capo,
    * instructions); `updatePreferences: false` stores the list only.
    */
-  public schedule(leader: Leader, date: Date, playlist: Playlist, favoriteName?: string, options: { updatePreferences?: boolean } = {}): void {
+  public schedule(leader: Leader, date: Date, playlist: Playlist, personalName?: string, options: { updatePreferences?: boolean } = {}): void {
     if (leader) {
       const playlistToStore = playlist.clone();
-      if (isFavoriteScheduleDate(date)) {
+      if (isPersonalScheduleDate(date)) {
         const existingName = leader.getPlaylist(date)?.name;
         playlistToStore.name =
-          favoriteName !== undefined
-            ? favoriteLabel(favoriteName)
-            : existingName || (hasFavoriteLabel(playlist.name) ? playlist.name : formatLocalDateLabel(date));
+          personalName !== undefined
+            ? personalLabel(personalName)
+            : existingName || (hasPersonalLabel(playlist.name) ? playlist.name : formatLocalDateLabel(date));
       } else {
         playlistToStore.name = formatLocalDateLabel(date); // YYYY.MM.DD format
       }
@@ -2515,12 +2515,12 @@ class Database {
     }
   }
 
-  /** Renames a favorite playlist; its date and songs stay the same. */
-  public renameFavorite(leader: Leader, date: Date, favoriteName: string): boolean {
+  /** Renames a personal playlist; its date and songs stay the same. */
+  public renamePersonal(leader: Leader, date: Date, personalName: string): boolean {
     const existing = leader.getPlaylist(date);
-    if (!existing || !isFavoriteScheduleDate(date)) return false;
+    if (!existing || !isPersonalScheduleDate(date)) return false;
     const renamed = existing.clone();
-    renamed.name = favoriteLabel(favoriteName);
+    renamed.name = personalLabel(personalName);
     // Shared links name the label: the renamed list is a new, private one.
     if (renamed.name !== existing.name) renamed.isPublic = false;
     leader.addPlaylist(date, renamed, false, this);

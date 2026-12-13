@@ -65,7 +65,7 @@ export const song = (id: string, title: string, text: string, key = ""): McpSong
 });
 
 export const storedKey = (leaderId: string, ref: McpStoredPlaylistRef) =>
-  "date" in ref ? `${leaderId}/${ref.date}` : `${leaderId}/★${ref.favorite.toLowerCase()}`;
+  "date" in ref ? `${leaderId}/${ref.date}` : `${leaderId}/★${ref.personal.toLowerCase()}`;
 
 export function fakeState(overrides: Partial<FakeState> = {}): FakeState {
   return {
@@ -83,8 +83,8 @@ export function fakeState(overrides: Partial<FakeState> = {}): FakeState {
       song("s3", "The flock", "{title: The flock}\n{key: Am}\nHe leads his [Am]flock", "Am"),
     ],
     leaders: [
-      { id: "own1", name: "Kiss Tamás", access: "own", scheduledDates: ["2026-10-04"], favorites: [] },
-      { id: "pub1", name: "Lantos András", access: "public", scheduledDates: ["2026-09-06", "2026-09-13"], favorites: [] },
+      { id: "own1", name: "Kiss Tamás", access: "own", scheduledDates: ["2026-10-04"], personalLists: [] },
+      { id: "pub1", name: "Lantos András", access: "public", scheduledDates: ["2026-09-06", "2026-09-13"], personalLists: [] },
     ],
     selectedLeaderId: "own1",
     databaseIdentity: {},
@@ -256,10 +256,10 @@ export function fakeHost(state: FakeState): McpHost {
     getStoredPlaylist: (leaderId, ref) => state.stored.get(storedKey(leaderId, ref)) ?? null,
     storePlaylist: (leaderId, ref, items, overwrite) => {
       if (leader(leaderId)?.access !== "own") return "read-only";
-      if ("favorite" in ref && (!ref.favorite.trim() || ref.favorite.includes("/"))) return "invalid-name";
+      if ("personal" in ref && (!ref.personal.trim() || ref.personal.includes("/"))) return "invalid-name";
       const key = storedKey(leaderId, ref);
       if (state.stored.has(key) && !overwrite) return "exists";
-      state.stored.set(key, { name: "date" in ref ? ref.date.replace(/-/g, ".") : ref.favorite, items });
+      state.stored.set(key, { name: "date" in ref ? ref.date.replace(/-/g, ".") : ref.personal, items });
       return "saved";
     },
     databaseIdentity: () => state.databaseIdentity,
@@ -295,7 +295,7 @@ export function fakeHost(state: FakeState): McpHost {
     saveWorkingPlaylist: (leaderId, ref) => {
       if (leader(leaderId)?.access !== "own") return "read-only";
       state.stored.set(storedKey(leaderId, ref), {
-        name: "date" in ref ? ref.date : ref.favorite,
+        name: "date" in ref ? ref.date : ref.personal,
         items: state.playlist.map((item) => ({ ...item })),
       });
       state.source = { leaderId, leader: leader(leaderId)!.name, ...ref };

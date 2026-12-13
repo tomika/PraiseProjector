@@ -141,7 +141,7 @@ export interface PlaylistPanelMethods {
   getCurrentPlaylist: () => Playlist;
   replacePlaylist: (items: PlaylistEntryData[]) => Promise<void>;
   applyPlaylistEdit: (items: PlaylistEntryData[], sources: readonly (number | null)[], storeInstructions?: readonly number[]) => Promise<void>;
-  saveToSchedule: (leader: Leader, date: Date, favoriteName?: string) => ScheduledPlaylist | null;
+  saveToSchedule: (leader: Leader, date: Date, personalName?: string) => ScheduledPlaylist | null;
   savePlaylistToFile: () => Promise<PlaylistFileResult>;
   loadPlaylistFromFile: () => Promise<PlaylistFileResult>;
 }
@@ -1950,7 +1950,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
   // Handle schedule dialog date selection. `leader` is the leader chosen inside
   // the dialog (load mode can switch to any own/public leader; save mode always
   // returns the own selected leader).
-  async handleScheduleDateSelected(date: Date, leader: Leader, shareAfterSave = false, favoriteName?: string) {
+  async handleScheduleDateSelected(date: Date, leader: Leader, shareAfterSave = false, personalName?: string) {
     const { scheduleDialogMode } = this.state;
 
     this.setState({
@@ -1960,7 +1960,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
 
     if (scheduleDialogMode === "save") {
       // Save playlist to leader's schedule
-      const scheduled = this.saveToSchedule(leader, date, favoriteName);
+      const scheduled = this.saveToSchedule(leader, date, personalName);
       if (scheduled && shareAfterSave) await this.handleShareScheduledPlaylist(scheduled.date, leader);
     } else if (scheduleDialogMode === "load") {
       // Load playlist from leader's schedule
@@ -1971,10 +1971,10 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     }
   }
 
-  /** Stores the working list for the leader's date (a favorite on a reserved date) and makes
+  /** Stores the working list for the leader's date (a personal list on a reserved date) and makes
    *  that stored list its source, as the Save dialog does. Null when nothing was stored. */
-  saveToSchedule(leader: Leader, date: Date, favoriteName?: string): ScheduledPlaylist | null {
-    Database.getInstance().schedule(leader, date, this.state.currentPlaylist, favoriteName);
+  saveToSchedule(leader: Leader, date: Date, personalName?: string): ScheduledPlaylist | null {
+    Database.getInstance().schedule(leader, date, this.state.currentPlaylist, personalName);
     const scheduled = findScheduledPlaylist(leader, date);
     if (scheduled) {
       const origin = createPlaylistOrigin(leader.id, scheduled.date, scheduled.playlist);
@@ -2018,9 +2018,9 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     }
   };
 
-  private handleRenameFavorite = (date: Date, leader: Leader, name: string): void => {
+  private handleRenamePersonal = (date: Date, leader: Leader, name: string): void => {
     const playlist = leader.getPlaylist(date);
-    if (playlist && Database.getInstance().renameFavorite(leader, date, name)) {
+    if (playlist && Database.getInstance().renamePersonal(leader, date, name)) {
       this.applyStoredPlaylistChange({
         origin: createPlaylistOrigin(leader.id, date, playlist),
         newLabel: leader.getPlaylist(date)?.name ?? null,
@@ -2053,7 +2053,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
         canUpdateLeader={(leaderId) => db.canUpdateLeader(leaderId)}
         onConfirm={this.handleScheduleDateSelected}
         onDeletePlaylist={this.handleDeleteScheduledPlaylist}
-        onRenameFavorite={this.handleRenameFavorite}
+        onRenamePersonal={this.handleRenamePersonal}
         onTogglePublic={this.handleTogglePlaylistPublic}
         onShare={this.handleShareScheduledPlaylist}
         onCancel={this.handleScheduleDialogCancel}

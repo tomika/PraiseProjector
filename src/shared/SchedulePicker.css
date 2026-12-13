@@ -296,7 +296,7 @@
   font-weight: bold;
 }
 
-/* Dates / favorites tabs */
+/* Dates / personal lists tabs */
 .schedule-tabs {
   display: flex;
   gap: 0.25rem;
@@ -328,55 +328,55 @@
   font-weight: bold;
 }
 
-/* Favorites tab */
-.favorite-name-field {
+/* Personal lists tab */
+.personal-name-field {
   margin-bottom: 0.5rem;
 }
 
-.favorite-name-label {
+.personal-name-label {
   display: block;
   margin-bottom: 0.25rem;
   font-weight: 600;
 }
 
-.favorite-error {
+.personal-error {
   margin-top: 0.25rem;
   color: #dc3545;
   font-size: 0.85rem;
 }
 
-.favorite-hint {
+.personal-hint {
   margin-top: 0.25rem;
   color: #6c757d;
   font-size: 0.85rem;
 }
 
-.favorite-existing-heading {
+.personal-existing-heading {
   margin-top: 0.75rem;
   color: #6c757d;
   font-size: 0.85rem;
 }
 
-.favorite-filter {
+.personal-filter {
   margin-bottom: 0.5rem;
 }
 
-.favorite-item.renaming {
+.personal-item.renaming {
   cursor: default;
 }
 
-.favorite-rename {
+.personal-rename {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.favorite-rename-row {
+.personal-rename-row {
   display: flex;
   align-items: center;
   gap: 0.4rem;
 }
 
-.favorite-rename-input {
+.personal-rename-input {
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -444,12 +444,12 @@
   background-color: var(--pp-modal-bg);
 }
 
-[data-theme="dark"] .favorite-hint,
-[data-theme="dark"] .favorite-existing-heading {
+[data-theme="dark"] .personal-hint,
+[data-theme="dark"] .personal-existing-heading {
   color: var(--pp-text-muted);
 }
 
-[data-theme="dark"] .favorite-error {
+[data-theme="dark"] .personal-error {
   color: #ff6b6b;
 }
 

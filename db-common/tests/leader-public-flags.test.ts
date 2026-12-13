@@ -12,7 +12,7 @@ db.autoSave = false;
 beforeEach(() => db.clear());
 
 const date = new Date(2026, 10, 15);
-const favorite = new Date(1980, 0, 1);
+const personal = new Date(1980, 0, 1);
 
 function playlist(name: string, songId = "song-1") {
   const entry = new PlaylistEntry(songId);
@@ -74,14 +74,14 @@ test("saving over a list keeps its public flag while the label stays", () => {
   assert.equal(leader.getPlaylist(date)?.isPublic, true);
 });
 
-test("renaming a favorite makes the copy private: the shared link names the old label", () => {
+test("renaming a personal list makes the copy private: the shared link names the old label", () => {
   const leader = new Leader("l4", "Leader");
-  db.schedule(leader, favorite, playlist("x"), "Easter");
-  const stored = leader.getPlaylist(favorite);
+  db.schedule(leader, personal, playlist("x"), "Easter");
+  const stored = leader.getPlaylist(personal);
   assert.ok(stored);
   stored.isPublic = true;
-  db.renameFavorite(leader, favorite, "Pentecost");
-  assert.equal(leader.getPlaylist(favorite)?.isPublic, false);
+  db.renamePersonal(leader, personal, "Pentecost");
+  assert.equal(leader.getPlaylist(personal)?.isPublic, false);
 });
 
 test("recording the cloud's flag never marks the leader modified", () => {
@@ -97,7 +97,7 @@ test("recording the cloud's flag never marks the leader modified", () => {
 test("a listing updates the own lists' public flags without touching the leader", () => {
   const leader = new Leader("l6", "Leader");
   db.schedule(leader, date, playlist("x"));
-  db.schedule(leader, favorite, playlist("x"), "Easter");
+  db.schedule(leader, personal, playlist("x"), "Easter");
   leader.version = 7;
   db.addLeader(leader);
 
@@ -105,14 +105,14 @@ test("a listing updates the own lists' public flags without touching the leader"
     [
       profile("l6", [
         { label: "2026.11.15", scheduled: date, songs: [], public: true },
-        { label: "★ Easter", scheduled: favorite, songs: [] },
+        { label: "★ Easter", scheduled: personal, songs: [] },
       ]),
     ],
     1
   );
   const own = db.getLeaderById("l6");
   assert.equal(own?.getPlaylist(date)?.isPublic, true);
-  assert.equal(own?.getPlaylist(favorite)?.isPublic, false);
+  assert.equal(own?.getPlaylist(personal)?.isPublic, false);
   assert.equal(own?.version, 7);
 
   // Partial (group / public) entries never stand for an own leader.
@@ -138,11 +138,11 @@ test("a profile taken from the cloud keeps the public flags of its lists", () =>
   const leader = db.createLeaderFromProfile(
     profile("l8", [
       { label: "2026.11.15", scheduled: date, songs: [{ songId: "s", title: "S" }], public: true },
-      { label: "★ Easter", scheduled: favorite, songs: [{ songId: "s", title: "S" }] },
+      { label: "★ Easter", scheduled: personal, songs: [{ songId: "s", title: "S" }] },
     ])
   );
   assert.equal(leader.getPlaylist(date)?.isPublic, true);
-  assert.equal(leader.getPlaylist(favorite)?.isPublic, false);
+  assert.equal(leader.getPlaylist(personal)?.isPublic, false);
 });
 
 test("a listing requested before a visibility change does not undo it", async () => {

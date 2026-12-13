@@ -17,10 +17,10 @@
  * dates would overwrite an existing playlist. Desktop feeds this from the local
  * leader schedule, the cloud client from the leader's stored playlists.
  *
- * With `favorites` the dialog shows two tabs: the dated playlists and the named
- * favorite playlists (see common/favorite-playlists). In save mode the favorites
- * tab asks for a name; an existing name overwrites that favorite, a new one gets
- * a free favorite date. `deleteAction` and `favorites.onRename` add the row edit
+ * With `personalLists` the dialog shows two tabs: the dated playlists and the named
+ * personal playlists (see common/personal-playlists). In save mode the personal lists
+ * tab asks for a name; an existing name overwrites that personal list, a new one gets
+ * a free personal list date. `deleteAction` and `personalLists.onRename` add the row edit
  * buttons; hosts omit them for read-only leaders.
  *
  * IMPORTANT: this component must stay free of Electron imports.
@@ -29,12 +29,12 @@
 import { useState, type ReactNode } from "react";
 import { formatLocalDateKey } from "../../common/date-only";
 import {
-  allocateFavoriteDate,
-  isFavoriteScheduleDate,
-  sameFavoriteName,
-  validateFavoriteName,
-  type FavoriteNameError,
-} from "../../common/favorite-playlists";
+  allocatePersonalDate,
+  isPersonalScheduleDate,
+  samePersonalName,
+  validatePersonalName,
+  type PersonalNameError,
+} from "../../common/personal-playlists";
 import { removeDiacretics } from "../../common/stringTools";
 import { weekStartLocale } from "../../common/utils";
 import "./SchedulePicker.css";
@@ -45,8 +45,8 @@ type ScheduleAction =
 
 export interface ScheduleConfirmOptions {
   shareAfterSave: boolean;
-  /** Set when a favorite is saved: the name the user typed (without the ★ prefix). */
-  favoriteName?: string;
+  /** Set when a personal list is saved: the name the user typed (without the ★ prefix). */
+  personalName?: string;
 }
 
 export interface ScheduleShareAction {
@@ -75,7 +75,7 @@ export interface ScheduleDeleteAction {
   onDelete: (date: Date) => void | Promise<void>;
 }
 
-export interface ScheduleFavoriteItem {
+export interface SchedulePersonalItem {
   date: Date;
   /** Display name (without the ★ prefix). */
   name: string;
@@ -84,9 +84,9 @@ export interface ScheduleFavoriteItem {
   unnamed?: boolean;
 }
 
-export interface ScheduleFavoriteLabels {
+export interface SchedulePersonalLabels {
   datesTab: string;
-  favoritesTab: string;
+  personalListsTab: string;
   nameLabel: string;
   namePlaceholder: string;
   existingHeading: string;
@@ -95,25 +95,25 @@ export interface ScheduleFavoriteLabels {
   renameTitle: string;
   renameSave: string;
   renameCancel: string;
-  /** Hint under the name field when the name matches an existing favorite. */
+  /** Hint under the name field when the name matches an existing personal list. */
   willOverwrite: string;
-  /** Rename error: another favorite already has this name. */
+  /** Rename error: another personal list already has this name. */
   duplicate: string;
-  /** Save error: every favorite slot of the leader is taken. */
+  /** Save error: every personal-list slot of the leader is taken. */
   noFreeSlot: string;
-  errors: Record<FavoriteNameError, string>;
+  errors: Record<PersonalNameError, string>;
 }
 
-export interface ScheduleFavorites {
-  items: ScheduleFavoriteItem[];
-  labels: ScheduleFavoriteLabels;
-  /** Save mode: asks before overwriting an existing favorite; resolve false to abort. */
-  confirmOverwrite?: (item: ScheduleFavoriteItem) => Promise<boolean>;
-  /** Renames a favorite; omitted for read-only leaders. */
+export interface SchedulePersonalLists {
+  items: SchedulePersonalItem[];
+  labels: SchedulePersonalLabels;
+  /** Save mode: asks before overwriting an existing personal list; resolve false to abort. */
+  confirmOverwrite?: (item: SchedulePersonalItem) => Promise<boolean>;
+  /** Renames a personal list; omitted for read-only leaders. */
   onRename?: (date: Date, name: string) => void | Promise<void>;
 }
 
-export type ScheduleTab = "dates" | "favorites";
+export type ScheduleTab = "dates" | "personalLists";
 
 export interface SchedulePickerProps {
   /** Selects the CSS skin: desktop base styling or the client-view reskin. */
@@ -121,10 +121,10 @@ export interface SchedulePickerProps {
   /** "save" shows a calendar to pick any date; "load" lists the scheduled dates. */
   mode: "save" | "load";
   /** Days that already have a saved playlist — marked in the calendar and listed
-   *  in load mode. Favorites are passed separately in `favorites`. */
+   *  in load mode. Personal lists are passed separately in `personalLists`. */
   scheduledDates: Date[];
   /** Pre-selected date (e.g. the date the working list was last saved to/loaded).
-   *  A favorite date pre-selects that favorite. */
+   *  A personal-list date pre-selects that personal list. */
   initialDate?: Date | null;
   /** Fully-formed dialog title (e.g. "Save playlist for Anna"). */
   title: string;
@@ -141,10 +141,10 @@ export interface SchedulePickerProps {
   shareAction?: ScheduleShareAction;
   /** Optional public/private switch on the listed playlists (load mode). */
   publicAction?: SchedulePublicAction;
-  /** Optional delete button on the listed playlists (dates in load mode and favorites). */
+  /** Optional delete button on the listed playlists (dates in load mode and personal lists). */
   deleteAction?: ScheduleDeleteAction;
-  /** Optional favorites tab. */
-  favorites?: ScheduleFavorites;
+  /** Optional personal lists tab. */
+  personalLists?: SchedulePersonalLists;
   /** Tab opened first; defaults to the tab used last. */
   initialTab?: ScheduleTab;
   /**
@@ -164,12 +164,14 @@ export interface SchedulePickerProps {
 }
 
 const TAB_STORAGE_KEY = "pp-schedule-picker-tab";
-/** The favorites list gets a filter field above this many entries. */
-const FAVORITE_FILTER_THRESHOLD = 8;
+/** The personal lists tab gets a filter field above this many entries. */
+const PERSONAL_FILTER_THRESHOLD = 8;
 
 function readRememberedTab(): ScheduleTab {
   try {
-    return localStorage.getItem(TAB_STORAGE_KEY) === "favorites" ? "favorites" : "dates";
+    const remembered = localStorage.getItem(TAB_STORAGE_KEY);
+    // "favorites": the value stored before the tab was renamed.
+    return remembered === "personalLists" || remembered === "favorites" ? "personalLists" : "dates";
   } catch {
     return "dates";
   }
@@ -199,32 +201,32 @@ export function SchedulePicker({
   shareAction,
   publicAction,
   deleteAction,
-  favorites,
+  personalLists,
   initialTab,
   confirmOverwrite,
   headerSlot,
   onConfirm,
   onCancel,
 }: SchedulePickerProps) {
-  const initialFavorite = initialDate ? favorites?.items.find((item) => item.date.getTime() === initialDate.getTime()) : undefined;
-  // A favorite date of another leader (the working list may come from one) is
+  const initialPersonal = initialDate ? personalLists?.items.find((item) => item.date.getTime() === initialDate.getTime()) : undefined;
+  // A personal-list date of another leader (the working list may come from one) is
   // not a calendar date: ignore it instead of opening the calendar in 1980.
-  const initialDatedDate = initialDate && !isFavoriteScheduleDate(initialDate) ? initialDate : null;
+  const initialDatedDate = initialDate && !isPersonalScheduleDate(initialDate) ? initialDate : null;
 
   const [tab, setTab] = useState<ScheduleTab>(() => {
-    if (!favorites) return "dates";
-    if (initialFavorite) return "favorites";
+    if (!personalLists) return "dates";
+    if (initialPersonal) return "personalLists";
     return initialTab ?? (initialDatedDate ? "dates" : readRememberedTab());
   });
   const [selectedDate, setSelectedDate] = useState<Date | null>(initialDatedDate);
   const [currentMonth, setCurrentMonth] = useState(initialDatedDate ?? new Date());
   const [shareAfterSave, setShareAfterSave] = useState(false);
 
-  // Favorites tab state.
-  const [selectedFavoriteTime, setSelectedFavoriteTime] = useState<number | null>(initialFavorite?.date.getTime() ?? null);
-  const [favoriteName, setFavoriteName] = useState(mode === "save" ? (initialFavorite?.name ?? "") : "");
-  const [favoriteNameTouched, setFavoriteNameTouched] = useState(false);
-  const [favoriteFilter, setFavoriteFilter] = useState("");
+  // Personal lists tab state.
+  const [selectedPersonalTime, setSelectedPersonalTime] = useState<number | null>(initialPersonal?.date.getTime() ?? null);
+  const [personalName, setPersonalName] = useState(mode === "save" ? (initialPersonal?.name ?? "") : "");
+  const [personalNameTouched, setPersonalNameTouched] = useState(false);
+  const [personalFilter, setPersonalFilter] = useState("");
   const [renamingTime, setRenamingTime] = useState<number | null>(null);
   const [renameText, setRenameText] = useState("");
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -280,8 +282,8 @@ export function SchedulePicker({
   };
 
   const confirmDate = async (date: Date) => {
-    // Favorite dates are never picked from the calendar or the date list.
-    if (isFavoriteScheduleDate(date)) return;
+    // Personal-list dates are never picked from the calendar or the date list.
+    if (isPersonalScheduleDate(date)) return;
     // Load mode requires a date that actually has a schedule.
     if (mode === "load" && !hasSchedule(date)) return;
 
@@ -294,45 +296,45 @@ export function SchedulePicker({
     onConfirm(date, { shareAfterSave: mode === "save" && shareAfterSave });
   };
 
-  // ── favorites ────────────────────────────────────────────────────────────────
+  // ── personal lists ────────────────────────────────────────────────────────────────
 
-  const favoriteItems = favorites?.items ?? [];
-  const selectedFavorite = favoriteItems.find((item) => item.date.getTime() === selectedFavoriteTime);
-  const trimmedFavoriteName = favoriteName.trim();
-  const favoriteNameError = validateFavoriteName(favoriteName);
-  const matchingFavorite = trimmedFavoriteName
-    ? favoriteItems.find((item) => !item.unnamed && sameFavoriteName(item.name, trimmedFavoriteName))
+  const personalItems = personalLists?.items ?? [];
+  const selectedPersonal = personalItems.find((item) => item.date.getTime() === selectedPersonalTime);
+  const trimmedPersonalName = personalName.trim();
+  const personalNameError = validatePersonalName(personalName);
+  const matchingPersonal = trimmedPersonalName
+    ? personalItems.find((item) => !item.unnamed && samePersonalName(item.name, trimmedPersonalName))
     : undefined;
 
-  const confirmFavoriteLoad = (item: ScheduleFavoriteItem | undefined) => {
+  const confirmPersonalLoad = (item: SchedulePersonalItem | undefined) => {
     if (!item) return;
     onConfirm(item.date, { shareAfterSave: false });
   };
 
-  const confirmFavoriteSave = async () => {
-    if (!favorites) return;
-    if (favoriteNameError) {
-      setFavoriteNameTouched(true);
+  const confirmPersonalSave = async () => {
+    if (!personalLists) return;
+    if (personalNameError) {
+      setPersonalNameTouched(true);
       return;
     }
-    const options = { shareAfterSave, favoriteName: trimmedFavoriteName };
-    if (matchingFavorite) {
-      if (favorites.confirmOverwrite && !(await favorites.confirmOverwrite(matchingFavorite))) return;
-      onConfirm(matchingFavorite.date, options);
+    const options = { shareAfterSave, personalName: trimmedPersonalName };
+    if (matchingPersonal) {
+      if (personalLists.confirmOverwrite && !(await personalLists.confirmOverwrite(matchingPersonal))) return;
+      onConfirm(matchingPersonal.date, options);
       return;
     }
     let date: Date;
     try {
-      date = allocateFavoriteDate(favoriteItems.map((item) => item.date));
+      date = allocatePersonalDate(personalItems.map((item) => item.date));
     } catch (error) {
-      console.error("SchedulePicker", "Cannot allocate a favorite playlist date", error);
+      console.error("SchedulePicker", "Cannot allocate a personal playlist date", error);
       setAllocationFailed(true);
       return;
     }
     onConfirm(date, options);
   };
 
-  const startRename = (item: ScheduleFavoriteItem) => {
+  const startRename = (item: SchedulePersonalItem) => {
     setRenamingTime(item.date.getTime());
     setRenameText(item.unnamed ? "" : item.name);
     setRenameError(null);
@@ -343,36 +345,36 @@ export function SchedulePicker({
     setRenameError(null);
   };
 
-  const commitRename = async (item: ScheduleFavoriteItem) => {
-    if (!favorites?.onRename) return;
+  const commitRename = async (item: SchedulePersonalItem) => {
+    if (!personalLists?.onRename) return;
     const name = renameText.trim();
-    const error = validateFavoriteName(name);
+    const error = validatePersonalName(name);
     if (error) {
-      setRenameError(favorites.labels.errors[error]);
+      setRenameError(personalLists.labels.errors[error]);
       return;
     }
-    if (favoriteItems.some((other) => !other.unnamed && other.date.getTime() !== item.date.getTime() && sameFavoriteName(other.name, name))) {
-      setRenameError(favorites.labels.duplicate);
+    if (personalItems.some((other) => !other.unnamed && other.date.getTime() !== item.date.getTime() && samePersonalName(other.name, name))) {
+      setRenameError(personalLists.labels.duplicate);
       return;
     }
-    if (item.unnamed || name !== item.name) await favorites.onRename(item.date, name);
+    if (item.unnamed || name !== item.name) await personalLists.onRename(item.date, name);
     cancelRename();
   };
 
   // ── OK button ────────────────────────────────────────────────────────────────
 
-  const onFavoritesTab = tab === "favorites" && !!favorites;
+  const onPersonalListsTab = tab === "personalLists" && !!personalLists;
   // A load-mode date deleted in the dialog stays selected but has no playlist.
-  const okDisabled = onFavoritesTab
+  const okDisabled = onPersonalListsTab
     ? mode === "load"
-      ? !selectedFavorite
-      : !!favoriteNameError
-    : !selectedDate || isFavoriteScheduleDate(selectedDate) || (mode === "load" && !hasSchedule(selectedDate));
+      ? !selectedPersonal
+      : !!personalNameError
+    : !selectedDate || isPersonalScheduleDate(selectedDate) || (mode === "load" && !hasSchedule(selectedDate));
 
   const handleOK = async () => {
-    if (onFavoritesTab) {
-      if (mode === "load") confirmFavoriteLoad(selectedFavorite);
-      else await confirmFavoriteSave();
+    if (onPersonalListsTab) {
+      if (mode === "load") confirmPersonalLoad(selectedPersonal);
+      else await confirmPersonalSave();
       return;
     }
     if (!selectedDate) return;
@@ -446,7 +448,7 @@ export function SchedulePicker({
     );
 
   const renderTabs = () =>
-    favorites && (
+    personalLists && (
       <div className="schedule-tabs" role="tablist">
         <button
           type="button"
@@ -455,16 +457,16 @@ export function SchedulePicker({
           className={`schedule-tab${tab === "dates" ? " active" : ""}`}
           onClick={() => switchTab("dates")}
         >
-          📅 {favorites.labels.datesTab}
+          📅 {personalLists.labels.datesTab}
         </button>
         <button
           type="button"
           role="tab"
-          aria-selected={tab === "favorites"}
-          className={`schedule-tab${tab === "favorites" ? " active" : ""}`}
-          onClick={() => switchTab("favorites")}
+          aria-selected={tab === "personalLists"}
+          className={`schedule-tab${tab === "personalLists" ? " active" : ""}`}
+          onClick={() => switchTab("personalLists")}
         >
-          ★ {favorites.labels.favoritesTab}
+          ★ {personalLists.labels.personalListsTab}
         </button>
       </div>
     );
@@ -550,22 +552,22 @@ export function SchedulePicker({
     );
   };
 
-  const renderFavoriteRow = (item: ScheduleFavoriteItem) => {
-    if (!favorites) return null;
+  const renderPersonalRow = (item: SchedulePersonalItem) => {
+    if (!personalLists) return null;
     const time = item.date.getTime();
-    const isSelected = mode === "load" ? time === selectedFavoriteTime : item === matchingFavorite;
+    const isSelected = mode === "load" ? time === selectedPersonalTime : item === matchingPersonal;
 
     if (renamingTime === time) {
       return (
-        <li key={time} className="date-item favorite-item renaming">
-          <div className="favorite-rename">
-            <div className="favorite-rename-row">
+        <li key={time} className="date-item personal-item renaming">
+          <div className="personal-rename">
+            <div className="personal-rename-row">
               <input
                 type="text"
-                className="form-control form-control-sm favorite-rename-input"
+                className="form-control form-control-sm personal-rename-input"
                 value={renameText}
                 autoFocus
-                aria-label={favorites.labels.renameTitle}
+                aria-label={personalLists.labels.renameTitle}
                 onChange={(event) => {
                   setRenameText(event.target.value);
                   setRenameError(null);
@@ -584,8 +586,8 @@ export function SchedulePicker({
               <button
                 type="button"
                 className="schedule-share-btn"
-                title={favorites.labels.renameSave}
-                aria-label={favorites.labels.renameSave}
+                title={personalLists.labels.renameSave}
+                aria-label={personalLists.labels.renameSave}
                 onClick={() => void commitRename(item)}
               >
                 ✓
@@ -593,14 +595,14 @@ export function SchedulePicker({
               <button
                 type="button"
                 className="schedule-share-btn"
-                title={favorites.labels.renameCancel}
-                aria-label={favorites.labels.renameCancel}
+                title={personalLists.labels.renameCancel}
+                aria-label={personalLists.labels.renameCancel}
                 onClick={cancelRename}
               >
                 ✕
               </button>
             </div>
-            {renameError && <div className="favorite-error">{renameError}</div>}
+            {renameError && <div className="personal-error">{renameError}</div>}
           </div>
         </li>
       );
@@ -609,29 +611,29 @@ export function SchedulePicker({
     return (
       <li
         key={time}
-        className={`date-item favorite-item${isSelected ? " selected" : ""}`}
+        className={`date-item personal-item${isSelected ? " selected" : ""}`}
         onClick={() => {
-          if (mode === "load") setSelectedFavoriteTime(time);
-          else if (!item.unnamed) setFavoriteName(item.name);
+          if (mode === "load") setSelectedPersonalTime(time);
+          else if (!item.unnamed) setPersonalName(item.name);
         }}
         onDoubleClick={() => {
           if (mode === "load") {
-            setSelectedFavoriteTime(time);
-            confirmFavoriteLoad(item);
+            setSelectedPersonalTime(time);
+            confirmPersonalLoad(item);
           } else if (!item.unnamed) {
-            setFavoriteName(item.name);
+            setPersonalName(item.name);
           }
         }}
       >
         <span className="date-item-label">{item.name}</span>
         {renderPublicButton(item.date)}
         {mode === "load" && renderShareButton(item.date)}
-        {favorites.onRename && (
+        {personalLists.onRename && (
           <button
             type="button"
             className="schedule-share-btn schedule-rename-btn"
-            title={favorites.labels.renameTitle}
-            aria-label={favorites.labels.renameTitle}
+            title={personalLists.labels.renameTitle}
+            aria-label={personalLists.labels.renameTitle}
             onClick={(event) => {
               event.stopPropagation();
               startRename(item);
@@ -646,63 +648,63 @@ export function SchedulePicker({
     );
   };
 
-  const renderFavorites = () => {
-    if (!favorites) return null;
-    const { labels } = favorites;
-    const showFilter = mode === "load" && favoriteItems.length > FAVORITE_FILTER_THRESHOLD;
-    const filter = showFilter ? foldText(favoriteFilter.trim()) : "";
-    const visibleItems = filter ? favoriteItems.filter((item) => foldText(item.name).includes(filter)) : favoriteItems;
+  const renderPersonalLists = () => {
+    if (!personalLists) return null;
+    const { labels } = personalLists;
+    const showFilter = mode === "load" && personalItems.length > PERSONAL_FILTER_THRESHOLD;
+    const filter = showFilter ? foldText(personalFilter.trim()) : "";
+    const visibleItems = filter ? personalItems.filter((item) => foldText(item.name).includes(filter)) : personalItems;
 
     return (
-      <div className="schedule-list favorite-list">
+      <div className="schedule-list personal-list">
         {mode === "save" && (
-          <div className="favorite-name-field">
-            <label className="favorite-name-label" htmlFor="schedule-favorite-name">
+          <div className="personal-name-field">
+            <label className="personal-name-label" htmlFor="schedule-personal-name">
               {labels.nameLabel}
             </label>
             <input
-              id="schedule-favorite-name"
+              id="schedule-personal-name"
               type="text"
-              className="form-control favorite-name-input"
-              value={favoriteName}
+              className="form-control personal-name-input"
+              value={personalName}
               placeholder={labels.namePlaceholder}
               autoFocus
               onChange={(event) => {
-                setFavoriteName(event.target.value);
-                setFavoriteNameTouched(true);
+                setPersonalName(event.target.value);
+                setPersonalNameTouched(true);
                 setAllocationFailed(false);
               }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
-                  void confirmFavoriteSave();
+                  void confirmPersonalSave();
                 }
               }}
             />
             {allocationFailed ? (
-              <div className="favorite-error">{labels.noFreeSlot}</div>
-            ) : favoriteNameTouched && favoriteNameError ? (
-              <div className="favorite-error">{labels.errors[favoriteNameError]}</div>
+              <div className="personal-error">{labels.noFreeSlot}</div>
+            ) : personalNameTouched && personalNameError ? (
+              <div className="personal-error">{labels.errors[personalNameError]}</div>
             ) : (
-              matchingFavorite && <div className="favorite-hint">{labels.willOverwrite}</div>
+              matchingPersonal && <div className="personal-hint">{labels.willOverwrite}</div>
             )}
-            {favoriteItems.length > 0 && <div className="favorite-existing-heading">{labels.existingHeading}</div>}
+            {personalItems.length > 0 && <div className="personal-existing-heading">{labels.existingHeading}</div>}
           </div>
         )}
         {showFilter && (
           <input
             type="search"
-            className="form-control form-control-sm favorite-filter"
-            value={favoriteFilter}
+            className="form-control form-control-sm personal-filter"
+            value={personalFilter}
             placeholder={labels.filterPlaceholder}
             aria-label={labels.filterPlaceholder}
-            onChange={(event) => setFavoriteFilter(event.target.value)}
+            onChange={(event) => setPersonalFilter(event.target.value)}
           />
         )}
-        {favoriteItems.length === 0 ? (
+        {personalItems.length === 0 ? (
           mode === "load" && <div className="no-schedules">{labels.emptyText}</div>
         ) : (
-          <ul className="date-list">{visibleItems.map(renderFavoriteRow)}</ul>
+          <ul className="date-list">{visibleItems.map(renderPersonalRow)}</ul>
         )}
       </div>
     );
@@ -724,7 +726,7 @@ export function SchedulePicker({
         <div className="dialog-body">
           {headerSlot}
           {renderTabs()}
-          {onFavoritesTab ? renderFavorites() : mode === "save" ? renderCalendar() : renderDateList()}
+          {onPersonalListsTab ? renderPersonalLists() : mode === "save" ? renderCalendar() : renderDateList()}
         </div>
         <div className={`dialog-footer${mode === "save" && shareAction?.afterSaveLabel ? " schedule-dialog-footer--share" : ""}`}>
           {mode === "save" && shareAction?.afterSaveLabel && (

@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 import { Leader } from "../../db-common/Leader";
 import { formatLocalDateLabel } from "../../common/date-only";
-import { FAVORITE_NAME_MAX_LENGTH, favoriteNameFromLabel, isFavoriteScheduleDate } from "../../common/favorite-playlists";
+import { PERSONAL_NAME_MAX_LENGTH, personalNameFromLabel, isPersonalScheduleDate } from "../../common/personal-playlists";
 import { useMessageBox } from "../contexts/MessageBoxContext";
 import { useLocalization } from "../localization/LocalizationContext";
-import { SchedulePicker, type ScheduleFavoriteItem } from "../shared/SchedulePicker";
+import { SchedulePicker, type SchedulePersonalItem } from "../shared/SchedulePicker";
 import { GroupedPicker } from "../shared/GroupedPicker";
 import { useLeaderTreeView } from "../hooks/useLeaderTreeView";
 import { getAssetPath } from "../utils/assetPath";
@@ -12,12 +12,12 @@ import { getAssetPath } from "../utils/assetPath";
 interface ScheduleDialogProps {
   leader: Leader;
   mode: "save" | "load";
-  /** `favoriteName` is set when a favorite is saved (see common/favorite-playlists). */
-  onConfirm: (date: Date, leader: Leader, shareAfterSave: boolean, favoriteName?: string) => void;
+  /** `personalName` is set when a personal list is saved (see common/personal-playlists). */
+  onConfirm: (date: Date, leader: Leader, shareAfterSave: boolean, personalName?: string) => void;
   /** Deletes a playlist of an own leader (already confirmed by the dialog). */
   onDeletePlaylist?: (date: Date, leader: Leader) => void;
-  /** Renames a favorite of an own leader. */
-  onRenameFavorite?: (date: Date, leader: Leader, name: string) => void;
+  /** Renames a personal list of an own leader. */
+  onRenamePersonal?: (date: Date, leader: Leader, name: string) => void;
   /** Makes a stored playlist of an own leader public or private in the cloud. */
   onTogglePublic?: (date: Date, leader: Leader, makePublic: boolean) => Promise<void>;
   onShare: (date: Date, leader: Leader) => void | Promise<void>;
@@ -49,7 +49,7 @@ export const ScheduleDialog: React.FC<ScheduleDialogProps> = ({
   mode,
   onConfirm,
   onDeletePlaylist,
-  onRenameFavorite,
+  onRenamePersonal,
   onTogglePublic,
   onShare,
   onCancel,
@@ -80,18 +80,18 @@ export const ScheduleDialog: React.FC<ScheduleDialogProps> = ({
   const canEdit = (mode === "save" || ownLeaders.some((l) => l.id === activeLeader.id)) && (canUpdateLeader?.(activeLeader.id) ?? true);
 
   const schedule = activeLeader.getSchedule();
-  const datedSchedule = schedule.filter((date) => !isFavoriteScheduleDate(date));
-  const favoriteItems: ScheduleFavoriteItem[] = schedule
-    .filter((date) => isFavoriteScheduleDate(date))
+  const datedSchedule = schedule.filter((date) => !isPersonalScheduleDate(date));
+  const personalItems: SchedulePersonalItem[] = schedule
+    .filter((date) => isPersonalScheduleDate(date))
     .map((date) => {
-      const name = favoriteNameFromLabel(activeLeader.getPlaylist(date)?.name);
-      return name ? { date, name } : { date, name: t("UnnamedFavorite").replace("{0}", formatLocalDateLabel(date)), unnamed: true };
+      const name = personalNameFromLabel(activeLeader.getPlaylist(date)?.name);
+      return name ? { date, name } : { date, name: t("UnnamedPersonal").replace("{0}", formatLocalDateLabel(date)), unnamed: true };
     })
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
 
   const describePlaylist = (date: Date) =>
-    isFavoriteScheduleDate(date)
-      ? `★ ${favoriteItems.find((item) => item.date.getTime() === date.getTime())?.name ?? ""}`
+    isPersonalScheduleDate(date)
+      ? `★ ${personalItems.find((item) => item.date.getTime() === date.getTime())?.name ?? ""}`
       : date.toLocaleDateString();
 
   const handleDelete = async (date: Date) => {
@@ -107,8 +107,8 @@ export const ScheduleDialog: React.FC<ScheduleDialogProps> = ({
   };
 
   const handleRename = (date: Date, name: string) => {
-    if (!onRenameFavorite) return;
-    onRenameFavorite(date, activeLeader, name);
+    if (!onRenamePersonal) return;
+    onRenamePersonal(date, activeLeader, name);
     setRevision((value) => value + 1);
   };
 
@@ -209,34 +209,34 @@ export const ScheduleDialog: React.FC<ScheduleDialogProps> = ({
           ? { icon: getAssetPath("images/trashcan.svg"), title: t("DeletePlaylistTitle"), onDelete: handleDelete }
           : undefined
       }
-      favorites={{
-        items: favoriteItems,
+      personalLists={{
+        items: personalItems,
         labels: {
           datesTab: t("PlaylistTabDates"),
-          favoritesTab: t("PlaylistTabFavorites"),
-          nameLabel: t("FavoriteName"),
-          namePlaceholder: t("FavoriteNamePlaceholder"),
-          existingHeading: t("ExistingFavorites"),
-          emptyText: t("NoFavoritePlaylists").replace("{0}", activeLeader.name),
-          filterPlaceholder: t("FilterFavorites"),
-          renameTitle: t("RenameFavorite"),
+          personalListsTab: t("PlaylistTabPersonalLists"),
+          nameLabel: t("PersonalName"),
+          namePlaceholder: t("PersonalNamePlaceholder"),
+          existingHeading: t("ExistingPersonalLists"),
+          emptyText: t("NoPersonalPlaylists").replace("{0}", activeLeader.name),
+          filterPlaceholder: t("FilterPersonalLists"),
+          renameTitle: t("RenamePersonal"),
           renameSave: t("Save"),
           renameCancel: t("Cancel"),
-          willOverwrite: t("FavoriteWillOverwrite"),
-          duplicate: t("FavoriteNameDuplicate"),
-          noFreeSlot: t("FavoriteNoFreeSlot"),
+          willOverwrite: t("PersonalWillOverwrite"),
+          duplicate: t("PersonalNameDuplicate"),
+          noFreeSlot: t("PersonalNoFreeSlot"),
           errors: {
-            empty: t("FavoriteNameEmpty"),
-            slash: t("FavoriteNameSlash"),
-            tooLong: t("FavoriteNameTooLong").replace("{0}", String(FAVORITE_NAME_MAX_LENGTH)),
+            empty: t("PersonalNameEmpty"),
+            slash: t("PersonalNameSlash"),
+            tooLong: t("PersonalNameTooLong").replace("{0}", String(PERSONAL_NAME_MAX_LENGTH)),
           },
         },
         confirmOverwrite: (item) =>
-          showConfirmAsync(t("ConfirmOverwrite"), t("AskOverwriteFavorite").replace("{0}", activeLeader.name).replace("{1}", item.name), {
-            confirmText: t("OverwriteFavoriteConfirm"),
+          showConfirmAsync(t("ConfirmOverwrite"), t("AskOverwritePersonal").replace("{0}", activeLeader.name).replace("{1}", item.name), {
+            confirmText: t("OverwritePersonalConfirm"),
             confirmDanger: true,
           }),
-        onRename: canEdit && onRenameFavorite ? handleRename : undefined,
+        onRename: canEdit && onRenamePersonal ? handleRename : undefined,
       }}
       confirmOverwrite={(date) =>
         showConfirmAsync(
@@ -249,7 +249,7 @@ export const ScheduleDialog: React.FC<ScheduleDialogProps> = ({
         )
       }
       headerSlot={headerSlot}
-      onConfirm={(date, options) => onConfirm(date, activeLeader, options.shareAfterSave, options.favoriteName)}
+      onConfirm={(date, options) => onConfirm(date, activeLeader, options.shareAfterSave, options.personalName)}
       onCancel={onCancel}
     />
   );
