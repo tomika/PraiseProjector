@@ -84,6 +84,11 @@ function mayUsePpConv(file: File): boolean {
   return !DocumentImporter.isSupportedFile(file.name) || fileExtension(file.name) === ".pdf";
 }
 
+/** A file pp-conv may read before its operations are known: a PDF, a picture or a recording. */
+function isPpConvCandidate(file: File): boolean {
+  return fileExtension(file.name) === ".pdf" || isPictureFile(file.name) || !!recordingKind(file.name, file.type);
+}
+
 const IMPORT_METHOD_LABELS: Record<string, StringKey> = {
   [PDF_TEXT_METHOD]: "SongImportMethodText",
   auto: "SongImportMethodAuto",
@@ -737,12 +742,20 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
   const handleFileSelect = useCallback(
     async (file: File) => {
       const signal = beginImport();
-      if (!DocumentImporter.isSupportedFile(file.name) && !servicePending) {
-        const status = await ensurePpConv();
-        if (signal.aborted) return;
-        if (status.state !== "ready" || !ppConvImportMethods(file.name, status.service.operations, file.type).length) {
-          showUnsupportedFile(file, status);
-          return;
+      if (!DocumentImporter.isSupportedFile(file.name)) {
+        if (servicePending) {
+          // The service is still starting or being checked: only a file it may read waits for Next.
+          if (!isPpConvCandidate(file)) {
+            showUnsupportedFile(file, ppConvStatus);
+            return;
+          }
+        } else {
+          const status = await ensurePpConv();
+          if (signal.aborted) return;
+          if (status.state !== "ready" || !ppConvImportMethods(file.name, status.service.operations, file.type).length) {
+            showUnsupportedFile(file, status);
+            return;
+          }
         }
       }
 
@@ -756,7 +769,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
       // Auto-load ChordPro and ABC files
       await startDirectFlow(file, signal);
     },
-    [beginImport, converted?.method, ensurePpConv, servicePending, showUnsupportedFile, startDirectFlow]
+    [beginImport, converted?.method, ensurePpConv, ppConvStatus, servicePending, showUnsupportedFile, startDirectFlow]
   );
 
   const parseFileAndAdvance = useCallback(
@@ -923,7 +936,7 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
     if (!initialFiles || !initialFilesKey) return;
     // Dropped or pasted files that may use pp-conv wait until it has answered (and was started
     // or updated if the user wanted): it decides the methods offered.
-    const mayUseService = initialFiles.some(mayUsePpConv);
+    const mayUseService = initialFiles.some(isPpConvCandidate);
     if (mayUseService && (ppConvStatus.state === "checking" || servicePending)) return;
 
     // Guard against effect re-runs caused by callback dependency identity changes.
