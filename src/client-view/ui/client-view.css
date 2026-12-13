@@ -495,6 +495,14 @@ body,
   z-index: 0;
 }
 
+/* SongView's still copy of the song while a resized pane gets its real fit
+   (createResizeGhost); fades into the fitted song. RESIZE_GHOST_FADE_MS. */
+.cv-page.cv-resize-ghost {
+  z-index: 1;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
 /* Keep every renderer-owned z-index inside the editor's own stacking context.
    The fit cover can then stay structurally above it even if the DOM renderer's
    internal `contain` rule is changed later. */
@@ -722,7 +730,22 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   );
   background: var(--cv-options-bg);
   color: var(--cv-panel-fg);
-  transition: 0.5s;
+  /* Opening and closing (height), and the wide layout's move between the button
+     rows and the side pane; nothing else, so a window resize is followed at once. */
+  transition:
+    height 0.5s,
+    top 0.5s,
+    left 0.5s,
+    width 0.5s,
+    box-shadow 0.5s;
+}
+
+/* The window is being resized (ClientView's data-resizing): the panel, its grip and
+   the song area follow it at once rather than sliding after it. */
+#mainView[data-resizing] #options.overlay,
+#mainView[data-resizing] .cv-blind-grip,
+#mainView[data-resizing] .mainTable {
+  transition: none;
 }
 
 #options.overlay.open {

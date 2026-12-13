@@ -39,6 +39,9 @@ import { catalogFamily } from "../../../common/hardware-action-catalog";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { SavePlaylistDialog } from "./SavePlaylistDialog";
 
+/** How long (ms) after the window's last resize event the layout animates again. */
+const RESIZE_QUIET_MS = 150;
+
 export function ClientView({ onHome }: { onHome?: () => void }) {
   const state = useClientViewState();
   const store = useClientViewStore();
@@ -195,8 +198,31 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
     "--cv-grip-active-opacity": `${optionsPanel.gripActiveOpacity}%`,
   } as CSSProperties;
 
+  // While the window is being resized nothing animates: the panel, its grip and
+  // the song area follow the window at once instead of sliding after it (the
+  // transitions are for opening, closing and dragging the panel). An attribute,
+  // not a class: React rewrites className whenever the layout state changes.
+  const mainViewRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const view = mainViewRef.current;
+    if (!view) return;
+    let quiet = 0;
+    const onResize = () => {
+      view.setAttribute("data-resizing", "");
+      window.clearTimeout(quiet);
+      quiet = window.setTimeout(() => view.removeAttribute("data-resizing"), RESIZE_QUIET_MS);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.clearTimeout(quiet);
+      view.removeAttribute("data-resizing");
+    };
+  }, []);
+
   return (
     <div
+      ref={mainViewRef}
       id="mainView"
       aria-busy={!state.ready}
       className={`split${state.optionsOpen ? " options-open" : ""}${state.isDark ? " dark" : ""}${bordered}${stripPush}`}

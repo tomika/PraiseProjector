@@ -56,6 +56,7 @@ import type { DisplaySettings, NavEntry, NavigationMode, SongViewOptions, ZoomSi
 import { icon } from "./assets";
 import { ZOOM_MODE_ROTATION, ZoomSizingModeGlyph, zoomSizingModeMeta, type ZoomSizingModeMeta } from "./zoomSizingModes";
 import { planSongFit, usesVerticalScroll, type FitLayoutState, type FitPane, type SongFit } from "./songFit";
+import { PANE_SETTLE_FRAMES, RESIZE_GHOST_FADE_MS, stretchedFitTransform, type AppliedFit } from "./resizeStretch";
 import type { ColumnBreak } from "../../../chordpro/layout/column-split";
 import { metaLayoutOptions } from "../../shared/metaLayoutSetting";
 import { localizeChordSelectorLabels } from "../../shared/chordSelectorLabels";
@@ -66,6 +67,8 @@ const fitGenerations = new WeakMap<HTMLDivElement, number>();
  *  gestures need it to read the font size the user actually SEES in an automatic
  *  mode: the renderer's content font size is the un-scaled one. */
 const fitScales = new WeakMap<HTMLDivElement, number>();
+/** What the last fit put on a host's screen, stretched while the pane resizes (see resizeStretch.ts). */
+const appliedFits = new WeakMap<HTMLDivElement, AppliedFit>();
 const CLIENT_VIEW_EDITOR_OPTIONS: ChordProEditorOptions = { viewportAlignedTitle: true };
 
 interface FitVisualState {
@@ -75,6 +78,7 @@ interface FitVisualState {
   /** The page scrolls (`cv-scroll`): the fit laid the song out beside the scrollbar gutter. */
   readonly scrolls: boolean;
   readonly scrollTop: number;
+  readonly applied: AppliedFit | undefined;
 }
 
 /** What one fit applies, shared by every page. */
@@ -238,7 +242,42 @@ function clearFit(host: HTMLDivElement): number {
   host.style.removeProperty("opacity");
   host.parentElement?.classList.remove("cv-scroll");
   fitScales.delete(host);
+  appliedFits.delete(host);
   return generation;
+}
+
+/**
+ * A still copy of the current page, laid over it while the resized pane gets its
+ * real fit: the fit may cover the page between trials and lands with another
+ * layout, and the copy hides both until it fades out (fadeOutResizeGhost). It is
+ * a page of its own after the current one, so the copy keeps the page's styling
+ * and scroll position; it takes no input and no id of the original.
+ */
+function createResizeGhost(page: HTMLElement, host: HTMLDivElement): HTMLElement {
+  const ghost = document.createElement("div");
+  ghost.className = "cv-page cv-resize-ghost";
+  ghost.setAttribute("aria-hidden", "true");
+  const copy = host.cloneNode(true) as HTMLElement;
+  copy.removeAttribute("id");
+  copy.removeAttribute("tabindex");
+  ghost.appendChild(copy);
+  page.after(ghost);
+  ghost.scrollTop = page.scrollTop;
+  return ghost;
+}
+
+function fadeOutResizeGhost(ghost: HTMLElement, onRemoved: () => void): void {
+  const remove = () => {
+    if (!ghost.isConnected) return;
+    ghost.remove();
+    onRemoved();
+  };
+  // The fitted song's frame first, then the fade: never a frame without either.
+  requestAnimationFrame(() => {
+    ghost.style.opacity = "0";
+    ghost.addEventListener("transitionend", remove, { once: true });
+    window.setTimeout(remove, RESIZE_GHOST_FADE_MS + 100);
+  });
 }
 
 function captureFitVisualState(host: HTMLDivElement): FitVisualState {
@@ -248,6 +287,7 @@ function captureFitVisualState(host: HTMLDivElement): FitVisualState {
     marginBottom: host.style.marginBottom,
     scrolls: !!host.parentElement?.classList.contains("cv-scroll"),
     scrollTop: host.parentElement?.scrollTop ?? 0,
+    applied: appliedFits.get(host),
   };
 }
 
@@ -255,6 +295,8 @@ function applyFitVisualState(host: HTMLDivElement, state: FitVisualState): void 
   host.style.transform = state.transform;
   host.style.transformOrigin = state.transformOrigin;
   host.style.marginBottom = state.marginBottom;
+  if (state.applied) appliedFits.set(host, state.applied);
+  else appliedFits.delete(host);
   const page = host.parentElement;
   if (!page) return;
   page.classList.toggle("cv-scroll", state.scrolls);
@@ -455,14 +497,15 @@ async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, reques
   // the commit's own frame, so the song and its transform are painted together.
   await settledSnapshot(api);
   if (isCancelled()) return false;
-  applyFit(host, api, fit, manualFontSize);
+  applyFit(host, api, fit, manualFontSize, pane);
   return true;
 }
 
 /** Put a planned fit on screen: the page's scroll state, the transform and the scaled block size. */
-function applyFit(host: HTMLDivElement, api: BoundEditor, fit: SongFit, manualFontSize: boolean): void {
+function applyFit(host: HTMLDivElement, api: BoundEditor, fit: SongFit, manualFontSize: boolean, pane: FitPane): void {
   const { size, paneWidth: cw, scale: z } = fit;
   fitScales.set(host, z);
+  appliedFits.set(host, { songWidth: size.width, scale: z, pane, scrolls: fit.scrolls });
   const tx = (cw - size.width * z) / 2;
   api.setViewportAlignedTitleGeometry(cw / z, tx / z);
   host.parentElement?.classList.toggle("cv-scroll", fit.scrolls);
@@ -1258,33 +1301,101 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     // (the perspective container), not the zoomed hosts (which would feed back
     // into the observer and loop).
     let raf = 0;
+    let fitRound = 0;
+    const runFit = () => {
+      const round = ++fitRound;
+      const request: FitRequest = {
+        sizingMode: sizingModeRef.current,
+        requestedFontSize: zoomFontSizeRef.current,
+        autoWrap: autoWrapRef.current,
+        reflow: reflowRef.current,
+        columns: columnsRef.current,
+        showInstructions: showInstructionsRef.current,
+        paneProbe: paneProbeRef.current,
+      };
+      if (apiRef.current && hostRef.current) {
+        const fit = fitAndZoom(hostRef.current, apiRef.current, request);
+        currentFitRef.current = fit;
+        void fit.then(syncRomanKeyFont);
+      }
+      const current = currentFitRef.current;
+      void afterCurrentPage(current).then(() => {
+        // A later resize has started fits of its own.
+        if (round !== fitRound) return;
+        if (prevApiRef.current && prevHostRef.current) void fitAndZoom(prevHostRef.current, prevApiRef.current, request);
+        if (nextApiRef.current && nextHostRef.current) void fitAndZoom(nextHostRef.current, nextApiRef.current, request);
+      });
+      return current;
+    };
     const scheduleFit = () => {
       cancelAnimationFrame(raf);
-      const frame = (raf = requestAnimationFrame(() => {
-        const request: FitRequest = {
-          sizingMode: sizingModeRef.current,
-          requestedFontSize: zoomFontSizeRef.current,
-          autoWrap: autoWrapRef.current,
-          reflow: reflowRef.current,
-          columns: columnsRef.current,
-          showInstructions: showInstructionsRef.current,
-          paneProbe: paneProbeRef.current,
-        };
-        if (apiRef.current && hostRef.current) {
-          const fit = fitAndZoom(hostRef.current, apiRef.current, request);
-          currentFitRef.current = fit;
-          void fit.then(syncRomanKeyFont);
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        void runFit();
+      });
+    };
+
+    // A pane that keeps changing size (the options panel sliding in beside the
+    // song, the toolbar turning between column and row, a window being dragged)
+    // is not fitted frame by frame: a ChordPro fit takes longer than a frame and
+    // would stall the animation. The song on screen is stretched to the pane of
+    // the moment instead (resizeStretch.ts), and the real fit runs once the pane
+    // has kept one size for PANE_SETTLE_FRAMES frames, under a copy of the
+    // stretched song that then fades into it.
+    let watch = 0;
+    let lastPane = "";
+    let stableFrames = 0;
+    let ghost: HTMLElement | null = null;
+    const dropGhost = () => {
+      ghost?.remove();
+      ghost = null;
+    };
+    const stretch = (paneSize: FitPane) => {
+      const host = hostRef.current;
+      const applied = host && appliedFits.get(host);
+      if (!host || !applied) return;
+      const { translateX, scale } = stretchedFitTransform(applied, sizingModeRef.current, paneSize);
+      host.style.transform = `translateX(${translateX}px) scale(${scale})`;
+    };
+    const settle = () => {
+      const host = hostRef.current;
+      const page = currentPageRef.current;
+      dropGhost();
+      if (host && page && host.style.transform) ghost = createResizeGhost(page, host);
+      const shown = ghost;
+      void runFit().then(() => {
+        if (shown && shown === ghost) fadeOutResizeGhost(shown, () => ghost === shown && (ghost = null));
+      });
+    };
+    const followPane = () => {
+      watch = requestAnimationFrame(() => {
+        const paneSize = measurePane(paneProbeRef.current, currentPageRef.current);
+        const key = `${paneSize.width}x${paneSize.height}x${paneSize.scrollWidth}`;
+        if (key !== lastPane) {
+          lastPane = key;
+          stableFrames = 0;
+          stretch(paneSize);
+          followPane();
+        } else if (++stableFrames < PANE_SETTLE_FRAMES) followPane();
+        else {
+          watch = 0;
+          lastPane = "";
+          settle();
         }
-        void afterCurrentPage(currentFitRef.current).then(() => {
-          // A later resize has started fits of its own.
-          if (frame !== raf) return;
-          if (prevApiRef.current && prevHostRef.current) void fitAndZoom(prevHostRef.current, prevApiRef.current, request);
-          if (nextApiRef.current && nextHostRef.current) void fitAndZoom(nextHostRef.current, nextApiRef.current, request);
-        });
-      }));
+      });
     };
     const observer = new ResizeObserver(() => {
-      scheduleFit();
+      const host = hostRef.current;
+      // Nothing fitted on screen yet (the first fit): nothing to stretch.
+      if (!host || !appliedFits.has(host) || !host.style.transform) {
+        if (!watch) scheduleFit();
+        return;
+      }
+      // A resize supersedes a pending fit (its own fit runs once the pane settles).
+      cancelAnimationFrame(raf);
+      raf = 0;
+      dropGhost();
+      if (!watch) followPane();
     });
     observer.observe(pane);
     // A hyphenation module arriving after the first fit re-lays out the song
@@ -1294,6 +1405,8 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       observer.disconnect();
       unsubscribeHyphenation();
       cancelAnimationFrame(raf);
+      cancelAnimationFrame(watch);
+      dropGhost();
       apiRef.current?.dispose();
       apiRef.current = null;
       loadedDocumentRef.current = null;
