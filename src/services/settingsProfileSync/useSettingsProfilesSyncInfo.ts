@@ -9,7 +9,7 @@ import {
 } from "./clientSync";
 
 export interface SettingsProfilesSyncInfo {
-  /** The followed host sharing profiles right now, if any. */
+  /** The followed host that shares profiles or lets this device create them, with this device's rights; null when none. */
   host: { hostId: string; hostName: string; rights: ProfileClientRight[] } | null;
   /** The device level "synchronize with the host" setting. */
   enabled: boolean;

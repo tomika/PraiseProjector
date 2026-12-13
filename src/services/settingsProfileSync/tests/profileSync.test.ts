@@ -22,6 +22,7 @@ import {
 import {
   activeHostProfileId,
   connectSettingsProfilesHost,
+  connectedSettingsProfilesHost,
   createProfileOnHost,
   deleteProfileOnHost,
   flushSettingsProfilesSync,
@@ -289,6 +290,34 @@ test("create and delete on the host follow the client's rights", async () => {
     on(client, () => readSettingsProfiles().profiles.some((profile) => profile.id === createdId)),
     false
   );
+});
+
+test("a host sharing nothing still lets a client with the create right create a profile", async () => {
+  on(host, () => {
+    writePersistedSettings({ allClientsProfileRights: ["create"] as never });
+    refreshPublishedSettingsProfiles();
+  });
+  assert.ok(parseSettingsProfilesRev(on(host, () => getPublishedSettingsProfilesRev())));
+  await follow();
+  assert.deepEqual(on(client, () => connectedSettingsProfilesHost())?.rights, ["create"]);
+
+  const doc: SyncedProfileDoc = { name: "Béla", color: "#123456", settings: { theme: "dark" }, extras: {} };
+  const createdId = await on(client, () => createProfileOnHost(doc));
+  assert.ok(createdId);
+  assert.ok(on(host, () => readSettingsProfiles().profiles.some((profile) => profile.name === "Béla" && profile.share === "edit")));
+
+  // Without the create right and the shared profile the host announces nothing; the client forgets the right.
+  on(host, () => {
+    writePersistedSettings({ allClientsProfileRights: [] as never });
+    mutateSettingsProfiles((state) => ({ ...state, profiles: state.profiles.filter((profile) => profile.name !== "Béla") }));
+    refreshPublishedSettingsProfiles();
+  });
+  assert.equal(
+    on(host, () => getPublishedSettingsProfilesRev()),
+    ""
+  );
+  await follow();
+  assert.deepEqual(on(client, () => connectedSettingsProfilesHost())?.rights, []);
 });
 
 test("turning off host sync stops queued changes and clears the active profile report", async () => {

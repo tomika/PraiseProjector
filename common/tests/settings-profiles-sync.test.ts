@@ -13,6 +13,7 @@ import {
   parseSettingsProfileUpdateRequest,
   parseSettingsProfilesQueryResponse,
   parseSettingsProfilesRev,
+  profileCreationOffered,
   profilePatchRequiredRights,
   splitProfilePatch,
   type SyncedProfileDoc,
@@ -103,6 +104,11 @@ test("rights are everybody's plus the matching rows; the host itself may do ever
 test("revision string carries host and counter; nothing shared means empty", () => {
   assert.equal(formatSettingsProfilesRev("h1", 7, 2), "h1:7");
   assert.equal(formatSettingsProfilesRev("h1", 7, 0), "");
+  // A host sharing nothing still announces itself when a client may create a profile.
+  assert.equal(formatSettingsProfilesRev("h1", 7, 0, true), "h1:7");
+  assert.equal(profileCreationOffered(["edit"], []), false);
+  assert.equal(profileCreationOffered(["create"], []), true);
+  assert.equal(profileCreationOffered([], [{ client: "10.0.0.5", rights: ["create"] }]), true);
   assert.deepEqual(parseSettingsProfilesRev("h1:7"), { hostId: "h1", rev: 7 });
   assert.equal(parseSettingsProfilesRev(""), null);
   assert.equal(parseSettingsProfilesRev("h1:x"), null);

@@ -286,8 +286,10 @@ function enqueue(work: () => Promise<void>): Promise<void> {
 /**
  * One synchronization round after an announcement. `undefined` means the host
  * does not know profile sharing (an older host): nothing to do. An empty string
- * means it shares nothing now: asked once per connection when this device has
- * mirrors, so the ones of this host get removed.
+ * means it shares nothing and lets no client create a profile now: asked once
+ * per connection when this device has mirrors, so the ones of this host get
+ * removed, or when this connection already knows the host, so its rights
+ * (the create right) are withdrawn.
  */
 async function synchronize(current: Connection, announced: string | undefined): Promise<void> {
   if (announced === undefined || !canSync(current)) return;
@@ -295,8 +297,8 @@ async function synchronize(current: Connection, announced: string | undefined): 
   const store = readStore();
   if (!parsed) {
     const mirrors = Object.values(store.mirrors);
-    // Only mirrors can be stale: those of this host when it is known, any of them otherwise.
-    const stale = current.hostId ? mirrors.some((mirror) => mirror.hostId === current.hostId) : mirrors.length > 0;
+    // Stale: the rights of a host this connection knows and its mirrors; without a known host, any mirror.
+    const stale = current.hostId ? !!store.hosts[current.hostId] || mirrors.some((mirror) => mirror.hostId === current.hostId) : mirrors.length > 0;
     if (!stale) return;
   }
   const known = parsed ? store.hosts[parsed.hostId] : current.hostId ? store.hosts[current.hostId] : undefined;
@@ -313,7 +315,9 @@ async function synchronize(current: Connection, announced: string | undefined): 
   if (!hostId) return;
   await pushLocalChanges(current, hostId);
   if (!canSync(current)) return;
-  if (!current.joinedNotified && parsed) {
+  // The profile picker opens for a host that shares profiles, not for one that only lets the client create them.
+  const sharesProfiles = readSettingsProfiles().profiles.some((profile) => profile.remote?.hostId === hostId);
+  if (!current.joinedNotified && parsed && sharesProfiles) {
     current.joinedNotified = true;
     const hostName = readStore().hosts[hostId]?.hostName || current.fallbackName;
     dispatch<SettingsProfilesHostJoinedDetail>(SETTINGS_PROFILES_HOST_JOINED_EVENT, { hostId, hostName });
@@ -349,7 +353,7 @@ function stopWatching(): void {
 }
 
 export interface SettingsProfilesHostConnection {
-  /** The host announced a profiles revision (`Display.settingsProfilesRev`): empty when it shares nothing, undefined from an older host. */
+  /** The host announced a profiles revision (`Display.settingsProfilesRev`): empty when it shares nothing and lets no client create, undefined from an older host. */
   announce(rev: string | undefined): void;
   /** Repeats a failed synchronization with the last announcement (e.g. once the PPD session access arrived). */
   retry(): void;
@@ -489,6 +493,8 @@ export async function createProfileOnHost(doc: SyncedProfileDoc): Promise<string
       current.fallbackName
     );
     created = mirrorProfileId(hostId, response.profile.id);
+    // The user is already working with the host's profiles: no picker on joining.
+    current.joinedNotified = true;
   });
   return created;
 }

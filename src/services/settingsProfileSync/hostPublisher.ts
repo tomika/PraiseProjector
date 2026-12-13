@@ -7,6 +7,7 @@ import {
   formatSettingsProfilesRev,
   isEmptyProfilePatch,
   isSyncedProfilePath,
+  profileCreationOffered,
   profilePatchRequiredRights,
   applyProfilePatch,
   type PpdProfilesRequest,
@@ -70,6 +71,8 @@ interface PublishedStore {
   profiles: Record<string, PublishedEntry>;
   /** Signature of the client rights, so a rights change also reaches the clients. */
   rightsSig: string;
+  /** Some client may create a profile: announced even when nothing is shared, so the clients learn their rights. */
+  offersCreate: boolean;
 }
 
 type RevListener = (rev: string) => void;
@@ -101,6 +104,7 @@ function readStore(): PublishedStore {
     order: Array.isArray(parsed?.order) ? parsed.order.filter((id): id is string => typeof id === "string") : [],
     profiles: parsed?.profiles && typeof parsed.profiles === "object" ? parsed.profiles : {},
     rightsSig: typeof parsed?.rightsSig === "string" ? parsed.rightsSig : "",
+    offersCreate: typeof parsed?.offersCreate === "boolean" ? parsed.offersCreate : offersCreate(readPersistedSettings()),
   };
   return cachedStore;
 }
@@ -115,7 +119,7 @@ function writeStore(store: PublishedStore): void {
 }
 
 function currentRev(store: PublishedStore): string {
-  return formatSettingsProfilesRev(store.hostId, store.rev, store.order.length);
+  return formatSettingsProfilesRev(store.hostId, store.rev, store.order.length, store.offersCreate);
 }
 
 function notify(store: PublishedStore): void {
@@ -127,6 +131,10 @@ function notify(store: PublishedStore): void {
       /* one listener must not stop the others */
     }
   }
+}
+
+function offersCreate(settings: Partial<Settings>): boolean {
+  return profileCreationOffered(settings.allClientsProfileRights, settings.profileClientRights);
 }
 
 function rightsSignature(settings: Partial<Settings>): string {
@@ -160,9 +168,10 @@ export function refreshPublishedSettingsProfiles(): boolean {
   );
   const order = shared.map((profile) => profile.id);
   const rightsSig = rightsSignature(settings);
+  const creatable = offersCreate(settings);
 
   let rev = store.rev;
-  let changed = rightsSig !== store.rightsSig || !deepEqual(order, store.order);
+  let changed = rightsSig !== store.rightsSig || creatable !== store.offersCreate || !deepEqual(order, store.order);
   const profiles: Record<string, PublishedEntry> = {};
   const bump = () => {
     if (!changed || rev === store.rev) rev = store.rev + 1;
@@ -181,13 +190,13 @@ export function refreshPublishedSettingsProfiles(): boolean {
     profiles[profile.id] = { rev: bump(), share: profile.share!, doc };
   }
   if (!changed) return false;
-  const next: PublishedStore = { hostId: store.hostId, rev, order, profiles, rightsSig };
+  const next: PublishedStore = { hostId: store.hostId, rev, order, profiles, rightsSig, offersCreate: creatable };
   writeStore(next);
   notify(next);
   return true;
 }
 
-/** The value of `Display.settingsProfilesRev` ("" when nothing is shared). */
+/** The value of `Display.settingsProfilesRev` ("" when nothing is shared and no client may create a profile). */
 export function getPublishedSettingsProfilesRev(): string {
   return currentRev(readStore());
 }

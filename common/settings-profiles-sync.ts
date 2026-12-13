@@ -103,6 +103,15 @@ export function effectiveProfileClientRights(
   return PROFILE_CLIENT_RIGHTS.filter((right) => granted.has(right));
 }
 
+/** Whether some client may create a profile on the host (all clients or one of the entries). */
+export function profileCreationOffered(
+  allClientsRights: readonly ProfileClientRight[] | undefined,
+  entries: readonly ProfileClientRightsEntry[] | undefined
+): boolean {
+  const offers = (rights: unknown) => normalizeProfileClientRights(rights).includes("create");
+  return offers(allClientsRights ?? []) || (entries ?? []).some((entry) => offers(entry.rights));
+}
+
 // ── documents and wire format ────────────────────────────────────────────────
 
 /** The synchronized part of a settings profile. Bindings, key scopes and the active profile stay on each device. */
@@ -183,9 +192,12 @@ export type PpdProfilesResult =
 /** Chunk size of PPD document transfers (JSON characters). Safe below Nearby's byte payload limit after base64. */
 export const PPD_PROFILE_CHUNK_SIZE = 8000;
 
-/** The `Display.settingsProfilesRev` value: host and revision in one comparable string ("" when nothing is shared). */
-export function formatSettingsProfilesRev(hostId: string, rev: number, sharedCount: number): string {
-  return hostId && sharedCount > 0 ? `${hostId}:${rev}` : "";
+/**
+ * The `Display.settingsProfilesRev` value: host and revision in one comparable
+ * string ("" when the host shares nothing and lets no client create a profile).
+ */
+export function formatSettingsProfilesRev(hostId: string, rev: number, sharedCount: number, offersCreate = false): string {
+  return hostId && (sharedCount > 0 || offersCreate) ? `${hostId}:${rev}` : "";
 }
 
 export function parseSettingsProfilesRev(value: unknown): { hostId: string; rev: number } | null {
