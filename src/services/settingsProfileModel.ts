@@ -39,6 +39,14 @@ export const SETTINGS_PROFILE_KEYS = [
   "language",
   "clientViewChordTransitions",
   "clientViewKeepOptionsOpenInLandscape",
+  "clientViewCloseOptionsOnPortrait",
+  "clientViewOptionsPullDown",
+  "clientViewOptionsGripOverToolbar",
+  "clientViewOptionsStripCoversSong",
+  "clientViewOptionsBarOpacity",
+  "clientViewOptionsPanelOpacity",
+  "clientViewOptionsGripOpacity",
+  "clientViewOptionsGripActiveOpacity",
   "clientViewListRowFontSize",
 ] as const satisfies readonly (keyof Settings)[];
 

@@ -13,10 +13,12 @@ import { ChordProAbc, ChordProDocument, getChordSystem } from "../../../chordpro
 import { analyzeDocumentKeys } from "../../../chordpro/key-analysis";
 import { CHORDFORMAT_ROMAN_MASK } from "../../../chordpro/render/chord-visual";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
-import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
+import { useClientViewState, useClientViewStore, useOptionsPanelPreferences } from "../controller/ClientViewContext";
 import { canUseHighlightLamp, CHORD_MODES, type ChordBoxKind, type DarkMode } from "../controller/ClientViewStore";
 import { HighlightOpacityDialog } from "./HighlightOpacityDialog";
-import { MoreMenu } from "./MoreMenu";
+import { canSwitchToFullView, MoreMenu, switchToFullView } from "./MoreMenu";
+import { TodoBadge } from "../../shared/TodoBadge";
+import { todoBadgeKind } from "../../state/syncStatusStore";
 import { ZoomPanel } from "./ZoomDialog";
 import { icon } from "./assets";
 import { useAutoFitScale } from "./useAutoFitScale";
@@ -48,12 +50,16 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
   const state = useClientViewState();
   const s = state.displaySettings;
   const { optionsOpen, display } = state;
+  const pullDown = useOptionsPanelPreferences().pullDown;
+  const syncBadge = todoBadgeKind(state.syncStatus);
+  // The pull-down blind's button rows show this bar too.
+  const barShown = optionsOpen || state.optionsStrip;
   const { song, system } = display;
   const songWithoutKey = useMemo(() => {
-    if (!optionsOpen || !song) return null;
+    if (!barShown || !song) return null;
     const document = new ChordProDocument(getChordSystem(system), song);
     return document.system.getKey(document.key) ? null : document;
-  }, [optionsOpen, song, system]);
+  }, [barShown, song, system]);
   const hasUnkeyedScore = songWithoutKey?.lines.some((line) => line instanceof ChordProAbc) ?? false;
   const [abcReady, setAbcReady] = useState(isAbcjsLoaded);
   useEffect(() => {
@@ -254,10 +260,35 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
           <span>Ab</span>
         </label>
 
-        {/* Close ends the first row (lines up with the more-menu below it). */}
-        <button type="button" id="closeOptions" className="cv-iconbtn" title={t("Close")} onClick={() => store.toggleOptions(false)}>
-          <img className="btnImg cv-opt-icon" src={icon("close-up.svg")} alt={t("Close")} />
-        </button>
+        {/* Close ends the first row (lines up with the more-menu below it). The
+            pull-down blind rolls up by its grip, so there the switch to full view
+            (About where there is none) takes its place and leaves the more-menu. */}
+        {!pullDown ? (
+          <button type="button" id="closeOptions" className="cv-iconbtn" title={t("Close")} onClick={() => store.toggleOptions(false)}>
+            <img className="btnImg cv-opt-icon" src={icon("close-up.svg")} alt={t("Close")} />
+          </button>
+        ) : canSwitchToFullView(state, onHome) ? (
+          <button
+            type="button"
+            className="cv-iconbtn cv-row-end-btn"
+            data-tutorial-id="client-options-full-view"
+            title={t("CvSwitchUi")}
+            onClick={() => switchToFullView(store, onHome)}
+          >
+            <img className="btnImg cv-opt-icon" src={icon("full-ui.svg")} alt={t("CvSwitchUi")} />
+            {syncBadge && <TodoBadge kind={syncBadge} label={t("CvActionNeeded")} />}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="cv-iconbtn cv-row-end-btn"
+            data-tutorial-id="client-options-about"
+            title={t("CvAbout")}
+            onClick={() => store.openAbout()}
+          >
+            <img className="btnImg cv-opt-icon" src={icon("about.svg")} alt={t("CvAbout")} />
+          </button>
+        )}
       </div>
 
       <div className="cv-options-row">

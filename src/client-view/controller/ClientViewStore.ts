@@ -249,6 +249,9 @@ function legacyZoomView(legacy: LegacyZoomFields): SongViewOptions {
  *  (capabilities.canEditWorkingPlaylist). */
 export type ListMode = "database" | "playlist" | "leaderlists";
 
+/** Stages of the options panel as a pull-down blind (see {@link ClientViewState.optionsStrip}). */
+export type OptionsStage = "closed" | "strip" | "full";
+
 /** The cycle order the list-mode toggle walks (database → playlist →
  *  leaderlists → database), shared by the toggle button and persistence. */
 export const LIST_MODES: readonly ListMode[] = ["database", "playlist", "leaderlists"];
@@ -507,6 +510,9 @@ export interface ClientViewState {
   leaderMode: boolean;
   sessions: OnlineSessionEntry[];
   optionsOpen: boolean;
+  /** Pull-down blind (setting `clientViewOptionsPullDown`) with only its button
+   *  rows down; never true while {@link optionsOpen}. Not persisted. */
+  optionsStrip: boolean;
   /** Pending song row selected by a hotkey while the options list is open. */
   hotkeySongId: string | null;
   /** That row's index in the visible list: one song may be listed more than once. */
@@ -718,13 +724,14 @@ export function hasBackgroundSessionsFound(state: ClientViewState): boolean {
 }
 
 /** The single colour for the aggregate attention dot on the buttons the todos hide
- *  behind (options / more): everything the user can only finish in the full view
- *  (sync, song review, app update) plus a found background session. A found session
- *  is not a sync state at all, so it takes the catch-all red like every other
- *  non-sync todo. */
-export function clientViewTodoBadge(state: ClientViewState): TodoBadgeKind | null {
-  if (hasBackgroundSessionsFound(state)) return "other";
-  return todoBadgeKind(state.syncStatus);
+ *  behind (options / more / the blind's grip): a found background session (the
+ *  Sessions item) and, when this view can switch to the full view (`fullView`),
+ *  everything the user can only finish there (sync, song review, app update). A
+ *  found session is not a sync state at all, so it takes the catch-all red like
+ *  every other non-sync todo. Nothing behind the buttons to act on: no dot. */
+export function clientViewTodoBadge(state: ClientViewState, fullView: boolean): TodoBadgeKind | null {
+  if (canUseSessions(state) && hasBackgroundSessionsFound(state)) return "other";
+  return fullView ? todoBadgeKind(state.syncStatus) : null;
 }
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -755,6 +762,7 @@ function initialState(): ClientViewState {
     leaderMode: false,
     sessions: [],
     optionsOpen: false,
+    optionsStrip: false,
     hotkeySongId: null,
     hotkeyRowIndex: null,
     archiveIndex: null,
@@ -1085,8 +1093,25 @@ export class ClientViewStore {
     // overlay layout and first load can auto-open the split panel.
     if (typeof window !== "undefined") {
       this.widePane = isWidePaneViewport();
+      let lastWidth = window.innerWidth;
       const onViewportChange = () => {
+        const wasWide = this.widePane;
+        const widthChanged = window.innerWidth !== lastWidth;
+        lastWidth = window.innerWidth;
         this.widePane = isWidePaneViewport();
+        // Turning from the side-by-side layout to portrait would leave the panel
+        // covering the whole song: close it unless the user wants it kept. Only a
+        // rotation or a narrower window counts: a soft keyboard changes the height
+        // alone (a portrait tablet typing in the search looks wide until it closes).
+        if (
+          wasWide &&
+          !this.widePane &&
+          widthChanged &&
+          this.state.optionsOpen &&
+          readPersistedSettings().clientViewCloseOptionsOnPortrait !== false
+        ) {
+          this.toggleOptions(false);
+        }
       };
       window.addEventListener("resize", onViewportChange);
       window.addEventListener("orientationchange", onViewportChange);
@@ -1589,7 +1614,7 @@ export class ClientViewStore {
   }
 
   private closePortraitOptions(): void {
-    if (!this.widePane) this.set({ optionsOpen: false, hotkeySongId: null, hotkeyActiveControl: null });
+    if (!this.widePane) this.set({ optionsOpen: false, optionsStrip: false, hotkeySongId: null, hotkeyActiveControl: null });
   }
 
   async selectSong(songId: string): Promise<void> {
@@ -2750,7 +2775,21 @@ export class ClientViewStore {
   // ── options panel ────────────────────────────────────────────────────────────
 
   toggleOptions(open?: boolean): void {
-    this.set({ optionsOpen: open ?? !this.state.optionsOpen, hotkeySongId: null, hotkeyActiveControl: null });
+    this.set({ optionsOpen: open ?? !this.state.optionsOpen, optionsStrip: false, hotkeySongId: null, hotkeyActiveControl: null });
+  }
+
+  /** The pull-down blind's stage: rolled up, only the button rows down, or the whole panel. */
+  setOptionsStage(stage: OptionsStage): void {
+    if (stage === "full") {
+      if (!this.state.optionsOpen) this.toggleOptions(true);
+      return;
+    }
+    this.set({ optionsOpen: false, optionsStrip: stage === "strip", hotkeySongId: null, hotkeyActiveControl: null });
+  }
+
+  /** A tap on the blind's grip: rolled up → button rows → whole panel → rolled up. */
+  advanceOptionsStage(): void {
+    this.setOptionsStage(this.state.optionsOpen ? "closed" : this.state.optionsStrip ? "full" : "strip");
   }
 
   /** Open/close options from the configurable input layer. Closing commits the
@@ -2774,7 +2813,7 @@ export class ClientViewStore {
     const filteredDatabase = !!this.state.searchText.trim();
     // The side-by-side (wide) layout may keep the panel open: the user can switch it off in the client view settings.
     const keepOpen = isWidePaneViewport() && readPersistedSettings().clientViewKeepOptionsOpenInLandscape !== false;
-    this.set({ optionsOpen: keepOpen, hotkeyActiveControl: null, hotkeySongId: null });
+    this.set({ optionsOpen: keepOpen, optionsStrip: false, hotkeyActiveControl: null, hotkeySongId: null });
     if (!songId || !row || viewed) return;
     const lifecycle = this.lifecycleToken;
     await this.showListRow(row, listMode, filteredDatabase, () => this.lifecycleToken === lifecycle && isCurrent());

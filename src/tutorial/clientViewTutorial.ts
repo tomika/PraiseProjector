@@ -378,15 +378,16 @@ export const clientViewTutorial: TutorialDefinition = {
     ),
     s(
       "options",
-      "#btnOptions",
+      ["[data-tutorial-id='client-options-grip']", "#btnOptions"],
       tx(
         "Beállítások és listák",
-        "Ez a gomb nyitja meg a megjelenítési beállításokat, a keresőt és – megfelelő jogosultsággal – a műsortárat.",
+        "A képernyő tetején, középen lévő fogantyúval húzhatod le a megjelenítési beállításokat, a keresőt és – megfelelő jogosultsággal – a műsortárat, mint egy rolót. Egy kis húzásra vagy egy koppintásra csak a megjelenítési beállítások két gombsora nyílik le; az alján lévő fogantyút tovább húzva vagy rákoppintva a teljes panel lenyílik a képernyő aljáig, a fogantyú pedig átfordul a panel aljára. Széles képernyőn a teljes panel a dal mellett, a jobb oldalon áll: amint a gombsornál lejjebb húzod, a nézet átvált erre az elrendezésre: a dal a bal oldalra, az eszköztár fölé kerül, a panel pedig a jobb oldalon húzható tovább lefelé. Ha visszahúzod a gombsor magasságáig, a nézet visszavált. Felfelé tolva a roló visszahúzódik. Ha a fogantyú az eszköztár tetején van, a gombok között középen helyet kap, és elég magas ahhoz, hogy a képernyő széle alatt fogd meg, így nem indítod el a telefon saját lehúzó mozdulatát. A teljes nézet Beállítások → Kliensnézet lapján beállíthatod, hogy a fogantyú az eszköztár tetején legyen (ilyenkor a roló az eszköztárat is eltakarja) vagy az alján, hogy a lehúzott gombsor eltakarja-e a dal tetejét, vagy a dal alatta kezdődjön, mennyire legyen áttetsző a gombsor, illetve a panel többi részének háttere, és mennyire látsszon a fogantyú nyugalmi helyzetben, illetve egér alatt és húzás közben. Ha ott kikapcsolod „Az opciópanel lehúzható roló legyen” beállítást, a panelt az eszköztár Opciók gombja nyitja. Ha a fekvő nézet álló elrendezésbe vált, a dal melletti panel alapértelmezetten bezárul, hogy a dal kitöltse a képernyőt; ezt is ott kapcsolhatod ki.",
         "Options and lists",
-        "Open display settings, search and, with sufficient permission, the playlist here."
+        "Pull down the display settings, search and, with sufficient permission, the playlist like a blind by the grip at the top centre of the screen. A short pull or a tap brings down only the two button rows of the display settings; pull the grip at their bottom further or tap it to open the whole panel down to the bottom of the screen, where the grip flips to the panel's bottom edge. On a wide screen the whole panel stands beside the song on the right: as soon as you pull below the button rows, the view switches to that layout: the song moves to the left with the toolbar above it, and you keep pulling the panel down on the right. Push it back up to the button rows and the view switches back. Push it up to roll the blind back. When the grip sits at the top of the toolbar, it gets a free slot between the buttons in the middle, tall enough to take hold of below the screen edge without starting the phone's own pull-down gesture. Under Settings → Client view in full view you can put the grip at the top of the toolbar (the blind then covers the toolbar too) or at its bottom, choose whether the pulled-down button rows cover the top of the song or the song starts below them, set how see-through the background of the button rows and of the rest of the panel is, and how visible the grip is while idle and under the mouse or while dragged. Turn off Make the options panel a pull-down blind there to open the panel with the toolbar's Options button instead. When the landscape view turns to portrait, the panel beside the song closes by default so the song fills the screen; you can turn that off there too."
       ),
       {
-        helpIcons: ["images/options.svg"],
+        // The grip of the pull-down blind is a short bar; the button is the other way to open the panel.
+        helpIcons: [{ label: "━" }, "images/options.svg"],
         prepare: song,
         unavailable: () =>
           isClientSplitLayout() && isClientOptionsOpen()
@@ -870,14 +871,14 @@ export const clientViewTutorial: TutorialDefinition = {
           ),
           s(
             "display-close",
-            "#closeOptions",
+            ["#closeOptions", "[data-tutorial-id='client-options-full-view']", "[data-tutorial-id='client-options-about']"],
             tx(
-              "Bezárás",
-              "Bezárja a beállítások panelt és visszatér a dalnézethez.",
-              "Close",
-              "Close options panel and return to the full song view."
+              "Bezárás vagy teljes nézet",
+              "Ha a panelt az Opciók gomb nyitja, ez a gomb bezárja a beállítások panelt, és visszatér a dalnézethez. Lehúzható roló esetén a panelt a fogantyúja felfelé tolásával zárhatod be, ezért itt a teljes nézetre váltó gomb áll; ahol a teljes nézet nem érhető el, ott a Névjegy (About). Ilyenkor ezek a More menüből kimaradnak.",
+              "Close or full view",
+              "When the Options button opens the panel, this button closes it and returns to the full song view. The pull-down blind rolls up when you push its grip up, so here this place holds the switch to full view instead; where full view is not available, About. These then leave the More menu."
             ),
-            { helpIcons: ["images/close-up.svg"] }
+            { helpIcons: ["images/close-up.svg", "images/full-ui.svg", "images/about.svg"] }
           ),
         ],
       }
@@ -887,9 +888,9 @@ export const clientViewTutorial: TutorialDefinition = {
       "[data-tutorial-id='client-more-button']",
       tx(
         "További műveletek",
-        "A More menüben találod a további műveleteket. Innen nyithatod meg például a profilokat és a névjegyet (About). Attól függően, hogyan használod a programot, itt ürítheted ki vagy mentheted el az aktuális műsortárat, csatlakozhatsz más vetítéséhez, válthatsz teljes nézetre vagy léphetsz ki.",
+        "A More menüben találod a további műveleteket. Innen nyithatod meg például a profilokat és – ha nem az első gombsor végén áll – a névjegyet (About). Attól függően, hogyan használod a programot, itt ürítheted ki vagy mentheted el az aktuális műsortárat, csatlakozhatsz más vetítéséhez, válthatsz teljes nézetre (ha nem az első gombsor végén áll) vagy léphetsz ki.",
         "More actions",
-        "Open More for additional actions, including Profiles and About. Depending on how you opened the app, you can also clear or save the current playlist, join a projection, switch to full view or exit."
+        "Open More for additional actions, including Profiles and, unless it ends the first button row, About. Depending on how you opened the app, you can also clear or save the current playlist, join a projection, switch to full view (unless that ends the first button row) or exit."
       ),
       {
         helpIcons: ["images/menu.svg"],
@@ -900,9 +901,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='client-more-button']",
             tx(
               "Mit jeleznek a színes pontok?",
-              "A beállítások, a More menü és a nézetváltó gombján színes pont jelenhet meg. A zöld feltöltésre, a kék letöltésre, a türkiz mindkettőre váró változtatást jelez. A narancssárga azt jelenti, hogy nincs kapcsolat. A piros pontnál például egy dalt kell ellenőrizned, frissítés érhető el, vagy újra be kell jelentkezned. A dalokat a teljes nézetben szinkronizálhatod.",
+              "A beállítások gombján vagy a roló fogantyúján, a More menü és a nézetváltó gombján színes pont jelenhet meg, de csak ha mögötte van teendőd: a More gombon például csak akkor, ha a menü egyik eleme is jelzi. A zöld feltöltésre, a kék letöltésre, a türkiz mindkettőre váró változtatást jelez. A narancssárga azt jelenti, hogy nincs kapcsolat. A piros pontnál például egy dalt kell ellenőrizned, frissítés érhető el, vagy újra be kell jelentkezned. A dalokat a teljes nézetben szinkronizálhatod.",
               "What the colored dots mean",
-              "Look for a dot on the settings, More and view-switch buttons. Green means changes are waiting to upload, blue means changes are waiting to download, and turquoise means both. Orange means the app is offline. Red may mean a song needs review, an update is available or you need to sign in again. Open full view to sync your songs."
+              "Look for a dot on the settings button or the blind's grip, the More button and the view-switch button; it appears only when there is something to do behind it, on More for instance only when one of the menu's items carries it too. Green means changes are waiting to upload, blue means changes are waiting to download, and turquoise means both. Orange means the app is offline. Red may mean a song needs review, an update is available or you need to sign in again. Open full view to sync your songs."
             ),
             { helpIcons: ["images/menu.svg"] }
           ),

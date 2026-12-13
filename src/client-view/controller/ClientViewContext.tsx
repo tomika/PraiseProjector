@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import { ClientViewStore, type ClientViewState } from "./ClientViewStore";
 import { getClientPerformanceSnapshot, subscribeClientPerformance, type ClientPerformanceSnapshot } from "../../shared/clientPerformanceProfile";
 import { normalizePerformancePreferences, type PerformancePreferences } from "../../shared/performanceSettings";
+import { normalizeOptionsGripActiveOpacity, normalizeOptionsGripOpacity, normalizeOptionsPanelOpacity } from "../../shared/optionsPanelOpacity";
 
 const ClientViewContext = hotStableContext<ClientViewStore | null>(import.meta.hot, "clientViewContext", null);
 
@@ -65,5 +66,43 @@ export function useClientPerformancePreferences(): PerformancePreferences {
     } catch {
       return normalizePerformancePreferences({});
     }
+  }, [revision]);
+}
+
+export interface OptionsPanelPreferences {
+  /** The panel is a pull-down blind with a grip; off: the toolbar button opens it (`clientViewOptionsPullDown`). */
+  pullDown: boolean;
+  /** The blind's grip sits at the toolbar's top and the blind covers the toolbar; off: it hangs below it. */
+  gripOverToolbar: boolean;
+  /** The blind's button rows cover the song's top; off: the song starts below them. */
+  stripCoversSong: boolean;
+  /** Background opacity (%) of the button rows and of the rest of the panel over the song. */
+  barOpacity: number;
+  panelOpacity: number;
+  /** Opacity (%) of the blind's grip while idle, and under the mouse or while dragged. */
+  gripOpacity: number;
+  gripActiveOpacity: number;
+}
+
+/** How the options panel opens, read from `pp-settings` (the standalone client view has no SettingsContext). */
+export function useOptionsPanelPreferences(): OptionsPanelPreferences {
+  const revision = useSyncExternalStore(subscribePerformancePreferences, getPerformancePreferencesRevision, getPerformancePreferencesRevision);
+  return useMemo(() => {
+    let stored: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = revision ? JSON.parse(revision) : {};
+      if (parsed && typeof parsed === "object") stored = parsed as Record<string, unknown>;
+    } catch {
+      // Unreadable settings: the defaults below.
+    }
+    return {
+      pullDown: stored.clientViewOptionsPullDown !== false,
+      gripOverToolbar: stored.clientViewOptionsGripOverToolbar !== false,
+      stripCoversSong: stored.clientViewOptionsStripCoversSong !== false,
+      barOpacity: normalizeOptionsPanelOpacity(stored.clientViewOptionsBarOpacity),
+      panelOpacity: normalizeOptionsPanelOpacity(stored.clientViewOptionsPanelOpacity),
+      gripOpacity: normalizeOptionsGripOpacity(stored.clientViewOptionsGripOpacity),
+      gripActiveOpacity: normalizeOptionsGripActiveOpacity(stored.clientViewOptionsGripActiveOpacity),
+    };
   }, [revision]);
 }

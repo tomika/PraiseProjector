@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { dragHeight, settleOptionsBlind, showsSidePane, type BlindHeights } from "../optionsBlind";
+
+const H: BlindHeights = { strip: 100, full: 800 };
+
+test("a short pull opens only the button rows, a long one the whole panel", () => {
+  assert.equal(settleOptionsBlind("closed", 10, H), "closed", "a twitch stays closed");
+  assert.equal(settleOptionsBlind("closed", 40, H), "strip");
+  assert.equal(settleOptionsBlind("closed", 200, H), "strip", "a little past the rows still settles on them");
+  assert.equal(settleOptionsBlind("closed", 400, H), "full");
+  assert.equal(settleOptionsBlind("strip", 160, H), "strip");
+  assert.equal(settleOptionsBlind("strip", 300, H), "full");
+});
+
+test("pushing up rolls the blind back stage by stage", () => {
+  assert.equal(settleOptionsBlind("full", 780, H), "full", "a twitch keeps it open");
+  assert.equal(settleOptionsBlind("full", 500, H), "strip");
+  assert.equal(settleOptionsBlind("full", 50, H), "closed");
+  assert.equal(settleOptionsBlind("strip", 90, H), "strip");
+  assert.equal(settleOptionsBlind("strip", 60, H), "closed");
+});
+
+test("a drag never settles against its direction", () => {
+  assert.equal(settleOptionsBlind("full", 900, H), "full");
+  assert.equal(settleOptionsBlind("strip", 101, H), "strip", "pulling down never closes");
+  assert.equal(settleOptionsBlind("full", 799, H), "full", "pushing up never opens further");
+});
+
+test("the dragged height follows the finger within the panel", () => {
+  assert.equal(dragHeight("closed", 50, H), 50);
+  assert.equal(dragHeight("closed", -50, H), 0);
+  assert.equal(dragHeight("strip", 30, H), 130);
+  assert.equal(dragHeight("full", 50, H), 800);
+  assert.equal(dragHeight("full", -300, H), 500);
+});
+
+test("in the wide layout a pull below the button rows shows the side pane, with a gap against flicker", () => {
+  assert.equal(showsSidePane(110, H, false), false, "just below the rows: still the rows");
+  assert.equal(showsSidePane(130, H, false), true);
+  assert.equal(showsSidePane(110, H, true), true, "once shown, it stays a little longer on the way back");
+  assert.equal(showsSidePane(105, H, true), false);
+});

@@ -1,6 +1,7 @@
 import type { StringKey } from "../../../localization/LocalizationContext";
 import { ELIGIBLE_PROFILE_KEYS, type SettingsProfileKey } from "../../../services/settingsProfileModel";
 import { SONG_META_LAYOUT_CHOICES } from "../../../shared/metaLayoutSetting";
+import { OPTIONS_GRIP_OPACITY_MIN, OPTIONS_PANEL_OPACITY_MAX, OPTIONS_PANEL_OPACITY_MIN } from "../../../shared/optionsPanelOpacity";
 
 /**
  * How the Profiles settings page shows and edits each profile-eligible setting.
@@ -217,6 +218,42 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
   // Client view
   complex("clientViewChordTransitions", "client-view", "ProfileSettingChordTransitions"),
   bool("clientViewKeepOptionsOpenInLandscape", "client-view", "SettingsClientViewKeepOptionsOpenInLandscape"),
+  bool("clientViewCloseOptionsOnPortrait", "client-view", "SettingsClientViewCloseOptionsOnPortrait"),
+  bool("clientViewOptionsPullDown", "client-view", "SettingsClientViewOptionsPullDown"),
+  bool("clientViewOptionsGripOverToolbar", "client-view", "SettingsClientViewOptionsGripOverToolbar"),
+  bool("clientViewOptionsStripCoversSong", "client-view", "SettingsClientViewOptionsStripCoversSong"),
+  {
+    key: "clientViewOptionsBarOpacity",
+    group: "client-view",
+    label: "SettingsClientViewOptionsBarOpacity",
+    kind: "number",
+    min: OPTIONS_PANEL_OPACITY_MIN,
+    max: OPTIONS_PANEL_OPACITY_MAX,
+  },
+  {
+    key: "clientViewOptionsPanelOpacity",
+    group: "client-view",
+    label: "SettingsClientViewOptionsPanelOpacity",
+    kind: "number",
+    min: OPTIONS_PANEL_OPACITY_MIN,
+    max: OPTIONS_PANEL_OPACITY_MAX,
+  },
+  {
+    key: "clientViewOptionsGripOpacity",
+    group: "client-view",
+    label: "SettingsClientViewOptionsGripOpacity",
+    kind: "number",
+    min: OPTIONS_GRIP_OPACITY_MIN,
+    max: OPTIONS_PANEL_OPACITY_MAX,
+  },
+  {
+    key: "clientViewOptionsGripActiveOpacity",
+    group: "client-view",
+    label: "SettingsClientViewOptionsGripActiveOpacity",
+    kind: "number",
+    min: OPTIONS_GRIP_OPACITY_MIN,
+    max: OPTIONS_PANEL_OPACITY_MAX,
+  },
   { key: "clientViewListRowFontSize", group: "client-view", label: "ProfileSettingListRowFontSize", kind: "number", min: 12, max: 30 },
   // Projection look (device level unless moved)
   { key: "displayFontName", group: "projection", label: "Font", kind: "text" },

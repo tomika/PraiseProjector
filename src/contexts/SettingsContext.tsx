@@ -8,6 +8,14 @@ import { syncSettingsToBackend } from "../services/settingsSync";
 import { readPersistedSettings, EXTERNALLY_WRITTEN_BOOLEAN_KEYS } from "../services/settingsStore";
 import { CLIENT_VIEW_LIST_ROW_FONT_SIZE_DEFAULT, normalizeClientViewListRowFontSize } from "../shared/listRowFontSize";
 import {
+  normalizeOptionsGripActiveOpacity,
+  normalizeOptionsGripOpacity,
+  normalizeOptionsPanelOpacity,
+  OPTIONS_GRIP_ACTIVE_OPACITY_DEFAULT,
+  OPTIONS_GRIP_OPACITY_DEFAULT,
+  OPTIONS_PANEL_OPACITY_DEFAULT,
+} from "../shared/optionsPanelOpacity";
+import {
   SETTINGS_PROFILE_CONTENT_APPLIED_EVENT,
   SETTINGS_PROFILE_SWITCHED_EVENT,
   type SettingsProfileContentAppliedDetail,
@@ -153,6 +161,14 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       clientViewChordTransitions: normalizeChordTransitionSettings(),
       clientViewSessionsFoundPopup: "local",
       clientViewKeepOptionsOpenInLandscape: true,
+      clientViewCloseOptionsOnPortrait: true,
+      clientViewOptionsPullDown: true,
+      clientViewOptionsGripOverToolbar: true,
+      clientViewOptionsStripCoversSong: true,
+      clientViewOptionsBarOpacity: OPTIONS_PANEL_OPACITY_DEFAULT,
+      clientViewOptionsPanelOpacity: OPTIONS_PANEL_OPACITY_DEFAULT,
+      clientViewOptionsGripOpacity: OPTIONS_GRIP_OPACITY_DEFAULT,
+      clientViewOptionsGripActiveOpacity: OPTIONS_GRIP_ACTIVE_OPACITY_DEFAULT,
       clientViewListRowFontSize: CLIENT_VIEW_LIST_ROW_FONT_SIZE_DEFAULT,
       ppdWatchTimeoutSeconds: PPD_DEFAULT_WATCH_TIMEOUT_SECONDS,
       clientViewActiveInputProfileId: "factory",
@@ -248,6 +264,10 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         merged.scoreDefaults = normalizeScoreDefaults(loaded.scoreDefaults);
         merged.clientViewChordTransitions = normalizeChordTransitionSettings(loaded.clientViewChordTransitions);
         merged.clientViewListRowFontSize = normalizeClientViewListRowFontSize(loaded.clientViewListRowFontSize);
+        merged.clientViewOptionsBarOpacity = normalizeOptionsPanelOpacity(loaded.clientViewOptionsBarOpacity);
+        merged.clientViewOptionsPanelOpacity = normalizeOptionsPanelOpacity(loaded.clientViewOptionsPanelOpacity);
+        merged.clientViewOptionsGripOpacity = normalizeOptionsGripOpacity(loaded.clientViewOptionsGripOpacity);
+        merged.clientViewOptionsGripActiveOpacity = normalizeOptionsGripActiveOpacity(loaded.clientViewOptionsGripActiveOpacity);
         merged.ppdWatchTimeoutSeconds = normalizePpdWatchTimeoutSeconds(loaded.ppdWatchTimeoutSeconds);
         merged.chordProStyles = normalizeChordProStyles(loaded.chordProStyles, (key) => t(key as never));
         // Hardware profiles migrate from the RAW object: the default value merged in

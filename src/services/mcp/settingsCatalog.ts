@@ -12,6 +12,7 @@ import { PROFILE_CLIENT_RIGHTS, SETTINGS_PROFILES_SHARE_SOURCES } from "../../..
 import type { Settings } from "../../types";
 import { McpToolError } from "./types";
 import { SONG_META_LAYOUTS } from "../../shared/metaLayoutSetting";
+import { OPTIONS_GRIP_OPACITY_MIN, OPTIONS_PANEL_OPACITY_MAX, OPTIONS_PANEL_OPACITY_MIN } from "../../shared/optionsPanelOpacity";
 
 export type SettingValueType = "boolean" | "number" | "string" | "enum" | "color" | "stringList";
 
@@ -117,6 +118,20 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
 
   choice("automaticViewSwitch", "client-view", "SettingsAutomaticViewSwitch", ["none", "portraitToClient", "orientation"]),
   bool("clientViewKeepOptionsOpenInLandscape", "client-view", "SettingsClientViewKeepOptionsOpenInLandscape"),
+  bool("clientViewCloseOptionsOnPortrait", "client-view", "SettingsClientViewCloseOptionsOnPortrait"),
+  bool("clientViewOptionsPullDown", "client-view", "SettingsClientViewOptionsPullDown"),
+  bool("clientViewOptionsGripOverToolbar", "client-view", "SettingsClientViewOptionsGripOverToolbar"),
+  bool("clientViewOptionsStripCoversSong", "client-view", "SettingsClientViewOptionsStripCoversSong"),
+  int("clientViewOptionsBarOpacity", "client-view", "SettingsClientViewOptionsBarOpacity", OPTIONS_PANEL_OPACITY_MIN, OPTIONS_PANEL_OPACITY_MAX),
+  int("clientViewOptionsPanelOpacity", "client-view", "SettingsClientViewOptionsPanelOpacity", OPTIONS_PANEL_OPACITY_MIN, OPTIONS_PANEL_OPACITY_MAX),
+  int("clientViewOptionsGripOpacity", "client-view", "SettingsClientViewOptionsGripOpacity", OPTIONS_GRIP_OPACITY_MIN, OPTIONS_PANEL_OPACITY_MAX),
+  int(
+    "clientViewOptionsGripActiveOpacity",
+    "client-view",
+    "SettingsClientViewOptionsGripActiveOpacity",
+    OPTIONS_GRIP_OPACITY_MIN,
+    OPTIONS_PANEL_OPACITY_MAX
+  ),
   choice("clientViewAutoScanSessions", "clients", "SettingsClientViewAutoScanSessions", SCAN),
   choice("clientViewSessionsFoundPopup", "clients", "SettingsClientViewSessionsFoundPopup", SCAN),
   int("ppdWatchTimeoutSeconds", "clients", "SettingsPpdWatchTimeout", PPD_MIN_WATCH_TIMEOUT_SECONDS, PPD_MAX_WATCH_TIMEOUT_SECONDS),

@@ -1,0 +1,73 @@
+/**
+ * The options panel as a pull-down blind (setting `clientViewOptionsPullDown`):
+ * the pure rules of the grip gesture. The component lives in OptionsOverlay.
+ *
+ * Heights are measured from the blind's top edge (the song area's top): `closed`
+ * is 0, `strip` the height of the panel's two button rows, `full` the whole panel.
+ */
+
+import type { OptionsStage } from "../controller/ClientViewStore";
+
+/** Height (px) of the grip hanging under the blind's bottom edge: tall enough to
+ *  take hold of below the screen edge, whose downward swipe the system (Android's
+ *  notification shade) claims. Over the toolbar it fills a gap left among the buttons. */
+export const BLIND_GRIP_HEIGHT = 44;
+
+/** A pointer moving less than this (px) between press and release is a tap. */
+export const BLIND_TAP_SLOP = 8;
+
+export interface BlindHeights {
+  strip: number;
+  full: number;
+}
+
+export function stageHeight(stage: OptionsStage, heights: BlindHeights): number {
+  return stage === "closed" ? 0 : stage === "strip" ? heights.strip : heights.full;
+}
+
+/** The height the dragged blind shows for a pointer that moved `dy` px down (negative: up). */
+export function dragHeight(from: OptionsStage, dy: number, heights: BlindHeights): number {
+  return Math.max(0, Math.min(heights.full, stageHeight(from, heights) + dy));
+}
+
+/**
+ * The stage a released blind settles in. A short pull down shows the button rows
+ * only ("a little" = up to a quarter of the way on to the whole panel); a longer
+ * one opens the whole panel. Pushing up rolls it back the same way. A drag never
+ * settles beyond its direction: pulling down does not close, pushing up does not open.
+ */
+export function settleOptionsBlind(from: OptionsStage, height: number, heights: BlindHeights): OptionsStage {
+  const { strip, full } = heights;
+  const start = stageHeight(from, heights);
+  const rest = Math.max(0, full - strip);
+  if (height > start) {
+    if (height >= strip + Math.max(48, rest * 0.25)) return "full";
+    if (height >= Math.min(24, strip / 3)) return from === "full" ? "full" : "strip";
+    return from;
+  }
+  if (height < start) {
+    if (height <= strip - Math.min(24, strip / 3)) return "closed";
+    if (height <= full - Math.max(48, rest * 0.25)) return from === "closed" ? "closed" : "strip";
+    return from;
+  }
+  return from;
+}
+
+/** Width (px) of the wide layout's vertical toolbar column (see client-view.css). */
+export const WIDE_TOOLBAR_WIDTH = 56;
+
+/** Wide layout: how far below the button rows (px) a pull switches to the side pane
+ *  layout, and how far up it has to come back to leave it (a gap, so it does not
+ *  flicker between the two at the boundary). */
+export const SIDE_PANE_ENTER = 24;
+export const SIDE_PANE_LEAVE = 8;
+
+/**
+ * Wide layout, where the whole panel is the side pane on the right half: whether a
+ * pull at `height` shows the side pane layout. Below the button rows the layout turns
+ * into the side pane (the song moves to the left half, the toolbar to its top) and the
+ * panel follows the finger down on the right; back up at the rows it turns back.
+ */
+export function showsSidePane(height: number, heights: BlindHeights, showing: boolean): boolean {
+  return height > heights.strip + (showing ? SIDE_PANE_LEAVE : SIDE_PANE_ENTER);
+}

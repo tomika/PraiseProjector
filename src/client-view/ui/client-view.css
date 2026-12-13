@@ -197,6 +197,9 @@ body,
     sans-serif;
   --cv-list-row-font-size: 17px;
   font-size: 16px;
+  /* What shows wherever neither the song pane nor the panel lies, e.g. beside the
+     shrunk song or under the side pane while it is pushed up (see useOptionsBlind). */
+  background: var(--cv-song-bg);
 }
 
 /* Client-view is an application surface, not a document: native drag gestures
@@ -261,6 +264,25 @@ body,
      text-selects the toolbar's icons/labels (legacy set user-select:none on body). */
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* The pull-down blind's grip over the toolbar (MainToolbar's gripGap): the buttons
+   spread over two equal halves around a free slot under the centred grip. */
+#mainView {
+  --cv-grip-width: 80px;
+}
+
+#mainToolbar .cv-toolbar-half {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#mainToolbar .cv-toolbar-grip-gap {
+  flex: none;
+  width: calc(var(--cv-grip-width) + 12px);
 }
 
 #mainToolbar .btnDiv {
@@ -691,7 +713,14 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   height: 0;
   overflow: hidden;
   z-index: 100;
-  background: var(--cv-panel-bg);
+  /* Only the background may let the song show through (settings
+     clientViewOptionsBarOpacity / clientViewOptionsPanelOpacity, set on #mainView):
+     the button rows (--cv-strip-height) take one opacity, the rest the other. */
+  --cv-options-bg: linear-gradient(
+    color-mix(in srgb, var(--cv-panel-bg) var(--cv-options-bar-opacity, 100%), transparent) var(--cv-strip-height, 0px),
+    color-mix(in srgb, var(--cv-panel-bg) var(--cv-options-panel-opacity, 100%), transparent) var(--cv-strip-height, 0px)
+  );
+  background: var(--cv-options-bg);
   color: var(--cv-panel-fg);
   transition: 0.5s;
 }
@@ -713,6 +742,7 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   }
   #mainView:not(.options-open) #mainToolbar {
     flex-direction: column;
+    /* WIDE_TOOLBAR_WIDTH in optionsBlind.ts: the pull-down blind slides off this column. */
     width: 56px;
     height: 100%;
     padding: 8px 0;
@@ -728,10 +758,16 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
     width: 50%;
   }
   #mainView.options-open #options.overlay {
+    /* top: the pull-down blind hangs lower while it is not the side pane. */
+    top: 0;
     left: 50%;
     width: 50%;
     height: 100%;
+    /* Nothing but the page lies behind the side pane: no see-through background. */
+    background: var(--cv-panel-bg);
   }
+  /* With the pull-down blind the side pane has no Close button: its grip, flipped
+     onto the pane's bottom edge like the whole panel's, rolls it up. */
   #mainView.options-open #mainToolbar #btnOptions {
     display: none;
   }
@@ -742,6 +778,119 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
     overflow-y: auto;
     overflow-x: hidden;
   }
+}
+
+/* Pull-down blind (setting clientViewOptionsPullDown; see OptionsOverlay's
+   useOptionsBlind). It hangs from the toolbar's top or the song area's top edge,
+   measured into the --cv-blind-* variables, and stops at three heights: 0, the
+   two button rows (--cv-strip-height) and the whole panel down to the bottom of
+   the screen, where the grip flips inside it. #options lets the grip hang out;
+   its content does the clipping. */
+#options.overlay.cv-blind {
+  top: var(--cv-blind-top, 0px);
+  left: var(--cv-blind-left, 0px);
+  width: var(--cv-blind-width, 100%);
+  overflow: visible;
+}
+
+#options.overlay.cv-blind > .overlay-content {
+  overflow: hidden;
+}
+
+#options.overlay.cv-blind.strip {
+  height: var(--cv-strip-height, 0px);
+}
+
+#options.overlay.cv-blind.open {
+  height: calc(100% - var(--cv-blind-top, 0px));
+}
+
+#options.overlay.cv-blind.strip,
+#options.overlay.cv-blind.open,
+#options.overlay.cv-blind.cv-blind-dragging {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+/* The finger sets the height while it drags. A wide pull switching between the
+   button rows and the side pane (see showsSidePane) still moves the box to its place. */
+#options.overlay.cv-blind.cv-blind-dragging {
+  transition:
+    top 0.3s ease,
+    left 0.3s ease,
+    width 0.3s ease;
+}
+
+/* Only the button rows are down: the rest of the panel stays out of reach. Once
+   rolled down, the rows' popups (more menu, chord-box picker) may reach out. */
+#options.cv-blind.strip:not(.cv-blind-dragging) .overlay-content > :not(.options),
+#options.cv-blind.strip:not(.cv-blind-dragging) .options > :not(.cv-options-header) {
+  visibility: hidden;
+}
+
+#options.cv-blind.strip.cv-blind-settled > .overlay-content {
+  overflow: visible;
+}
+
+/* The rows open above the song, or (setting clientViewOptionsStripCoversSong off) push it down. */
+#mainView.cv-strip-push #swipe-handler {
+  margin-top: var(--cv-strip-push, 0px);
+}
+
+.cv-blind-grip {
+  /* Settings clientViewOptionsGripOpacity / clientViewOptionsGripActiveOpacity:
+     only the grip itself fades, its attention dot stays solid. */
+  --cv-grip-alpha: var(--cv-grip-idle-opacity, 80%);
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: var(--cv-grip-width);
+  height: var(--cv-blind-grip, 44px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 0 0 30px 30px;
+  background: color-mix(in srgb, var(--cv-panel-bg) var(--cv-grip-alpha), transparent);
+  box-shadow: 0 3px 8px color-mix(in srgb, rgba(0, 0, 0, 0.3) var(--cv-grip-alpha), transparent);
+  cursor: grab;
+  touch-action: none;
+  transition:
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+@media (hover: hover) {
+  .cv-blind-grip:hover {
+    --cv-grip-alpha: var(--cv-grip-active-opacity, 100%);
+  }
+}
+
+#options.cv-blind-dragging .cv-blind-grip,
+.cv-blind-grip:focus-visible {
+  --cv-grip-alpha: var(--cv-grip-active-opacity, 100%);
+}
+
+/* The whole panel reaches the bottom: the grip flips up onto its bottom edge. */
+#options.cv-blind.open .cv-blind-grip {
+  top: auto;
+  bottom: 0;
+  border-radius: 30px 30px 0 0;
+  box-shadow: 0 -3px 8px color-mix(in srgb, rgba(0, 0, 0, 0.3) var(--cv-grip-alpha), transparent);
+}
+
+.cv-blind-grip:active {
+  cursor: grabbing;
+}
+
+.cv-blind-grip::before {
+  content: "";
+  width: 32px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--cv-panel-fg) calc(var(--cv-grip-alpha) * 0.7), transparent);
+  transition: background-color 150ms ease;
 }
 
 .overlay-content {
@@ -1396,8 +1545,12 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
 /* Darkens the song pane + toolbar (the options/list panel is always dark).
    Mirrors the original updateColorScheme: body/pages dark + toolbar icons
    inverted. The ChordPro canvas recolours itself via chordProAPI.darkMode(). */
+#mainView.dark,
 #mainView.dark .mainTable {
   background: #000;
+}
+
+#mainView.dark .mainTable {
   color: #e9e9e9;
 }
 
@@ -3662,6 +3815,7 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
    above), not to .cv-more-btn itself — so it stays pinned to the row's top-right
    corner even as the button is bottom-aligned within that taller container. */
 #btnOptions,
+.cv-row-end-btn,
 .cv-more-item {
   position: relative;
 }

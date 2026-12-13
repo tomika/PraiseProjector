@@ -73,6 +73,26 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
     "score-voicesOff": { hu: ["csak a kíséret szóljon", "dallam kikapcsolása"], en: ["backing track only", "turn off the melody"] },
     "score-swing": { hu: ["nyújtott nyolcadok", "szvinges lüktetés"], en: ["swung eighth notes", "shuffle feel"] },
     clientViewKeepOptionsOpenInLandscape: { hu: ["oldalsáv rögzítése fekvő nézetben"], en: ["pin sidebar in landscape"] },
+    clientViewCloseOptionsOnPortrait: {
+      hu: ["oldalsáv bezárása álló nézetben", "elforgatáskor bezárul"],
+      en: ["close sidebar in portrait", "close on rotation"],
+    },
+    clientViewOptionsPullDown: {
+      hu: ["lehúzható roló", "fogantyú", "opciók gomb elrejtése"],
+      en: ["pull-down blind", "grip", "hide options button"],
+    },
+    clientViewOptionsGripOverToolbar: {
+      hu: ["fogantyú az eszköztár tetején", "roló takarja az eszköztárat"],
+      en: ["grip above the toolbar", "blind covers the toolbar"],
+    },
+    clientViewOptionsBarOpacity: { hu: ["gombsor átlátszósága", "áttetsző gombsor"], en: ["button rows transparency", "see-through button rows"] },
+    clientViewOptionsGripOpacity: { hu: ["fogantyú átlátszósága", "halvány fogantyú"], en: ["grip transparency", "faint grip"] },
+    clientViewOptionsGripActiveOpacity: { hu: ["fogantyú húzás közben", "fogantyú egér alatt"], en: ["grip while dragging", "grip on hover"] },
+    clientViewOptionsPanelOpacity: {
+      hu: ["opciópanel átlátszósága", "áttetsző dallista"],
+      en: ["options panel transparency", "see-through song list"],
+    },
+    clientViewOptionsStripCoversSong: { hu: ["gombsor a dal fölött", "dal eltolása lefelé"], en: ["button strip over song", "push song down"] },
     clientViewAutoScanSessions: {
       hu: ["aktív vetítések keresése", "munkamenetek felderítése"],
       en: ["discover active sessions", "find available sessions"],

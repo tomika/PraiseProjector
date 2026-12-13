@@ -9,7 +9,25 @@ import {
   MIN_CHORD_TRANSITION_MINI_OPACITY,
   normalizeChordTransitionSettings,
 } from "../../../common/chord-transition-settings";
+import {
+  normalizeOptionsGripActiveOpacity,
+  normalizeOptionsGripOpacity,
+  normalizeOptionsPanelOpacity,
+  OPTIONS_GRIP_OPACITY_MIN,
+  OPTIONS_PANEL_OPACITY_MAX,
+  OPTIONS_PANEL_OPACITY_MIN,
+} from "../../shared/optionsPanelOpacity";
 import "./ClientViewSettings.css";
+type OpacityKey =
+  | "clientViewOptionsBarOpacity"
+  | "clientViewOptionsPanelOpacity"
+  | "clientViewOptionsGripOpacity"
+  | "clientViewOptionsGripActiveOpacity";
+type OpacityLabel =
+  | "SettingsClientViewOptionsBarOpacity"
+  | "SettingsClientViewOptionsPanelOpacity"
+  | "SettingsClientViewOptionsGripOpacity"
+  | "SettingsClientViewOptionsGripActiveOpacity";
 interface Props {
   settings: Settings;
   updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
@@ -19,6 +37,26 @@ export default function ClientViewSettings({ settings, updateSetting }: Props) {
   const transitions = settings.clientViewChordTransitions;
   const updateTransitions = (patch: Partial<typeof transitions>) =>
     updateSetting("clientViewChordTransitions", normalizeChordTransitionSettings({ ...transitions, ...patch }));
+  // A percentage slider (whole percents); the grip's own ones (lower minimum) belong to the pull-down blind.
+  const opacitySlider = (key: OpacityKey, label: OpacityLabel, normalize: (value: unknown) => number, blindOnly = false) => (
+    <div className={`form-group mt-2${blindOnly ? " ms-4" : ""}`}>
+      <label className="form-label mb-0" htmlFor={key}>
+        {t(label)}: {settings[key]}%
+      </label>
+      <input
+        id={key}
+        type="range"
+        className="form-range"
+        min={blindOnly ? OPTIONS_GRIP_OPACITY_MIN : OPTIONS_PANEL_OPACITY_MIN}
+        max={OPTIONS_PANEL_OPACITY_MAX}
+        step={1}
+        disabled={blindOnly && !settings.clientViewOptionsPullDown}
+        value={settings[key]}
+        onChange={(event) => updateSetting(key, normalize(event.target.valueAsNumber))}
+      />
+      <small className="form-text text-muted">{t(`${label}Description`)}</small>
+    </div>
+  );
   return (
     <div className="client-view-settings">
       <div className="form-group">
@@ -47,6 +85,61 @@ export default function ClientViewSettings({ settings, updateSetting }: Props) {
         </label>
         <small className="form-text text-muted">{t("SettingsClientViewKeepOptionsOpenInLandscapeDescription")}</small>
       </div>
+      <div className="form-group mt-2">
+        <label className="d-flex align-items-center gap-2 mb-0" htmlFor="clientViewCloseOptionsOnPortrait">
+          <input
+            id="clientViewCloseOptionsOnPortrait"
+            type="checkbox"
+            checked={settings.clientViewCloseOptionsOnPortrait}
+            onChange={(event) => updateSetting("clientViewCloseOptionsOnPortrait", event.target.checked)}
+          />
+          {t("SettingsClientViewCloseOptionsOnPortrait")}
+        </label>
+        <small className="form-text text-muted">{t("SettingsClientViewCloseOptionsOnPortraitDescription")}</small>
+      </div>
+      <div className="form-group mt-2">
+        <label className="d-flex align-items-center gap-2 mb-0" htmlFor="clientViewOptionsPullDown">
+          <input
+            id="clientViewOptionsPullDown"
+            type="checkbox"
+            checked={settings.clientViewOptionsPullDown}
+            onChange={(event) => updateSetting("clientViewOptionsPullDown", event.target.checked)}
+          />
+          {t("SettingsClientViewOptionsPullDown")}
+        </label>
+        <small className="form-text text-muted">{t("SettingsClientViewOptionsPullDownDescription")}</small>
+      </div>
+      {/* Only the pull-down blind has a grip and a button-rows-only state. */}
+      <div className="form-group mt-2 ms-4">
+        <label className="d-flex align-items-center gap-2 mb-0" htmlFor="clientViewOptionsGripOverToolbar">
+          <input
+            id="clientViewOptionsGripOverToolbar"
+            type="checkbox"
+            disabled={!settings.clientViewOptionsPullDown}
+            checked={settings.clientViewOptionsGripOverToolbar}
+            onChange={(event) => updateSetting("clientViewOptionsGripOverToolbar", event.target.checked)}
+          />
+          {t("SettingsClientViewOptionsGripOverToolbar")}
+        </label>
+        <small className="form-text text-muted">{t("SettingsClientViewOptionsGripOverToolbarDescription")}</small>
+      </div>
+      <div className="form-group mt-2 ms-4">
+        <label className="d-flex align-items-center gap-2 mb-0" htmlFor="clientViewOptionsStripCoversSong">
+          <input
+            id="clientViewOptionsStripCoversSong"
+            type="checkbox"
+            disabled={!settings.clientViewOptionsPullDown}
+            checked={settings.clientViewOptionsStripCoversSong}
+            onChange={(event) => updateSetting("clientViewOptionsStripCoversSong", event.target.checked)}
+          />
+          {t("SettingsClientViewOptionsStripCoversSong")}
+        </label>
+        <small className="form-text text-muted">{t("SettingsClientViewOptionsStripCoversSongDescription")}</small>
+      </div>
+      {opacitySlider("clientViewOptionsGripOpacity", "SettingsClientViewOptionsGripOpacity", normalizeOptionsGripOpacity, true)}
+      {opacitySlider("clientViewOptionsGripActiveOpacity", "SettingsClientViewOptionsGripActiveOpacity", normalizeOptionsGripActiveOpacity, true)}
+      {opacitySlider("clientViewOptionsBarOpacity", "SettingsClientViewOptionsBarOpacity", normalizeOptionsPanelOpacity)}
+      {opacitySlider("clientViewOptionsPanelOpacity", "SettingsClientViewOptionsPanelOpacity", normalizeOptionsPanelOpacity)}
 
       <hr />
       <label className="d-flex align-items-center gap-2 mb-2" data-settings-search-id="ChordTransitionsEnabled">

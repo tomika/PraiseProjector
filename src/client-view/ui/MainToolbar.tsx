@@ -14,6 +14,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject }
 import {
   useClientPerformancePreferences,
   useClientPerformanceProfile,
+  useOptionsPanelPreferences,
   useClientViewState,
   useClientViewStore,
 } from "../controller/ClientViewContext";
@@ -72,9 +73,12 @@ export function MainToolbar({
   onPrev,
   onNext,
   pullRef,
+  fullView,
 }: {
   onPrev?: () => void;
   onNext?: () => void;
+  /** This view can switch to the full view (see MoreMenu's canSwitchToFullView). */
+  fullView: boolean;
   /** Attaches the pull-to-refresh gesture (see usePullToRefresh) to the toolbar. */
   pullRef?: RefObject<HTMLDivElement>;
 }) {
@@ -122,6 +126,12 @@ export function MainToolbar({
   }, []);
   const vertical = widePane && !state.optionsOpen;
   const order = vertical ? TOOLBAR_ORDER_VERTICAL : TOOLBAR_ORDER_HORIZONTAL;
+  // Without the options button the panel is a pull-down blind (its grip lives in
+  // OptionsOverlay). A grip hanging over the horizontal toolbar gets a free slot in
+  // its middle: the buttons go into two equal halves around it, so the gap stays
+  // exactly under the centred grip (the wide layout's blind hangs beside the column).
+  const { pullDown, gripOverToolbar } = useOptionsPanelPreferences();
+  const gripGap = pullDown && gripOverToolbar && !widePane;
 
   // Horizontal strip on a narrow screen: shrink the buttons until they all fit
   // rather than letting the last ones run off the right edge. The vertical
@@ -130,7 +140,8 @@ export function MainToolbar({
   // as the auto-fit host whenever the toolbar is mounted with one.
   const ownToolbarRef = useRef<HTMLDivElement>(null);
   const toolbarRef = pullRef ?? ownToolbarRef;
-  useAutoFitScale(toolbarRef, { enabled: !vertical });
+  // Split around the grip's gap, each half has to fit on its own.
+  useAutoFitScale(toolbarRef, { enabled: !vertical, rowSelector: gripGap ? ".cv-toolbar-half" : undefined });
 
   // Long-press plumbing for the wand (instructions) button. Editing is gated by
   // display-control capability. A long press — or the native contextmenu (touch
@@ -234,7 +245,7 @@ export function MainToolbar({
 
   // Everything the user can only finish behind the options panel is reported by ONE
   // colour-coded dot on its button (see shared/TodoBadge).
-  const optionsBadge = clientViewTodoBadge(state);
+  const optionsBadge = clientViewTodoBadge(state, fullView);
 
   // One renderer per control key; the order arrays decide which appear and where.
   const controls: Record<ToolbarButtonKey, ReactNode> = {
@@ -249,7 +260,7 @@ export function MainToolbar({
         <img className="btnImg" src={icon("left.svg")} alt={t("CvPreviousSong")} />
       </div>
     ),
-    options: (
+    options: pullDown ? null : (
       <div id="btnOptions" className="btnDiv left-aligned" onClick={() => store.toggleOptions()}>
         <img className="btnImg" src={icon("options.svg")} alt={t("CvOptions")} />
         {optionsBadge && <TodoBadge kind={optionsBadge} label={t("CvActionNeeded")} />}
@@ -388,13 +399,23 @@ export function MainToolbar({
     ),
   };
 
+  const buttons = order.flatMap((key) => {
+    const node = controls[key];
+    return node ? [<Fragment key={key}>{node}</Fragment>] : [];
+  });
+
   return (
     <>
-      <div className="widthProtect" id="mainToolbar" ref={toolbarRef}>
-        {order.map((key) => {
-          const node = controls[key];
-          return node ? <Fragment key={key}>{node}</Fragment> : null;
-        })}
+      <div className={`widthProtect${gripGap ? " cv-toolbar-split" : ""}`} id="mainToolbar" ref={toolbarRef}>
+        {gripGap ? (
+          <>
+            <div className="cv-toolbar-half">{buttons.slice(0, Math.ceil(buttons.length / 2))}</div>
+            <div className="cv-toolbar-grip-gap" aria-hidden="true" />
+            <div className="cv-toolbar-half">{buttons.slice(Math.ceil(buttons.length / 2))}</div>
+          </>
+        ) : (
+          buttons
+        )}
       </div>
       {wheel === "transpose" && transposeBtnElement && transposeValueElement && (
         <WheelPicker

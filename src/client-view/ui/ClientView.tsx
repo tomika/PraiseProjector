@@ -9,8 +9,8 @@
  * upper-left home button can switch back to the main UI.
  */
 
-import { useCallback, useEffect, useRef } from "react";
-import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
+import { useCallback, useEffect, useRef, type CSSProperties } from "react";
+import { useClientViewState, useClientViewStore, useOptionsPanelPreferences } from "../controller/ClientViewContext";
 import { canUseSessions, CHORD_MODES } from "../controller/ClientViewStore";
 import { AboutDialog } from "./AboutDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -19,6 +19,7 @@ import { TextConfirmDialog } from "./TextConfirmDialog";
 import { InstructionsEditorDialog } from "./InstructionsEditorDialog";
 import { LoginDialog } from "./LoginDialog";
 import { MainToolbar } from "./MainToolbar";
+import { canSwitchToFullView } from "./MoreMenu";
 import { OptionsOverlay } from "./OptionsOverlay";
 import { SessionsDialog } from "./SessionsDialog";
 import { SettingsProfilesDialogCv } from "./SettingsProfilesDialogCv";
@@ -183,12 +184,23 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
 
   // The bordered/flat button look is a single build-time switch (see uiConfig).
   const bordered = UNIFORM_BUTTON_BORDERS ? " cv-bordered" : "";
+  // The pull-down blind's button rows may push the song down instead of covering its top.
+  const optionsPanel = useOptionsPanelPreferences();
+  const stripPush = optionsPanel.pullDown && !optionsPanel.stripCoversSong && state.optionsStrip ? " cv-strip-push" : "";
+  // Only the background: the panel's text and buttons stay solid (see #options.overlay).
+  const panelOpacity = {
+    "--cv-options-bar-opacity": `${optionsPanel.barOpacity}%`,
+    "--cv-options-panel-opacity": `${optionsPanel.panelOpacity}%`,
+    "--cv-grip-idle-opacity": `${optionsPanel.gripOpacity}%`,
+    "--cv-grip-active-opacity": `${optionsPanel.gripActiveOpacity}%`,
+  } as CSSProperties;
 
   return (
     <div
       id="mainView"
       aria-busy={!state.ready}
-      className={`split${state.optionsOpen ? " options-open" : ""}${state.isDark ? " dark" : ""}${bordered}`}
+      className={`split${state.optionsOpen ? " options-open" : ""}${state.isDark ? " dark" : ""}${bordered}${stripPush}`}
+      style={panelOpacity}
     >
       <TutorialHost view="client" onBeforeStart={prepareClientTutorial} onCommand={handleTutorialCommand} />
       {feedback && (
@@ -200,6 +212,7 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
       <div className="mainTable">
         <MainToolbar
           pullRef={pull.containerRef}
+          fullView={canSwitchToFullView(state, onHome)}
           onPrev={() => songViewRef.current?.navigate(false)}
           onNext={() => songViewRef.current?.navigate(true)}
         />

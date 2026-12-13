@@ -10,6 +10,9 @@
  *   - Save list        → capabilities.canPersistPlaylist (leader/profile target)
  *   - Profiles         → always (settings profiles of the people sharing the device)
  *   - About            → always
+ *
+ * With the pull-down blind the first row ends with the switch to full view (or
+ * About without it) instead of Close; that item then leaves this menu.
  *   - Exit             → state.canExit (native host shells only)
  *
  * Behaviour-only items dispatch a controller action; nothing here touches the
@@ -17,8 +20,8 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
-import { canUseSessions, clientViewTodoBadge, hasBackgroundSessionsFound } from "../controller/ClientViewStore";
+import { useClientViewState, useClientViewStore, useOptionsPanelPreferences } from "../controller/ClientViewContext";
+import { canUseSessions, clientViewTodoBadge, type ClientViewState, type ClientViewStore } from "../controller/ClientViewStore";
 import { TodoBadge } from "../../shared/TodoBadge";
 import { todoBadgeKind, type TodoBadgeKind } from "../../state/syncStatusStore";
 import { icon } from "./assets";
@@ -26,6 +29,18 @@ import { useLocalization } from "../../localization/LocalizationContext";
 import { useSettingsProfiles } from "../../hooks/useSettingsProfiles";
 import { activeSettingsProfile } from "../../services/settingsProfileModel";
 import { SettingsProfileBadge, useSettingsProfileName } from "../../shared/SettingsProfilesDialog";
+
+/** Whether this client view can switch to the full view (embedded, or a full editor to open). */
+export function canSwitchToFullView(state: ClientViewState, onHome?: () => void): boolean {
+  return Boolean(onHome) || state.capabilities.canOpenFullEditor;
+}
+
+export function switchToFullView(store: ClientViewStore, onHome?: () => void): void {
+  if (onHome) {
+    store.syncHostSelectionToFullView();
+    onHome();
+  } else store.openFullEditor();
+}
 
 interface MenuItem {
   id: string;
@@ -62,6 +77,9 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
   }, [open]);
 
   const caps = state.capabilities;
+  // The pull-down blind ends its first row with one of these instead of Close.
+  const fullViewSwitch = canSwitchToFullView(state, onHome);
+  const rowEnd = useOptionsPanelPreferences().pullDown ? (fullViewSwitch ? "home" : "about") : null;
   const items: MenuItem[] = [
     // Account: the cloud-only affordances (canLogin is false for the host-gated
     // served client and the desktop embed).
@@ -99,21 +117,16 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
       label: t("CvSessions"),
       image: "wifi.svg",
       show: canUseSessions(state),
-      dot: hasBackgroundSessionsFound(state) ? "other" : null,
+      dot: clientViewTodoBadge(state, false),
       run: () => void store.openSessionsDialog(),
     },
     {
       id: "home",
       label: t("CvSwitchUi"),
       image: "full-ui.svg",
-      show: Boolean(onHome) || caps.canOpenFullEditor,
+      show: fullViewSwitch && rowEnd !== "home",
       dot: todoBadgeKind(state.syncStatus),
-      run: () => {
-        if (onHome) {
-          store.syncHostSelectionToFullView();
-          onHome();
-        } else store.openFullEditor();
-      },
+      run: () => switchToFullView(store, onHome),
     },
     {
       id: "profiles",
@@ -127,11 +140,13 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
         ) : undefined,
       run: () => store.openSettingsProfiles(),
     },
-    { id: "about", label: t("CvAbout"), image: "about.svg", show: true, run: () => store.openAbout() },
+    { id: "about", label: t("CvAbout"), image: "about.svg", show: rowEnd !== "about", run: () => store.openAbout() },
     { id: "exit", label: t("CvExit"), image: "power.svg", show: state.canExit, run: () => void store.exitApp() },
   ];
   const visible = items.filter((item) => item.show);
-  const moreBadge = clientViewTodoBadge(state);
+  // The button's dot stands for its items' dots (Sessions before the full view, as in
+  // clientViewTodoBadge): an item that ends the first row instead takes its own.
+  const moreBadge = visible.find((item) => item.dot)?.dot ?? null;
   if (visible.length === 0) return null;
 
   const choose = (item: MenuItem) => {

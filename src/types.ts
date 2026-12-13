@@ -96,6 +96,26 @@ export interface Settings {
    *  selected song and leaves the options panel open. Off closes it as in portrait
    *  layout. Absent means on. */
   clientViewKeepOptionsOpenInLandscape: boolean;
+  /** The view turning from the landscape (side-by-side) layout to portrait closes an
+   *  open options panel, so the song fills the screen. Absent means on. */
+  clientViewCloseOptionsOnPortrait: boolean;
+  /** The options panel is a pull-down blind with a grip at the top centre instead of
+   *  the toolbar's options button. Off: the button opens it. Absent means on. */
+  clientViewOptionsPullDown: boolean;
+  /** The blind's grip sits at the top of the main toolbar, so the blind covers the
+   *  toolbar too. Off: it hangs from the toolbar's bottom edge. Absent means on. */
+  clientViewOptionsGripOverToolbar: boolean;
+  /** Pull-down blind with only its button rows down: they cover the top of the song.
+   *  Off moves the song below them. Absent means on. */
+  clientViewOptionsStripCoversSong: boolean;
+  /** Background opacity (%) of the options panel's button rows where the panel covers the song. */
+  clientViewOptionsBarOpacity: number;
+  /** Background opacity (%) of the rest of the options panel where it covers the song. */
+  clientViewOptionsPanelOpacity: number;
+  /** Opacity (%) of the pull-down blind's grip while idle. */
+  clientViewOptionsGripOpacity: number;
+  /** Opacity (%) of the grip under the mouse or while dragged. */
+  clientViewOptionsGripActiveOpacity: number;
   /** Client view song list row font size in px (pinch / Ctrl+wheel on the list). */
   clientViewListRowFontSize: number;
   /** Leader pickers (full-view load dialog, client view) arrange the other
