@@ -887,9 +887,9 @@ export const clientViewTutorial: TutorialDefinition = {
       "[data-tutorial-id='client-more-button']",
       tx(
         "További műveletek",
-        "A More menüben találod a további műveleteket. Innen nyithatod meg például a profilokat és a névjegyet (About). Attól függően, hogyan használod a programot, itt ürítheted ki az aktuális műsortárat, csatlakozhatsz más vetítéséhez, válthatsz teljes nézetre vagy léphetsz ki.",
+        "A More menüben találod a további műveleteket. Innen nyithatod meg például a profilokat és a névjegyet (About). Attól függően, hogyan használod a programot, itt ürítheted ki vagy mentheted el az aktuális műsortárat, csatlakozhatsz más vetítéséhez, válthatsz teljes nézetre vagy léphetsz ki.",
         "More actions",
-        "Open More for additional actions, including Profiles and About. Depending on how you opened the app, you can also clear the current playlist, join a projection, switch to full view or exit."
+        "Open More for additional actions, including Profiles and About. Depending on how you opened the app, you can also clear or save the current playlist, join a projection, switch to full view or exit."
       ),
       {
         helpIcons: ["images/menu.svg"],
@@ -932,6 +932,24 @@ export const clientViewTutorial: TutorialDefinition = {
               unavailable: tl(
                 "Ha egy másik eszköz vetítését követed a helyi hálózaton, a műsortárat csak bekapcsolt vezető módban ürítheted ki, ha erre engedélyt kaptál.",
                 "When you follow another device's projection on the local network, you can clear the playlist only with leader mode on, if you were given permission."
+              ),
+            }
+          ),
+          s(
+            "more-save",
+            "[data-tutorial-id='client-more-save']",
+            tx(
+              "Műsortár mentése",
+              "A Lista mentése gombbal az aktuális műsortárat a dicsőítésvezető egy napjára vagy névvel egy személyes listájába mentheted. Beágyazott kliens nézetben a teljes nézetben kiválasztott vezetőhöz kerül, a felhőben a bejelentkezett fiókod vezetőjéhez. A naptárban kiemelt napokon és a meglévő nevek alatt már van mentett lista: ezek felülírása előtt a program rákérdez. A személyes listák (🔒) nem oszthatók meg és nem tehetők nyilvánossá.",
+              "Save the playlist",
+              "Use Save list to store the current playlist for one of the worship leader's days, or by name as a personal list. When the client view is embedded, it goes to the leader selected in full view; in the cloud app, to your account's leader. Highlighted days and the names already listed have a saved list, and the app asks before replacing one. Personal lists (🔒) cannot be shared or made public."
+            ),
+            {
+              helpIcons: ["images/store.svg", { label: "🔒" }],
+              prepare: openClientMoreMenu,
+              unavailable: tl(
+                "A mentéshez a teljes nézetben ki kell választanod egy dicsőítésvezetőt, a felhőben pedig be kell jelentkezned. Ha a kliens nézetet egy másik eszköz szolgálja ki, vagy egy vetítés linkjéről nyitottad meg, nem menthetsz.",
+                "To save, select a worship leader in full view, or sign in when using the cloud app. A client view served by another device, or opened from a projection's link, cannot save."
               ),
             }
           ),

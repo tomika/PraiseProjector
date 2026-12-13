@@ -9,6 +9,16 @@ export interface PlaylistOrigin {
 
 export const STORED_PLAYLIST_CHANGED = "pp-stored-playlist-changed";
 
+/** Another view (the embedded client view) saved the working list into a
+ *  leader's stored list: the full view's working list counts as saved there
+ *  when it holds the same songs. */
+export const STORED_PLAYLIST_SAVED = "pp-stored-playlist-saved";
+
+export interface StoredPlaylistSaved {
+  origin: PlaylistOrigin;
+  playlist: Playlist;
+}
+
 export interface StoredPlaylistOriginChange {
   origin: PlaylistOrigin;
   newLabel: string | null;

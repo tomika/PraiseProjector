@@ -36,6 +36,7 @@ import { isClientSplitLayout } from "../../tutorial/tutorialDefinitionHelpers";
 import type { TutorialCommand, TutorialDetailSurface } from "../../tutorial/tutorialTypes";
 import { catalogFamily } from "../../../common/hardware-action-catalog";
 import { useLocalization } from "../../localization/LocalizationContext";
+import { SavePlaylistDialog } from "./SavePlaylistDialog";
 
 export function ClientView({ onHome }: { onHome?: () => void }) {
   const state = useClientViewState();
@@ -219,6 +220,7 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
       {state.instructionsEditorOpen && <InstructionsEditorDialog />}
       {state.aboutOpen && <AboutDialog />}
       {state.settingsProfilesOpen && <SettingsProfilesDialogCv onHome={onHome} />}
+      {state.saveDialog && <SavePlaylistDialog />}
       <SettingsProfilesSyncNotices />
       {state.confirmAnim && <ConfirmDialog />}
       {state.confirmText && <TextConfirmDialog />}

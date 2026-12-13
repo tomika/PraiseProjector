@@ -350,6 +350,15 @@ export interface UploadListOptions {
   scheduled?: Date;
   /** Overwrite an existing list with the same label/date without prompting. */
   forced?: boolean;
+  /** Save as the personal list of this name (`scheduled` is its reserved day,
+   *  see common/personal-playlists); the label comes from the name. */
+  personalName?: string;
+}
+
+/** The leader a save of the working playlist goes to (see PlaylistApi.saveTarget). */
+export interface PlaylistSaveTarget {
+  leaderId: string;
+  leaderName: string;
 }
 
 export type StoredPlaylistChange = { kind: "visibility"; makePublic: boolean } | { kind: "rename"; name: string } | { kind: "delete" };
@@ -391,6 +400,10 @@ export interface PlaylistApi {
    * "OK".
    */
   upload(options?: UploadListOptions): Promise<string>;
+  /** The leader `upload` stores to: the host app's selected leader (Direct) or
+   *  the signed-in account's leader (cloud). Null when there is none, and on
+   *  adapters that cannot save. */
+  saveTarget?(): PlaylistSaveTarget | null;
   /** Emits whenever the working playlist changes. */
   subscribePlaylist(callback: (entries: PlaylistEntry[]) => void): Unsubscribe;
 }

@@ -84,6 +84,14 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
       disabled: state.playlist.length === 0,
       run: () => void store.clearPlaylist(),
     },
+    {
+      id: "save",
+      label: t("CvSaveList"),
+      image: "store.svg",
+      show: caps.canPersistPlaylist,
+      disabled: state.playlist.length === 0,
+      run: () => void store.openSaveDialog(),
+    },
     // Sessions hub — discover/attach + host controls live in the shared SessionsForm dialog.
     // App-mode only: Client mode is a fixed-source follower with no sessions hub.
     {

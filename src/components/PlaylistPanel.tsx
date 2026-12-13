@@ -35,6 +35,8 @@ import { readPersistedSettings } from "../services/settingsStore";
 import {
   createPlaylistOrigin,
   STORED_PLAYLIST_CHANGED,
+  STORED_PLAYLIST_SAVED,
+  type StoredPlaylistSaved,
   updateStoredPlaylistOrigin,
   type StoredPlaylistOriginChange,
   findScheduledPlaylist,
@@ -284,6 +286,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     // Listen for settings changes to trigger color update
     window.addEventListener("pp-settings-changed", this.handleSettingsChange);
     window.addEventListener(STORED_PLAYLIST_CHANGED, this.handleStoredPlaylistChange);
+    window.addEventListener(STORED_PLAYLIST_SAVED, this.handleStoredPlaylistSaved);
 
     this.tryRestoreInstructionsEditorAfterRemount();
   }
@@ -323,6 +326,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
   componentWillUnmount() {
     this.mounted = false;
     window.removeEventListener(STORED_PLAYLIST_CHANGED, this.handleStoredPlaylistChange);
+    window.removeEventListener(STORED_PLAYLIST_SAVED, this.handleStoredPlaylistSaved);
     // React drops setState callbacks when the component unmounts before commit.
     // Release their callers so the shared remote-display queue cannot freeze
     // during the paging/desktop LeftPanel swap.
@@ -1998,6 +2002,17 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     if (!this.mounted) return;
     this.setState((state) => ({ publicLeadersRevision: state.publicLeadersRevision + 1 }));
   }
+
+  /** The embedded client view saved the working list: like this panel's own
+   *  save, the stored list becomes the working list's source, but only while
+   *  the working list still holds the saved songs. */
+  private handleStoredPlaylistSaved = (event: Event): void => {
+    const { origin, playlist } = (event as CustomEvent<StoredPlaylistSaved>).detail;
+    if (!this.state.currentPlaylist.equals(playlist)) return;
+    this.legacyScheduleDate = null;
+    this.setState({ playlistOrigin: origin });
+    this.persistPlaylistOrigin(origin);
+  };
 
   private handleStoredPlaylistChange = (event: Event): void => {
     this.applyStoredPlaylistChange((event as CustomEvent<StoredPlaylistOriginChange>).detail);

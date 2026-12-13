@@ -20,6 +20,8 @@ import {
   personalLabel,
   hasPersonalLabel,
   isPersonalPlaylist,
+  isPersonalScheduleDate,
+  personalNameFromLabel,
   playlistDisplayLabel,
   withoutPersonalPlaylists,
 } from "../../../common/personal-playlists";
@@ -55,7 +57,8 @@ import { transitionInstructionsPatch } from "../../services/clientViewDisplayUpd
 import { hasUnsavedChanges } from "../../services/unsavedChangesReport";
 import type { LicenseSection } from "../../about-licenses";
 import { shouldUsePagingLayout } from "../../utils/viewLayout";
-import { NO_CAPABILITIES } from "../api/ClientApi";
+import { NO_CAPABILITIES, type PlaylistSaveTarget } from "../api/ClientApi";
+import { formatLocalDateLabel, parseScheduleDate } from "../../../common/date-only";
 import { autoScanExternalMode, readClientViewAutoScanSessions } from "../api/sessionFeatureSettings";
 import { canRestoreLocalSong, hasPersistedViewMode, shouldAcceptDisplayUpdate, shouldUseClientPlaylistFallback } from "./clientViewRestore";
 import { defaultTransitionInstructions, recommendSongTransition, type SongHighlight, type SongTransitionDialog } from "./songTransitions";
@@ -582,6 +585,8 @@ export interface ClientViewState {
   aboutOpen: boolean;
   /** The settings profiles dialog (More menu). */
   settingsProfilesOpen: boolean;
+  /** The save dialog of the working playlist (More → Save list), null while closed. */
+  saveDialog: ClientViewSaveDialog | null;
   /** The animated-SVG name (images/<name>.svg) of the open confirmation dialog,
    *  or null when none is showing. Mirrors the legacy `confirm(anim)` popup whose
    *  body IS the animated SVG (e.g. "erase", "overwrite"). */
@@ -621,6 +626,17 @@ export function isFollowerView(state: ClientViewState): boolean {
   return state.mode === "Client" && !state.capabilities.canControlDisplay;
 }
 
+/** The save dialog of the working playlist: where it saves and what is there. */
+export interface ClientViewSaveDialog {
+  target: PlaylistSaveTarget;
+  /** The target's stored lists are still being read. */
+  loading: boolean;
+  /** Days that already have a list. */
+  dates: Date[];
+  /** The personal lists; `name` is empty when an older client replaced it. */
+  personal: { date: Date; name: string }[];
+}
+
 export function clientModalOpen(state: ClientViewState): boolean {
   return (
     !!state.confirmText ||
@@ -629,6 +645,7 @@ export function clientModalOpen(state: ClientViewState): boolean {
     state.instructionsEditorOpen ||
     state.aboutOpen ||
     state.settingsProfilesOpen ||
+    !!state.saveDialog ||
     !!state.confirmAnim
   );
 }
@@ -764,6 +781,7 @@ function initialState(): ClientViewState {
     instructionsEditorText: "",
     aboutOpen: false,
     settingsProfilesOpen: false,
+    saveDialog: null,
     confirmAnim: null,
     confirmText: null,
     displaySettings: { ...defaultDisplaySettings },
@@ -2970,6 +2988,56 @@ export class ClientViewStore {
 
   closeSettingsProfiles(): void {
     this.set({ settingsProfilesOpen: false });
+  }
+
+  // ── save the working playlist (More → Save list) ─────────────────────────────
+
+  private saveDialogRequest = 0;
+
+  /** Opens the save dialog for the leader the adapter saves to and reads that
+   *  leader's stored lists, so the dialog shows which days and names exist. */
+  async openSaveDialog(): Promise<void> {
+    const target = this.state.capabilities.canPersistPlaylist ? (this.api.playlist.saveTarget?.() ?? null) : null;
+    if (!target) return;
+    const request = ++this.saveDialogRequest;
+    this.set({ saveDialog: { target, loading: true, dates: [], personal: [] } });
+    try {
+      const profiles = await this.api.playlist.getLeaderPlaylists();
+      if (request !== this.saveDialogRequest) return;
+      const profile = profiles.find((candidate) => candidate.leaderId === target.leaderId && !candidate.visibility && candidate.access !== "public");
+      const dates: Date[] = [];
+      const personal: ClientViewSaveDialog["personal"] = [];
+      for (const playlist of profile?.playlists ?? []) {
+        const date = playlist.scheduled != null ? new Date(playlist.scheduled) : parseScheduleDate(playlist.label);
+        if (!date || Number.isNaN(date.getTime())) continue;
+        if (isPersonalScheduleDate(date)) personal.push({ date, name: personalNameFromLabel(playlist.label) });
+        else dates.push(date);
+      }
+      this.set({ saveDialog: { target, loading: false, dates, personal } });
+    } catch (error) {
+      console.warn("ClientViewStore", "Cannot read the stored lists for the save dialog", error);
+      if (request === this.saveDialogRequest && this.state.saveDialog) this.set({ saveDialog: { ...this.state.saveDialog, loading: false } });
+    }
+  }
+
+  closeSaveDialog(): void {
+    this.saveDialogRequest++;
+    this.set({ saveDialog: null });
+  }
+
+  /** Saves the working playlist for `date`, as the personal list `personalName`
+   *  when given. Answers the adapter's result: "OK" closes the dialog and
+   *  reloads the leader lists; "OVERWRITE" means a list exists there (confirm,
+   *  then save again with `forced`). */
+  async saveWorkingPlaylist(date: Date, personalName: string | undefined, forced: boolean): Promise<string> {
+    const result = await this.api.playlist.upload(
+      personalName === undefined ? { label: formatLocalDateLabel(date), scheduled: date, forced } : { scheduled: date, personalName, forced }
+    );
+    if (result === "OK") {
+      this.closeSaveDialog();
+      void this.loadLeaderPlaylists();
+    }
+    return result;
   }
 
   // ── confirmation dialog (legacy `confirm(anim)`) ─────────────────────────────────

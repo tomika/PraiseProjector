@@ -24,7 +24,14 @@ import type { Leader } from "../../../../db-common/Leader";
 import { cloudApi, isCloudApiErrorKind } from "../../../../common/cloudApi";
 import { personalNameFromLabel, samePersonalName } from "../../../../common/personal-playlists";
 import { setStoredPlaylistPublic } from "../../../services/storedPlaylistVisibility";
-import { createPlaylistOrigin, STORED_PLAYLIST_CHANGED, type StoredPlaylistOriginChange } from "../../../services/playlistOrigin";
+import {
+  createPlaylistOrigin,
+  findScheduledPlaylist,
+  STORED_PLAYLIST_CHANGED,
+  STORED_PLAYLIST_SAVED,
+  type StoredPlaylistOriginChange,
+  type StoredPlaylistSaved,
+} from "../../../services/playlistOrigin";
 import { getEmptyDisplay } from "../../../../common/pp-utils";
 import { formatLocalDateKey, formatLocalDateLabel } from "../../../../common/date-only";
 import { getCurrentDisplay, getEditedSong, subscribeCurrentDisplayChange, updateCurrentDisplay } from "../../../state/CurrentSongStore";
@@ -600,19 +607,33 @@ export class DirectClientApi implements ClientApi {
       },
       selectLeaderPlaylist: async (leaderId, label) => playlistOf(leaderId, label),
       replaceCurrentWithSelected: async (leaderId, label) => applyPlaylist(playlistOf(leaderId, label)),
+      saveTarget: () => {
+        const leader = this.getSelectedLeader();
+        return leader ? { leaderId: leader.id, leaderName: leader.name } : null;
+      },
       // Save the working list to the selected leader's LOCAL schedule (the desktop
-      // app's db.schedule path) — there is no cloud here. Return "OVERWRITE" when a
-      // dated playlist already exists, mirroring the cloud handshake so the store's
-      // confirm-then-forced retry works identically across adapters.
+      // app's db.schedule path, as its Save dialog does) — there is no cloud here.
+      // Return "OVERWRITE" when a list already exists for that day, mirroring the
+      // cloud handshake so the store's confirm-then-forced retry works identically
+      // across adapters. The full view then counts its working list as saved there
+      // when it holds the same songs.
       upload: async (options) => {
         const leader = this.getSelectedLeader();
         if (!leader) return "No leader selected";
         const date = options?.scheduled;
-        if (!date) return "OK";
+        if (!date) return "No date";
         const exists = leader.getSchedule().some((d) => formatLocalDateKey(d) === formatLocalDateKey(date));
         if (exists && !options.forced) return "OVERWRITE";
         const entries = (this.displaySource.getCurrent().playlist ?? []).map((entry) => PlaylistEntry.fromJSON(entry));
-        Database.getInstance().schedule(leader, date, new Playlist(formatLocalDateLabel(date), entries));
+        const db = Database.getInstance();
+        db.schedule(leader, date, new Playlist(formatLocalDateLabel(date), entries), options.personalName);
+        const stored = findScheduledPlaylist(leader, date);
+        if (!stored) return "SaveFailed";
+        window.dispatchEvent(
+          new CustomEvent<StoredPlaylistSaved>(STORED_PLAYLIST_SAVED, {
+            detail: { origin: createPlaylistOrigin(leader.id, stored.date, stored.playlist), playlist: stored.playlist },
+          })
+        );
         return "OK";
       },
       subscribePlaylist: (callback) => this.displaySource.subscribe((display) => callback(display.playlist ?? [])),

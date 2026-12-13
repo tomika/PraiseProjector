@@ -650,3 +650,46 @@
 [data-theme="dark"] .schedule-tree-btn img {
   filter: invert(1);
 }
+
+/* Dates / personal lists tabs and the personal list's name field. */
+.schedule-picker--cv .schedule-tabs {
+  border-bottom-color: rgba(255, 255, 255, 0.18);
+}
+
+.schedule-picker--cv .schedule-tab:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.schedule-picker--cv .schedule-tab.active {
+  border-color: rgba(255, 255, 255, 0.18);
+  background-color: #1d1d1d;
+}
+
+.schedule-picker--cv .personal-name-input,
+.schedule-picker--cv .personal-filter {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  background: #2a2a2a;
+  color: #e8e8e8;
+  font-size: 16px;
+}
+
+.schedule-picker--cv .personal-notice,
+.schedule-picker--cv .personal-hint,
+.schedule-picker--cv .personal-existing-heading,
+.schedule-picker--cv .schedule-save-status {
+  color: #9a9a9a;
+}
+
+.schedule-picker--cv .personal-error,
+.schedule-picker--cv .schedule-save-status.is-error {
+  color: #ff6b6b;
+}
+
+.schedule-save-status {
+  margin-bottom: 0.5rem;
+  font-size: 0.85rem;
+}

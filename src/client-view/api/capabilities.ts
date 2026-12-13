@@ -159,10 +159,10 @@ export function deriveCapabilities(input: CapabilityInputs): ClientCapabilities 
     // web/cloud app always offers login and leader choice.
     canLogin: direct ? input.hasAuthBridge : true,
     canChangeLeader: !direct,
-    // The reported divergence lived here: the embed's save targets the host's
-    // selected leader (so it's offered only while one is selected), whereas the
-    // web/cloud app always allows saving to the authenticated profile.
-    canPersistPlaylist: direct ? input.hasSelectedLeader : true,
+    // The embed's save targets the host's selected leader (so it's offered only
+    // while one is selected); the web/cloud app saves into the signed-in
+    // account's own leader.
+    canPersistPlaylist: direct ? input.hasSelectedLeader : input.authed && input.hasDefaultLeader,
     // Local PPD hosting needs a native transport in both App roles. Online hosting
     // is toggle-gated in the embed and auth-gated in the cloud app.
     canHostLocalSession: hasHostBridge && input.ppdSessionEnabled,

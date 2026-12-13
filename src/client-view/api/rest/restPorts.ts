@@ -28,6 +28,7 @@ import { filterOwnSessionEntries } from "../../../shared/sessionList";
 import { subscribeProjectionClientPresence } from "../../../services/projectionClientPresence";
 import { transitionInstructionsPatch } from "../../../services/clientViewDisplayUpdate";
 import { setStoredPlaylistPublic } from "../../../services/storedPlaylistVisibility";
+import { personalLabel } from "../../../../common/personal-playlists";
 
 const TOKEN_KEY = "sessionId";
 
@@ -535,9 +536,12 @@ export function createPlaylistApi(core: RestCore): PlaylistApi {
     },
     selectLeaderPlaylist: (leaderId, label) => entriesForLeader(leaderId, label),
     replaceCurrentWithSelected: async (leaderId, label) => applyPlaylist(await entriesForLeader(leaderId, label)),
+    // The cloud app saves into the signed-in account's own leader (store_list
+    // without `leader`). A host-served viewer reads the host's lists only.
+    saveTarget: () => (core.mode === "App" && core.authed && core.leader ? { leaderId: core.leader.id, leaderName: core.leader.name } : null),
     upload: async (options) =>
       cloudApi.storeList(!!options?.forced, {
-        label: options?.label ?? "",
+        label: options?.personalName !== undefined ? personalLabel(options.personalName) : (options?.label ?? ""),
         scheduled: options?.scheduled ? options.scheduled.getTime() : 0,
         songs: core.getPlaylist().map((entry) => ({
           songId: entry.songId,

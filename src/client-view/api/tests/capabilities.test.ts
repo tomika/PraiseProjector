@@ -52,11 +52,13 @@ test("environment flags are echoed verbatim for every role", () => {
 
 // ── the reported bug: canPersistPlaylist diverges by role ────────────────────
 
-test("canPersistPlaylist: AppRest always true, ClientServed always false", () => {
-  // No flag toggles this in these roles — exactly why editing one branch couldn't
-  // make the web client hide the Save button.
-  for (const over of [{}, { hasSelectedLeader: true }, { authed: true }, { leaderMode: true, leaderRight: true }]) {
-    assert.equal(deriveCapabilities(inputs("AppRest", over)).canPersistPlaylist, true);
+test("canPersistPlaylist: AppRest needs a signed-in account with a leader, ClientServed never", () => {
+  // The cloud app saves into the signed-in account's own leader.
+  assert.equal(deriveCapabilities(inputs("AppRest", { authed: true, hasDefaultLeader: true })).canPersistPlaylist, true);
+  for (const over of [{}, { hasSelectedLeader: true }, { authed: true }, { hasDefaultLeader: true }]) {
+    assert.equal(deriveCapabilities(inputs("AppRest", over)).canPersistPlaylist, false);
+  }
+  for (const over of [{}, { authed: true, hasDefaultLeader: true }, { leaderMode: true, leaderRight: true }]) {
     assert.equal(deriveCapabilities(inputs("ClientServed", over)).canPersistPlaylist, false);
   }
 });

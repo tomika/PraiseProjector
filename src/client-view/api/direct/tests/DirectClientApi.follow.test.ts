@@ -32,6 +32,9 @@ function fixture() {
   };
   const queries: { seed: Display; leaderId?: string }[] = [];
   const scheduled: { items: NonNullable<Display["playlist"]> }[] = [];
+  const scheduledCalls: { date: Date; personalName?: string }[] = [];
+  const savedEvents: { type: string; detail: unknown }[] = [];
+  let existingDays: Date[] = [];
   const modules: Record<string, unknown> = {
     "../../../state/CurrentSongStore": { getCurrentDisplay: () => hostDisplay },
     "../../../services/hostDevicePpd": {
@@ -49,7 +52,12 @@ function fixture() {
     },
     "../../../../db-common/Database": {
       Database: {
-        getInstance: () => ({ schedule: (_leader: unknown, _date: Date, playlist: (typeof scheduled)[number]) => scheduled.push(playlist) }),
+        getInstance: () => ({
+          schedule: (_leader: unknown, date: Date, playlist: (typeof scheduled)[number], personalName?: string) => {
+            scheduled.push(playlist);
+            scheduledCalls.push({ date, personalName });
+          },
+        }),
       },
     },
     "../../../../db-common/PlaylistEntry": { PlaylistEntry: { fromJSON: (entry: unknown) => entry } },
@@ -61,13 +69,34 @@ function fixture() {
         }
       },
     },
-    "../../../../common/date-only": { formatLocalDateLabel: () => "2026.09.12" },
+    "../../../../common/date-only": {
+      formatLocalDateLabel: () => "2026.09.12",
+      formatLocalDateKey: (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`,
+    },
+    "../../../services/playlistOrigin": {
+      STORED_PLAYLIST_SAVED: "saved",
+      findScheduledPlaylist: (_leader: unknown, date: Date) => {
+        const last = scheduled[scheduled.length - 1];
+        return last ? { date, playlist: last } : null;
+      },
+      createPlaylistOrigin: (leaderId: string, date: Date) => ({ leaderId, scheduledAt: date.getTime(), label: "" }),
+    },
     "../../../services/settingsProfileSync/followHost": {
       connectPpdSettingsProfilesHost: () => ({ announce: () => undefined, retry: () => undefined, disconnect: () => undefined }),
     },
   };
   const exports: { DirectClientApi?: { prototype: object } } = {};
-  runInNewContext(adapterCode, { exports, require: (id: string) => modules[id] ?? {}, AbortController });
+  const window = { dispatchEvent: (event: { type: string; detail: unknown }) => savedEvents.push(event) > 0 };
+  class CustomEvent {
+    constructor(
+      readonly type: string,
+      init: { detail: unknown }
+    ) {
+      this.detail = init.detail;
+    }
+    detail: unknown;
+  }
+  runInNewContext(adapterCode, { exports, require: (id: string) => modules[id] ?? {}, AbortController, window, CustomEvent });
   // Skip unrelated database/auth/UI startup, retaining all production follow
   // methods (including stopFollow, watch, startCloudFollow and startPpdFollow).
   const adapter = Object.assign(Object.create(exports.DirectClientApi!.prototype), {
@@ -81,7 +110,7 @@ function fixture() {
     networkListeners: new Set(),
     lastFollow: { kind: "cloud", leaderId: "old-session" },
     refreshHostState: () => undefined,
-    getSelectedLeader: () => ({ getSchedule: () => [] }),
+    getSelectedLeader: () => ({ id: "leader", name: "Leader", getSchedule: () => existingDays }),
     releaseFollowedSession: () => assert.fail("Session switch/reconnect must not require releaseFollowedSession"),
   }) as {
     stopFollow(): void;
@@ -91,7 +120,10 @@ function fixture() {
     networkState: { status: string };
   };
   const session = adapter.createSessionApi();
-  return { adapter, session, source, updateHost, queries, scheduled };
+  const setExistingDays = (days: Date[]) => {
+    existingDays = days;
+  };
+  return { adapter, session, source, updateHost, queries, scheduled, scheduledCalls, savedEvents, setExistingDays };
 }
 
 test("switching cloud sessions clears the old snapshot before seeding the next query", async () => {
@@ -149,4 +181,22 @@ test("upload saves the same followed playlist returned by getPlaylist", async ()
   assert.equal(api.getPlaylist(), playlist);
   assert.equal(await api.upload({ scheduled: new Date(2026, 8, 12) }), "OK");
   assert.deepEqual(scheduled[0].items, playlist);
+});
+
+test("upload saves a personal list by name, asks before replacing a day, and tells the full view", async () => {
+  const { adapter, updateHost, scheduledCalls, savedEvents, setExistingDays } = fixture();
+  updateHost({ ...song("local", 0), playlist: [{ songId: "local", title: "Local" }] });
+  const api = adapter.createPlaylistApi();
+  // The adapter runs in another realm: compare the fields, not the objects.
+  assert.deepEqual({ ...api.saveTarget?.() }, { leaderId: "leader", leaderName: "Leader" });
+  const day = new Date(1983, 4, 5);
+  assert.equal(await api.upload({ scheduled: day, personalName: "Advent" }), "OK");
+  assert.deepEqual(scheduledCalls[0], { date: day, personalName: "Advent" });
+  assert.equal(savedEvents.length, 1);
+  assert.equal(savedEvents[0].type, "saved");
+  setExistingDays([day]);
+  assert.equal(await api.upload({ scheduled: day, personalName: "Advent" }), "OVERWRITE");
+  assert.equal(scheduledCalls.length, 1);
+  assert.equal(await api.upload({ scheduled: day, personalName: "Advent", forced: true }), "OK");
+  assert.equal(scheduledCalls.length, 2);
 });
