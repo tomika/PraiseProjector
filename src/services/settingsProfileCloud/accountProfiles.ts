@@ -96,6 +96,36 @@ export interface SettingsProfileAccountDetachedDetail {
 /** The active profile was deleted from the account on another device: it stays here as a device profile. */
 export const SETTINGS_PROFILE_ACCOUNT_DETACHED_EVENT = "pp-settings-profile-account-detached";
 
+/** The synchronization bookkeeping changed (e.g. the number of changes waiting for upload). */
+export const SETTINGS_PROFILES_CLOUD_CHANGED_EVENT = "pp-settings-profiles-cloud-changed";
+
+/** What a change waiting for upload does to the account's profile. */
+export type PendingSettingsProfileKind = "new" | "changed" | "deleted";
+
+/** A change of the signed-in account's profiles that the next synchronization uploads. */
+export interface PendingSettingsProfileChange {
+  id: string;
+  kind: PendingSettingsProfileKind;
+  name: string;
+  color: string;
+  /** This device's document (absent for a deletion). */
+  local?: SyncedProfileDoc;
+  /** The document last received from (or confirmed by) the server; absent for a new profile. */
+  synced?: SyncedProfileDoc;
+}
+
+/** What one synchronization did to the account's profiles (for the synchronization's report). */
+export interface SettingsProfilesSyncSummary {
+  /** Changes the server took over (documents and deletions). */
+  uploaded: Array<{ id: string; name: string; deleted: boolean }>;
+  /** Documents received from the server; `previous` is this device's version before (absent: new here). */
+  downloaded: Array<{ id: string; name: string; previous?: SyncedProfileDoc; current: SyncedProfileDoc }>;
+  /** Profiles deleted from the account elsewhere; the active one stays here as a device profile. */
+  removed: Array<{ id: string; name: string; keptAsDeviceProfile: boolean }>;
+}
+
+export const EMPTY_SETTINGS_PROFILES_SYNC_SUMMARY: SettingsProfilesSyncSummary = { uploaded: [], downloaded: [], removed: [] };
+
 let currentLogin = "";
 let trackTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -122,6 +152,7 @@ function writeStore(store: CloudStore): void {
   } catch {
     /* storage is optional in embedded webviews */
   }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(SETTINGS_PROFILES_CLOUD_CHANGED_EVENT));
 }
 
 function accountOf(store: CloudStore, login: string): AccountState {
@@ -155,6 +186,84 @@ function localDoc(state: SettingsProfilesState, profile: SettingsProfile, base: 
 /** The cloud account whose profiles are listed now ("" when none). */
 export function currentSettingsProfilesAccount(): string {
   return currentLogin;
+}
+
+/** The number of the signed-in account's profile changes waiting for upload (as last tracked). */
+export function countPendingSettingsProfileChanges(): number {
+  if (!currentLogin) return 0;
+  const account = readStore().accounts[accountKey(currentLogin)];
+  return account?.pending ? Object.keys(account.pending).length : 0;
+}
+
+/** The changes of `login`'s profiles that the next synchronization would upload (tracked now). */
+export function listPendingSettingsProfileChanges(login: string): PendingSettingsProfileChange[] {
+  if (!login || !sameSettingsProfileAccount(login, currentLogin)) return [];
+  trackSettingsProfileChanges();
+  const account = accountOf(readStore(), login);
+  const state = readSettingsProfiles();
+  return Object.entries(account.pending).map(([id, pending]) => {
+    const synced = account.synced[id]?.doc;
+    const local = pending.deleted ? undefined : pending.doc;
+    const listed = state.profiles.find((profile) => profile.id === id);
+    const shown = local ?? synced;
+    return {
+      id,
+      kind: pending.deleted ? "deleted" : synced ? "changed" : "new",
+      name: shown?.name ?? listed?.name ?? id,
+      color: shown?.color ?? listed?.color ?? "#7a7a7a",
+      ...(local ? { local } : {}),
+      ...(synced ? { synced } : {}),
+    };
+  });
+}
+
+/** Records the documents this device holds now as the baselines of `ids` (after applying a server document). */
+function rebaseline(login: string, documents: ReadonlyArray<{ id: string; modified: number; doc: SyncedProfileDoc }>): void {
+  if (documents.length === 0) return;
+  const store = readStore();
+  const account = accountOf(store, login);
+  const state = readSettingsProfiles();
+  for (const item of documents) {
+    const profile = state.profiles.find((candidate) => candidate.id === item.id);
+    const doc = profile ? localDoc(state, profile, item.doc) : null;
+    account.synced[item.id] = { modified: item.modified, doc: item.doc, localSig: doc ? cloudProfileSignature(doc) : "" };
+  }
+  writeStore(store);
+}
+
+/**
+ * Drops a change waiting for upload: the profile gets the last synchronized
+ * document back (a deleted one returns to the list, one moved to the device
+ * returns to the account). A new profile has nothing to return to: false.
+ * When an earlier request may already have stored the dropped change, the
+ * restored document goes up as a newer change, so it wins on the server too.
+ */
+export function revertSettingsProfileChange(login: string, id: string, now = Date.now()): boolean {
+  if (!login || !sameSettingsProfileAccount(login, currentLogin)) return false;
+  trackSettingsProfileChanges(now);
+  const store = readStore();
+  const account = accountOf(store, login);
+  const synced = account.synced[id];
+  const pending = account.pending[id];
+  if (!synced || !pending) return false;
+  delete account.pending[id];
+  writeStore(store);
+
+  applyLocally(id, synced.doc, account.login);
+  rebaseline(login, [{ id, modified: synced.modified, doc: synced.doc }]);
+
+  if (pending.attempted) {
+    const after = readStore();
+    const afterAccount = accountOf(after, login);
+    const state = readSettingsProfiles();
+    const profile = state.profiles.find((item) => item.id === id);
+    const doc = profile ? localDoc(state, profile, synced.doc) : null;
+    if (doc) {
+      afterAccount.pending[id] = { modified: Math.max(now, pending.modified + 1), doc, sig: cloudProfileSignature(doc), attempted: true };
+      writeStore(after);
+    }
+  }
+  return true;
 }
 
 /**
@@ -307,14 +416,18 @@ export function reconcileSettingsProfilesAccount(login: string): void {
   } else writeStore(store);
 }
 
-/** The `settingsProfiles` part of a `/dbsync` request for `login`, or null when nothing can be synchronized. */
-export function prepareSettingsProfilesSync(login: string): CloudProfilesSyncRequest | null {
+/**
+ * The `settingsProfiles` part of a `/dbsync` request for `login`, or null when
+ * nothing can be synchronized. The changes of the `skip` profiles stay pending.
+ */
+export function prepareSettingsProfilesSync(login: string, skip: ReadonlySet<string> = new Set()): CloudProfilesSyncRequest | null {
   if (!login || !sameSettingsProfileAccount(login, currentLogin)) return null;
   trackSettingsProfileChanges();
   const store = readStore();
   const account = accountOf(store, login);
   const changes: CloudProfileChange[] = [];
-  for (const [id, pending] of Object.entries(account.pending).slice(0, CLOUD_PROFILE_MAX_CHANGES)) {
+  const toSend = Object.entries(account.pending).filter(([id]) => !skip.has(id));
+  for (const [id, pending] of toSend.slice(0, CLOUD_PROFILE_MAX_CHANGES)) {
     pending.attempted = true;
     changes.push(pending.deleted ? { id, modified: pending.modified, deleted: true } : { id, modified: pending.modified, doc: pending.doc! });
   }
@@ -362,11 +475,16 @@ function applyLocally(id: string, doc: SyncedProfileDoc, login: string): void {
 }
 
 /**
- * Applies the server's answer to a request made by {@link prepareSettingsProfilesSync}.
- * Without an answer (an older server) the changes stay pending.
+ * Applies the server's answer to a request made by {@link prepareSettingsProfilesSync}
+ * and tells what changed. Without an answer (an older server) the changes stay pending.
  */
-export function applySettingsProfilesSync(login: string, sent: CloudProfilesSyncRequest, response: CloudProfilesSyncResponse | null): void {
-  if (!response || !sameSettingsProfileAccount(login, currentLogin)) return;
+export function applySettingsProfilesSync(
+  login: string,
+  sent: CloudProfilesSyncRequest,
+  response: CloudProfilesSyncResponse | null
+): SettingsProfilesSyncSummary {
+  const summary: SettingsProfilesSyncSummary = { uploaded: [], downloaded: [], removed: [] };
+  if (!response || !sameSettingsProfileAccount(login, currentLogin)) return summary;
   // Changes made while the request was out.
   trackSettingsProfileChanges();
   const store = readStore();
@@ -391,6 +509,8 @@ export function applySettingsProfilesSync(login: string, sent: CloudProfilesSync
 
     if (sentChange && !!entry.deleted === !!sentChange.deleted && (entry.deleted || cloudProfileSignature(entry.doc) === sentSig)) {
       // The server holds what this device sent.
+      const name = entry.doc?.name ?? account.synced[entry.id]?.doc.name ?? entry.id;
+      summary.uploaded.push({ id: entry.id, name, deleted: !!entry.deleted });
       if (entry.deleted) delete account.synced[entry.id];
       else account.synced[entry.id] = { modified: entry.modified, doc: entry.doc!, localSig: sentSig! };
       if (!changedSinceSent) delete account.pending[entry.id];
@@ -409,24 +529,33 @@ export function applySettingsProfilesSync(login: string, sent: CloudProfilesSync
   writeStore(store);
 
   for (const item of toApply) {
-    if (item.deleted) removeLocally(item.id, account.login);
-    else applyLocally(item.id, item.doc!, account.login);
+    const before = readSettingsProfiles();
+    const listed = before.profiles.find((profile) => profile.id === item.id && ownedBy(profile, account.login));
+    if (item.deleted) {
+      if (listed) summary.removed.push({ id: item.id, name: listed.name, keptAsDeviceProfile: before.activeId === item.id });
+      removeLocally(item.id, account.login);
+      continue;
+    }
+    const previous = listed ? readSettingsProfileContent(item.id) : null;
+    applyLocally(item.id, item.doc!, account.login);
+    summary.downloaded.push({
+      id: item.id,
+      name: item.doc!.name,
+      current: item.doc!,
+      ...(previous ? { previous: { name: previous.name, color: previous.color, settings: { ...previous.settings }, extras: previous.extras } } : {}),
+    });
   }
 
   // The documents as this device holds them after applying are the new baselines.
   const after = readStore();
   const afterAccount = accountOf(after, login);
-  const state = readSettingsProfiles();
-  for (const item of toApply) {
-    if (item.deleted) {
-      delete afterAccount.synced[item.id];
-      continue;
-    }
-    const profile = state.profiles.find((candidate) => candidate.id === item.id);
-    const doc = profile ? localDoc(state, profile, item.doc) : null;
-    afterAccount.synced[item.id] = { modified: item.modified, doc: item.doc!, localSig: doc ? cloudProfileSignature(doc) : "" };
-  }
+  for (const item of toApply) if (item.deleted) delete afterAccount.synced[item.id];
   writeStore(after);
+  rebaseline(
+    login,
+    toApply.filter((item) => !item.deleted).map((item) => ({ id: item.id, modified: item.modified, doc: item.doc! }))
+  );
+  return summary;
 }
 
 /** Test hook: forget the signed-in account. */

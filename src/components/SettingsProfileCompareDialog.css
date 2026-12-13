@@ -1,0 +1,38 @@
+/* Above the synchronization dialog and its decision window (z-index 1050/1051). */
+.sp-compare-backdrop.modal-backdrop.show {
+  background-color: rgba(0, 0, 0, 0.5) !important;
+  opacity: 1 !important;
+  z-index: 1060;
+}
+
+.sp-compare-backdrop .modal {
+  z-index: 1061;
+}
+
+.sp-compare-table th[scope="row"] {
+  font-weight: normal;
+  width: 40%;
+}
+
+.sp-compare-table td {
+  overflow-wrap: anywhere;
+}
+
+.sp-compare-table tr.sp-compare-changed > * {
+  background-color: rgba(255, 193, 7, 0.15);
+}
+
+.sp-compare-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sp-compare-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background-color: var(--sp-compare-swatch);
+  border: 1px solid rgba(0, 0, 0, 0.25);
+}

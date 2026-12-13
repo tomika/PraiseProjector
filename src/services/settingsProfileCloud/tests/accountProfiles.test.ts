@@ -13,6 +13,10 @@ import type { SyncedProfileDoc } from "../../../../common/settings-profiles-sync
 import {
   SETTINGS_PROFILE_ACCOUNT_DETACHED_EVENT,
   applySettingsProfilesSync,
+  countPendingSettingsProfileChanges,
+  listPendingSettingsProfileChanges,
+  revertSettingsProfileChange,
+  type SettingsProfilesSyncSummary,
   prepareSettingsProfilesSync,
   reconcileSettingsProfilesAccount,
   resetSettingsProfilesAccountForTests,
@@ -125,13 +129,13 @@ function signIn(device: FakeWindow, login = LOGIN): void {
   on(device, () => reconcileSettingsProfilesAccount(login));
 }
 
-function sync(device: FakeWindow, options: { oldServer?: boolean } = {}): void {
-  on(device, () => {
+function sync(device: FakeWindow, options: { oldServer?: boolean; skip?: ReadonlySet<string> } = {}): SettingsProfilesSyncSummary {
+  return on(device, () => {
     reconcileSettingsProfilesAccount(LOGIN);
-    const request = prepareSettingsProfilesSync(LOGIN);
+    const request = prepareSettingsProfilesSync(LOGIN, options.skip);
     assert.ok(request);
     const response = cloud.sync(request);
-    applySettingsProfilesSync(LOGIN, request, options.oldServer ? null : response);
+    return applySettingsProfilesSync(LOGIN, request, options.oldServer ? null : response);
   });
 }
 
@@ -461,4 +465,118 @@ test("an unknown setting from a newer version survives an edit here", () => {
   setTheme(laptop, id, "dark", 2000);
   sync(laptop);
   assert.deepEqual(cloud.rows.get(id)?.doc?.settings, { theme: "dark", futureKey: 42 });
+});
+
+// ── what the synchronization dialog shows and decides ───────────────────────
+
+test("the pending changes are listed by kind and counted", () => {
+  signIn(laptop);
+  const id = createAccountProfile(laptop, "Anna", "light", 1000);
+  on(laptop, () => {
+    assert.equal(countPendingSettingsProfileChanges(), 1);
+    const [pending] = listPendingSettingsProfileChanges(LOGIN);
+    assert.equal(pending.kind, "new");
+    assert.equal(pending.name, "Anna");
+    assert.equal(pending.synced, undefined);
+  });
+  sync(laptop);
+  on(laptop, () => assert.equal(countPendingSettingsProfileChanges(), 0));
+
+  setTheme(laptop, id, "dark", 2000);
+  on(laptop, () => {
+    const [pending] = listPendingSettingsProfileChanges(LOGIN);
+    assert.equal(pending.kind, "changed");
+    assert.equal(pending.synced?.settings.theme, "light");
+    assert.equal(pending.local?.settings.theme, "dark");
+    assert.ok(deleteSettingsProfile(id));
+    const [deleted] = listPendingSettingsProfileChanges(LOGIN);
+    assert.equal(deleted.kind, "deleted");
+    assert.equal(deleted.local, undefined);
+    assert.equal(deleted.name, "Anna");
+  });
+  // Another account's view lists nothing.
+  on(laptop, () => assert.deepEqual(listPendingSettingsProfileChanges("someone@else"), []));
+});
+
+test("reverting a change restores the last synchronized document", () => {
+  signIn(laptop);
+  const id = createAccountProfile(laptop, "Anna", "light", 1000);
+  sync(laptop);
+  setTheme(laptop, id, "dark", 2000);
+  on(laptop, () => {
+    assert.ok(revertSettingsProfileChange(LOGIN, id, 2500));
+    trackSettingsProfileChanges(2600);
+    assert.equal(countPendingSettingsProfileChanges(), 0);
+  });
+  assert.equal(profileNamed(laptop, "Anna")?.settings.theme, "light");
+});
+
+test("reverting a deletion brings the profile back; a new profile cannot be reverted", () => {
+  signIn(laptop);
+  const id = createAccountProfile(laptop, "Anna", "light", 1000);
+  sync(laptop);
+  on(laptop, () => {
+    assert.ok(deleteSettingsProfile(id));
+    trackSettingsProfileChanges(2000);
+    assert.ok(revertSettingsProfileChange(LOGIN, id, 2500));
+    trackSettingsProfileChanges(2600);
+    assert.equal(countPendingSettingsProfileChanges(), 0);
+  });
+  assert.equal(profileNamed(laptop, "Anna")?.account, LOGIN);
+  assert.equal(profileNamed(laptop, "Anna")?.settings.theme, "light");
+
+  const fresh = createAccountProfile(laptop, "Béla", "dark", 3000);
+  on(laptop, () => assert.equal(revertSettingsProfileChange(LOGIN, fresh), false));
+});
+
+test("reverting a change that may have reached the server uploads the restored document", () => {
+  signIn(laptop);
+  const id = createAccountProfile(laptop, "Anna", "light", 1000);
+  sync(laptop);
+  setTheme(laptop, id, "dark", 2000);
+  // The request reaches the server, its answer is lost.
+  on(laptop, () => cloud.sync(prepareSettingsProfilesSync(LOGIN)!));
+  assert.equal(cloud.rows.get(id)?.doc?.settings.theme, "dark");
+  on(laptop, () => assert.ok(revertSettingsProfileChange(LOGIN, id, 3000)));
+  sync(laptop);
+  assert.equal(cloud.rows.get(id)?.doc?.settings.theme, "light");
+  assert.equal(profileNamed(laptop, "Anna")?.settings.theme, "light");
+});
+
+test("a skipped change stays pending and is not sent", () => {
+  signIn(laptop);
+  const id = createAccountProfile(laptop, "Anna", "light", 1000);
+  sync(laptop, { skip: new Set([id]) });
+  assert.equal(cloud.rows.has(id), false);
+  on(laptop, () => assert.equal(countPendingSettingsProfileChanges(), 1));
+  sync(laptop);
+  assert.equal(cloud.rows.has(id), true);
+});
+
+test("the summary reports uploads, downloads with the previous version, and removals", () => {
+  signIn(laptop);
+  const id = createAccountProfile(laptop, "Anna", "light", 1000);
+  const first = sync(laptop);
+  assert.deepEqual(first.uploaded, [{ id, name: "Anna", deleted: false }]);
+  assert.deepEqual(first.downloaded, []);
+
+  signIn(tablet);
+  const arrived = sync(tablet);
+  assert.equal(arrived.downloaded.length, 1);
+  assert.equal(arrived.downloaded[0].previous, undefined);
+
+  setTheme(laptop, id, "dark", 2000);
+  sync(laptop);
+  const changed = sync(tablet);
+  assert.equal(changed.downloaded[0].previous?.settings.theme, "light");
+  assert.equal(changed.downloaded[0].current.settings.theme, "dark");
+
+  on(laptop, () => {
+    assert.ok(deleteSettingsProfile(id));
+    trackSettingsProfileChanges(3000);
+  });
+  assert.deepEqual(sync(laptop).uploaded, [{ id, name: "Anna", deleted: true }]);
+  assert.deepEqual(sync(tablet).removed, [{ id, name: "Anna", keptAsDeviceProfile: false }]);
+  // Nothing new: an empty report.
+  assert.deepEqual(sync(tablet), { uploaded: [], downloaded: [], removed: [] });
 });

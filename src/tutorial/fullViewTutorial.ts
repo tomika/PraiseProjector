@@ -137,9 +137,9 @@ export const fullViewTutorial: TutorialDefinition = {
             ".user-sync-group .user-sync-main-btn",
             tx(
               "Szinkronizálás indítása",
-              "Kattints a szinkronizálás gombjára. Ha még szerkesztesz egy dalt, és szeretnéd megtartani a változtatásaidat, zárd be a kérdést, mentsd el a dalt, majd indítsd újra a szinkronizálást. Az „Elvetés és szinkronizálás” választásakor a mentetlen módosításaid elvesznek. Bejelentkezés nélkül a „Publikus dalok letöltése” gombbal tölthetsz le dalokat.",
+              "Kattints a szinkronizálás gombjára. Ha még szerkesztesz egy dalt, és szeretnéd megtartani a változtatásaidat, zárd be a kérdést, mentsd el a dalt, majd indítsd újra a szinkronizálást. Az „Elvetés és szinkronizálás” választásakor a mentetlen módosításaid elvesznek. Bejelentkezés nélkül a „Publikus dalok letöltése” gombbal tölthetsz le dalokat. Feltöltés előtt egy ablak felsorolja a helyben módosított elemeket, köztük a fiókod beállításprofiljait is: mindegyiknél eldöntheted, hogy feltöltöd, visszaállítod a legutóbb szinkronizált változatra, vagy most kihagyod. Az Összehasonlítás gomb egymás mellett mutatja a profil két változatának eltérő beállításait. A szinkronizálás végén a lista a feltöltött és a letöltött profilokat is mutatja; egy letöltött profilt az előző változatával is összevethetsz. Az eszközprofilok nem szinkronizálódnak: ha vannak ilyenek, az ablak alján egy sor felsorolja őket.",
               "Start synchronization",
-              "The main Sync button starts synchronization. If you have unsaved song edits, Discard & Sync drops those edits. To keep them, dismiss the prompt, save the song, and start Sync again. In guest mode, Download Public Songs starts the download."
+              "The main Sync button starts synchronization. If you have unsaved song edits, Discard & Sync drops those edits. To keep them, dismiss the prompt, save the song, and start Sync again. In guest mode, Download Public Songs starts the download. Before uploading, a window lists the locally changed items, including your account's settings profiles: for each one, choose to upload it, restore the last synchronized version, or skip it for now. Compare shows the settings that differ between the two versions of a profile side by side. When the sync finishes, the list also shows the uploaded and downloaded profiles; a downloaded profile can be compared with its previous version. Device profiles are not synchronized: a line at the bottom of the window lists them, if there are any."
             ),
             { helpIcons: [IconType.SYNC], actions: [{ id: "sync-now", label: tl("Szinkronizálás most", "Synchronize now"), command: "sync-now" }] }
           ),
@@ -148,9 +148,9 @@ export const fullViewTutorial: TutorialDefinition = {
             ".user-sync-group",
             tx(
               "Mit jelentenek a nyilak?",
-              "A ↑ azt mutatja, hogy az eszközödön vannak feltöltésre váró változtatások. A ↓ az innen még hiányzó, letölthető változtatásokat jelzi. A piros szám az ellenőrzésre váró dalok száma. Ha a felhő ikon hibát jelez, ellenőrizd az internetkapcsolatot. Lehet, hogy újra be kell jelentkezned.",
+              "A ↑ azt mutatja, hogy az eszközödön vannak feltöltésre váró változtatások (dalok, vezetői adatok vagy a fiókod beállításprofiljai). A ↓ az innen még hiányzó, letölthető változtatásokat jelzi. A piros szám az ellenőrzésre váró dalok száma. Ha a felhő ikon hibát jelez, ellenőrizd az internetkapcsolatot. Lehet, hogy újra be kell jelentkezned.",
               "What the arrows mean",
-              "↑ marks local changes waiting to upload and ↓ marks downloads. A red count means songs need review. A cloud error can indicate either a lost connection or a session that needs a new sign-in."
+              "↑ marks local changes waiting to upload (songs, leader data or your account's settings profiles) and ↓ marks downloads. A red count means songs need review. A cloud error can indicate either a lost connection or a session that needs a new sign-in."
             ),
             { helpIcons: [{ label: "↑" }, { label: "↓" }, IconType.CLOUD_ACCESS_FAILED] }
           ),

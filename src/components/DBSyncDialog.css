@@ -303,3 +303,16 @@
   background-color: #313131;
   border-left-color: #6c757d;
 }
+
+.sync-settings-profile-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background-color: var(--sync-profile-color);
+}
+
+.sync-device-profiles-note {
+  margin: 12px 0 0;
+}

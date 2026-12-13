@@ -12,6 +12,7 @@ import { Database } from "../../db-common/Database";
 import AuthDialog from "./AuthDialog";
 import { suppressCloudNetworkToast } from "../utils/cloudNetworkToastSuppression";
 import { setSyncStatus } from "../state/syncStatusStore";
+import { SETTINGS_PROFILES_CLOUD_CHANGED_EVENT, countPendingSettingsProfileChanges } from "../services/settingsProfileCloud/accountProfiles";
 import { HELD_SONGS_CHANGED_EVENT, HeldSongRef, pruneHeldSongAcknowledgements, unacknowledgedHeldSongs } from "../state/heldSongsStore";
 import { useUpdate } from "../contexts/UpdateContext";
 import { requestTutorialContinueWhenUnblocked } from "../tutorial/tutorialEvents";
@@ -87,6 +88,8 @@ const UserPanel: React.FC<UserPanelProps> = ({
   const [localDbVersion, setLocalDbVersion] = useState(0);
   const [updatedSongCount, setUpdatedSongCount] = useState(0);
   const [updatedProfileCount, setUpdatedProfileCount] = useState(0);
+  // The signed-in account's settings profile changes waiting for upload.
+  const [pendingSettingsProfileCount, setPendingSettingsProfileCount] = useState(() => countPendingSettingsProfileChanges());
   const [cloudAuthFailed, setCloudAuthFailed] = useState(false);
   const lastPeekedLocalDbVersionRef = useRef<number | null>(null);
   const syncMenuRef = useRef<HTMLDivElement>(null);
@@ -225,6 +228,13 @@ const UserPanel: React.FC<UserPanelProps> = ({
       peekRequests.current++;
     };
   }, [username, authStatus, isAuthLoading, peekIntervalMs]);
+
+  useEffect(() => {
+    const recount = () => setPendingSettingsProfileCount(countPendingSettingsProfileChanges());
+    recount();
+    window.addEventListener(SETTINGS_PROFILES_CLOUD_CHANGED_EVENT, recount);
+    return () => window.removeEventListener(SETTINGS_PROFILES_CLOUD_CHANGED_EVENT, recount);
+  }, []);
 
   // Listen for external refresh requests (e.g. after SongCheckDialog processes songs)
   useEffect(() => {
@@ -415,7 +425,7 @@ const UserPanel: React.FC<UserPanelProps> = ({
   };
 
   const showSyncControls = !!(onSyncClick || onExportDatabase || onImportDatabase || onReplaceDatabase);
-  const localChangeCount = updatedSongCount + updatedProfileCount;
+  const localChangeCount = updatedSongCount + updatedProfileCount + pendingSettingsProfileCount;
   const remoteChangeCount = isAuthenticated && cloudDbVersion !== null ? cloudDbVersion - localDbVersion : 0;
   // Being unreachable and having a stale session are one icon here but two
   // different badge colours (orange vs red), so publish them separately below.

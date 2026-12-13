@@ -14,13 +14,48 @@ import { SyncRequest, SyncResponse } from "../../common/pp-types";
 import { useTooltips } from "../localization/TooltipContext";
 import { suppressCloudNetworkToast } from "../utils/cloudNetworkToastSuppression";
 import { parseCloudProfilesSyncResponse } from "../../common/settings-profiles-cloud";
-import { applySettingsProfilesSync, prepareSettingsProfilesSync } from "../services/settingsProfileCloud/accountProfiles";
+import {
+  EMPTY_SETTINGS_PROFILES_SYNC_SUMMARY,
+  applySettingsProfilesSync,
+  listPendingSettingsProfileChanges,
+  prepareSettingsProfilesSync,
+  revertSettingsProfileChange,
+  type PendingSettingsProfileChange,
+  type SettingsProfilesSyncSummary,
+} from "../services/settingsProfileCloud/accountProfiles";
+import type { SyncedProfileDoc } from "../../common/settings-profiles-sync";
+import { readSettingsProfiles } from "../services/settingsProfiles";
+import { DEFAULT_SETTINGS_PROFILE_ID } from "../services/settingsProfileModel";
 
 const CompareDialog = lazy(() => import("./CompareDialog"));
+const SettingsProfileCompareDialog = lazy(() => import("./SettingsProfileCompareDialog"));
 
 enum SyncItemType {
   Song = "song",
   Leader = "leader",
+  /** An account settings profile (no conflicts: the later change wins). */
+  SettingsProfile = "settings-profile",
+}
+
+type SyncDecision = "upload" | "revert" | "skip";
+
+/** The data of a downloaded settings profile item: its version on this device before, if any. */
+interface PulledSettingsProfile {
+  name: string;
+  previous?: SyncedProfileDoc;
+  current: SyncedProfileDoc;
+}
+
+/** The two versions shown in the settings profile compare window. */
+interface SettingsProfileCompareState {
+  id: string;
+  name: string;
+  left?: SyncedProfileDoc;
+  right?: SyncedProfileDoc;
+  leftLabel: string;
+  rightLabel: string;
+  /** Set when the window decides the profile's change (left: revert, right: upload). */
+  decide?: boolean;
 }
 
 enum SyncItemGroup {
@@ -127,6 +162,12 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
     otherLeader: Leader;
     compareType: "backup" | "server";
   } | null>(null);
+
+  // The account's settings profile changes waiting for upload, and what to do with them.
+  const [pendingSettingsProfiles, setPendingSettingsProfiles] = useState<PendingSettingsProfileChange[]>([]);
+  const [settingsProfileDecisions, setSettingsProfileDecisions] = useState<Map<string, SyncDecision>>(new Map());
+  const skippedSettingsProfileIdsRef = useRef<Set<string>>(new Set());
+  const [settingsProfileCompare, setSettingsProfileCompare] = useState<SettingsProfileCompareState | null>(null);
 
   // Cache fetched server versions to avoid re-downloading
   const serverSongCacheRef = useRef<Map<string, Song>>(new Map());
@@ -235,9 +276,11 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
   useEffect(() => {
     skippedSongIdsRef.current.clear();
     skippedLeaderIdsRef.current.clear();
+    skippedSettingsProfileIdsRef.current.clear();
     pendingMergedLeadersRef.current.clear();
     setUpdatedSongsDecisions(new Map());
     setUpdatedLeadersDecisions(new Map());
+    setSettingsProfileDecisions(new Map());
     decisionsReadyToApplyRef.current = false;
   }, []);
 
@@ -349,7 +392,12 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
     // Check for locally updated songs with backups and let user decide
     const updatedSongs = database.getUpdatedSongs();
     const updatedLeadersLocal = database.getUpdatedLeaders();
-    if ((updatedSongs.length > 0 || updatedLeadersLocal.length > 0) && !decisionsReadyToApplyRef.current) {
+    // The account's settings profiles travel with the database.
+    const syncLogin = Database.getCurrentUsername();
+    const settingsProfilesToDecide = decisionsReadyToApplyRef.current
+      ? []
+      : listPendingSettingsProfileChanges(syncLogin).filter((change) => !skippedSettingsProfileIdsRef.current.has(change.id));
+    if ((updatedSongs.length > 0 || updatedLeadersLocal.length > 0 || settingsProfilesToDecide.length > 0) && !decisionsReadyToApplyRef.current) {
       const songsWithBackups = database.getUpdatedSongsWithBackups();
       const leadersWithBackups = database.getUpdatedLeadersWithBackups();
 
@@ -358,7 +406,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
       const leadersToDecide = leadersWithBackups.filter((item) => !skippedLeaderIdsRef.current.has(item.leader.id));
 
       // Show dialog only if there are items to decide
-      if (songsToDecide.length > 0 || leadersToDecide.length > 0) {
+      if (songsToDecide.length > 0 || leadersToDecide.length > 0 || settingsProfilesToDecide.length > 0) {
         // Show decision dialog for items with backups (excluding already skipped)
         setUpdatedSongsWithBackups(songsToDecide);
         setUpdatedLeadersWithBackups(leadersToDecide);
@@ -369,6 +417,8 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
         const defaultLeaderDecisions = new Map<string, "upload" | "revert" | "skip">();
         leadersToDecide.forEach((item) => defaultLeaderDecisions.set(item.leader.id, "upload"));
         setUpdatedLeadersDecisions(defaultLeaderDecisions);
+        setPendingSettingsProfiles(settingsProfilesToDecide);
+        setSettingsProfileDecisions(new Map(settingsProfilesToDecide.map((change) => [change.id, "upload" as const])));
         setShowUpdatedSongsDialog(true);
         setState(SyncState.Idle);
         return false;
@@ -415,6 +465,14 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
         // Clear decisions for next sync
         setUpdatedLeadersDecisions(new Map());
       }
+
+      // Apply settings profile decisions (upload: nothing to do, it is pending already)
+      for (const [profileId, decision] of settingsProfileDecisions.entries()) {
+        if (decision === "revert") revertSettingsProfileChange(syncLogin, profileId);
+        else if (decision === "skip") skippedSettingsProfileIdsRef.current.add(profileId);
+      }
+      setSettingsProfileDecisions(new Map());
+      setPendingSettingsProfiles([]);
     }
 
     // Capture initial database state for potential rollback (only on first sync)
@@ -440,9 +498,8 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
         uploadedLeaders = uploadedLeaders.filter((leader) => !skippedLeaderIdsRef.current.has(leader.id));
       }
 
-      // The account's settings profiles travel with the database (newer change wins, no decisions to ask).
-      const syncLogin = Database.getCurrentUsername();
-      const settingsProfiles = prepareSettingsProfilesSync(syncLogin);
+      // The account's settings profiles travel with the database (the newer change wins: no conflicts).
+      const settingsProfiles = prepareSettingsProfilesSync(syncLogin, skippedSettingsProfileIdsRef.current);
       const request: SyncRequest = {
         version: database.version,
         clientId,
@@ -458,15 +515,16 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
       const response = await cloudApi.syncDatabase(request, { signal: abortController.signal });
       if (isStaleRun(runId)) return false; // cancelled while the request was in flight
       console.debug("Sync", "Got response", response);
+      let settingsProfilesSummary = EMPTY_SETTINGS_PROFILES_SYNC_SUMMARY;
       if (settingsProfiles) {
         try {
-          applySettingsProfilesSync(syncLogin, settingsProfiles, parseCloudProfilesSyncResponse(response.settingsProfiles));
+          settingsProfilesSummary = applySettingsProfilesSync(syncLogin, settingsProfiles, parseCloudProfilesSyncResponse(response.settingsProfiles));
         } catch (error) {
           // The profiles must not fail the database synchronization: their changes stay pending.
           console.error("Sync", "Applying the account's settings profiles failed", error);
         }
       }
-      await processDBResponse(response, uploadedSongs, uploadedLeaders);
+      await processDBResponse(response, uploadedSongs, uploadedLeaders, settingsProfileItems(settingsProfilesSummary));
       // Refresh the read-only public-leader mirror alongside the synced DB;
       // non-blocking, failure must not affect the sync result.
       void database.updatePublicLeaders();
@@ -516,7 +574,32 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
     }
   };
 
-  const processDBResponse = async (response: SyncResponse, uploadedSongs?: Song[], uploadedLeaders?: Leader[]) => {
+  /** The report rows of what the synchronization did to the account's settings profiles. */
+  const settingsProfileItems = (summary: SettingsProfilesSyncSummary): SyncListItem[] => [
+    ...summary.uploaded.map((item) => ({
+      id: `settings-profile-pushed-${item.id}`,
+      title: item.deleted ? `${item.name} (${t("SyncSettingsProfileDeletedSuffix")})` : item.name,
+      type: SyncItemType.SettingsProfile,
+      group: SyncItemGroup.Pushed,
+      data: null,
+    })),
+    ...summary.downloaded.map((item) => ({
+      id: `settings-profile-pulled-${item.id}`,
+      title: item.name,
+      type: SyncItemType.SettingsProfile,
+      group: SyncItemGroup.Pulled,
+      data: { name: item.name, previous: item.previous, current: item.current } satisfies PulledSettingsProfile,
+    })),
+    ...summary.removed.map((item) => ({
+      id: `settings-profile-removed-${item.id}`,
+      title: `${item.name} (${t(item.keptAsDeviceProfile ? "SyncSettingsProfileKeptSuffix" : "SyncSettingsProfileRemovedSuffix")})`,
+      type: SyncItemType.SettingsProfile,
+      group: SyncItemGroup.Pulled,
+      data: null,
+    })),
+  ];
+
+  const processDBResponse = async (response: SyncResponse, uploadedSongs?: Song[], uploadedLeaders?: Leader[], extraItems: SyncListItem[] = []) => {
     console.debug(
       "Sync",
       `Processing response with version: ${response.version}, songs: ${response.songs.length}, leaders: ${response.leaders.length}`
@@ -537,7 +620,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
     database.autoSave = false;
 
     try {
-      const newItems: SyncListItem[] = [];
+      const newItems: SyncListItem[] = [...extraItems];
       pulledSongBackupRef.current.clear();
       pulledLeaderBackupRef.current.clear();
       _setUploadDenied(!response.upload_enabled);
@@ -938,6 +1021,23 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
     onClose();
   };
 
+  /** Shows a downloaded settings profile next to its previous version on this device. */
+  const openPulledSettingsProfileCompare = useCallback(
+    (item: SyncListItem) => {
+      const pulled = item.data as PulledSettingsProfile | null;
+      if (item.group !== SyncItemGroup.Pulled || !pulled?.previous) return;
+      setSettingsProfileCompare({
+        id: item.id,
+        name: pulled.name,
+        left: pulled.previous,
+        right: pulled.current,
+        leftLabel: t("SyncPreviousVersion"),
+        rightLabel: t("SyncUpdatedVersion"),
+      });
+    },
+    [t]
+  );
+
   const handleItemDoubleClick = (item: SyncListItem) => {
     if (item.type === SyncItemType.Song) {
       if (item.group === SyncItemGroup.Conflict) {
@@ -952,17 +1052,24 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
         // Leader conflict - open LeaderDataMergeDialog
         setLeaderMergeDialogItem(item);
       }
+    } else if (item.type === SyncItemType.SettingsProfile) {
+      openPulledSettingsProfileCompare(item);
     }
   };
 
   const canCompareRecentPulledItem = useCallback((item: SyncListItem): boolean => {
     if (item.group !== SyncItemGroup.Pulled) return false;
+    if (item.type === SyncItemType.SettingsProfile) return !!(item.data as PulledSettingsProfile | null)?.previous;
     return item.type === SyncItemType.Song ? pulledSongBackupRef.current.has(item.id) : pulledLeaderBackupRef.current.has(item.id);
   }, []);
 
   const handleRecentCompareClick = useCallback(
     (item: SyncListItem) => {
       if (item.group !== SyncItemGroup.Pulled) return;
+      if (item.type === SyncItemType.SettingsProfile) {
+        openPulledSettingsProfileCompare(item);
+        return;
+      }
 
       if (item.type === SyncItemType.Song) {
         const pulledSongItems = items.filter((x) => x.group === SyncItemGroup.Pulled && x.type === SyncItemType.Song);
@@ -994,7 +1101,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
       if (!backupLeader || !pulledLeader) return;
       setLeaderMergeDialogItem({ ...item, data: { local: backupLeader, remote: pulledLeader } });
     },
-    [items]
+    [items, openPulledSettingsProfileCompare]
   );
 
   // Remove an item from the list and check if we should auto-sync or close
@@ -1265,6 +1372,23 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
     [updatedSongCompare, handleUpdatedSongDecision]
   );
 
+  const handleSettingsProfileDecision = useCallback((profileId: string, decision: SyncDecision) => {
+    setSettingsProfileDecisions((prev) => new Map(prev).set(profileId, decision));
+  }, []);
+
+  /** Last synchronized version (left) next to this device's (right); picking one decides the change. */
+  const handleCompareSettingsProfile = (change: PendingSettingsProfileChange) => {
+    setSettingsProfileCompare({
+      id: change.id,
+      name: change.name,
+      left: change.synced,
+      right: change.local,
+      leftLabel: t("SyncSettingsProfileLastSynced"),
+      rightLabel: t("YourChanges"),
+      decide: change.kind === "changed",
+    });
+  };
+
   const handleConfirmUpdatedSongsDecisions = useCallback(() => {
     setShowUpdatedSongsDialog(false);
     // Continue with sync - all default to 'upload' if not explicitly changed
@@ -1276,6 +1400,8 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
     setShowUpdatedSongsDialog(false);
     setUpdatedSongsDecisions(new Map());
     setUpdatedLeadersDecisions(new Map());
+    setSettingsProfileDecisions(new Map());
+    setPendingSettingsProfiles([]);
     pendingMergedLeadersRef.current.clear();
     decisionsReadyToApplyRef.current = false;
     onClose();
@@ -1320,7 +1446,15 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
                     onDoubleClick={() => handleItemDoubleClick(item)}
                     title={interactive ? tt("dbsync_dblclk_resolve") : undefined}
                   >
-                    <div className="sync-item-icon">{item.type === SyncItemType.Song ? "🎵" : "👤"}</div>
+                    <div className="sync-item-icon">
+                      {item.type === SyncItemType.Song ? (
+                        "🎵"
+                      ) : item.type === SyncItemType.SettingsProfile ? (
+                        <i className="fa fa-sliders" aria-hidden="true"></i>
+                      ) : (
+                        "👤"
+                      )}
+                    </div>
                     <div className="sync-item-title">{item.title}</div>
                     {interactive && (
                       <button
@@ -1405,6 +1539,21 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
     }
     closeDialog(false);
   };
+
+  // The device profiles (besides the default one) stay on this device: say so while
+  // signed in, so a profile missing from the synchronization is no surprise.
+  const deviceProfileNames = token
+    ? readSettingsProfiles()
+        .profiles.filter((profile) => !profile.account && !profile.remote && profile.id !== DEFAULT_SETTINGS_PROFILE_ID)
+        .map((profile) => profile.name)
+    : [];
+  const deviceProfilesNote =
+    deviceProfileNames.length > 0 ? (
+      <p className="text-muted small sync-device-profiles-note" data-tutorial-id="sync-device-profiles-note">
+        <i className="fa fa-info-circle me-1" aria-hidden="true"></i>
+        {t("SyncDeviceProfilesNote").replace("{0}", deviceProfileNames.join(", "))}
+      </p>
+    ) : null;
 
   // Prepare props for CompareDialog
   const getCompareDialogProps = () => {
@@ -1508,6 +1657,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
                   </div>
                 </div>
                 {items.length > 0 && <div className="sync-list">{renderGroups()}</div>}
+                {deviceProfilesNote}
                 {/* Bulk conflict resolution buttons at bottom */}
                 {hasConflicts && state === SyncState.Complete && (
                   <div className="sync-bulk-buttons mt-3">
@@ -1649,6 +1799,63 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
                       </div>
                     </>
                   )}
+                  {pendingSettingsProfiles.length > 0 && (
+                    <>
+                      <h6 className={updatedSongsWithBackups.length > 0 || updatedLeadersWithBackups.length > 0 ? "mt-3" : ""}>
+                        {t("SyncSettingsProfilesSection")}
+                      </h6>
+                      <div className="updated-songs-list" data-tutorial-id="sync-settings-profiles-decisions">
+                        {pendingSettingsProfiles.map((change) => {
+                          const decision = settingsProfileDecisions.get(change.id) || "upload";
+                          const kindLabel =
+                            change.kind === "new"
+                              ? t("SyncSettingsProfileNew")
+                              : change.kind === "deleted"
+                                ? t("SyncSettingsProfileDeleted")
+                                : t("SyncSettingsProfileChanged");
+                          return (
+                            <div key={change.id} className="updated-song-item" data-decision={decision}>
+                              <div className="updated-song-header">
+                                <div className="updated-song-title">
+                                  <span
+                                    className="sync-settings-profile-dot"
+                                    {...{ style: { "--sync-profile-color": change.color } as React.CSSProperties }}
+                                    aria-hidden="true"
+                                  />
+                                  {change.name}
+                                </div>
+                                <div className="updated-song-version">{kindLabel}</div>
+                              </div>
+                              <div className="updated-song-actions">
+                                <select
+                                  className="form-select form-select-sm updated-song-select"
+                                  aria-label={t("SyncSettingsProfileAction")}
+                                  value={decision}
+                                  onChange={(e) => handleSettingsProfileDecision(change.id, e.target.value as SyncDecision)}
+                                >
+                                  <option value="upload">
+                                    {change.kind === "deleted" ? t("SyncSettingsProfileUploadDeletion") : t("UploadChanges")}
+                                  </option>
+                                  {change.synced && (
+                                    <option value="revert">
+                                      {change.kind === "deleted" ? t("SyncSettingsProfileRevertDeletion") : t("SyncSettingsProfileRevert")}
+                                    </option>
+                                  )}
+                                  <option value="skip">{t("SkipForNow")}</option>
+                                </select>
+                                {change.kind === "changed" && (
+                                  <button className="btn btn-sm btn-outline-info" onClick={() => handleCompareSettingsProfile(change)}>
+                                    {t("Compare")}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                  {deviceProfilesNote}
                 </div>
                 <div className="modal-footer">
                   <button className="btn btn-secondary" onClick={handleCancelUpdatedSongsDialog}>
@@ -1676,6 +1883,30 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
             leftButtonLabel={updatedSongCompare.compareType === "backup" ? t("UseBackupVersion") : t("KeepYourChanges")}
             rightButtonLabel={updatedSongCompare.compareType === "backup" ? t("KeepYourChanges") : t("UseServerVersion")}
             onClose={(mergedSong) => handleUpdatedSongCompareClose(updatedSongCompare.localSong.Id, updatedSongCompare.compareType, mergedSong)}
+          />
+        </Suspense>
+      )}
+
+      {/* Settings profile compare: a pending change or a downloaded version */}
+      {settingsProfileCompare && (
+        <Suspense fallback={<div className="loading-overlay" />}>
+          <SettingsProfileCompareDialog
+            name={settingsProfileCompare.name}
+            left={settingsProfileCompare.left}
+            right={settingsProfileCompare.right}
+            leftLabel={settingsProfileCompare.leftLabel}
+            rightLabel={settingsProfileCompare.rightLabel}
+            leftAction={settingsProfileCompare.decide ? t("SyncSettingsProfileUseLastSynced") : undefined}
+            rightAction={settingsProfileCompare.decide ? t("KeepYourChanges") : undefined}
+            onPick={
+              settingsProfileCompare.decide
+                ? (side) => {
+                    handleSettingsProfileDecision(settingsProfileCompare.id, side === "left" ? "revert" : "upload");
+                    setSettingsProfileCompare(null);
+                  }
+                : undefined
+            }
+            onClose={() => setSettingsProfileCompare(null)}
           />
         </Suspense>
       )}
