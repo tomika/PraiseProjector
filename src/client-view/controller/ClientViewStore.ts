@@ -780,6 +780,10 @@ export class ClientViewStore {
   private playlistSearchTimer: ReturnType<typeof setTimeout> | undefined;
   private playlistSearchSeq = 0;
   private leaderSelectionRevision = 0;
+  /** Leader-profile loads can overlap (pull-to-refresh, a stored-list change):
+   *  an older answer arriving late must not replace a newer applied one. */
+  private leaderProfilesRequestSeq = 0;
+  private leaderProfilesAppliedSeq = 0;
   private disposed = false;
   private lifecycleToken = 0;
   private profileStateRevision = 0;
@@ -2399,17 +2403,28 @@ export class ClientViewStore {
    *  Non-fatal on failure (offline / not authed). */
   async loadLeaderPlaylists(): Promise<void> {
     const selectionRevision = this.leaderSelectionRevision;
+    const sequence = ++this.leaderProfilesRequestSeq;
     this.set({ leaderProfilesLoading: true });
+    // Loading ends with the latest request; an older one finishing earlier or
+    // later does not end it.
+    const loading = () => sequence !== this.leaderProfilesRequestSeq && this.state.leaderProfilesLoading;
     try {
       // Only leaders that actually have dated playlists are worth listing — a
       // leader with an empty schedule would give an empty date select.
       const profiles = (await this.api.playlist.getLeaderPlaylists()).filter((profile) => profile.playlists.length > 0);
-      this.set({ leaderProfiles: profiles, leaderProfilesLoading: false });
+      // A merely started newer request does not suppress this answer: it may
+      // still fail. One that already applied does.
+      if (sequence < this.leaderProfilesAppliedSeq) {
+        this.set({ leaderProfilesLoading: loading() });
+        return;
+      }
+      this.leaderProfilesAppliedSeq = sequence;
+      this.set({ leaderProfiles: profiles, leaderProfilesLoading: loading() });
       if (this.state.listMode === "leaderlists" && selectionRevision === this.leaderSelectionRevision) {
         this.reconcileLeaderSelection(profiles);
       }
     } catch {
-      this.set({ leaderProfilesLoading: false });
+      this.set({ leaderProfilesLoading: loading() });
     }
   }
 

@@ -5,6 +5,7 @@ import { Leader } from "../Leader";
 import { Playlist } from "../Playlist";
 import { PlaylistEntry } from "../PlaylistEntry";
 import type { LeaderDBProfile } from "../../common/pp-types";
+import { cloudApi } from "../../common/cloudApi";
 
 const db = Database.getInstance();
 db.autoSave = false;
@@ -25,7 +26,7 @@ function profile(leaderId: string, playlists: LeaderDBProfile["playlists"], extr
 
 /** Private Database members reached by the tests. */
 const internals = db as unknown as {
-  applyCloudPublicFlags(profiles: LeaderDBProfile[]): void;
+  applyCloudPublicFlags(profiles: LeaderDBProfile[], sequence: number): void;
   mergeProfilesWithConflicts(profiles: LeaderDBProfile[], mode: "keep-local" | "overwrite" | "select"): { updated: number };
 };
 
@@ -100,19 +101,22 @@ test("a listing updates the own lists' public flags without touching the leader"
   leader.version = 7;
   db.addLeader(leader);
 
-  internals.applyCloudPublicFlags([
-    profile("l6", [
-      { label: "2026.11.15", scheduled: date, songs: [], public: true },
-      { label: "★ Easter", scheduled: favorite, songs: [] },
-    ]),
-  ]);
+  internals.applyCloudPublicFlags(
+    [
+      profile("l6", [
+        { label: "2026.11.15", scheduled: date, songs: [], public: true },
+        { label: "★ Easter", scheduled: favorite, songs: [] },
+      ]),
+    ],
+    1
+  );
   const own = db.getLeaderById("l6");
   assert.equal(own?.getPlaylist(date)?.isPublic, true);
   assert.equal(own?.getPlaylist(favorite)?.isPublic, false);
   assert.equal(own?.version, 7);
 
   // Partial (group / public) entries never stand for an own leader.
-  internals.applyCloudPublicFlags([profile("l6", [], { visibility: "public" })]);
+  internals.applyCloudPublicFlags([profile("l6", [], { visibility: "public" })], 1);
   assert.equal(db.getLeaderById("l6")?.getPlaylist(date)?.isPublic, true);
 });
 
@@ -139,4 +143,57 @@ test("a profile taken from the cloud keeps the public flags of its lists", () =>
   );
   assert.equal(leader.getPlaylist(date)?.isPublic, true);
   assert.equal(leader.getPlaylist(favorite)?.isPublic, false);
+});
+
+test("a listing requested before a visibility change does not undo it", async () => {
+  const leader = new Leader("l9", "Leader");
+  db.schedule(leader, date, playlist("2026.11.15"));
+  leader.version = 5;
+  db.addLeader(leader);
+
+  const api = cloudApi as unknown as { fetchLeaders: typeof cloudApi.fetchLeaders };
+  const stubbed = db as unknown as { forceSave(): void };
+  const originalFetch = api.fetchLeaders;
+  const originalSave = stubbed.forceSave;
+  const answers: Array<(profiles: LeaderDBProfile[]) => void> = [];
+  api.fetchLeaders = () => new Promise<LeaderDBProfile[]>((resolve) => answers.push(resolve));
+  stubbed.forceSave = () => undefined;
+  const listing = (isPublic: boolean) => [
+    profile("l9", [{ label: "2026.11.15", scheduled: date, songs: [], ...(isPublic ? { public: true } : {}) }]),
+  ];
+  try {
+    // Started while the list was private; its answer arrives after the switch.
+    const stale = db.updatePublicLeaders();
+    assert.equal(db.setPlaylistPublic(leader, date, true), true);
+    answers[0](listing(false));
+    await stale;
+    assert.equal(db.getLeaderById("l9")?.getPlaylist(date)?.isPublic, true, "the newer local flag stays");
+
+    // A listing requested after the switch is the cloud's word again.
+    const fresh = db.updatePublicLeaders({ supersede: true });
+    answers[1](listing(false));
+    await fresh;
+    assert.equal(db.getLeaderById("l9")?.getPlaylist(date)?.isPublic, false);
+  } finally {
+    api.fetchLeaders = originalFetch;
+    stubbed.forceSave = originalSave;
+  }
+});
+
+test("a synchronized leader is read-only only when the cloud says so", () => {
+  assert.equal(db.canUpdateLeader("l10"), true, "unknown: the editing controls stay");
+  internals.applyCloudPublicFlags(
+    [profile("l10", [], { access: "own", updateable: false }), profile("l11", [], { access: "own", updateable: true })],
+    1
+  );
+  assert.equal(db.canUpdateLeader("l10"), false);
+  assert.equal(db.canUpdateLeader("l11"), true);
+
+  // Partial entries carry no right over a synchronized leader.
+  internals.applyCloudPublicFlags([profile("l11", [], { visibility: "group", updateable: false })], 2);
+  assert.equal(db.canUpdateLeader("l11"), true);
+
+  // A sync's answer counts as well.
+  db.recordLeaderUpdateable("l10", true);
+  assert.equal(db.canUpdateLeader("l10"), true);
 });

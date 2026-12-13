@@ -424,6 +424,15 @@ class Database {
   private publicLeaderRefreshPromise: Promise<boolean> | null = null;
   private publicLeaderRefreshSequence = 0;
   private publicLeaderAppliedSequence = 0;
+  /** Own lists whose public flag this device recorded from the cloud's answer
+   *  (setPlaylistPublic), keyed by leader and label, with the refresh sequence
+   *  current at the time. A listing requested before that knows an older flag,
+   *  so it must not overwrite this one (applyCloudPublicFlags). */
+  private publicFlagWrites = new Map<string, number>();
+  /** Whether the user may change a synchronized leader, as the cloud last said
+   *  (a listing's or a sync's `updateable`). Not stored: unknown until the first
+   *  answer of a session. */
+  private leaderUpdateable = new Map<string, boolean>();
   public words: SongWords = new SongWords();
   private typesense: TypesenseClient | null = null;
 
@@ -1422,6 +1431,8 @@ class Database {
     this.words = new SongWords();
     this.songBackup.clear();
     this.profileBackup.clear();
+    this.publicFlagWrites.clear();
+    this.leaderUpdateable.clear();
     this.version = 0;
     this.isDirty = true;
     this.mutationSequence++;
@@ -2396,7 +2407,7 @@ class Database {
         const next = new Leaders();
         next.items = profiles.filter((p) => !ownIds.has(p.leaderId)).map((p) => Leader.fromJSON(p));
         this.publicLeaders = next;
-        this.applyCloudPublicFlags(profiles);
+        this.applyCloudPublicFlags(profiles, sequence);
         this.forceSave();
         return true;
       } catch (error) {
@@ -2418,18 +2429,42 @@ class Database {
    *  profiles. A flag change does not move the cloud profile's version (no sync
    *  delivers it), so this is how every device of the owner learns it. Server
    *  state only: the leaders stay as synced, nothing is uploaded. A local list
-   *  the cloud does not hold under its label is not public there. */
-  private applyCloudPublicFlags(profiles: LeaderDBProfile[]): void {
+   *  the cloud does not hold under its label is not public there. A flag this
+   *  device recorded after the listing was requested (`sequence`) is newer than
+   *  the listing's and stays. The profiles' `updateable` is recorded too
+   *  (canUpdateLeader). */
+  private applyCloudPublicFlags(profiles: LeaderDBProfile[], sequence: number): void {
     for (const profile of profiles) {
       if (profile.visibility) continue;
+      if (typeof profile.updateable === "boolean") this.recordLeaderUpdateable(profile.leaderId, profile.updateable);
       const leader = this.leaders.find(profile.leaderId);
       if (!leader) continue;
       const publicLabels = new Set(profile.playlists.filter((playlist) => playlist.public).map((playlist) => playlist.label));
       for (const date of leader.getSchedule()) {
         const playlist = leader.getPlaylist(date);
-        if (playlist) playlist.isPublic = publicLabels.has(playlist.name);
+        if (!playlist) continue;
+        const written = this.publicFlagWrites.get(Database.publicFlagKey(leader.id, playlist.name));
+        if (written === undefined || written < sequence) playlist.isPublic = publicLabels.has(playlist.name);
       }
     }
+    // Records older than this listing are settled by it.
+    for (const [key, written] of this.publicFlagWrites) if (written < sequence) this.publicFlagWrites.delete(key);
+  }
+
+  /** Records the cloud's answer whether the user may change this leader. */
+  public recordLeaderUpdateable(leaderId: string, updateable: boolean): void {
+    this.leaderUpdateable.set(leaderId, updateable);
+  }
+
+  /** Whether the user may change the lists of this synchronized leader. Only a
+   *  `false` from the cloud says no: while unknown (offline, before the first
+   *  listing or sync of the session) the editing controls stay, as before. */
+  public canUpdateLeader(leaderId: string): boolean {
+    return this.leaderUpdateable.get(leaderId) !== false;
+  }
+
+  private static publicFlagKey(leaderId: string, label: string): string {
+    return `${leaderId}\n${label}`;
   }
 
   public getLeaderByName(leaderName: string): Leader | undefined {
@@ -2498,6 +2533,7 @@ class Database {
   public setPlaylistPublic(leader: Leader, date: Date, isPublic: boolean): boolean {
     const playlist = leader.getPlaylist(date);
     if (!playlist) return false;
+    this.publicFlagWrites.set(Database.publicFlagKey(leader.id, playlist.name), this.publicLeaderRefreshSequence);
     if (playlist.isPublic === isPublic) return true;
     playlist.isPublic = isPublic;
     this.save();

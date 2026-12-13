@@ -1887,10 +1887,12 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
   };
 
   /** An own leader's list is stored and made public before its link is shared.
-   *  Another leader's list can only be shared when it is public already: a link
-   *  to a list seen through the group circle would not open for the recipient. */
+   *  Another leader's list, or one of a leader synchronized with read access
+   *  only, can only be shared when it is public already: a link to a list seen
+   *  through the group circle would not open for the recipient. */
   private async prepareListForShare(leaderId: string, date: Date, playlist: Playlist): Promise<boolean> {
-    if (Database.getInstance().getLeaderById(leaderId)) {
+    const db = Database.getInstance();
+    if (db.getLeaderById(leaderId) && db.canUpdateLeader(leaderId)) {
       if (!(await this.confirmMakePublic(playlist))) return false;
       return this.publishPlaylistForShare(leaderId, date, playlist);
     }
@@ -2048,6 +2050,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
         ownLeaders={mode === "load" ? ownLeaders : undefined}
         publicLeaders={mode === "load" ? publicLeaders : undefined}
         onRefreshPublic={mode === "load" ? this.handleRefreshPublicLeaders : undefined}
+        canUpdateLeader={(leaderId) => db.canUpdateLeader(leaderId)}
         onConfirm={this.handleScheduleDateSelected}
         onDeletePlaylist={this.handleDeleteScheduledPlaylist}
         onRenameFavorite={this.handleRenameFavorite}

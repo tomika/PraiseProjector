@@ -29,6 +29,9 @@ interface ScheduleDialogProps {
   publicLeaders?: Leader[];
   /** Load mode only: re-fetch the public-leader mirror on demand (the 🔄 button). */
   onRefreshPublic?: () => Promise<void>;
+  /** Whether the user may change a synchronized leader's stored lists (delete,
+   *  rename, public switch). Saving is not limited by it. Default: yes. */
+  canUpdateLeader?: (leaderId: string) => boolean;
 }
 
 /**
@@ -54,6 +57,7 @@ export const ScheduleDialog: React.FC<ScheduleDialogProps> = ({
   ownLeaders = [],
   publicLeaders = [],
   onRefreshPublic,
+  canUpdateLeader,
 }) => {
   const { showConfirmAsync } = useMessageBox();
   const { t } = useLocalization();
@@ -71,8 +75,9 @@ export const ScheduleDialog: React.FC<ScheduleDialogProps> = ({
   const activeLeader = matchingLeader ?? fallbackLeader ?? leader;
 
   // Save mode always targets the own selected leader; in load mode only the own
-  // leaders' playlists can be renamed or deleted, public ones are read-only.
-  const canEdit = mode === "save" || ownLeaders.some((l) => l.id === activeLeader.id);
+  // leaders' playlists can be renamed or deleted, public ones are read-only. A
+  // synchronized leader the cloud gives read access only is read-only too.
+  const canEdit = (mode === "save" || ownLeaders.some((l) => l.id === activeLeader.id)) && (canUpdateLeader?.(activeLeader.id) ?? true);
 
   const schedule = activeLeader.getSchedule();
   const datedSchedule = schedule.filter((date) => !isFavoriteScheduleDate(date));

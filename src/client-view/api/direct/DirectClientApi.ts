@@ -553,7 +553,12 @@ export class DirectClientApi implements ClientApi {
       getLeaderPlaylists: async () => {
         const db = Database.getInstance();
         return [
-          ...db.getLeaders().map((leader) => ({ ...leader.toJSON(), access: "own" as const })),
+          ...db.getLeaders().map((leader) => ({
+            ...leader.toJSON(),
+            access: "own" as const,
+            // Only a known read-only right hides the editing controls.
+            ...(db.canUpdateLeader(leader.id) ? {} : { updateable: false }),
+          })),
           ...db.getPublicLeaders().map((leader) => ({ ...leader.toJSON(), access: "public" as const, ...leader.listingTags() })),
         ];
       },
@@ -562,6 +567,7 @@ export class DirectClientApi implements ClientApi {
       },
       changeStoredPlaylist: async (profile, playlist, change) => {
         const db = Database.getInstance();
+        if (!db.canUpdateLeader(profile.leaderId)) return "NOT_FOUND";
         const leader = db.getLeaderById(profile.leaderId);
         const date = playlist.scheduled;
         const stored = date && leader?.getPlaylist(date);

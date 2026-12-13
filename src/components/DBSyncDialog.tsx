@@ -627,6 +627,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
 
       // Process downloaded leaders
       for (const l of responseLeaders) {
+        database.recordLeaderUpdateable(l.leaderId, l.updateable);
         if (l.updateable) {
           updateableLeadersSet.add(l.leaderId);
         } else {
