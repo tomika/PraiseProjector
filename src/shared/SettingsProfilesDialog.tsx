@@ -16,6 +16,7 @@ import {
   createSettingsProfile,
   deleteSettingsProfile,
   readSettingsProfileContent,
+  readSettingsProfilesAccount,
   switchSettingsProfile,
   updateSettingsProfile,
 } from "../services/settingsProfiles";
@@ -112,6 +113,10 @@ interface EditorState {
   source: SettingsProfileSource;
   /** Create it on the followed host (needs the host's create right). */
   onHost: boolean;
+  /** Store it in the signed-in account (synchronized with the account's other devices). */
+  inAccount: boolean;
+  /** Whether it may be stored in the account at all (not the default profile, not a mirror). */
+  accountAllowed: boolean;
 }
 
 export interface SettingsProfilesDialogProps {
@@ -180,14 +185,27 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
   const canSubmit = editor !== null && (nameError === null || (nameError === "empty" && allowEmptyName));
 
   const canCreateOnHost = !!sync.host && sync.enabled && sync.host.rights.includes("create");
-  const startCreate = () => setEditor({ name: "", color: nextSettingsProfileColor(state), source: "current", onHost: false });
+  /** The signed-in cloud account whose profiles are listed ("" when none). */
+  const account = readSettingsProfilesAccount();
+  const startCreate = () =>
+    setEditor({ name: "", color: nextSettingsProfileColor(state), source: "current", onHost: false, inAccount: !!account, accountAllowed: true });
   const startEdit = (profile: SettingsProfile) =>
-    setEditor({ id: profile.id, name: profile.name, color: profile.color, source: "current", onHost: false });
+    setEditor({
+      id: profile.id,
+      name: profile.name,
+      color: profile.color,
+      source: "current",
+      onHost: false,
+      inAccount: !!profile.account,
+      accountAllowed: !profile.remote && profile.id !== DEFAULT_SETTINGS_PROFILE_ID,
+    });
+  /** The account choice of the editor (absent: leave it as it is). */
+  const accountChoice = (current: EditorState) => (current.accountAllowed && account ? { account: current.inAccount ? account : null } : {});
 
   const submit = async () => {
     if (!editor || !canSubmit || busy) return;
     setHostError(false);
-    if (editor.id) updateSettingsProfile(editor.id, { name: editor.name, color: editor.color });
+    if (editor.id) updateSettingsProfile(editor.id, { name: editor.name, color: editor.color, ...accountChoice(editor) });
     else if (editor.onHost && canCreateOnHost) {
       const current = editor.source === "current" ? readSettingsProfileContent(state.activeId) : null;
       setBusy(true);
@@ -206,7 +224,7 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
       } finally {
         setBusy(false);
       }
-    } else createSettingsProfile({ name: editor.name, color: editor.color, source: editor.source });
+    } else createSettingsProfile({ name: editor.name, color: editor.color, source: editor.source, ...accountChoice(editor) });
     setEditor(null);
   };
 
@@ -485,6 +503,12 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
               </div>
             </div>
 
+            {editor.accountAllowed && account && !(editor.onHost && !editor.id) && (
+              <label className="settings-profiles-sync" data-tutorial-id="settings-profile-dialog-in-account">
+                <input type="checkbox" checked={editor.inAccount} onChange={(event) => setEditor({ ...editor, inAccount: event.target.checked })} />{" "}
+                <SettingsProfileAccountIcon /> {t("SettingsProfileStoreInAccount").replace("{0}", account)}
+              </label>
+            )}
             {!editor.id && canCreateOnHost && sync.host && (
               <label className="settings-profiles-sync" data-tutorial-id="settings-profile-create-on-host">
                 <input type="checkbox" checked={editor.onHost} onChange={(event) => setEditor({ ...editor, onHost: event.target.checked })} />{" "}

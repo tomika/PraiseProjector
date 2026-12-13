@@ -116,11 +116,11 @@ export const fullViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='full-settings-profiles']",
             tx(
               "Beállításprofil választása",
-              "Ha többen használjátok felváltva az eszközt, a felhasználó gombbal válthatsz a beállításprofilok között. Ha több profil van, a gomb sarkában az aktív profil színes betűjele látszik. Az ablakban profilt választhatsz, újat hozhatsz létre, átnevezheted, átszínezheted vagy törölheted. Egy profilra kattintva rögtön átváltasz rá; ha még egyszer rákattintasz (vagy eleve duplán kattintasz), az ablak bezárul. Az ablak szövegében a Beállítások → Profilok hivatkozás megnyitja azt a lapot, ahol minden profil minden beállítását karbantarthatod.",
+              "Ha többen használjátok felváltva az eszközt, a felhasználó gombbal válthatsz a beállításprofilok között. Ha több profil van, a gomb sarkában az aktív profil színes betűjele látszik. Az ablakban profilt választhatsz, újat hozhatsz létre, átnevezheted, átszínezheted vagy törölheted. Bejelentkezve a ceruzával megnyíló szerkesztőben a „Tárolás a fiókban” jelölővel egy eszközprofilt a fiókodba tehetsz (felhő ikon, a többi eszközödre is eljut), vagy egy fiókprofilt visszatehetsz az eszközre. Egy profilra kattintva rögtön átváltasz rá; ha még egyszer rákattintasz (vagy eleve duplán kattintasz), az ablak bezárul. Az ablak szövegében a Beállítások → Profilok hivatkozás megnyitja azt a lapot, ahol minden profil minden beállítását karbantarthatod.",
               "Choose a settings profile",
-              "If several people take turns on this device, the user button switches between settings profiles. With more than one profile, its corner shows the active profile's colored initial. In the window you can pick a profile, create one, rename, recolor or delete it. Clicking a profile switches to it at once; click it again (or double-click it) to close the window. The Settings → Profiles link in the window's text opens the page where every setting of every profile can be maintained."
+              "If several people take turns on this device, the user button switches between settings profiles. With more than one profile, its corner shows the active profile's colored initial. In the window you can pick a profile, create one, rename, recolor or delete it. While signed in, the Store in the account box of the pencil editor moves a device profile into your account (cloud icon, it reaches your other devices) or an account profile back to the device. Clicking a profile switches to it at once; click it again (or double-click it) to close the window. The Settings → Profiles link in the window's text opens the page where every setting of every profile can be maintained."
             ),
-            { helpIcons: [IconType.USER] }
+            { helpIcons: [IconType.USER, { label: "✎" }, "images/profile-account.svg"] }
           ),
           s(
             "sync-account",
