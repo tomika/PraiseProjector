@@ -58,6 +58,8 @@ const JobCodec = t.intersection([
     resultName: t.string,
     mediaType: t.string,
     lastLog: t.string,
+    // Read leniently (parsePpConvEta): a malformed estimate must not make the job unreadable.
+    eta: t.unknown,
   }),
 ]);
 
@@ -112,6 +114,17 @@ export interface PpConvJob {
   detected: { kind?: string; staves?: number | null; reason?: string } | null;
   resultName: string;
   mediaType: string;
+  /** The service's own estimate of the seconds still needed (newer pp-conv versions); null when it gives none. */
+  eta: PpConvEta | null;
+}
+
+export interface PpConvEta {
+  /** Seconds until the job is done, when the job was answered. */
+  seconds: number;
+  /** What the estimate rests on: `history`, `progress` or `queue`. */
+  basis: string;
+  /** For a waiting job: seconds until a worker of its queue is free. */
+  startsIn?: number;
 }
 
 export type PpConvResultKind = "chp" | "zip" | "mxl";
@@ -153,6 +166,17 @@ function serviceMessage(response: PpConvHttpResponse): string {
   return typeof data?.error === "string" && data.error ? data.error : `HTTP ${response.status}`;
 }
 
+export function parsePpConvEta(data: unknown): PpConvEta | null {
+  if (!data || typeof data !== "object") return null;
+  const { seconds, basis, startsIn } = data as { seconds?: unknown; basis?: unknown; startsIn?: unknown };
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) return null;
+  return {
+    seconds,
+    basis: typeof basis === "string" ? basis : "",
+    ...(typeof startsIn === "number" && Number.isFinite(startsIn) && startsIn >= 0 ? { startsIn } : {}),
+  };
+}
+
 export function parsePpConvJob(data: unknown): PpConvJob {
   const decoded = JobCodec.decode(data);
   if (!isRight(decoded)) throw new PpConvError("invalid", "The service answered with an unknown job format");
@@ -170,6 +194,7 @@ export function parsePpConvJob(data: unknown): PpConvJob {
     detected: job.detected ?? null,
     resultName: job.resultName ?? "",
     mediaType: job.mediaType ?? "",
+    eta: parsePpConvEta(job.eta),
   };
 }
 

@@ -657,6 +657,8 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
       setConversion({ fileName: file.name, job: null, started, remaining: null });
       setConversionNow(started);
       // Progress reports come now and then, the estimate counts down every second in between.
+      // A newer service sends its own estimate (it knows the stages ahead); otherwise the
+      // estimate is extrapolated from the progress.
       const estimator = new RemainingTimeEstimator();
       const timer = window.setInterval(() => {
         const now = Date.now();
@@ -677,7 +679,12 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
             onUpdate: (job) => {
               if (signal.aborted) return;
               const now = Date.now();
-              const remaining = job.state === "running" ? estimator.observe(now, job.percent) : estimator.advance(now);
+              const remaining =
+                job.state === "running"
+                  ? estimator.observe(now, job.percent, job.eta?.seconds ?? null)
+                  : job.state === "queued" && job.eta
+                    ? estimator.follow(now, job.eta.seconds)
+                    : estimator.advance(now);
               setConversion((current) => current && { ...current, job, remaining });
             },
           }
@@ -1466,7 +1473,8 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
   const renderConversion = (current: FileConversion) => {
     const job = current.job;
     const detected = job?.detected ? conversionRouteKey(job.route) : undefined;
-    const remaining = job?.state === "running" ? current.remaining : null;
+    // A waiting job has a remaining time only when the service estimates it (with the jobs ahead of it).
+    const remaining = job?.state === "running" || (job?.state === "queued" && job.eta) ? current.remaining : null;
     return renderProgress({
       title: format("SongImportConversionRunning", current.fileName),
       percent: job?.percent ?? null,

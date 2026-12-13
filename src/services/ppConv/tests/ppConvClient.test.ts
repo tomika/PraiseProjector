@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkPpConvRequest, type PpConvHttpRequest, type PpConvHttpResponse } from "../../../../common/pp-conv";
-import { fetchPpConvTransport, PpConvClient, PpConvError, type PpConvJob, type PpConvTransport } from "../ppConvClient";
+import { fetchPpConvTransport, parsePpConvJob, PpConvClient, PpConvError, type PpConvJob, type PpConvTransport } from "../ppConvClient";
 import { ppConvResultFiles } from "../ppConvImport";
 
 const encoder = new TextEncoder();
@@ -117,6 +117,22 @@ test("a conversion submits the picture, follows the job and fetches the result",
   assert.equal(submit.body, picture);
   assert.deepEqual(requests[1].query, { since: "2", wait: "25" });
   assert.deepEqual(requests[2].query, { since: "3", wait: "25" });
+});
+
+test("the service's remaining time is read when it comes, and older services or bad values give none", () => {
+  assert.deepEqual(parsePpConvJob(job(4, "running", { eta: { seconds: 95, basis: "history" } })).eta, { seconds: 95, basis: "history" });
+  assert.deepEqual(parsePpConvJob(job(4, "queued", { eta: { seconds: 120, basis: "queue", startsIn: 30 } })).eta, {
+    seconds: 120,
+    basis: "queue",
+    startsIn: 30,
+  });
+  assert.equal(parsePpConvJob(job(4, "running")).eta, null);
+  assert.equal(parsePpConvJob(job(4, "running", { eta: null })).eta, null);
+  for (const eta of ["95", { seconds: -1 }, { seconds: Number.NaN }, { basis: "history" }, [95]] as unknown[]) {
+    const parsed = parsePpConvJob(job(4, "running", { eta: eta as PpConvJob["eta"] }));
+    assert.equal(parsed.eta, null);
+    assert.equal(parsed.state, "running");
+  }
 });
 
 test("a failed job reports the service's error", async () => {

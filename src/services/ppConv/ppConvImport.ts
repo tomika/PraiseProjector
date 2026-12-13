@@ -83,6 +83,10 @@ const ETA_MIN_SECONDS = 0.01;
  * The longer the job has run the more the target trusts the recent pace over the average
  * since the start (a slow start would otherwise keep the estimate high to the end), and
  * the faster the shown value follows a lower target.
+ *
+ * Newer pp-conv versions send their own estimate with the job (they know the stages ahead,
+ * the device, whether the model is loaded, and how long such jobs took before): when one
+ * comes it is the target instead of the extrapolated one, followed the same way.
  */
 export class RemainingTimeEstimator {
   private since: number | null = null;
@@ -94,25 +98,41 @@ export class RemainingTimeEstimator {
   private shown: number | null = null;
   private at = 0;
 
-  /** The service reported `percent` at `now` (call it for a running job). */
-  observe(now: number, percent: number): number | null {
+  /**
+   * The service reported `percent` at `now` (call it for a running job), with its own estimate
+   * of the remaining seconds when it gives one.
+   */
+  observe(now: number, percent: number, serviceSeconds: number | null = null): number | null {
+    const fresh = this.shown === null;
     if (this.since === null) {
       this.since = now;
       this.reports.push({ time: now, percent });
     }
-    this.advance(now);
+    if (serviceSeconds === null || !fresh) this.advance(now);
     if (percent !== this.percent) {
       this.percent = percent;
       this.reports.push({ time: now, percent });
       while (this.reports.length > 1 && this.reports[1].time <= now - ETA_RECENT_WINDOW_MS) this.reports.shift();
-      this.retarget(now);
+      if (serviceSeconds === null) this.retarget(now);
+    }
+    return serviceSeconds === null ? this.read() : this.follow(now, serviceSeconds);
+  }
+
+  /** The service's own estimate of the remaining seconds at `now` (also for a waiting job). */
+  follow(now: number, seconds: number): number | null {
+    const fresh = this.shown === null;
+    if (!fresh) this.advance(now);
+    this.target = Math.max(ETA_MIN_SECONDS, seconds);
+    if (fresh) {
+      this.shown = this.target;
+      this.at = now;
     }
     return this.read();
   }
 
   /** The shown seconds at `now`; null while there is too little progress to tell. */
   advance(now: number): number | null {
-    if (this.since === null) return null;
+    if (this.since === null && this.shown === null) return null;
     if (this.shown === null) {
       this.retarget(now);
       return this.read();

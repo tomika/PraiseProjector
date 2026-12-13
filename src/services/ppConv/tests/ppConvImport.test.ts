@@ -130,6 +130,24 @@ test("the shown remaining time stays steady while progress arrives in steps", ()
   assert.ok(last !== null && last >= 1 && last <= 20, `${last}`);
 });
 
+test("the service's own estimate shows at once and is followed without jumps", () => {
+  // A waiting job: only the service can tell (it knows the jobs ahead), and the value counts down.
+  const estimator = new RemainingTimeEstimator();
+  assert.equal(estimator.advance(0), null);
+  assert.equal(estimator.follow(0, 120), 120);
+  assert.equal(estimator.advance(10_000), 110);
+  // Running: a much higher estimate moves the shown value gradually, not at the report.
+  assert.equal(estimator.observe(10_000, 5, 300), 110);
+  const later = estimator.advance(20_000) ?? 0;
+  assert.ok(later > 110 && later < 300, `${later}`);
+  // A report without the service's estimate goes on from the shown value.
+  const without = estimator.observe(21_000, 6);
+  assert.ok(without !== null && Math.abs(without - later) <= 20, `${without}`);
+  // A running job's first report with an estimate shows it before the progress could tell.
+  assert.equal(new RemainingTimeEstimator().observe(0, 0, 90), 90);
+  assert.equal(new RemainingTimeEstimator().observe(0, 0), null);
+});
+
 const encoder = new TextEncoder();
 const IMAGES = [".bmp", ".gif", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"];
 const SCORE = [".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".gif", ".pdf"];
