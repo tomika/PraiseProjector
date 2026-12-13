@@ -1973,6 +1973,146 @@ const AppContent: React.FC = () => {
     };
   }, [markRemoteHighlightActivity, showConfirm, t]);
 
+  // Saves the edited song without a confirmation (the caller has asked already). False when
+  // it cannot be saved now (no title). A new song resembling others is saved through the
+  // CompareDialog; onSaved runs once the song is stored.
+  const saveEditedSongNow = useCallback(
+    (onSaved?: () => void): boolean => {
+      const current = getEditedSong();
+      if (!current) return false;
+      if (!current.Title || !current.Title.trim()) {
+        showMessage(t("SongTitleRequired"), t("SongTitleRequiredMessage"), () => {
+          editorPanelRef.current?.focusMetaTitle?.();
+        });
+        return false;
+      }
+      const db = Database.getInstance();
+      const store = (groupWithSong?: Song) => {
+        current.version = 0;
+        const savedSong = current.clone();
+        db.updateSong(savedSong);
+        if (groupWithSong) {
+          db.MakeGroup(savedSong, groupWithSong);
+          current.GroupId = savedSong.GroupId;
+        }
+        setEditedSong(current);
+        updateCurrentSongText(current.Text);
+        // If this is also the projected song, update it too
+        const projected = getProjectedSong();
+        if (projected && projected.Id === current.Id) setProjectedSong(current);
+        onSaved?.();
+      };
+      if (!db.getSongById(current.Id)) {
+        const similarSongs = db.findSimilarSongs(current, true);
+        if (similarSongs.length > 0) {
+          setCompareDialogState({
+            song: current,
+            similarSongs,
+            onDecision: (decision) => {
+              setCompareDialogState(null);
+              store(decision.action === "import-and-group" ? decision.groupWithSong : undefined);
+            },
+          });
+          return true;
+        }
+      }
+      store();
+      return true;
+    },
+    [showMessage, t]
+  );
+
+  // The editor follows the selected playlist row only when nothing is lost: the projection
+  // has switched already (the effect below), the editor may wait. An unchanged song is
+  // replaced at once, leaving edit mode; changes made in edit mode wait until it ends; a
+  // changed song outside edit mode asks whether to save, discard or keep it.
+  const latestPlaylistRowRef = useRef<{ item: PlaylistEntry; index: number; song: Song } | null>(null);
+  const editorRowPromptOpenRef = useRef(false);
+  const isEditingRef = useRef(isEditing);
+  const invalidChordDraftRef = useRef(invalidChordDraft);
+  const compareDialogOpenRef = useRef(false);
+  useEffect(() => {
+    isEditingRef.current = isEditing;
+    invalidChordDraftRef.current = invalidChordDraft;
+    compareDialogOpenRef.current = compareDialogState !== null;
+  }, [isEditing, invalidChordDraft, compareDialogState]);
+
+  // The editor got a song of its own (song tree, new song, import): the selected row is dealt with.
+  const markPlaylistRowHandled = useCallback(() => {
+    const latest = latestPlaylistRowRef.current;
+    editorPlaylistRowRef.current = latest && { item: latest.item, index: latest.index };
+  }, []);
+
+  const loadPlaylistRowIntoEditor = useCallback(
+    (row: { item: PlaylistEntry; index: number }, song: Song) => {
+      editorPlaylistRowRef.current = { item: row.item, index: row.index };
+      setEditedSong(song);
+      updateCurrentSongText(song.Text);
+      console.debug("App", `Syncing song tree selection: ${song.Id}`);
+      leftPanelRef.current?.setSelectedSongId(song.Id);
+    },
+    [updateCurrentSongText]
+  );
+
+  const followPlaylistRowInEditor = useCallback(
+    (rowSong?: Song) => {
+      const row = latestPlaylistRowRef.current;
+      if (!row || editorRowPromptOpenRef.current || compareDialogOpenRef.current) return;
+      const handled = editorPlaylistRowRef.current;
+      const editorSong = getEditedSong();
+      const sameRow = !!handled && (handled.item === row.item || (handled.index === row.index && handled.item.songId === row.item.songId));
+      // A row dealt with already: a rerun (e.g. leaving edit mode) keeps the editor's song.
+      if (sameRow && editorSong) return;
+      // A followed session's song is not in the database, yet it holds no edits of the user.
+      const followedSong = !!watchedDisplayRef.current && editorSong?.Id === watchedDisplayRef.current.songId;
+      const changed = !!editorSong && !followedSong && (invalidChordDraftRef.current || checkCanSaveSong());
+      if (!changed) {
+        if (isEditingRef.current) {
+          editorPanelRef.current?.leaveEditMode?.(true);
+          setIsEditing(false);
+        }
+        loadPlaylistRowIntoEditor(row, rowSong ?? row.song.clone());
+        return;
+      }
+      if (isEditingRef.current) return; // asked once edit mode ends
+      if (editorSong?.Id === row.item.songId) {
+        // The changed song is the row's own song: there is nothing else to load.
+        editorPlaylistRowRef.current = { item: row.item, index: row.index };
+        return;
+      }
+      editorRowPromptOpenRef.current = true;
+      void showYesNoCancelAsync(t("UnsavedChanges"), t("AskSaveChangesBeforeLoadingSelectedSong"), {
+        confirmText: t("SaveAndLoad"),
+        noText: t("DiscardAndLoad"),
+        cancelText: t("KeepEditedSong"),
+      }).then((choice) => {
+        editorRowPromptOpenRef.current = false;
+        // The selection may have moved on while the question was open: answer for the latest row.
+        markPlaylistRowHandled();
+        if (!latestPlaylistRowRef.current) return;
+        if (choice === "cancel") {
+          // The song tree shows the song the editor keeps.
+          const kept = getEditedSong();
+          if (kept && Database.getInstance().getSongById(kept.Id)) leftPanelRef.current?.setSelectedSongId(kept.Id);
+          return;
+        }
+        const load = () => {
+          // The database may have changed (e.g. a sync) while the question was open.
+          const current = latestPlaylistRowRef.current;
+          if (current) loadPlaylistRowIntoEditor(current, (Database.getInstance().getSongById(current.item.songId) ?? current.song).clone());
+        };
+        if (choice === "no") load();
+        else saveEditedSongNow(load);
+      });
+    },
+    [checkCanSaveSong, loadPlaylistRowIntoEditor, markPlaylistRowHandled, saveEditedSongNow, showYesNoCancelAsync, t]
+  );
+  // Called through a ref, so the selection effect does not rerun (and reproject) when it changes.
+  const followPlaylistRowInEditorRef = useRef(followPlaylistRowInEditor);
+  useEffect(() => {
+    followPlaylistRowInEditorRef.current = followPlaylistRowInEditor;
+  }, [followPlaylistRowInEditor]);
+
   // Handle playlist item selection - sets projectedSong and (if not editing) editedSong
   useEffect(() => {
     console.debug("App", `selectedPlaylistItem effect: item=${selectedPlaylistItem?.songId}, isEditing=${isEditing}, isAuthLoading=${isAuthLoading}`);
@@ -2002,42 +2142,19 @@ const AppContent: React.FC = () => {
           // Always set projected song from playlist
           setProjectedSong(clonedSong);
 
-          // Only a row not dealt with yet (or an empty editor) takes the song. A rerun for
-          // another reason (e.g. leaving edit mode) keeps the editor's song, a song tree
-          // choice and unsaved changes alike; a row selected during editing loads once
-          // editing ends.
-          const handled = editorPlaylistRowRef.current;
-          const sameRow =
-            !!handled && (handled.item === selectedPlaylistItem || (handled.index === selectedPlaylistIndex && handled.item.songId === targetSongId));
-          const newRow = !sameRow || !getEditedSong();
           const thisRow = { item: selectedPlaylistItem, index: selectedPlaylistIndex };
+          latestPlaylistRowRef.current = { ...thisRow, song };
 
-          // Only update edited song if we're not currently editing AND not restoring
-          // During restoration, we preserve the editor's song from savedState.selectedSongId
-          if (!isEditing && !isRestoringStateRef.current && !preserveLoadedSong) {
-            if (newRow) {
-              editorPlaylistRowRef.current = thisRow;
-              setEditedSong(clonedSong);
-              updateCurrentSongText(clonedSong.Text);
-            }
-          } else if (preserveLoadedSong) {
+          // The editor (and the song tree with it) follows the row unless restoring: then
+          // the editor keeps the song from savedState.selectedSongId, or the client view's.
+          if (preserveLoadedSong) {
             editorPlaylistRowRef.current = thisRow;
             console.debug("App", "Skipping editor song update during client-view handoff");
           } else if (isRestoringStateRef.current) {
             editorPlaylistRowRef.current = thisRow;
             console.debug("App", "Skipping editor song update during restoration");
-          }
-
-          // Sync song tree selection - but NOT during restoration (we restore to savedState.selectedSongId instead)
-          if (!isRestoringStateRef.current && !preserveLoadedSong) {
-            if (newRow) {
-              console.debug("App", `Syncing song tree selection: ${targetSongId}`);
-              leftPanelRef.current?.setSelectedSongId(targetSongId);
-            }
-          } else if (preserveLoadedSong) {
-            console.debug("App", "Skipping song tree sync during client-view handoff");
           } else {
-            console.debug("App", "Skipping song tree sync during restoration");
+            followPlaylistRowInEditorRef.current(clonedSong);
           }
         }
       };
@@ -2045,6 +2162,7 @@ const AppContent: React.FC = () => {
       void loadSong();
     } else {
       // Selecting the same row again after a cleared selection is a new choice.
+      latestPlaylistRowRef.current = null;
       editorPlaylistRowRef.current = null;
     }
   }, [selectedPlaylistItem, selectedPlaylistIndex, isEditing, isAuthLoading, ppdRemoteSongs]);
@@ -2070,7 +2188,7 @@ const AppContent: React.FC = () => {
           editorPanelRef.current?.leaveEditMode?.(true);
           setIsEditing(false);
           const cloned = song.clone();
-          editorPlaylistRowRef.current = selectedPlaylistItem && { item: selectedPlaylistItem, index: selectedPlaylistIndex };
+          markPlaylistRowHandled();
           setEditedSong(cloned);
           updateCurrentSongText(cloned.Text);
           setSelectedSongId(song.Id);
@@ -2081,9 +2199,14 @@ const AppContent: React.FC = () => {
       return;
     }
 
+    // Nothing to lose: another song opens read-only, like after leaving edit mode.
+    if (isEditing && getEditedSong()?.Id !== song.Id) {
+      editorPanelRef.current?.leaveEditMode?.(true);
+      setIsEditing(false);
+    }
     // The tree's song wins over a playlist row still waiting for edit mode to end.
     const cloned = song.clone();
-    editorPlaylistRowRef.current = selectedPlaylistItem && { item: selectedPlaylistItem, index: selectedPlaylistIndex };
+    markPlaylistRowHandled();
     setEditedSong(cloned);
     updateCurrentSongText(cloned.Text);
     setSelectedSongId(song.Id);
@@ -2139,63 +2262,15 @@ const AppContent: React.FC = () => {
           cancelText: t("ContinueEditing"),
         });
         if (choice === "cancel") return false;
-        if (choice === "yes") {
-          const current = getEditedSong();
-          if (current) {
-            // Require a title before saving — cancel exit so user can fill it in
-            if (!current.Title || !current.Title.trim()) {
-              showMessage(t("SongTitleRequired"), t("SongTitleRequiredMessage"), () => {
-                editorPanelRef.current?.focusMetaTitle?.();
-              });
-              return false;
-            }
-
-            const db = Database.getInstance();
-            const existsInDb = !!db.getSongById(current.Id);
-
-            // For new songs, perform similarity check before saving
-            if (!existsInDb) {
-              const similarSongs = db.findSimilarSongs(current, true);
-              if (similarSongs.length > 0) {
-                // Show CompareDialog — the save will complete via the onDecision callback
-                setCompareDialogState({
-                  song: current,
-                  similarSongs,
-                  onDecision: (decision) => {
-                    setCompareDialogState(null);
-                    current.version = 0;
-                    const savedSong = current.clone();
-                    db.updateSong(savedSong);
-                    if (decision.action === "import-and-group" && decision.groupWithSong) {
-                      db.MakeGroup(savedSong, decision.groupWithSong);
-                      current.GroupId = savedSong.GroupId;
-                    }
-                    setEditedSong(current);
-                    const projected = getProjectedSong();
-                    if (projected && projected.Id === current.Id) {
-                      setProjectedSong(current);
-                    }
-                  },
-                });
-                return;
-              }
-            }
-
-            current.version = 0;
-            const savedSong = current.clone();
-            db.updateSong(savedSong);
-            setEditedSong(current);
-
-            // If this is also the projected song, update it too
-            const projected = getProjectedSong();
-            if (projected && projected.Id === current.Id) {
-              setProjectedSong(current);
-            }
-          }
-        }
+        // Without a title the save fails: cancel the exit so the user can fill it in. A playlist
+        // row selected meanwhile loads when edit mode ends, or (CompareDialog) once it is saved.
+        const followAfterSave = () => {
+          if (!isEditingRef.current) followPlaylistRowInEditorRef.current();
+        };
+        if (choice === "yes" && getEditedSong() && !saveEditedSongNow(followAfterSave)) return false;
       }
     },
-    [showYesNoCancelAsync, showMessage, t, checkCanSaveSong]
+    [showYesNoCancelAsync, t, checkCanSaveSong, saveEditedSongNow]
   );
 
   const handleReloadSong = useCallback(() => {
@@ -2323,6 +2398,7 @@ const AppContent: React.FC = () => {
     const createNew = () => {
       // Create a new empty song with prompt text (matching C# LoadSong(new Song(Properties.Strings.EmptySongPrompt)))
       const newSong = new Song(t("EmptySongPrompt"), "G", undefined, settings?.defaultSongLanguage);
+      markPlaylistRowHandled();
       setEditedSong(newSong);
       updateCurrentSongText(newSong.Text);
       // Enter edit mode and focus (matching C# if(editor.MakeEditable(true)) editor.Focus())
@@ -2350,7 +2426,7 @@ const AppContent: React.FC = () => {
     }
 
     createNew();
-  }, [canSaveSong, showConfirm, t, settings?.defaultSongLanguage]);
+  }, [canSaveSong, showConfirm, t, settings?.defaultSongLanguage, markPlaylistRowHandled]);
 
   // Print current song – opens a dedicated print window/tab
   const handlePrint = useCallback(() => {
@@ -3767,6 +3843,7 @@ const AppContent: React.FC = () => {
                   setImportWizardInitialFiles(null);
                 }}
                 onSongImported={(song) => {
+                  markPlaylistRowHandled();
                   setEditedSong(song);
                   updateCurrentSongText(song.Text);
                 }}

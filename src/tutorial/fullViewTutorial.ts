@@ -792,9 +792,9 @@ export const fullViewTutorial: TutorialDefinition = {
             ".edit-toggle-button",
             tx(
               "Szerkesztési mód",
-              "A ceruza vált az olvasási és szerkesztési mód között. Módosítás után kilépéskor választható a Mentés, a Kilépés mentés nélkül vagy a Szerkesztés folytatása; az utóbbi a szerkesztőben tartja a munkát.",
+              "A ceruza vált az olvasási és szerkesztési mód között. Módosítás után kilépéskor választható a Mentés, a Kilépés mentés nélkül vagy a Szerkesztés folytatása. Mentés nélkül a módosítás a szerkesztőben marad, később is elmentheted. Ha másik dalt választasz, egy módosítatlan dal helyére olvasási módban nyílik meg az új; módosítás után a vetítés azonnal vált, a szerkesztő pedig megkérdezi, hogy mentse, elvesse vagy megtartsa a módosított dalt.",
               "Edit mode",
-              "The pencil switches between reading and editing. After changes, choose Save, Leave without saving or Continue editing when leaving; the last choice keeps your work in edit mode."
+              "The pencil switches between reading and editing. After changes, choose Save, Leave without saving or Continue editing when leaving. Without saving, the changes stay in the editor for you to save later. When you select another song, an unchanged song gives way to the new one in reading mode; after changes the projection switches at once and the editor asks whether to save, discard or keep the changed song."
             ),
             { helpIcons: [IconType.EDIT] }
           ),
