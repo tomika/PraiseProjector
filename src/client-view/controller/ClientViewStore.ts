@@ -15,7 +15,14 @@
 
 import { normalizeSongMetaLayout, type SongMetaLayout } from "../../shared/metaLayoutSetting";
 import { getEmptyDisplay } from "../../../common/pp-utils";
-import { personalLabel, hasPersonalLabel, isPersonalPlaylist } from "../../../common/personal-playlists";
+import {
+  PERSONAL_LIST_ICON,
+  personalLabel,
+  hasPersonalLabel,
+  isPersonalPlaylist,
+  playlistDisplayLabel,
+  withoutPersonalPlaylists,
+} from "../../../common/personal-playlists";
 import { validateCommand } from "../../../common/hardware-action-catalog";
 import { UnicodeSymbol } from "../../../common/symbols";
 import type { PreselectionCommand } from "../../../common/hardware-input";
@@ -2411,7 +2418,11 @@ export class ClientViewStore {
     try {
       // Only leaders that actually have dated playlists are worth listing — a
       // leader with an empty schedule would give an empty date select.
-      const profiles = (await this.api.playlist.getLeaderPlaylists()).filter((profile) => profile.playlists.length > 0);
+      // Other people's personal lists are never listed, even when an older
+      // backend still sends them.
+      const profiles = (await this.api.playlist.getLeaderPlaylists())
+        .map((profile) => (profile.visibility || profile.access === "public" ? withoutPersonalPlaylists(profile) : profile))
+        .filter((profile) => profile.playlists.length > 0);
       // A merely started newer request does not suppress this answer: it may
       // still fail. One that already applied does.
       if (sequence < this.leaderProfilesAppliedSeq) {
@@ -2460,7 +2471,7 @@ export class ClientViewStore {
     const dated = playlists.filter((pl) => !isPersonalPlaylist(pl)).sort((a, b) => -a.label.localeCompare(b.label));
     const personalLists = playlists
       .filter((pl) => isPersonalPlaylist(pl))
-      .map((pl) => ({ label: pl.label, text: hasPersonalLabel(pl.label) ? pl.label : `★ ${pl.label}` }))
+      .map((pl) => ({ label: pl.label, text: hasPersonalLabel(pl.label) ? playlistDisplayLabel(pl.label) : `${PERSONAL_LIST_ICON} ${pl.label}` }))
       .sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: "base" }));
     return [...dated.map((pl) => ({ label: pl.label, text: pl.label, personal: false })), ...personalLists.map((pl) => ({ ...pl, personal: true }))];
   }

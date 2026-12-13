@@ -135,7 +135,16 @@ export function foldText(text: string): string {
 
 const SEARCH_ALIASES: Readonly<Record<string, readonly string[]>> = {
   "full/song-tree": ["favorite song", "favorite songs", "preferred song", "preferred songs", "kedvelt dal", "kedvelt dalok", "sziv ikon"],
-  "full/playlist": ["personal playlist", "personal playlists", "favorite playlist", "favorite playlists", "kedvenc musortar", "kedvenc musortarak"],
+  "full/playlist": [
+    "personal playlist",
+    "personal playlists",
+    "favorite playlist",
+    "favorite playlists",
+    "szemelyes lista",
+    "szemelyes listak",
+    "kedvenc musortar",
+    "kedvenc musortarak",
+  ],
 };
 
 /** Topics that contain the query words, best match first. An empty query returns none. */

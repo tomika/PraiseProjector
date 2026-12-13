@@ -5,11 +5,13 @@ import {
   personalLabel,
   personalNameFromLabel,
   hasPersonalLabel,
+  playlistDisplayLabel,
   isPersonalPlaylist,
   isPersonalScheduleDate,
   restorePersonalLabels,
   samePersonalName,
   validatePersonalName,
+  withoutPersonalPlaylists,
 } from "../personal-playlists";
 
 test("personal-list dates are the positive timestamps before 1990", () => {
@@ -106,4 +108,20 @@ test("names replaced by an older client are restored from the stored profile", (
   assert.equal(incoming[1].label, "★ Pentecost");
   assert.equal(incoming[2].label, "2026.11.14");
   assert.equal(incoming[3].label, "1980.02.01");
+});
+
+test("personal lists are shown with the lock, other labels as they are", () => {
+  assert.equal(playlistDisplayLabel("★ Easter"), "🔒 Easter");
+  assert.equal(playlistDisplayLabel("2026.12.13"), "2026.12.13");
+});
+
+test("other people's profiles are listed without personal lists", () => {
+  const dated = { label: "2026.12.13", scheduled: new Date(2026, 11, 13), songs: [] };
+  const personal = { label: "★ Easter", scheduled: new Date(1980, 0, 2), songs: [] };
+  const undatedPersonal = { label: "★ Advent", songs: [] };
+  const profile = { leaderId: "l", playlists: [dated, personal, undatedPersonal] };
+  assert.deepEqual(withoutPersonalPlaylists(profile).playlists, [dated]);
+  assert.equal(profile.playlists.length, 3, "the original profile stays as it is");
+  const datedOnly = { leaderId: "l", playlists: [dated] };
+  assert.equal(withoutPersonalPlaylists(datedOnly), datedOnly);
 });

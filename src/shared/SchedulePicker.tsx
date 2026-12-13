@@ -29,6 +29,7 @@
 import { useState, type ReactNode } from "react";
 import { formatLocalDateKey } from "../../common/date-only";
 import {
+  PERSONAL_LIST_ICON,
   allocatePersonalDate,
   isPersonalScheduleDate,
   samePersonalName,
@@ -87,6 +88,8 @@ export interface SchedulePersonalItem {
 export interface SchedulePersonalLabels {
   datesTab: string;
   personalListsTab: string;
+  /** Shown at the top of the personal lists tab: they are never shared. */
+  notice?: string;
   nameLabel: string;
   namePlaceholder: string;
   existingHeading: string;
@@ -317,7 +320,8 @@ export function SchedulePicker({
       setPersonalNameTouched(true);
       return;
     }
-    const options = { shareAfterSave, personalName: trimmedPersonalName };
+    // A personal list is never shared (see common/personal-playlists).
+    const options = { shareAfterSave: false, personalName: trimmedPersonalName };
     if (matchingPersonal) {
       if (personalLists.confirmOverwrite && !(await personalLists.confirmOverwrite(matchingPersonal))) return;
       onConfirm(matchingPersonal.date, options);
@@ -466,7 +470,7 @@ export function SchedulePicker({
           className={`schedule-tab${tab === "personalLists" ? " active" : ""}`}
           onClick={() => switchTab("personalLists")}
         >
-          ★ {personalLists.labels.personalListsTab}
+          {PERSONAL_LIST_ICON} {personalLists.labels.personalListsTab}
         </button>
       </div>
     );
@@ -626,8 +630,6 @@ export function SchedulePicker({
         }}
       >
         <span className="date-item-label">{item.name}</span>
-        {renderPublicButton(item.date)}
-        {mode === "load" && renderShareButton(item.date)}
         {personalLists.onRename && (
           <button
             type="button"
@@ -657,6 +659,7 @@ export function SchedulePicker({
 
     return (
       <div className="schedule-list personal-list">
+        {labels.notice && <div className="personal-notice">{labels.notice}</div>}
         {mode === "save" && (
           <div className="personal-name-field">
             <label className="personal-name-label" htmlFor="schedule-personal-name">
@@ -711,6 +714,8 @@ export function SchedulePicker({
   };
 
   const cvModifier = variant === "cv" ? " schedule-picker--cv" : "";
+  // Personal lists are never shared.
+  const offersShareAfterSave = mode === "save" && !!shareAction?.afterSaveLabel && !onPersonalListsTab;
 
   const cancelTitle = action.style === "text" ? action.cancelLabel : action.cancelTitle;
 
@@ -728,8 +733,8 @@ export function SchedulePicker({
           {renderTabs()}
           {onPersonalListsTab ? renderPersonalLists() : mode === "save" ? renderCalendar() : renderDateList()}
         </div>
-        <div className={`dialog-footer${mode === "save" && shareAction?.afterSaveLabel ? " schedule-dialog-footer--share" : ""}`}>
-          {mode === "save" && shareAction?.afterSaveLabel && (
+        <div className={`dialog-footer${offersShareAfterSave ? " schedule-dialog-footer--share" : ""}`}>
+          {offersShareAfterSave && (
             <label className="schedule-share-after-save">
               <input type="checkbox" checked={shareAfterSave} onChange={(event) => setShareAfterSave(event.target.checked)} />
               <span>{shareAction.afterSaveLabel}</span>

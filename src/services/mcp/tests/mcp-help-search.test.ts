@@ -33,6 +33,7 @@ test("help search distinguishes song preferences from saved personal playlists",
   }
   assert.equal(searchHelp(en, "personal playlist", 4)[0]?.id, "full/playlist");
   assert.equal(searchHelp(hu, "kedvenc műsortár", 4)[0]?.id, "full/playlist");
+  assert.equal(searchHelp(hu, "személyes lista", 4)[0]?.id, "full/playlist");
 });
 
 test("multiline tutorial details keep their paragraphs inside the help list item", () => {

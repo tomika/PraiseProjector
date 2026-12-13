@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Leader } from "../../db-common/Leader";
 import { formatLocalDateLabel } from "../../common/date-only";
-import { PERSONAL_NAME_MAX_LENGTH, personalNameFromLabel, isPersonalScheduleDate } from "../../common/personal-playlists";
+import { PERSONAL_LIST_ICON, PERSONAL_NAME_MAX_LENGTH, personalNameFromLabel, isPersonalScheduleDate } from "../../common/personal-playlists";
 import { useMessageBox } from "../contexts/MessageBoxContext";
 import { useLocalization } from "../localization/LocalizationContext";
 import { SchedulePicker, type SchedulePersonalItem } from "../shared/SchedulePicker";
@@ -91,7 +91,7 @@ export const ScheduleDialog: React.FC<ScheduleDialogProps> = ({
 
   const describePlaylist = (date: Date) =>
     isPersonalScheduleDate(date)
-      ? `★ ${personalItems.find((item) => item.date.getTime() === date.getTime())?.name ?? ""}`
+      ? `${PERSONAL_LIST_ICON} ${personalItems.find((item) => item.date.getTime() === date.getTime())?.name ?? ""}`
       : date.toLocaleDateString();
 
   const handleDelete = async (date: Date) => {
@@ -214,6 +214,7 @@ export const ScheduleDialog: React.FC<ScheduleDialogProps> = ({
         labels: {
           datesTab: t("PlaylistTabDates"),
           personalListsTab: t("PlaylistTabPersonalLists"),
+          notice: t("PersonalListsNotShared"),
           nameLabel: t("PersonalName"),
           namePlaceholder: t("PersonalNamePlaceholder"),
           existingHeading: t("ExistingPersonalLists"),

@@ -10,7 +10,7 @@ import { TypesenseClient } from "../common/typesense-client";
 import { PlaylistEntry } from "./PlaylistEntry";
 import { cloudApi } from "../common/cloudApi";
 import { formatLocalDateLabel, parseScheduleDate } from "../common/date-only";
-import { personalLabel, hasPersonalLabel, isPersonalScheduleDate } from "../common/personal-playlists";
+import { personalLabel, hasPersonalLabel, isPersonalScheduleDate, withoutPersonalPlaylists } from "../common/personal-playlists";
 import { LeaderDBProfile, SongDBEntryWithData, SongFoundType } from "../common/pp-types";
 import { leaderDBProfileCodec, leadersResponseCodec, uniType } from "../common/pp-codecs";
 import { decode, parseAndDecode } from "../common/io-utils";
@@ -2405,7 +2405,9 @@ class Database {
 
         const ownIds = new Set(this.leaders.items.map((l) => l.id));
         const next = new Leaders();
-        next.items = profiles.filter((p) => !ownIds.has(p.leaderId)).map((p) => Leader.fromJSON(p));
+        // Other people's personal lists are never listed, even when an older
+        // backend still sends them.
+        next.items = profiles.filter((p) => !ownIds.has(p.leaderId)).map((p) => Leader.fromJSON(withoutPersonalPlaylists(p)));
         this.publicLeaders = next;
         this.applyCloudPublicFlags(profiles, sequence);
         this.forceSave();

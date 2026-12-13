@@ -7,6 +7,8 @@ export interface ContextMenuItem {
   value: string;
   iconClass?: string;
   disabled?: boolean;
+  /** Explains the item on hover, e.g. why it is disabled. */
+  title?: string;
   separator?: boolean;
   shortcut?: string;
   /** Optional custom React content that replaces the default icon+label rendering */
@@ -62,7 +64,12 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ items, position, maxHe
         item.separator ? (
           <div key={index} className="context-menu-separator" role="separator" aria-hidden="true" />
         ) : (
-          <div key={index} className={`context-menu-item ${item.disabled ? "disabled" : ""}`} onClick={() => handleItemClick(item)}>
+          <div
+            key={index}
+            className={`context-menu-item ${item.disabled ? "disabled" : ""}`}
+            title={item.title}
+            onClick={() => handleItemClick(item)}
+          >
             {item.customContent ? (
               item.customContent
             ) : (

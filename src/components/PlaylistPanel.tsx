@@ -29,6 +29,7 @@ import { remapPlaylistIndex, resolvePlaylistIndex } from "../../common/playlist-
 import { cloudApi } from "../../common/cloudApi";
 import { buildPlaylistShareUrl, sharePublicLink } from "../services/shareService";
 import { setStoredPlaylistPublic } from "../services/storedPlaylistVisibility";
+import { isPersonalScheduleDate } from "../../common/personal-playlists";
 import { FileSaveUnsupportedError, saveGeneratedFile } from "../services/fileSave";
 import { readPersistedSettings } from "../services/settingsStore";
 import {
@@ -1858,6 +1859,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
   private handleTogglePlaylistPublic = async (date: Date, leader: Leader, makePublic: boolean): Promise<void> => {
     const playlist = leader.getPlaylist(date);
     if (!playlist) return;
+    if (makePublic && isPersonalScheduleDate(date)) return;
     if (makePublic && !(await this.confirmMakePublic(playlist))) return;
     const { t } = this.props;
     try {
@@ -1891,6 +1893,10 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
    *  only, can only be shared when it is public already: a link to a list seen
    *  through the group circle would not open for the recipient. */
   private async prepareListForShare(leaderId: string, date: Date, playlist: Playlist): Promise<boolean> {
+    if (isPersonalScheduleDate(date)) {
+      this.props.onError?.("SaveFailed", this.props.t("PersonalListCannotShare"));
+      return false;
+    }
     const db = Database.getInstance();
     if (db.getLeaderById(leaderId) && db.canUpdateLeader(leaderId)) {
       if (!(await this.confirmMakePublic(playlist))) return false;
@@ -2524,11 +2530,19 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     ];
 
     // Share playlist — last item, only when the current playlist content is saved in the leader's profile.
-    const canSharePlaylist = this.resolveCurrentPlaylistOrigin() !== null;
-    const shareItems: ContextMenuItem[] = canSharePlaylist
+    // A personal list is never shared: the item stays, disabled, and says why.
+    const shareOrigin = this.resolveCurrentPlaylistOrigin();
+    const sharesPersonalList = !!shareOrigin && isPersonalScheduleDate(shareOrigin.date);
+    const shareItems: ContextMenuItem[] = shareOrigin
       ? [
           { separator: true, label: "", value: "__separator_share" },
-          { label: t("SharePlaylist"), value: "share_playlist", iconClass: "fa fa-share-alt" },
+          {
+            label: t("SharePlaylist"),
+            value: "share_playlist",
+            iconClass: "fa fa-share-alt",
+            disabled: sharesPersonalList,
+            title: sharesPersonalList ? t("PersonalListCannotShare") : undefined,
+          },
         ]
       : [];
 

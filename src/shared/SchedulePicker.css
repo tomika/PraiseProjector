@@ -345,6 +345,12 @@
   font-size: 0.85rem;
 }
 
+.personal-notice {
+  margin-bottom: 0.5rem;
+  color: #6c757d;
+  font-size: 0.85rem;
+}
+
 .personal-hint {
   margin-top: 0.25rem;
   color: #6c757d;
@@ -444,6 +450,7 @@
   background-color: var(--pp-modal-bg);
 }
 
+[data-theme="dark"] .personal-notice,
 [data-theme="dark"] .personal-hint,
 [data-theme="dark"] .personal-existing-heading {
   color: var(--pp-text-muted);

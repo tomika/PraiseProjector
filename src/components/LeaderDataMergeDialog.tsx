@@ -6,7 +6,7 @@ import { Playlist } from "../../db-common/Playlist";
 import { PlaylistEntry } from "../../db-common/PlaylistEntry";
 import { Database } from "../../db-common/Database";
 import { formatLocalDateLabel } from "../../common/date-only";
-import { personalNameFromLabel, isPersonalScheduleDate } from "../../common/personal-playlists";
+import { PERSONAL_LIST_ICON, personalNameFromLabel, isPersonalScheduleDate } from "../../common/personal-playlists";
 import { Icon, IconType } from "../services/IconService";
 import { useLocalization } from "../localization/LocalizationContext";
 import { useDialogResize } from "../hooks/useDialogResize";
@@ -885,7 +885,7 @@ const LeaderDataMergeDialog: React.FC<LeaderDataMergeDialogProps> = ({
                                 </td>
                                 <td className="col-date">
                                   {isPersonalScheduleDate(conflict.date)
-                                    ? `★ ${personalNameFromLabel((conflict.remotePlaylist ?? conflict.localPlaylist)?.name) || formatLocalDateLabel(conflict.date)}`
+                                    ? `${PERSONAL_LIST_ICON} ${personalNameFromLabel((conflict.remotePlaylist ?? conflict.localPlaylist)?.name) || formatLocalDateLabel(conflict.date)}`
                                     : conflict.date.toLocaleDateString()}
                                 </td>
                                 <td className="col-source">

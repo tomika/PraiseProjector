@@ -3,6 +3,7 @@ import {
   PERSONAL_NAME_MAX_LENGTH,
   personalNameFromLabel,
   isPersonalPlaylist,
+  playlistDisplayLabel,
   samePersonalName,
   validatePersonalName,
 } from "../../../common/personal-playlists";
@@ -18,6 +19,7 @@ const changeErrors: Record<string, StringKey> = {
   OVERWRITE: "PlaylistPublicSyncFirst",
   CONFLICT: "StoredPlaylistChanged",
   LABEL_TAKEN: "PersonalNameDuplicate",
+  PERSONAL: "PersonalListCannotShare",
 };
 
 const nameErrors = {
@@ -39,16 +41,19 @@ export function StoredPlaylistActions({ profile, playlist, disabled, onBusyChang
   const { t } = useLocalization();
   const store = useClientViewStore();
   const own = store.canManageStoredPlaylists(profile);
+  const personal = isPersonalPlaylist(playlist);
   const isPublic = playlist.public ?? profile.visibility === "public";
-  const canShare = own || isPublic;
+  // A personal list is never shared (see common/personal-playlists).
+  const canShare = !personal && (own || isPublic);
   const { leaderId } = profile;
   const { label } = playlist;
+  const shownLabel = playlistDisplayLabel(label);
   const visibilityTitle = t(playlist.public ? "PlaylistPublicMakePrivate" : "PlaylistPrivateMakePublic");
 
   const confirmMakePublic = () =>
     store.confirmMessage("MakePlaylistPublicTitle", "AskMakePlaylistPublic", {
       confirmKey: "MakePlaylistPublicConfirm",
-      values: [label],
+      values: [shownLabel],
     });
 
   async function change(operation: StoredPlaylistChange, fallback: StringKey): Promise<boolean> {
@@ -91,7 +96,7 @@ export function StoredPlaylistActions({ profile, playlist, disabled, onBusyChang
       await store.confirmMessage("DeletePlaylistTitle", "AskDeletePlaylist", {
         confirmKey: "Delete",
         danger: true,
-        values: [profile.leaderName, label],
+        values: [profile.leaderName, shownLabel],
       })
     ) {
       await change({ kind: "delete" }, "SaveFailed");
@@ -100,7 +105,7 @@ export function StoredPlaylistActions({ profile, playlist, disabled, onBusyChang
 
   return (
     <div className="cv-stored-playlist-actions">
-      {own && (
+      {own && !personal && (
         <button
           type="button"
           className="cv-iconbtn"
@@ -117,14 +122,14 @@ export function StoredPlaylistActions({ profile, playlist, disabled, onBusyChang
         type="button"
         className="cv-iconbtn"
         data-playlist-action="share"
-        title={t(canShare ? "SharePlaylist" : "PlaylistNotPublicCannotShare")}
-        aria-label={t("ShareNamedPlaylist").replace("{0}", label)}
+        title={t(canShare ? "SharePlaylist" : personal ? "PersonalListCannotShare" : "PlaylistNotPublicCannotShare")}
+        aria-label={t("ShareNamedPlaylist").replace("{0}", shownLabel)}
         disabled={disabled || !canShare}
         onClick={() => void run(share, "ShareLinkFailed")}
       >
         <img className="btnImg" src={icon("share.svg")} alt="" />
       </button>
-      {own && isPersonalPlaylist(playlist) && (
+      {own && personal && (
         <button
           type="button"
           className="cv-iconbtn"

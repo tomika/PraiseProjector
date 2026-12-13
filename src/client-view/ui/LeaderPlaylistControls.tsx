@@ -19,6 +19,7 @@
  */
 
 import { useState } from "react";
+import { PERSONAL_LIST_ICON } from "../../../common/personal-playlists";
 import type { LeaderDBProfile, PlayList } from "../../../common/pp-types";
 import { useLeaderTreeView } from "../../hooks/useLeaderTreeView";
 import { GroupedPicker } from "../../shared/GroupedPicker";
@@ -108,7 +109,11 @@ export function LeaderPlaylistControls() {
             }}
             sections={[
               { id: "dates", label: t("CvDates"), items: playlistOptions(dates.filter((d) => !d.personal)) },
-              { id: "personalLists", label: t("CvPersonalLists"), items: playlistOptions(dates.filter((d) => d.personal)) },
+              {
+                id: "personalLists",
+                label: `${PERSONAL_LIST_ICON} ${t("CvPersonalLists")}`,
+                items: playlistOptions(dates.filter((d) => d.personal)),
+              },
             ]}
           />
         )}

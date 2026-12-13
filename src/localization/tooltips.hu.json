@@ -23,8 +23,8 @@
   "playlist_transpose_down": "A dal hangnemének mélyítése félhanggal (Alt+Le)",
   "playlist_capo_up": "A capo egy bunddal feljebb helyezése",
   "playlist_capo_down": "A capo egy bunddal lejjebb helyezése",
-  "playlist_load_profile": "Műsortár betöltése a dicsőítésvezető naptárából vagy kedvencei közül",
-  "playlist_save_profile": "Műsortár mentése a dicsőítésvezető naptárába vagy kedvencei közé",
+  "playlist_load_profile": "Műsortár betöltése a dicsőítésvezető naptárából vagy személyes listái közül",
+  "playlist_save_profile": "Műsortár mentése a dicsőítésvezető naptárába vagy személyes listái közé",
 
   "format_bold": "Félkövér",
   "format_italic": "Dőlt",

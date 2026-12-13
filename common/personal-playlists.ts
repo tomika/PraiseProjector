@@ -20,6 +20,10 @@
 
 export const PERSONAL_PLAYLIST_PREFIX = "★ ";
 
+/** The symbol the user interface shows before a personal list's name. The
+ *  stored label keeps the star prefix older clients know. */
+export const PERSONAL_LIST_ICON = "🔒";
+
 /** Every playlist dated before this instant is a personal list. */
 export const PERSONAL_RANGE_END = Date.UTC(1990, 0, 1);
 
@@ -55,6 +59,20 @@ export function hasPersonalLabel(label: string | null | undefined): boolean {
 export function personalNameFromLabel(label: string | null | undefined): string {
   if (!hasPersonalLabel(label)) return "";
   return (label as string).slice(PERSONAL_PLAYLIST_PREFIX.trim().length).trim();
+}
+
+/** A stored label as the user interface shows it: a personal list as
+ *  "🔒 Easter", any other label as it is. */
+export function playlistDisplayLabel(label: string): string {
+  return hasPersonalLabel(label) ? `${PERSONAL_LIST_ICON} ${personalNameFromLabel(label)}` : label;
+}
+
+/** Personal lists are never shared: neither public nor listed for other people.
+ *  Removes them from a profile seen through the group circle or as public. */
+export function withoutPersonalPlaylists<T extends { playlists: { scheduled?: Date | number | null; label?: string }[] }>(profile: T): T {
+  return profile.playlists.some((playlist) => isPersonalPlaylist(playlist))
+    ? { ...profile, playlists: profile.playlists.filter((playlist) => !isPersonalPlaylist(playlist)) }
+    : profile;
 }
 
 /** The stored label of a personal-list name ("Easter" → "★ Easter"). */
