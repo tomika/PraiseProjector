@@ -1,4 +1,6 @@
 import { shouldUsePagingLayout } from "../utils/viewLayout";
+import { readPersistedSettings } from "../services/settingsStore";
+import { normalizeOptionsGripTap, optionsGripTapTarget, type BlindStage } from "../shared/optionsGripTap";
 import type { LocalizedTutorialLabel, LocalizedTutorialText, TutorialStep } from "./tutorialTypes";
 
 export function tutorialText(huTitle: string, huBody: string, enTitle: string, enBody: string): LocalizedTutorialText {
@@ -72,11 +74,17 @@ export function ensureClientOptions(open: boolean): void {
   const strip = overlay.classList.contains("strip");
   if (open ? isOpen : !isOpen && !strip) return;
   // Each click on the pull-down blind's grip advances it at once in the store
-  // (rolled up → button rows → whole panel → rolled up).
+  // (rolled up → button rows → whole panel → rolled up; rolled up it may open the
+  // whole panel at once, see clientViewOptionsGripTap), so the clicks are counted ahead.
   const grip = visibleElement("[data-tutorial-id='client-options-grip']");
   if (!grip) return;
-  const clicks = open ? (strip ? 1 : 2) : strip ? 2 : 1;
-  for (let i = 0; i < clicks; i++) grip.click();
+  const mode = normalizeOptionsGripTap(readPersistedSettings().clientViewOptionsGripTap);
+  const wide = isClientSplitLayout();
+  let stage: BlindStage = isOpen ? "full" : strip ? "strip" : "closed";
+  for (let i = 0; i < 3 && (open ? stage !== "full" : stage !== "closed"); i++) {
+    stage = optionsGripTapTarget(stage, mode, wide);
+    grip.click();
+  }
 }
 
 const CLIENT_LIST_MODE_CYCLE_LENGTH = 3;

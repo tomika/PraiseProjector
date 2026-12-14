@@ -15,6 +15,7 @@ import { getClientPerformanceSnapshot, subscribeClientPerformance, type ClientPe
 import { normalizePerformancePreferences, type PerformancePreferences } from "../../shared/performanceSettings";
 import { normalizeOptionsGripActiveOpacity, normalizeOptionsGripOpacity, normalizeOptionsPanelOpacity } from "../../shared/optionsPanelOpacity";
 import { normalizeClientViewPitchPicker, type ClientViewPitchPicker } from "../../shared/pitchPickerSetting";
+import { normalizeOptionsStripPlacement, type OptionsStripPlacement } from "../../shared/optionsStripPlacement";
 
 const ClientViewContext = hotStableContext<ClientViewStore | null>(import.meta.hot, "clientViewContext", null);
 
@@ -71,8 +72,9 @@ export function useClientPerformancePreferences(): PerformancePreferences {
 }
 
 export interface OptionsPanelPreferences {
-  /** The blind's button rows cover the song's top; off: the song starts below them. */
-  stripCoversSong: boolean;
+  /** While only the blind's button rows are down: they cover the song's top, the song slides
+   *  down under them as it is, or it is laid out again below them. */
+  stripPlacement: OptionsStripPlacement;
   /** Background opacity (%) of the button rows and of the rest of the panel over the song. */
   barOpacity: number;
   panelOpacity: number;
@@ -93,7 +95,7 @@ export function useOptionsPanelPreferences(): OptionsPanelPreferences {
       // Unreadable settings: the defaults below.
     }
     return {
-      stripCoversSong: stored.clientViewOptionsStripCoversSong !== false,
+      stripPlacement: normalizeOptionsStripPlacement(stored.clientViewOptionsStripPlacement, stored.clientViewOptionsStripCoversSong),
       barOpacity: normalizeOptionsPanelOpacity(stored.clientViewOptionsBarOpacity),
       panelOpacity: normalizeOptionsPanelOpacity(stored.clientViewOptionsPanelOpacity),
       gripOpacity: normalizeOptionsGripOpacity(stored.clientViewOptionsGripOpacity),

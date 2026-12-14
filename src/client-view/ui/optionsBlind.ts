@@ -65,11 +65,14 @@ export function gripRightOffset(left: number, width: number, slotCenter: number,
 
 /**
  * Where the grip of a pulled-down blind sits (button rows or whole panel), as its
- * distance (px) from the blind's right edge: under the middle of the whole panel. In
- * the wide layout that is the side pane, the right half of the blind's `width`, and
- * the blind's right edge stays where the side pane's is.
+ * distance (px) from the blind's right edge. In portrait it stays where the rolled-up
+ * grip was (`closedRight`, over the toolbar's slot), so it only moves up and down; in
+ * the wide layout it stands under the middle of the side pane, the right half of the
+ * blind's `width` (the blind's right edge stays where the side pane's is). Without a
+ * rolled-up place, the middle of the blind.
  */
-export function openGripRightOffset(width: number, wide: boolean, gripWidth: number): number {
+export function openGripRightOffset(width: number, wide: boolean, gripWidth: number, closedRight?: number): number {
+  if (!wide && closedRight !== undefined) return closedRight;
   const panelWidth = wide ? width / 2 : width;
   return Math.max(0, panelWidth / 2 - gripWidth / 2);
 }

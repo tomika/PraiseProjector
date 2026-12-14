@@ -247,7 +247,8 @@ export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
  * bottom edge, over the toolbar's free slot where the options button used to be
  * (MainToolbar), flipped inside it once the whole panel is down. The grip follows
  * the finger and settles by {@link settleOptionsBlind}; a tap (or a keyboard
- * click) advances closed → button rows → whole panel → closed.
+ * click) advances closed → button rows → whole panel → closed (rolled up, the
+ * `clientViewOptionsGripTap` setting may open the whole panel at once).
  */
 function useOptionsBlind(overlayRef: RefObject<HTMLDivElement>, contentRef: RefObject<HTMLDivElement>, onHome?: () => void) {
   const store = useClientViewStore();
@@ -347,12 +348,14 @@ function useOptionsBlind(overlayRef: RefObject<HTMLDivElement>, contentRef: RefO
       // a panel that is down): the wide layout's column, and so its slot, is at the right edge.
       const slot = toolbar.querySelector<HTMLElement>(".cv-toolbar-grip-slot")?.getBoundingClientRect();
       const gripWidth = overlay.querySelector<HTMLElement>(".cv-blind-grip")?.offsetWidth ?? 0;
-      if (slot && slot.width > 0) write("--cv-grip-right", `${Math.round(gripRightOffset(left, width, slot.left + slot.width / 2, gripWidth))}px`);
+      const closedRight = slot && slot.width > 0 ? Math.round(gripRightOffset(left, width, slot.left + slot.width / 2, gripWidth)) : undefined;
+      if (closedRight !== undefined) write("--cv-grip-right", `${closedRight}px`);
       else if (wide) write("--cv-grip-right", "0px");
-      // Once the panel is down, the grip stands under the middle of the whole panel,
+      // Once the panel is down, in portrait the grip stays above the slot (it only moves
+      // up and down); in the wide layout it stands under the middle of the side pane,
       // already while only the button rows are down, so it does not move sideways
-      // between the two. The wide layout's whole panel is the side pane on the right half.
-      write("--cv-grip-open-right", `${Math.round(openGripRightOffset(width, wide, gripWidth))}px`);
+      // between the two.
+      write("--cv-grip-open-right", `${Math.round(openGripRightOffset(width, wide, gripWidth, closedRight))}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);

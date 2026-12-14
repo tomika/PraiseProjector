@@ -18,13 +18,12 @@ import {
   OPTIONS_PANEL_OPACITY_MIN,
 } from "../../shared/optionsPanelOpacity";
 import { normalizeClientViewPitchPicker } from "../../shared/pitchPickerSetting";
+import { normalizeOptionsGripTap } from "../../shared/optionsGripTap";
+import { normalizeOptionsStripPlacement } from "../../shared/optionsStripPlacement";
 import { SettingInfo } from "./SettingInfo";
 import "./ClientViewSettings.css";
-type CheckboxKey = "clientViewKeepOptionsOpenInLandscape" | "clientViewCloseOptionsOnPortrait" | "clientViewOptionsStripCoversSong";
-type CheckboxLabel =
-  | "SettingsClientViewKeepOptionsOpenInLandscape"
-  | "SettingsClientViewCloseOptionsOnPortrait"
-  | "SettingsClientViewOptionsStripCoversSong";
+type CheckboxKey = "clientViewKeepOptionsOpenInLandscape" | "clientViewCloseOptionsOnPortrait";
+type CheckboxLabel = "SettingsClientViewKeepOptionsOpenInLandscape" | "SettingsClientViewCloseOptionsOnPortrait";
 type OpacityKey =
   | "clientViewOptionsBarOpacity"
   | "clientViewOptionsPanelOpacity"
@@ -107,7 +106,36 @@ export default function ClientViewSettings({ settings, updateSetting }: Props) {
       </div>
       {checkbox("clientViewKeepOptionsOpenInLandscape", "SettingsClientViewKeepOptionsOpenInLandscape")}
       {checkbox("clientViewCloseOptionsOnPortrait", "SettingsClientViewCloseOptionsOnPortrait")}
-      {checkbox("clientViewOptionsStripCoversSong", "SettingsClientViewOptionsStripCoversSong")}
+      <div className="form-group mt-2">
+        <SettingInfo description={t("SettingsClientViewOptionsGripTapDescription")}>
+          <label htmlFor="clientViewOptionsGripTap">{t("SettingsClientViewOptionsGripTap")}</label>
+        </SettingInfo>
+        <select
+          id="clientViewOptionsGripTap"
+          className="form-control"
+          value={settings.clientViewOptionsGripTap}
+          onChange={(e) => updateSetting("clientViewOptionsGripTap", normalizeOptionsGripTap(e.target.value))}
+        >
+          <option value="strip">{t("SettingsClientViewOptionsGripTapStrip")}</option>
+          <option value="full-landscape">{t("SettingsClientViewOptionsGripTapFullLandscape")}</option>
+          <option value="full">{t("SettingsClientViewOptionsGripTapFull")}</option>
+        </select>
+      </div>
+      <div className="form-group mt-2">
+        <SettingInfo description={t("SettingsClientViewOptionsStripPlacementDescription")}>
+          <label htmlFor="clientViewOptionsStripPlacement">{t("SettingsClientViewOptionsStripPlacement")}</label>
+        </SettingInfo>
+        <select
+          id="clientViewOptionsStripPlacement"
+          className="form-control"
+          value={settings.clientViewOptionsStripPlacement}
+          onChange={(e) => updateSetting("clientViewOptionsStripPlacement", normalizeOptionsStripPlacement(e.target.value))}
+        >
+          <option value="cover">{t("SettingsClientViewOptionsStripPlacementCover")}</option>
+          <option value="shift">{t("SettingsClientViewOptionsStripPlacementShift")}</option>
+          <option value="reflow">{t("SettingsClientViewOptionsStripPlacementReflow")}</option>
+        </select>
+      </div>
       {opacitySlider("clientViewOptionsGripOpacity", "SettingsClientViewOptionsGripOpacity", normalizeOptionsGripOpacity, true)}
       {opacitySlider("clientViewOptionsGripActiveOpacity", "SettingsClientViewOptionsGripActiveOpacity", normalizeOptionsGripActiveOpacity, true)}
       {opacitySlider("clientViewOptionsBarOpacity", "SettingsClientViewOptionsBarOpacity", normalizeOptionsPanelOpacity)}

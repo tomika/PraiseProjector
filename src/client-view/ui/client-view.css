@@ -845,9 +845,14 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   overflow: visible;
 }
 
-/* The rows open above the song, or (setting clientViewOptionsStripCoversSong off) push it down. */
+/* The rows open above the song, or (setting clientViewOptionsStripPlacement) move it down:
+   "reflow" shrinks the song area, so the song is laid out again for it; "shift" only
+   offsets the area (its size, and so the layout, stays; .mainTable clips its bottom). */
 #mainView.cv-strip-push #swipe-handler {
   margin-top: var(--cv-strip-push, 0px);
+}
+#mainView.cv-strip-shift #swipe-handler {
+  top: var(--cv-strip-push, 0px);
 }
 
 .cv-blind-grip {
@@ -894,10 +899,10 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   background: linear-gradient(var(--cv-panel-bg), var(--cv-panel-bg)), var(--cv-panel-solid);
 }
 
-/* Only rolled up does the grip sit over the toolbar's slot; once the panel is down
-   it stands under the middle of the whole panel (the wide layout's side pane), with
-   the button rows too, so it does not move sideways between the two (OptionsOverlay's
-   --cv-grip-open-right, from the right edge, which the side pane shares). */
+/* Pulled down, the grip keeps its place over the toolbar's slot in portrait; in the
+   wide layout it stands under the middle of the side pane, with the button rows too,
+   so it does not move sideways between the two (OptionsOverlay's --cv-grip-open-right,
+   from the right edge, which the side pane shares). */
 #options.cv-blind.strip .cv-blind-grip,
 #options.cv-blind.open .cv-blind-grip {
   right: var(--cv-grip-open-right, calc(50% - var(--cv-grip-width) / 2));

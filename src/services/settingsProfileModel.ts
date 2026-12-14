@@ -1,4 +1,5 @@
 import type { Settings } from "../types";
+import { LEGACY_STRIP_COVERS_SONG_KEY, normalizeOptionsStripPlacement } from "../shared/optionsStripPlacement";
 import {
   isProfileShareMode,
   normalizeProfileClientRights,
@@ -40,7 +41,8 @@ export const SETTINGS_PROFILE_KEYS = [
   "clientViewChordTransitions",
   "clientViewKeepOptionsOpenInLandscape",
   "clientViewCloseOptionsOnPortrait",
-  "clientViewOptionsStripCoversSong",
+  "clientViewOptionsGripTap",
+  "clientViewOptionsStripPlacement",
   "clientViewOptionsBarOpacity",
   "clientViewOptionsPanelOpacity",
   "clientViewOptionsGripOpacity",
@@ -297,6 +299,16 @@ export function pickProfileSettings(settings: Partial<Settings>, keys: readonly 
   for (const key of keys) {
     if (settings[key] !== undefined) picked[key] = settings[key];
   }
+  // A profile stored before clientViewOptionsStripPlacement replaced the boolean
+  // clientViewOptionsStripCoversSong keeps its choice.
+  const legacyCoversSong = (settings as Record<string, unknown>)[LEGACY_STRIP_COVERS_SONG_KEY];
+  if (
+    keys.includes("clientViewOptionsStripPlacement") &&
+    picked.clientViewOptionsStripPlacement === undefined &&
+    typeof legacyCoversSong === "boolean"
+  ) {
+    picked.clientViewOptionsStripPlacement = normalizeOptionsStripPlacement(undefined, legacyCoversSong);
+  }
   return picked as ProfileSettings;
 }
 
@@ -307,6 +319,8 @@ export function withProfileSettings(
   keys: readonly SettingsProfileKey[] = SETTINGS_PROFILE_KEYS
 ): Partial<Settings> {
   const replaced = new Set<string>(keys);
+  // The replaced boolean goes with its successor, so it cannot stand in for a profile's default.
+  if (replaced.has("clientViewOptionsStripPlacement")) replaced.add(LEGACY_STRIP_COVERS_SONG_KEY);
   const next: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(settings)) {
     if (!replaced.has(key)) next[key] = value;

@@ -219,7 +219,28 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
   complex("clientViewChordTransitions", "client-view", "ProfileSettingChordTransitions"),
   bool("clientViewKeepOptionsOpenInLandscape", "client-view", "SettingsClientViewKeepOptionsOpenInLandscape"),
   bool("clientViewCloseOptionsOnPortrait", "client-view", "SettingsClientViewCloseOptionsOnPortrait"),
-  bool("clientViewOptionsStripCoversSong", "client-view", "SettingsClientViewOptionsStripCoversSong"),
+  {
+    key: "clientViewOptionsGripTap",
+    group: "client-view",
+    label: "SettingsClientViewOptionsGripTap",
+    kind: "select",
+    options: [
+      { value: "strip", label: "SettingsClientViewOptionsGripTapStrip" },
+      { value: "full-landscape", label: "SettingsClientViewOptionsGripTapFullLandscape" },
+      { value: "full", label: "SettingsClientViewOptionsGripTapFull" },
+    ],
+  },
+  {
+    key: "clientViewOptionsStripPlacement",
+    group: "client-view",
+    label: "SettingsClientViewOptionsStripPlacement",
+    kind: "select",
+    options: [
+      { value: "cover", label: "SettingsClientViewOptionsStripPlacementCover" },
+      { value: "shift", label: "SettingsClientViewOptionsStripPlacementShift" },
+      { value: "reflow", label: "SettingsClientViewOptionsStripPlacementReflow" },
+    ],
+  },
   {
     key: "clientViewOptionsBarOpacity",
     group: "client-view",

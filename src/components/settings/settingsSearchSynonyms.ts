@@ -84,11 +84,18 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
       hu: ["opciópanel átlátszósága", "áttetsző dallista"],
       en: ["options panel transparency", "see-through song list"],
     },
+    clientViewOptionsGripTap: {
+      hu: ["fogantyú koppintás", "opciópanel teljes kinyitása", "csak a gombsor nyíljon le"],
+      en: ["grip tap", "open whole options panel", "button rows only"],
+    },
     clientViewPitchPicker: {
       hu: ["transzponálás legördülő lista", "capo választó lista", "forgatható értékválasztó", "forgótárcsa"],
       en: ["transpose drop-down list", "capo value list", "wheel spinner"],
     },
-    clientViewOptionsStripCoversSong: { hu: ["gombsor a dal fölött", "dal eltolása lefelé"], en: ["button strip over song", "push song down"] },
+    clientViewOptionsStripPlacement: {
+      hu: ["gombsor a dal fölött", "dal eltolása lefelé", "dal újratördelése a gombsor alatt"],
+      en: ["button strip over song", "push song down", "re-layout song below button rows"],
+    },
     clientViewAutoScanSessions: {
       hu: ["aktív vetítések keresése", "munkamenetek felderítése"],
       en: ["discover active sessions", "find available sessions"],

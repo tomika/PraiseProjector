@@ -67,6 +67,33 @@ test("the blind's grip advances closed → button rows → whole panel → close
   assert.equal(stage(), "closed", "the close button rolls the button rows up too");
 });
 
+test("a tap on the rolled-up grip opens the whole panel in landscape by default", async () => {
+  const f = await setup();
+  const stage = () => (f.state().optionsOpen ? "full" : f.state().optionsStrip ? "strip" : "closed");
+  f.store.toggleOptions(false);
+  f.store.advanceOptionsStage();
+  assert.equal(stage(), "full");
+  resize(f, 600, 900);
+  f.store.toggleOptions(false);
+  f.store.advanceOptionsStage();
+  assert.equal(stage(), "strip", "portrait still opens only the button rows");
+});
+
+test("the grip tap setting can open only the button rows or always the whole panel", async () => {
+  const stage = (f: Fixture) => (f.state().optionsOpen ? "full" : f.state().optionsStrip ? "strip" : "closed");
+  const strip = await setup({ settings: { clientViewOptionsGripTap: "strip" } });
+  strip.store.toggleOptions(false);
+  strip.store.advanceOptionsStage();
+  assert.equal(stage(strip), "strip", "landscape opens only the button rows");
+  strip.dispose();
+  fixture = undefined;
+  const full = await setup({ window: { width: 600, height: 900 }, settings: { clientViewOptionsGripTap: "full" } });
+  full.store.advanceOptionsStage();
+  assert.equal(stage(full), "full", "portrait opens the whole panel");
+  full.store.advanceOptionsStage();
+  assert.equal(stage(full), "closed");
+});
+
 test("the attention dot only stands for what the panel shows", async () => {
   const f = await setup();
   const syncing = { ...f.state(), syncStatus: { ...f.state().syncStatus, localChangeCount: 2 } };

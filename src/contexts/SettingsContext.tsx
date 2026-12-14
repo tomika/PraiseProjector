@@ -8,6 +8,8 @@ import { syncSettingsToBackend } from "../services/settingsSync";
 import { readPersistedSettings, EXTERNALLY_WRITTEN_BOOLEAN_KEYS } from "../services/settingsStore";
 import { CLIENT_VIEW_LIST_ROW_FONT_SIZE_DEFAULT, normalizeClientViewListRowFontSize } from "../shared/listRowFontSize";
 import { CLIENT_VIEW_PITCH_PICKER_DEFAULT, normalizeClientViewPitchPicker } from "../shared/pitchPickerSetting";
+import { OPTIONS_GRIP_TAP_DEFAULT, normalizeOptionsGripTap } from "../shared/optionsGripTap";
+import { LEGACY_STRIP_COVERS_SONG_KEY, OPTIONS_STRIP_PLACEMENT_DEFAULT, normalizeOptionsStripPlacement } from "../shared/optionsStripPlacement";
 import {
   normalizeOptionsGripActiveOpacity,
   normalizeOptionsGripOpacity,
@@ -163,7 +165,8 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       clientViewSessionsFoundPopup: "local",
       clientViewKeepOptionsOpenInLandscape: true,
       clientViewCloseOptionsOnPortrait: true,
-      clientViewOptionsStripCoversSong: true,
+      clientViewOptionsGripTap: OPTIONS_GRIP_TAP_DEFAULT,
+      clientViewOptionsStripPlacement: OPTIONS_STRIP_PLACEMENT_DEFAULT,
       clientViewOptionsBarOpacity: OPTIONS_PANEL_OPACITY_DEFAULT,
       clientViewOptionsPanelOpacity: OPTIONS_PANEL_OPACITY_DEFAULT,
       clientViewOptionsGripOpacity: OPTIONS_GRIP_OPACITY_DEFAULT,
@@ -265,6 +268,11 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         merged.clientViewChordTransitions = normalizeChordTransitionSettings(loaded.clientViewChordTransitions);
         merged.clientViewListRowFontSize = normalizeClientViewListRowFontSize(loaded.clientViewListRowFontSize);
         merged.clientViewPitchPicker = normalizeClientViewPitchPicker(loaded.clientViewPitchPicker);
+        merged.clientViewOptionsGripTap = normalizeOptionsGripTap(loaded.clientViewOptionsGripTap);
+        // The boolean it replaced carries over once; the next save drops it.
+        const legacyCoversSong = (loaded as Record<string, unknown>)[LEGACY_STRIP_COVERS_SONG_KEY];
+        merged.clientViewOptionsStripPlacement = normalizeOptionsStripPlacement(loaded.clientViewOptionsStripPlacement, legacyCoversSong);
+        delete (merged as Record<string, unknown>)[LEGACY_STRIP_COVERS_SONG_KEY];
         merged.clientViewOptionsBarOpacity = normalizeOptionsPanelOpacity(loaded.clientViewOptionsBarOpacity);
         merged.clientViewOptionsPanelOpacity = normalizeOptionsPanelOpacity(loaded.clientViewOptionsPanelOpacity);
         merged.clientViewOptionsGripOpacity = normalizeOptionsGripOpacity(loaded.clientViewOptionsGripOpacity);

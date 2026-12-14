@@ -186,9 +186,15 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
 
   // The bordered/flat button look is a single build-time switch (see uiConfig).
   const bordered = UNIFORM_BUTTON_BORDERS ? " cv-bordered" : "";
-  // The pull-down blind's button rows may push the song down instead of covering its top.
+  // The pull-down blind's button rows may move the song down instead of covering its
+  // top: slid as it is (no re-layout) or laid out again in the smaller area.
   const optionsPanel = useOptionsPanelPreferences();
-  const stripPush = !optionsPanel.stripCoversSong && state.optionsStrip ? " cv-strip-push" : "";
+  const stripPush =
+    state.optionsStrip && optionsPanel.stripPlacement !== "cover"
+      ? optionsPanel.stripPlacement === "shift"
+        ? " cv-strip-shift"
+        : " cv-strip-push"
+      : "";
   // Only the background: the panel's text and buttons stay solid (see #options.overlay).
   const panelOpacity = {
     "--cv-options-bar-opacity": `${optionsPanel.barOpacity}%`,

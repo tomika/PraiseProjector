@@ -99,9 +99,14 @@ export interface Settings {
   /** The view turning from the landscape (side-by-side) layout to portrait closes an
    *  open options panel, so the song fills the screen. Absent means on. */
   clientViewCloseOptionsOnPortrait: boolean;
-  /** Pull-down blind with only its button rows down: they cover the top of the song.
-   *  Off moves the song below them. Absent means on. */
-  clientViewOptionsStripCoversSong: boolean;
+  /** What a tap on the rolled-up options grip opens: only the button rows, the whole
+   *  panel in the landscape layout, or the whole panel always. Absent means the landscape one. */
+  clientViewOptionsGripTap: "strip" | "full-landscape" | "full";
+  /** Pull-down blind with only its button rows down: they cover the top of the song
+   *  (`cover`), the song slides down under them as it is (`shift`, its bottom leaves the
+   *  screen) or is laid out again below them (`reflow`). Absent means `cover`, unless the
+   *  boolean it replaced (`clientViewOptionsStripCoversSong`) was off: `reflow`. */
+  clientViewOptionsStripPlacement: "cover" | "shift" | "reflow";
   /** Background opacity (%) of the options panel's button rows where the panel covers the song. */
   clientViewOptionsBarOpacity: number;
   /** Background opacity (%) of the rest of the options panel where it covers the song. */

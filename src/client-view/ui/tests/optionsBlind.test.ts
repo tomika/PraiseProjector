@@ -51,7 +51,8 @@ test("the grip centres over the toolbar's slot, inside the blind", () => {
   assert.equal(gripRightOffset(0, 400, 10, 80), 320);
 });
 
-test("a pulled-down grip stands under the middle of the whole panel", () => {
-  assert.equal(openGripRightOffset(400, false, 80), 160, "portrait: the middle of the blind");
-  assert.equal(openGripRightOffset(1280, true, 80), 280, "wide: the middle of the side pane on the right half");
+test("a pulled-down grip keeps its place in portrait and centres on the side pane when wide", () => {
+  assert.equal(openGripRightOffset(400, false, 80, 240), 240, "portrait: where the rolled-up grip was");
+  assert.equal(openGripRightOffset(400, false, 80), 160, "portrait without a slot: the middle of the blind");
+  assert.equal(openGripRightOffset(1280, true, 80, 0), 280, "wide: the middle of the side pane on the right half");
 });

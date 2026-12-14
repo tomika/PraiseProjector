@@ -57,6 +57,7 @@ import { transitionInstructionsPatch } from "../../services/clientViewDisplayUpd
 import { hasUnsavedChanges } from "../../services/unsavedChangesReport";
 import type { LicenseSection } from "../../about-licenses";
 import { shouldUsePagingLayout } from "../../utils/viewLayout";
+import { normalizeOptionsGripTap, optionsGripTapTarget } from "../../shared/optionsGripTap";
 import { NO_CAPABILITIES, type PlaylistSaveTarget } from "../api/ClientApi";
 import { formatLocalDateLabel, parseScheduleDate } from "../../../common/date-only";
 import { autoScanExternalMode, readClientViewAutoScanSessions } from "../api/sessionFeatureSettings";
@@ -2786,9 +2787,13 @@ export class ClientViewStore {
     this.set({ optionsOpen: false, optionsStrip: stage === "strip", hotkeySongId: null, hotkeyActiveControl: null });
   }
 
-  /** A tap on the blind's grip: rolled up → button rows → whole panel → rolled up. */
+  /** A tap on the blind's grip: rolled up → button rows → whole panel → rolled up.
+   *  Rolled up, `clientViewOptionsGripTap` may open the whole panel at once (by
+   *  default in the landscape layout). */
   advanceOptionsStage(): void {
-    this.setOptionsStage(this.state.optionsOpen ? "closed" : this.state.optionsStrip ? "full" : "strip");
+    const stage: OptionsStage = this.state.optionsOpen ? "full" : this.state.optionsStrip ? "strip" : "closed";
+    const mode = normalizeOptionsGripTap(readPersistedSettings().clientViewOptionsGripTap);
+    this.setOptionsStage(optionsGripTapTarget(stage, mode, isWidePaneViewport()));
   }
 
   /** Open/close options from the configurable input layer. Closing commits the
