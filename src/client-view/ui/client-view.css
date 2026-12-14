@@ -2035,6 +2035,35 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   font-size: 12px;
 }
 
+/* The columns caption doubles as the "at most" / "number of" switch: it keeps
+   the caption's place and size, the dotted underline and the glyph mark it as tappable. */
+.cv-zp-columns-mode {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.cv-zp-columns-mode[aria-pressed="true"] {
+  color: var(--cv-checked-fg);
+}
+
+.cv-zp-columns-mode-glyph {
+  opacity: 0.7;
+}
+
+.cv-zp-columns-mode:focus-visible {
+  outline: 2px solid #2f7bff;
+  outline-offset: 2px;
+}
+
 .cv-zp-slider-label output {
   font-weight: 700;
   font-variant-numeric: tabular-nums;

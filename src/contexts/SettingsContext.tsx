@@ -6,6 +6,8 @@ import { createDefaultChordProStylesSettings, normalizeChordProStyles } from "..
 import { useLocalization } from "../localization/LocalizationContext";
 import { syncSettingsToBackend } from "../services/settingsSync";
 import { readPersistedSettings, EXTERNALLY_WRITTEN_BOOLEAN_KEYS } from "../services/settingsStore";
+import { DEFAULT_PRINT_SETTINGS, LEGACY_PRINTING_KEYS, resolvePrintSettings } from "../services/printSettings";
+import { PERSISTED_SETTINGS_KEY } from "../../common/persisted-settings";
 import { CLIENT_VIEW_LIST_ROW_FONT_SIZE_DEFAULT, normalizeClientViewListRowFontSize } from "../shared/listRowFontSize";
 import { CLIENT_VIEW_PITCH_PICKER_DEFAULT, normalizeClientViewPitchPicker } from "../shared/pitchPickerSetting";
 import { OPTIONS_GRIP_TAP_DEFAULT, normalizeOptionsGripTap } from "../shared/optionsGripTap";
@@ -190,12 +192,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       profileClientRights: [],
       syncSettingsProfilesWithHost: true,
       settingsProfilesShareSource: "both",
-      printingBB: false,
-      printingMetaData: true, // C# default: True
-      printingSuperScript: false,
-      printingTitle: true, // C# default: True
-      printingMollMode: "Am", // C# default: 'Am', not 'Normal'
-      printingSectionLabels: "Full",
+      printSettings: DEFAULT_PRINT_SETTINGS,
       minWebRenderSize: { width: 768, height: 576 }, // C# default: 768, 576
       useSectionColoring: true,
       verseSectionColor: "#b4feb6", // RGB(180, 254, 182)
@@ -265,6 +262,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         merged.defaultSongLanguage = normalizeSongLanguage(loaded.defaultSongLanguage);
         merged.songLanguageFilter = normalizeSongLanguageFilter(loaded.songLanguageFilter);
         merged.scoreDefaults = normalizeScoreDefaults(loaded.scoreDefaults);
+        // The six former printing* settings carry over once; the next save drops them.
+        merged.printSettings = resolvePrintSettings(loaded as Record<string, unknown>);
+        for (const key of LEGACY_PRINTING_KEYS) delete (merged as Record<string, unknown>)[key];
         merged.clientViewChordTransitions = normalizeChordTransitionSettings(loaded.clientViewChordTransitions);
         merged.clientViewListRowFontSize = normalizeClientViewListRowFontSize(loaded.clientViewListRowFontSize);
         merged.clientViewPitchPicker = normalizeClientViewPitchPicker(loaded.clientViewPitchPicker);
@@ -376,13 +376,29 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           nextSettings.clientViewListRowFontSize = rowFontSize;
           changed = true;
         }
+        // The print window (a window of its own) saves its print defaults.
+        if (persisted.printSettings !== undefined) {
+          const printSettings = resolvePrintSettings(persisted as Record<string, unknown>);
+          if (JSON.stringify(printSettings) !== JSON.stringify(prev.printSettings)) {
+            nextSettings.printSettings = printSettings;
+            changed = true;
+          }
+        }
         return changed ? nextSettings : prev;
       };
       setSettings(mergeToggles);
       setInitialSettings(mergeToggles);
     };
+    // Another window of the app (the print window) writes the same storage: only `storage` reports that.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === PERSISTED_SETTINGS_KEY) onExternalChange();
+    };
     window.addEventListener("pp-settings-changed", onExternalChange);
-    return () => window.removeEventListener("pp-settings-changed", onExternalChange);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener("pp-settings-changed", onExternalChange);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   // Listen for theme and language changes from other contexts and update our settings

@@ -1,295 +1,301 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Song } from "../../db-common/Song";
-import { Settings } from "../types";
-import { ChordProEditor } from "./ChordProEditor/ChordProEditor";
-import ChordProEditorWithLocalization from "./ChordProEditor/ChordProEditor";
-import { useLocalization } from "../localization/LocalizationContext";
-import { readPersistedSettings, writePersistedSettings } from "../services/settingsStore";
-import { chordProAPI } from "../../chordpro/chordProApi";
+import { useLocalization, type StringKey } from "../localization/LocalizationContext";
+import { useSettings } from "../contexts/SettingsContext";
+import { UnicodeSymbol } from "../../common/symbols";
+import { CHORDSEL_MARKUP } from "../client-view/ui/SongView";
+import { readClientViewPrintSource } from "../client-view/controller/clientViewPrintSource";
+import { localizeChordSelectorLabels } from "../shared/chordSelectorLabels";
+import { SONG_META_LAYOUT_CHOICES } from "../shared/metaLayoutSetting";
+import { readStoredPrintData } from "../services/printHandoff";
+import { printNetShift, type PrintData } from "../services/printData";
+import { createPrintSurface, layoutPrint, type PrintSurface } from "../services/printLayout";
+import {
+  PRINT_MAX_COLUMNS,
+  PRINT_MAX_FONT_PT,
+  PRINT_MAX_MARGIN_MM,
+  PRINT_MIN_COLUMNS,
+  PRINT_MIN_FONT_PT,
+  PRINT_PAPER_SIZES,
+  fromClientViewSettings,
+  normalizePrintSettings,
+  pageContentPx,
+  pageCssSize,
+  pageSizeMm,
+  printJobFromPaper,
+  type PrintInstructionsMode,
+  type PrintMargins,
+  type PrintSettings,
+} from "../services/printSettings";
+import { readPrintSettings, writePrintSettings } from "../services/printSettingsStore";
 import "./PrintWindow.css";
 
-/** Key used to pass print data between the main window and the print window */
-const PRINT_DATA_KEY = "pp-print-data";
+/** The preview never grows a sheet beyond this scale, however wide the window. */
+const MAX_FIT_SCALE = 2;
+const MIN_FIT_SCALE = 0.2;
+/** Space around the sheets in the preview area, in px. */
+const PREVIEW_PADDING = 24;
+/** Settings changes within this time share one layout. */
+const RENDER_DEBOUNCE_MS = 100;
 
-interface PrintData {
-  songText: string;
-  songTitle: string;
-  chordSystem: "G" | "S";
-}
+const CHORD_MODE_CHOICES: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 0, label: "Am" },
+  { value: 1, label: "am" },
+  { value: 3, label: "a" },
+  { value: 256, label: "VI" },
+  { value: 512, label: `${UnicodeSymbol.flat}VI` },
+];
+
+const initialSettings = (data: PrintData | null): PrintSettings => {
+  const stored = readPrintSettings();
+  // What the client view showed (its wand) is what the song is printed with.
+  return data?.instructionsMode ? { ...stored, instructions: data.instructionsMode } : stored;
+};
+
+type Update = (change: (settings: PrintSettings) => PrintSettings) => void;
+
+/** A number box that keeps what is being typed and commits only values within range. */
+const NumberField: React.FC<{
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  tutorialId?: string;
+  onCommit: (value: number) => void;
+}> = ({ id, label, value, min, max, step = 1, tutorialId, onCommit }) => {
+  const [text, setText] = useState(String(value));
+  useEffect(() => {
+    // The stored value changed from outside (take over, reset): show it.
+    setText(String(value));
+  }, [value]);
+  return (
+    <input
+      id={id}
+      type="number"
+      className="form-control form-control-sm print-number"
+      aria-label={label}
+      data-tutorial-id={tutorialId}
+      min={min}
+      max={max}
+      step={step}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        const next = e.target.valueAsNumber;
+        if (Number.isFinite(next) && next >= min && next <= max) onCommit(next);
+      }}
+      onBlur={() => setText(String(value))}
+    />
+  );
+};
+
+const Check: React.FC<{
+  id: string;
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  tutorialId?: string;
+  onChange: (checked: boolean) => void;
+}> = ({ id, label, checked, disabled, tutorialId, onChange }) => (
+  <div className="form-check print-field">
+    <input
+      className="form-check-input"
+      type="checkbox"
+      id={id}
+      checked={checked}
+      disabled={disabled}
+      data-tutorial-id={tutorialId}
+      onChange={(e) => onChange(e.target.checked)}
+    />
+    <label className="form-check-label" htmlFor={id}>
+      {label}
+    </label>
+  </div>
+);
+
+const Field: React.FC<{ id: string; label: string; children: React.ReactNode }> = ({ id, label, children }) => (
+  <div className="print-field print-field-row">
+    <label htmlFor={id}>{label}</label>
+    {children}
+  </div>
+);
+
+const Group: React.FC<{ title: string; tutorialId: string; children: React.ReactNode }> = ({ title, tutorialId, children }) => (
+  <section className="print-group" data-tutorial-id={tutorialId}>
+    <h3 className="print-group-title">{title}</h3>
+    {children}
+  </section>
+);
+
+/** One sheet of paper: the page's copy of the song inside the margins. */
+const Sheet: React.FC<{ content: HTMLElement; label: string }> = ({ content, label }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    ref.current?.replaceChildren(content);
+  }, [content]);
+  return <div className="print-sheet-content" ref={ref} role="img" aria-label={label} />;
+};
 
 /**
- * PrintWindow - standalone page rendered in a new tab/window for printing.
- * Shows printer settings in a header bar and a ChordProEditor preview beneath.
- * On "Print" the header is hidden and window.print() is called so only the
- * editor content appears on paper. Works in both webapp and Electron mode.
+ * PrintWindow - the standalone page (`#/print`) in which a song is set up for paper.
+ *
+ * A hidden host lays the song out with the shared renderer (as the client view
+ * does); the preview shows its pages as sheets of paper, and the same sheets are
+ * what prints: Electron through a native print job, the web through window.print().
  */
 const PrintWindow: React.FC = () => {
   const { t } = useLocalization();
+  const { settings: appSettings } = useSettings();
+  const styles = appSettings?.chordProStyles ?? null;
+  const settingsReady = appSettings !== null;
 
-  // Settings panel visibility
-  const [showSettings, setShowSettings] = useState(false);
-  const settingsPanelRef = useRef<HTMLDivElement>(null);
-  const settingsButtonRef = useRef<HTMLButtonElement>(null);
-
-  // Printer settings (local state, loaded from stored settings)
-  const [printingBB, setPrintingBB] = useState(false);
-  const [printingTitle, setPrintingTitle] = useState(true);
-  const [printingMetaData, setPrintingMetaData] = useState(true);
-  const [printingSuperScript, setPrintingSuperScript] = useState(false);
-  const [printingSectionLabels, setPrintingSectionLabels] = useState<"None" | "Abbreviated" | "Full">("Full");
-  const [printingMollMode, setPrintingMollMode] = useState("Am");
+  const data = useMemo(() => readStoredPrintData(), []);
+  const [settings, setSettings] = useState<PrintSettings>(() => initialSettings(data));
   const [useAsDefault, setUseAsDefault] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [zoomMode, setZoomMode] = useState<"fit" | "actual">("fit");
+  const [previewWidth, setPreviewWidth] = useState(0);
+  const [pages, setPages] = useState<HTMLElement[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  const [exporting, setExporting] = useState(false);
 
-  // Full settings object to pass to ChordProEditor
-  const [settings, setSettings] = useState<Settings | null>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const chordSelectorRef = useRef<HTMLDivElement>(null);
+  const surfaceRef = useRef<PrintSurface | null>(null);
+  const generationRef = useRef(0);
 
-  // Song to display
-  const [song, setSong] = useState<Song | null>(null);
-
-  // Track whether the editor has initialised so we can apply display settings
-  const editorRef = useRef<ChordProEditor | null>(null);
-  const [editorReady, setEditorReady] = useState(false);
-  const editorAreaRef = useRef<HTMLDivElement>(null);
-
-  /** Resolve the editor owned by this window instead of relying on the
-   * process-wide active ChordPro editor. */
-  const getPrintEditorApi = useCallback(() => {
-    const host = editorAreaRef.current?.querySelector(".wysiwyg-page-current .wysiwyg-host");
-    return host instanceof HTMLDivElement ? chordProAPI.bind(host) : null;
+  /** Whatever layout is running no longer counts. */
+  const supersedeLayouts = useCallback(() => {
+    generationRef.current++;
   }, []);
 
-  /** Print is allowed only after the DOM renderer has fonts, wrapping and ABC geometry. */
-  const markEditorReadyWhenSettled = useCallback(async () => {
-    const api = getPrintEditorApi();
-    if (!api) return;
-    try {
-      await api.whenLayoutSettled();
-      setEditorReady(true);
-    } catch {
-      // A replacement/unmount rejects its waiter; the next mounted editor owns readiness.
-    }
-  }, [getPrintEditorApi]);
+  const update: Update = useCallback((change) => setSettings((current) => normalizePrintSettings(change(current))), []);
+
+  const song = useMemo(() => (data ? new Song(data.songText, data.chordSystem) : null), [data]);
+  const songTitle = data?.songTitle || song?.Title || "";
 
   // Force light mode + set document title
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", "light");
-    document.title = t("PrintWindowTitle");
+    document.title = songTitle ? `${t("PrintWindowTitle")} - ${songTitle}` : t("PrintWindowTitle");
+  }, [t, songTitle]);
+
+  useEffect(() => {
+    if (chordSelectorRef.current) localizeChordSelectorLabels(chordSelectorRef.current, t);
   }, [t]);
 
-  const [dropdownPos, setDropdownPos] = useState<{ top: number; left?: number; right?: number } | null>(null);
-
-  // Position dropdown intelligently to keep it within viewport bounds
+  // The renderer host, bound once.
   useEffect(() => {
-    if (!showSettings || !settingsButtonRef.current || !settingsPanelRef.current) return;
-
-    const buttonRect = settingsButtonRef.current.getBoundingClientRect();
-    const panelWidth = settingsPanelRef.current.offsetWidth;
-    const gap = 6;
-
-    const top = buttonRect.bottom + gap;
-    const rightAlignLeft = buttonRect.right - panelWidth;
-    const leftAlignLeft = buttonRect.left;
-
-    // Check if right-aligned version fits without clipping
-    if (rightAlignLeft >= 16) {
-      setDropdownPos({ top, right: window.innerWidth - buttonRect.right });
-    } else {
-      // Fall back to left alignment if it fits better
-      setDropdownPos({ top, left: Math.max(16, leftAlignLeft) });
-    }
-  }, [showSettings]);
-
-  // Clear position when dropdown closes
-  useEffect(() => {
-    if (!showSettings) {
-      // Deliberate reset-on-close of the measured dropdown position.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setDropdownPos(null);
-    }
-  }, [showSettings]);
-
-  // Close settings panel when clicking outside
-  useEffect(() => {
-    if (!showSettings) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (
-        settingsPanelRef.current &&
-        !settingsPanelRef.current.contains(e.target as Node) &&
-        settingsButtonRef.current &&
-        !settingsButtonRef.current.contains(e.target as Node)
-      ) {
-        setShowSettings(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [showSettings]);
-
-  // Load print data + stored settings on mount
-  useEffect(() => {
-    // 1. Load print data passed from the main window
-    const raw = localStorage.getItem(PRINT_DATA_KEY);
-    if (raw) {
-      try {
-        const data: PrintData = JSON.parse(raw);
-        const s = new Song(data.songText, data.chordSystem);
-        // Preserve the title from the metadata already in song text.
-        // One-time load of external data (localStorage) into state on mount.
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setSong(s);
-      } catch (e) {
-        console.error("PrintWindow: failed to parse print data", e);
-      }
-    }
-
-    // 2. Load stored settings to restore printer settings
-    const stored = readPersistedSettings();
-    setSettings(stored as Settings);
-    // Restore individual printer settings from stored settings
-    setPrintingBB(stored.printingBB ?? false);
-    setPrintingTitle(stored.printingTitle ?? true);
-    setPrintingMetaData(stored.printingMetaData ?? true);
-    setPrintingSuperScript(stored.printingSuperScript ?? false);
-    setPrintingSectionLabels(stored.printingSectionLabels ?? "Full");
-    setPrintingMollMode(stored.printingMollMode ?? "Am");
-  }, []);
-
-  // Build a settings object that reflects the current printer toggles so
-  // ChordProEditor always sees up-to-date printer settings.
-  // Apply display settings whenever printer toggles change, and once more when
-  // the editor's initial layout settles. ChordProEditor applies its own display
-  // defaults while mounting, so the settled pass is what makes persisted print
-  // defaults authoritative on first open.
-  // Also ensure light mode is always active on the ChordPro API.
-  useEffect(() => {
-    if (!song) return;
-    const api = getPrintEditorApi();
-    if (!api) return;
-    // Always force light mode in the print window
-    api.darkMode(false);
-    api.setDisplay(printingTitle, printingMetaData, printingSuperScript, printingBB, printingMollMode, printingSectionLabels, 1.0, false);
-  }, [
-    song,
-    editorReady,
-    printingBB,
-    printingTitle,
-    printingMetaData,
-    printingSuperScript,
-    printingSectionLabels,
-    printingMollMode,
-    getPrintEditorApi,
-  ]);
-
-  // Print readiness comes from the renderer-owned settlement contract, never a
-  // guessed delay. The second animation frame merely waits for React to mount
-  // the child host before subscribing to that contract.
-  useEffect(() => {
-    if (!song) return;
-    const frame = requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        void markEditorReadyWhenSettled();
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [song, settings, markEditorReadyWhenSettled]);
-
-  // Keep the embedded editor layout synced to print window/container resizing.
-  useEffect(() => {
-    if (!editorReady) return;
-
-    let frame: number | null = null;
-    const requestLayoutRefresh = () => {
-      if (frame !== null) {
-        cancelAnimationFrame(frame);
-      }
-      frame = requestAnimationFrame(() => {
-        frame = null;
-        editorRef.current?.refreshLayout();
-      });
-    };
-
-    const handleWindowResize = () => {
-      requestLayoutRefresh();
-    };
-
-    window.addEventListener("resize", handleWindowResize);
-
-    let editorAreaResizeObserver: ResizeObserver | null = null;
-    if (editorAreaRef.current && typeof ResizeObserver !== "undefined") {
-      editorAreaResizeObserver = new ResizeObserver(() => {
-        requestLayoutRefresh();
-      });
-      editorAreaResizeObserver.observe(editorAreaRef.current);
-    }
-
-    // Run one sync after observers/listeners are attached.
-    requestLayoutRefresh();
-
+    const host = hostRef.current;
+    if (!host || !data) return;
+    const surface = createPrintSurface(host);
+    surfaceRef.current = surface;
     return () => {
-      window.removeEventListener("resize", handleWindowResize);
-      editorAreaResizeObserver?.disconnect();
-      if (frame !== null) {
-        cancelAnimationFrame(frame);
-      }
+      supersedeLayouts();
+      surface.api.dispose();
+      if (surfaceRef.current === surface) surfaceRef.current = null;
     };
-  }, [editorReady]);
+  }, [data, supersedeLayouts]);
 
-  /** Persist current printer settings into localStorage so they survive across sessions */
-  const savePrinterSettings = useCallback(() => {
-    writePersistedSettings({
-      printingBB,
-      printingTitle,
-      printingMetaData,
-      printingSuperScript,
-      printingSectionLabels,
-      printingMollMode,
-    });
-  }, [printingBB, printingTitle, printingMetaData, printingSuperScript, printingSectionLabels, printingMollMode]);
+  // Lay the song out whenever a setting changes; a newer layout supersedes an older one.
+  useEffect(() => {
+    if (!data || !settingsReady) return;
+    const generation = ++generationRef.current;
+    const isCancelled = () => generationRef.current !== generation;
+    setBusy(true);
+    const timer = window.setTimeout(() => {
+      const surface = surfaceRef.current;
+      if (!surface) return;
+      void (async () => {
+        try {
+          const layout = await layoutPrint(surface, data, settings, styles, isCancelled);
+          if (layout && !isCancelled()) {
+            // Copies are taken now, before another layout can change the host.
+            setPages(Array.from({ length: layout.pages }, (_, index) => layout.buildPage(index)));
+          }
+        } catch (error) {
+          // A disposed renderer rejects its waiters; the next mounted surface owns the result.
+          console.debug("Print", "Layout did not finish", error);
+        } finally {
+          if (!isCancelled()) setBusy(false);
+        }
+      })();
+    }, RENDER_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [data, settingsReady, settings, styles]);
 
-  /** Print handler: optionally save settings, then print */
+  // The preview area's width decides the fit-width zoom.
+  useEffect(() => {
+    const area = previewRef.current;
+    if (!area || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setPreviewWidth(area.clientWidth));
+    observer.observe(area);
+    setPreviewWidth(area.clientWidth);
+    return () => observer.disconnect();
+  }, [data]);
+
+  const pageMm = pageSizeMm(settings.paper);
+  const content = pageContentPx(settings.paper);
+  const pagePxWidth = (pageMm.width * 96) / 25.4;
+  const scale =
+    zoomMode === "actual" || previewWidth <= 0
+      ? 1
+      : Math.max(MIN_FIT_SCALE, Math.min(MAX_FIT_SCALE, (previewWidth - 2 * PREVIEW_PADDING) / pagePxWidth));
+  const margins = settings.paper.marginsMm;
+  const job = useMemo(() => printJobFromPaper(settings.paper), [settings.paper]);
+  const canSavePdf = typeof window.electronAPI?.print?.savePdf === "function";
+
+  const persistIfAsked = useCallback(() => {
+    if (useAsDefault) writePrintSettings(settings);
+  }, [useAsDefault, settings]);
+
   const handlePrint = useCallback(async () => {
-    // Save printer settings before printing if "use as default" is checked
-    if (useAsDefault) {
-      savePrinterSettings();
+    persistIfAsked();
+    setStatus(null);
+    const printApi = window.electronAPI?.print;
+    if (printApi?.printSheets) {
+      const result = await printApi.printSheets(job);
+      if (result.ok) window.close();
+      else if (!result.cancelled) setStatus({ text: t("PrintFailed").replace("{0}", result.error ?? ""), error: true });
+      return;
     }
+    // The browser reports no outcome: the sheet stays so another try is possible.
+    window.print();
+  }, [job, persistIfAsked, t]);
 
-    await markEditorReadyWhenSettled();
-    // Let the print media rules take effect after the settled layout is visible.
-    requestAnimationFrame(() => {
-      window.print();
-      // Close the window after printing (or if the user cancels the print dialog)
-      window.close();
-    });
-  }, [useAsDefault, savePrinterSettings, markEditorReadyWhenSettled]);
+  const handleSavePdf = useCallback(async () => {
+    const printApi = window.electronAPI?.print;
+    if (!printApi?.savePdf) return;
+    persistIfAsked();
+    setStatus(null);
+    setExporting(true);
+    try {
+      const result = await printApi.savePdf({ ...job, suggestedName: songTitle || "song" });
+      if (result.ok) setStatus({ text: t("PrintPdfSaved"), error: false });
+      else if (!result.cancelled) setStatus({ text: t("PrintFailed").replace("{0}", result.error ?? ""), error: true });
+    } finally {
+      setExporting(false);
+    }
+  }, [job, persistIfAsked, songTitle, t]);
 
-  // Memoize the editor element so that when only printer-settings checkboxes
-  // change the ChordProEditor is NOT re-rendered.  Without this, every React
-  // re-render triggers componentDidUpdate → prepareWysiwygHost → loadSongToWysiwyg
-  // → setDisplay(defaults) which overwrites the print-specific display settings.
-  // Display updates are applied separately via chordProAPI.setDisplay() in
-  // the useEffect above.
-  const editorElement = useMemo(
-    () => (
-      <ChordProEditorWithLocalization
-        ref={(ref) => {
-          editorRef.current = ref as unknown as ChordProEditor;
-        }}
-        song={song}
-        settings={settings}
-        previewOnly
-        readingMetaLayout
-        forceThemeMode="light"
-        onLineSelect={() => {
-          void markEditorReadyWhenSettled();
-        }}
-      />
-    ),
-    // Only re-create when the song or base settings object changes
-
-    [song, settings, markEditorReadyWhenSettled]
+  const takeOver = useCallback(
+    (set: "plain" | "zoom") => {
+      const source = readClientViewPrintSource();
+      if (!source) {
+        setStatus({ text: t("PrintTakeOverMissing"), error: true });
+        return;
+      }
+      setStatus(null);
+      setSettings((current) => fromClientViewSettings(source.display, set, { base: current, instructions: source.instructions }));
+    },
+    [t]
   );
 
-  if (!song) {
+  if (!data || !song) {
     return (
       <div className="print-window d-flex align-items-center justify-content-center">
         <p className="text-muted">{t("NoSongSelected")}</p>
@@ -297,144 +303,461 @@ const PrintWindow: React.FC = () => {
     );
   }
 
+  const { chords, view } = settings;
+  const fixedSizing = settings.sizing.mode === "fixed";
+  const marginField = (side: keyof PrintMargins, labelKey: StringKey) => (
+    <div className="print-margin">
+      <label htmlFor={`print-margin-${side}`}>{t(labelKey)}</label>
+      <NumberField
+        id={`print-margin-${side}`}
+        label={t(labelKey)}
+        value={margins[side]}
+        min={0}
+        max={PRINT_MAX_MARGIN_MM}
+        step={1}
+        onCommit={(value) => update((s) => ({ ...s, paper: { ...s.paper, marginsMm: { ...s.paper.marginsMm, [side]: value } } }))}
+      />
+    </div>
+  );
+  const setView = (patch: Partial<PrintSettings["view"]>) => update((s) => ({ ...s, view: { ...s.view, ...patch } }));
+  const setChords = (patch: Partial<PrintSettings["chords"]>) => update((s) => ({ ...s, chords: { ...s.chords, ...patch } }));
+  const instructionChoices: ReadonlyArray<{ value: PrintInstructionsMode; label: string }> = [
+    { value: "off", label: t("None") },
+    { value: "comments", label: t("PrintInstructionsComments") },
+    { value: "instructions", label: t("PrintInstructionsApply") },
+  ];
+  const netShift = printNetShift(data);
+
   return (
     <div className="print-window">
-      {/* Compact toolbar */}
-      <div className="print-toolbar">
-        <span className="print-toolbar-title">{t("PrintWindowTitle")}</span>
+      {/* The page box of the sheets; the margins are padding inside each sheet. */}
+      <style>{`@page { size: ${pageCssSize(settings.paper)}; margin: 0; }`}</style>
+
+      <div className="print-toolbar" data-tutorial-id="print-toolbar">
+        <button
+          type="button"
+          className={`btn btn-sm btn-outline-secondary${panelOpen ? " active" : ""}`}
+          data-tutorial-id="print-settings-toggle"
+          aria-pressed={panelOpen}
+          title={panelOpen ? t("PrintHideSettings") : t("PrintShowSettings")}
+          aria-label={panelOpen ? t("PrintHideSettings") : t("PrintShowSettings")}
+          onClick={() => setPanelOpen((open) => !open)}
+        >
+          <i className="fa fa-sliders me-1" aria-hidden="true"></i>
+          {t("PrintSettings")}
+        </button>
+        <span className="print-toolbar-title">
+          {t("PrintWindowTitle")}
+          {songTitle && <span className="print-toolbar-song"> - {songTitle}</span>}
+        </span>
+        <span className="print-toolbar-info" data-tutorial-id="print-page-count" role="status">
+          {busy ? t("PrintRendering") : t("PrintPageCount").replace("{0}", String(pages.length))}
+        </span>
+        {status && (
+          <span className={`print-toolbar-status${status.error ? " print-toolbar-status-error" : ""}`} role="status">
+            {status.text}
+          </span>
+        )}
 
         <div className="print-toolbar-actions">
-          <div className="print-toolbar-settings-wrapper">
+          <div className="btn-group btn-group-sm" role="group" aria-label={t("PrintZoom")} data-tutorial-id="print-zoom">
             <button
-              ref={settingsButtonRef}
-              className={`btn btn-sm btn-outline-secondary${showSettings ? " active" : ""}`}
-              onClick={() => setShowSettings((v) => !v)}
-              title={t("PrintSettings")}
+              type="button"
+              className={`btn btn-outline-secondary${zoomMode === "fit" ? " active" : ""}`}
+              aria-pressed={zoomMode === "fit"}
+              onClick={() => setZoomMode("fit")}
             >
-              <i className="fa fa-cog me-1"></i>
-              {t("PrintSettings")}
+              {t("PrintZoomFit")}
             </button>
-
-            {/* Settings dropdown panel */}
-            {showSettings && (
-              <div className="print-settings-panel" ref={settingsPanelRef} style={dropdownPos ?? undefined}>
-                <div className="print-settings-item">
-                  <div className="form-check">
-                    <input
-                      className="form-check-input"
-                      type="checkbox"
-                      id="printTitle"
-                      checked={printingTitle}
-                      onChange={(e) => setPrintingTitle(e.target.checked)}
-                    />
-                    <label className="form-check-label" htmlFor="printTitle">
-                      {t("PrintTitle")}
-                    </label>
-                  </div>
-                </div>
-
-                <div className="print-settings-item">
-                  <div className="form-check">
-                    <input
-                      className="form-check-input"
-                      type="checkbox"
-                      id="printMeta"
-                      checked={printingMetaData}
-                      onChange={(e) => setPrintingMetaData(e.target.checked)}
-                    />
-                    <label className="form-check-label" htmlFor="printMeta">
-                      {t("ShowOtherMetadata")}
-                    </label>
-                  </div>
-                </div>
-
-                <div className="print-settings-item">
-                  <div className="form-check">
-                    <input
-                      className="form-check-input"
-                      type="checkbox"
-                      id="printSuperscript"
-                      checked={printingSuperScript}
-                      onChange={(e) => setPrintingSuperScript(e.target.checked)}
-                    />
-                    <label className="form-check-label" htmlFor="printSuperscript">
-                      {t("SuperscriptChords")}
-                    </label>
-                  </div>
-                </div>
-
-                <div className="print-settings-item">
-                  <label htmlFor="sectionLabelMode">{t("PrintSectionLabels")}</label>
-                  <select
-                    className="form-control form-control-sm"
-                    id="sectionLabelMode"
-                    value={printingSectionLabels}
-                    onChange={(e) => setPrintingSectionLabels(e.target.value as "None" | "Abbreviated" | "Full")}
-                  >
-                    <option value="None">{t("None")}</option>
-                    <option value="Abbreviated">{t("Abbreviated")}</option>
-                    <option value="Full">{t("Full")}</option>
-                  </select>
-                </div>
-
-                <div className="print-settings-item">
-                  <label htmlFor="mollMode">{t("MollMode")}</label>
-                  <select
-                    className="form-control form-control-sm"
-                    id="mollMode"
-                    value={printingMollMode}
-                    onChange={(e) => setPrintingMollMode(e.target.value)}
-                  >
-                    <option value="Am">Am</option>
-                    <option value="am">am</option>
-                    <option value="a">a</option>
-                  </select>
-                </div>
-
-                <div className="print-settings-item">
-                  <label htmlFor="system">{t("NoteSystem")}</label>
-                  <select
-                    className="form-control form-control-sm"
-                    id="system"
-                    value={printingBB ? "english" : "german"}
-                    onChange={(e) => setPrintingBB(e.target.value === "english")}
-                  >
-                    <option value="german">{t("German")}</option>
-                    <option value="english">{t("English")}</option>
-                  </select>
-                </div>
-
-                <div className="print-settings-divider" />
-
-                <div className="print-settings-item">
-                  <div className="form-check">
-                    <input
-                      className="form-check-input"
-                      type="checkbox"
-                      id="useAsDefault"
-                      checked={useAsDefault}
-                      onChange={(e) => setUseAsDefault(e.target.checked)}
-                    />
-                    <label className="form-check-label" htmlFor="useAsDefault">
-                      {t("PrintUseAsDefault")}
-                    </label>
-                  </div>
-                </div>
-              </div>
-            )}
+            <button
+              type="button"
+              className={`btn btn-outline-secondary${zoomMode === "actual" ? " active" : ""}`}
+              aria-pressed={zoomMode === "actual"}
+              onClick={() => setZoomMode("actual")}
+            >
+              {t("PrintZoomActual")}
+            </button>
           </div>
-
-          <button className="btn btn-sm btn-primary" onClick={handlePrint}>
-            <i className="fa fa-print me-1"></i>
+          {canSavePdf && (
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary"
+              data-tutorial-id="print-save-pdf"
+              disabled={busy || exporting || pages.length === 0}
+              onClick={() => void handleSavePdf()}
+            >
+              <i className="fa fa-file-pdf-o me-1" aria-hidden="true"></i>
+              {t("PrintSavePdf")}
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            data-tutorial-id="print-button"
+            disabled={busy || pages.length === 0}
+            onClick={() => void handlePrint()}
+          >
+            <i className="fa fa-print me-1" aria-hidden="true"></i>
             {t("PrintButton")}
+          </button>
+          <button type="button" className="btn btn-sm btn-outline-secondary" data-tutorial-id="print-close" onClick={() => window.close()}>
+            {t("Close")}
           </button>
         </div>
       </div>
 
-      {/* ChordPro Editor – preview only, memoized so checkbox changes don't
-          trigger componentDidUpdate which would reset display via loadSongToWysiwyg */}
-      <div className="print-editor-area" ref={editorAreaRef}>
-        {editorElement}
+      <div className="print-body">
+        {panelOpen && (
+          <aside className="print-settings-side" data-tutorial-id="print-settings-panel" aria-label={t("PrintSettings")}>
+            <Group title={t("PrintGroupPaper")} tutorialId="print-group-paper">
+              <Field id="print-paper-size" label={t("PrintPaperSize")}>
+                <select
+                  id="print-paper-size"
+                  className="form-select form-select-sm"
+                  value={settings.paper.size}
+                  onChange={(e) => update((s) => ({ ...s, paper: { ...s.paper, size: e.target.value as PrintSettings["paper"]["size"] } }))}
+                >
+                  {PRINT_PAPER_SIZES.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field id="print-orientation" label={t("PrintOrientation")}>
+                <select
+                  id="print-orientation"
+                  className="form-select form-select-sm"
+                  value={settings.paper.orientation}
+                  onChange={(e) =>
+                    update((s) => ({ ...s, paper: { ...s.paper, orientation: e.target.value as PrintSettings["paper"]["orientation"] } }))
+                  }
+                >
+                  <option value="portrait">{t("PrintPortrait")}</option>
+                  <option value="landscape">{t("PrintLandscape")}</option>
+                </select>
+              </Field>
+              <div className="print-field">
+                <div className="print-field-caption">{t("PrintMargins")}</div>
+                <div className="print-margins">
+                  {marginField("top", "PrintMarginTop")}
+                  {marginField("right", "PrintMarginRight")}
+                  {marginField("bottom", "PrintMarginBottom")}
+                  {marginField("left", "PrintMarginLeft")}
+                </div>
+              </div>
+            </Group>
+
+            <Group title={t("PrintGroupSize")} tutorialId="print-group-size">
+              <Field id="print-sizing-mode" label={t("PrintSizingMode")}>
+                <select
+                  id="print-sizing-mode"
+                  className="form-select form-select-sm"
+                  data-tutorial-id="print-sizing-mode"
+                  value={settings.sizing.mode}
+                  onChange={(e) => update((s) => ({ ...s, sizing: { ...s.sizing, mode: e.target.value as PrintSettings["sizing"]["mode"] } }))}
+                >
+                  <option value="fitPage">{t("PrintSizingFitPage")}</option>
+                  <option value="fixed">{t("PrintSizingFixed")}</option>
+                </select>
+              </Field>
+              {fixedSizing && (
+                <Field id="print-font-size" label={t("PrintFontSize")}>
+                  <NumberField
+                    id="print-font-size"
+                    label={t("PrintFontSize")}
+                    tutorialId="print-font-size"
+                    value={settings.sizing.fontSizePt}
+                    min={PRINT_MIN_FONT_PT}
+                    max={PRINT_MAX_FONT_PT}
+                    step={0.5}
+                    onCommit={(value) => update((s) => ({ ...s, sizing: { ...s.sizing, fontSizePt: value } }))}
+                  />
+                </Field>
+              )}
+            </Group>
+
+            <Group title={t("PrintGroupColumns")} tutorialId="print-group-columns">
+              {!fixedSizing && (
+                <Field id="print-columns-mode" label={t("PrintColumnsMode")}>
+                  <select
+                    id="print-columns-mode"
+                    className="form-select form-select-sm"
+                    data-tutorial-id="print-columns-mode"
+                    value={settings.columns.mode}
+                    onChange={(e) => update((s) => ({ ...s, columns: { ...s.columns, mode: e.target.value as PrintSettings["columns"]["mode"] } }))}
+                  >
+                    <option value="auto">{t("PrintColumnsAuto")}</option>
+                    <option value="fixed">{t("PrintColumnsFixed")}</option>
+                  </select>
+                </Field>
+              )}
+              <Field id="print-column-count" label={fixedSizing ? t("PrintColumnsMode") : t("PrintColumnCount")}>
+                <select
+                  id="print-column-count"
+                  className="form-select form-select-sm"
+                  data-tutorial-id="print-column-count"
+                  value={settings.columns.count}
+                  onChange={(e) => update((s) => ({ ...s, columns: { ...s.columns, count: Number(e.target.value) } }))}
+                >
+                  {Array.from({ length: PRINT_MAX_COLUMNS - PRINT_MIN_COLUMNS + 1 }, (_, i) => PRINT_MIN_COLUMNS + i).map((count) => (
+                    <option key={count} value={count}>
+                      {count}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {fixedSizing && <div className="print-hint">{t("PrintColumnsFixedHint")}</div>}
+              <Check
+                id="print-column-break-line"
+                label={t("CvColumnBreakLine")}
+                checked={view.columnBreak === "LINE"}
+                disabled={settings.columns.count < 2}
+                onChange={(checked) => setView({ columnBreak: checked ? "LINE" : "SECTION" })}
+              />
+            </Group>
+
+            <Group title={t("PrintGroupTitleMeta")} tutorialId="print-group-title-meta">
+              <Check
+                id="print-show-title"
+                label={t("PrintTitle")}
+                checked={!view.hideTitle}
+                onChange={(checked) => setView({ hideTitle: !checked })}
+              />
+              <Check
+                id="print-show-meta"
+                label={t("ShowOtherMetadata")}
+                checked={!view.hideMeta}
+                onChange={(checked) => setView({ hideMeta: !checked })}
+              />
+              <Check
+                id="print-show-music-meta"
+                label={t("CvKeyTimeTempo")}
+                checked={!view.hideMusicMeta}
+                onChange={(checked) => setView({ hideMusicMeta: !checked })}
+              />
+              <Field id="print-meta-layout" label={t("MetaLayoutPanel")}>
+                <select
+                  id="print-meta-layout"
+                  className="form-select form-select-sm"
+                  value={view.metaLayout}
+                  onChange={(e) => setView({ metaLayout: e.target.value as PrintSettings["view"]["metaLayout"] })}
+                >
+                  {SONG_META_LAYOUT_CHOICES.map((choice) => (
+                    <option key={choice.value} value={choice.value}>
+                      {t(choice.label)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Check
+                id="print-music-beside-title"
+                label={t("MetaMusicBesideTitle")}
+                checked={view.musicBesideTitle}
+                onChange={(checked) => setView({ musicBesideTitle: checked })}
+              />
+              <Check
+                id="print-hide-meta-labels"
+                label={t("MetaHideLabels")}
+                checked={view.hideMetaLabels}
+                onChange={(checked) => setView({ hideMetaLabels: checked })}
+              />
+            </Group>
+
+            <Group title={t("PrintGroupSectionLabels")} tutorialId="print-group-section-labels">
+              <Field id="print-tag-mode" label={t("PrintSectionLabels")}>
+                <select
+                  id="print-tag-mode"
+                  className="form-select form-select-sm"
+                  value={view.tagMode}
+                  onChange={(e) => setView({ tagMode: e.target.value as PrintSettings["view"]["tagMode"] })}
+                >
+                  <option value="VISIBLE">{t("CvTagFull")}</option>
+                  <option value="ABBREV">{t("CvTagShort")}</option>
+                  <option value="HIDDEN">{t("CvTagNone")}</option>
+                </select>
+              </Field>
+              <Check
+                id="print-tag-inline"
+                label={t("CvSectionTagsInline")}
+                checked={view.tagInline}
+                disabled={view.tagMode === "HIDDEN"}
+                onChange={(checked) => setView({ tagInline: checked })}
+              />
+            </Group>
+
+            <Group title={t("PrintGroupLayout")} tutorialId="print-group-layout">
+              <Field id="print-wrap-mode" label={t("PrintWrapMode")}>
+                <select
+                  id="print-wrap-mode"
+                  className="form-select form-select-sm"
+                  value={view.wrapMode}
+                  onChange={(e) => setView({ wrapMode: e.target.value as PrintSettings["view"]["wrapMode"] })}
+                >
+                  <option value="NONE">{t("CvWrapNone")}</option>
+                  <option value="WRAP">{t("CvWrapLong")}</option>
+                  <option value="REFLOW">{t("CvWrapReflow")}</option>
+                </select>
+              </Field>
+              {fixedSizing && view.wrapMode === "NONE" && <div className="print-hint">{t("PrintWrapAlwaysOnPaper")}</div>}
+              <Field id="print-abc-mode" label={t("PrintAbcMode")}>
+                <select
+                  id="print-abc-mode"
+                  className="form-select form-select-sm"
+                  value={view.abcMode}
+                  onChange={(e) => setView({ abcMode: e.target.value as PrintSettings["view"]["abcMode"] })}
+                >
+                  <option value="NOTATION">{t("PrintAbcNotation")}</option>
+                  <option value="CHORDS">{t("CvAbcChordsToggle")}</option>
+                </select>
+              </Field>
+            </Group>
+
+            <Group title={t("PrintGroupInstructions")} tutorialId="print-group-instructions">
+              <Field id="print-instructions" label={t("PrintInstructions")}>
+                <select
+                  id="print-instructions"
+                  className="form-select form-select-sm"
+                  data-tutorial-id="print-instructions"
+                  value={settings.instructions}
+                  onChange={(e) => update((s) => ({ ...s, instructions: e.target.value as PrintInstructionsMode }))}
+                >
+                  {instructionChoices.map((choice) => (
+                    <option key={choice.value} value={choice.value}>
+                      {choice.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </Group>
+
+            <Group title={t("PrintGroupChords")} tutorialId="print-group-chords">
+              <Field id="print-chord-diagrams" label={t("CvChordBox")}>
+                <select
+                  id="print-chord-diagrams"
+                  className="form-select form-select-sm"
+                  data-tutorial-id="print-chord-diagrams"
+                  value={chords.chordBoxType}
+                  onChange={(e) => setChords({ chordBoxType: e.target.value as PrintSettings["chords"]["chordBoxType"] })}
+                >
+                  <option value="">{t("CvChordsInline")}</option>
+                  <option value="GUITAR">{t("CvChordsGuitar")}</option>
+                  <option value="PIANO">{t("CvChordsPiano")}</option>
+                  <option value="NO_CHORDS">{t("CvChordsNone")}</option>
+                </select>
+              </Field>
+              <Field id="print-chord-mode" label={t("PrintChordNotation")}>
+                <select
+                  id="print-chord-mode"
+                  className="form-select form-select-sm"
+                  value={chords.chordMode}
+                  onChange={(e) => setChords({ chordMode: Number(e.target.value) })}
+                >
+                  {CHORD_MODE_CHOICES.map((choice) => (
+                    <option key={choice.value} value={choice.value}>
+                      {choice.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Check
+                id="print-subscript"
+                label={t("SuperscriptChords")}
+                checked={chords.subscript}
+                onChange={(checked) => setChords({ subscript: checked })}
+              />
+              <Check
+                id="print-bb"
+                label={t("ProfileSettingPrintEnglishNoteNames")}
+                checked={chords.bb}
+                onChange={(checked) => setChords({ bb: checked })}
+              />
+              <Check
+                id="print-simplified"
+                label={t("CvSimplifyChords")}
+                checked={chords.simplified}
+                onChange={(checked) => setChords({ simplified: checked })}
+              />
+              <Check
+                id="print-no-sec-dup"
+                label={t("CvNoSectionChordRepeat")}
+                checked={chords.noSecChordDup}
+                onChange={(checked) => setChords({ noSecChordDup: checked })}
+              />
+              <Check
+                id="print-auto-tone"
+                label={t("PrintAutoTone")}
+                checked={chords.autoTone}
+                onChange={(checked) => setChords({ autoTone: checked })}
+              />
+              {(data.transpose !== 0 || data.capo !== 0) && (
+                <div className="print-hint" data-tutorial-id="print-transpose-info">
+                  {t("PrintTransposeReadout")
+                    .replace("{0}", `${data.transpose > 0 ? "+" : ""}${data.transpose}`)
+                    .replace("{1}", String(data.capo))
+                    .replace("{2}", `${netShift > 0 ? "+" : ""}${netShift}`)}
+                </div>
+              )}
+            </Group>
+
+            <Group title={t("PrintGroupDefaults")} tutorialId="print-group-defaults">
+              <div className="print-field-caption">{t("PrintTakeOver")}</div>
+              <div className="print-take-over" data-tutorial-id="print-take-over">
+                <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => takeOver("plain")}>
+                  {t("PrintTakeOverPlain")}
+                </button>
+                <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => takeOver("zoom")}>
+                  {t("PrintTakeOverZoom")}
+                </button>
+              </div>
+              <div className="print-hint">{t("PrintTakeOverHint")}</div>
+              <Check
+                id="print-use-as-default"
+                label={t("PrintUseAsDefault")}
+                checked={useAsDefault}
+                tutorialId="print-use-as-default"
+                onChange={setUseAsDefault}
+              />
+            </Group>
+          </aside>
+        )}
+
+        <div className="print-preview-area" ref={previewRef} data-tutorial-id="print-preview">
+          <div className={`print-sheets${busy ? " print-sheets-busy" : ""}`}>
+            {pages.map((page, index) => (
+              <div
+                key={index}
+                className="print-sheet-slot"
+                data-print-page={index + 1}
+                style={
+                  {
+                    "--print-scale": scale,
+                    "--page-w": `${pageMm.width}mm`,
+                    "--page-h": `${pageMm.height}mm`,
+                    "--margin-top": `${margins.top}mm`,
+                    "--margin-right": `${margins.right}mm`,
+                    "--margin-bottom": `${margins.bottom}mm`,
+                    "--margin-left": `${margins.left}mm`,
+                  } as React.CSSProperties
+                }
+              >
+                <div className="print-sheet">
+                  <Sheet content={page} label={t("PrintPageLabel").replace("{0}", String(index + 1))} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* The renderer host: off screen with a real layout width, never display:none. */}
+      <div
+        className="print-source editor-iframe-container"
+        aria-hidden="true"
+        style={{ width: `${Math.round(content.width)}px`, height: `${Math.round(content.height)}px` }}
+      >
+        <div className="editor print-editor-area" ref={hostRef} tabIndex={-1} />
+        <div ref={chordSelectorRef} dangerouslySetInnerHTML={{ __html: CHORDSEL_MARKUP }} />
       </div>
     </div>
   );

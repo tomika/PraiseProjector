@@ -28,6 +28,7 @@ test("the plain view starts like the classic view: everything shown, one column,
     tagMode: "VISIBLE",
     tagInline: false,
     maxColumns: 1,
+    exactColumns: false,
     columnBreak: "SECTION",
     abcMode: "NOTATION",
   });
@@ -59,6 +60,7 @@ test("an older snapshot's flat zoom fields become the zoom view set", async () =
     tagMode: "HIDDEN",
     tagInline: true,
     maxColumns: 3,
+    exactColumns: false,
     columnBreak: "LINE",
     abcMode: "CHORDS",
   });
@@ -68,10 +70,15 @@ test("an older snapshot's flat zoom fields become the zoom view set", async () =
 });
 
 test("a stored view set is checked field by field and the column count is clamped", async () => {
-  const f = await setup({ plainView: { wrapMode: "SIDEWAYS", maxColumns: 9, hideTitle: true }, zoomView: { maxColumns: 0 } });
+  const f = await setup({
+    plainView: { wrapMode: "SIDEWAYS", maxColumns: 9, exactColumns: true, hideTitle: true },
+    zoomView: { maxColumns: 0, exactColumns: "yes" },
+  });
   const settings = f.state().displaySettings;
   assert.equal(settings.plainView.wrapMode, "NONE");
   assert.equal(settings.plainView.maxColumns, 4);
+  assert.equal(settings.plainView.exactColumns, true);
+  assert.equal(settings.zoomView.exactColumns, false);
   assert.equal(settings.plainView.hideTitle, true);
   assert.equal(settings.zoomView.maxColumns, 1);
   assert.equal(settings.zoomView.tagMode, "ABBREV");

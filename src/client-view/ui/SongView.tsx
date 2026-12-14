@@ -96,9 +96,10 @@ interface FitRequest {
   readonly paneProbe: HTMLElement | null;
 }
 
-/** A full page's column choice: the most columns tried and where they may break. */
+/** A full page's column choice: the most columns tried (`exact`: the only count) and where they may break. */
 interface ColumnLayout {
   readonly max: number;
+  readonly exact: boolean;
   readonly breakAt: ColumnBreak;
 }
 
@@ -161,7 +162,7 @@ export interface SongViewHandle {
 // one only if a #chordsel element is present. We mount it hidden so guitar/piano
 // boxes render (piano works without it, but guitar requires it). Same markup the
 // legacy client and src/components/ChordProEditor use.
-const CHORDSEL_MARKUP = `
+export const CHORDSEL_MARKUP = `
   <div id="chordsel" class="chordSelector" style="display: none;">
     <table style="width: 100%">
       <tr>
@@ -455,7 +456,7 @@ async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, reques
     themeFontSize,
     maxFontSize: MAX_AUTO_FONT_SIZE,
     collapsedRepeats,
-    ...(columns ? { columns: { max: columns.max } } : {}),
+    ...(columns ? { columns: { max: columns.max, exact: columns.exact } } : {}),
     isCancelled,
     layout: (state: FitLayoutState) => {
       // A resize and the React display effect can start two fits in the same frame.
@@ -586,9 +587,9 @@ function reflows(settings: DisplaySettings) {
 }
 
 /** How a full page may split the song into columns; null keeps one column (one allowed, or another sizing mode). */
-function columnLayout(view: Pick<SongViewOptions, "maxColumns" | "columnBreak">, sizingMode: ZoomSizingMode): ColumnLayout | null {
+function columnLayout(view: Pick<SongViewOptions, "maxColumns" | "exactColumns" | "columnBreak">, sizingMode: ZoomSizingMode): ColumnLayout | null {
   if (view.maxColumns <= 1 || sizingMode !== "FIT_PAGE") return null;
-  return { max: view.maxColumns, breakAt: view.columnBreak === "LINE" ? "line" : "section" };
+  return { max: view.maxColumns, exact: view.exactColumns, breakAt: view.columnBreak === "LINE" ? "line" : "section" };
 }
 
 /** The active view set wraps over-wide lines; reflowed paragraphs always wrap. */
@@ -847,11 +848,11 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const sizingMode: ZoomSizingMode = settings.maxText ? settings.zoomSizingMode : "FIT_PAGE";
   const autoWrap = wrapsLines(settings);
   const reflow = reflows(settings);
-  const { maxColumns, columnBreak: columnBreakSetting } = activeSongView(settings);
+  const { maxColumns, exactColumns, columnBreak: columnBreakSetting } = activeSongView(settings);
   // Memoized on its primitives: the display effect lists it as a dependency.
   const columns = useMemo(
-    () => columnLayout({ maxColumns, columnBreak: columnBreakSetting }, sizingMode),
-    [maxColumns, columnBreakSetting, sizingMode]
+    () => columnLayout({ maxColumns, exactColumns, columnBreak: columnBreakSetting }, sizingMode),
+    [maxColumns, exactColumns, columnBreakSetting, sizingMode]
   );
   // Mirror into a ref the once-bound ResizeObserver can read.
   useEffect(() => {

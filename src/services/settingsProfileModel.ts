@@ -89,12 +89,7 @@ export const OPTIONAL_PROFILE_KEYS = [
   "traditionalSearchCaseSensitive",
   "traditionalSearchWholeWords",
   // Printing
-  "printingBB",
-  "printingMetaData",
-  "printingSuperScript",
-  "printingTitle",
-  "printingMollMode",
-  "printingSectionLabels",
+  "printSettings",
   // Hardware control (keyboard / MIDI bindings)
   "hardwareInput",
   // Projection look

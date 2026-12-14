@@ -5,6 +5,7 @@ import type { ClientViewInputProfile } from "../common/client-view-input";
 import type { HardwareInputSettings } from "../common/hardware-input";
 import type { ScoreDefaults } from "../common/score-settings";
 import type { SongMetaLayout } from "../common/meta-layout-setting";
+import type { PrintSettings } from "./services/printSettings";
 
 /**
  * Startup session auto-scan preference for the client view. `off` disables the
@@ -179,12 +180,8 @@ export interface Settings {
   displayShrinkedTextBgColor: string;
   displayPlaylistUpdateInterval: number;
 
-  printingBB: boolean;
-  printingMetaData: boolean;
-  printingSuperScript: boolean;
-  printingTitle: boolean;
-  printingMollMode: string;
-  printingSectionLabels: "None" | "Abbreviated" | "Full";
+  /** The print window's own settings (paper, sizing, columns, chords, song view); see services/printSettings. */
+  printSettings: PrintSettings;
 
   allClientsCanUseLeaderMode: boolean;
   selectedLeader?: string;

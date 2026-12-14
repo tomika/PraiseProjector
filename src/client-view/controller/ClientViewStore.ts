@@ -55,6 +55,8 @@ import type { StringKey } from "../../localization/LocalizationContext";
 import { requestOwnClientViewOnHome } from "../../services/clientViewHandoff";
 import { transitionInstructionsPatch } from "../../services/clientViewDisplayUpdate";
 import { hasUnsavedChanges } from "../../services/unsavedChangesReport";
+import { detectPrintRoute, openPrintWindow, storePrintData } from "../../services/printHandoff";
+import type { PrintRoute } from "../../services/printData";
 import type { LicenseSection } from "../../about-licenses";
 import { shouldUsePagingLayout } from "../../utils/viewLayout";
 import { normalizeOptionsGripTap, optionsGripTapTarget } from "../../shared/optionsGripTap";
@@ -129,6 +131,8 @@ export interface SongViewOptions {
    *  count gives the largest font (1 = one column). Only the full-page fit (the
    *  plain view, or zoom's FIT_PAGE) uses it, and a song showing a score keeps one column. */
   maxColumns: number;
+  /** Lay the page-fitted song out in exactly `maxColumns` columns instead of choosing the count up to it. */
+  exactColumns: boolean;
   columnBreak: ZoomColumnBreak;
   abcMode: ZoomAbcMode;
 }
@@ -144,6 +148,7 @@ const defaultPlainView: SongViewOptions = {
   tagMode: "VISIBLE",
   tagInline: false,
   maxColumns: 1,
+  exactColumns: false,
   columnBreak: "SECTION",
   abcMode: "NOTATION",
 };
@@ -159,6 +164,7 @@ const defaultZoomView: SongViewOptions = {
   tagMode: "ABBREV",
   tagInline: false,
   maxColumns: 1,
+  exactColumns: false,
   columnBreak: "SECTION",
   abcMode: "NOTATION",
 };
@@ -185,6 +191,7 @@ function normalizeSongView(raw: unknown, defaults: SongViewOptions): SongViewOpt
     tagMode: pick<ZoomTagMode>(v.tagMode, ["VISIBLE", "ABBREV", "HIDDEN"], defaults.tagMode),
     tagInline: typeof v.tagInline === "boolean" ? v.tagInline : defaults.tagInline,
     maxColumns: Math.max(1, Math.min(MAX_SONG_COLUMNS, columns)),
+    exactColumns: typeof v.exactColumns === "boolean" ? v.exactColumns : defaults.exactColumns,
     columnBreak: pick<ZoomColumnBreak>(v.columnBreak, ["SECTION", "LINE"], defaults.columnBreak),
     abcMode: pick<ZoomAbcMode>(v.abcMode, ["NOTATION", "CHORDS"], defaults.abcMode),
   };
@@ -435,7 +442,7 @@ interface ClientViewProfileState {
 
 /** Display settings from a stored snapshot, merged over the defaults so a snapshot
  *  missing newer keys still validates (older flat zoom fields are converted). */
-function restoreDisplaySettings(stored: object): DisplaySettings {
+export function restoreDisplaySettings(stored: object): DisplaySettings {
   const legacy = stored as Omit<Partial<DisplaySettings>, "zoomSizingMode"> & LegacyZoomFields;
   const sizingMode: ZoomSizingMode =
     legacy.zoomSizingMode === "FIT_PAGE" || legacy.zoomSizingMode === "FIT_WIDTH" || legacy.zoomSizingMode === "MANUAL"
@@ -462,8 +469,8 @@ function restoreDisplaySettings(stored: object): DisplaySettings {
 /** device-preference key (the port namespaces it, e.g. "pp-pref-client-view-state").
  *  The local scope keeps the original key, so an existing embedded-client snapshot
  *  survives the split; remote worlds get their own — see {@link persistKeyForScope}. */
-const PERSIST_KEY = "client-view-state";
-const PERSIST_VERSION = 3;
+export const PERSIST_KEY = "client-view-state";
+export const PERSIST_VERSION = 3;
 /** Coalesce rapid state changes into one write (localStorage is synchronous). */
 const PERSIST_DEBOUNCE_MS = 400;
 
@@ -3182,6 +3189,35 @@ export class ClientViewStore {
       /* storage may be unavailable — navigation still works */
     }
     window.location.assign(this.fullEditorUrl);
+  }
+
+  /**
+   * How the shown song can be printed from here, null where it cannot (no song,
+   * the Android WebView, or a standalone page whose bundle has no print route).
+   * `embedded`: this client view runs inside the full app's own document.
+   */
+  printRoute(embedded: boolean): PrintRoute | null {
+    if (!this.state.display.song?.trim()) return null;
+    return detectPrintRoute(embedded || this.state.capabilities.canOpenFullEditor);
+  }
+
+  /** Print the shown song with its transposition, capo, instructions and language. */
+  printCurrentSong(embedded: boolean): void {
+    if (this.printRoute(embedded) === null) return;
+    const { display, displaySettings, showInstructions, showSongComments } = this.state;
+    const capo = displaySettings.useCapo ? Math.max(display.capo ?? 0, 0) : 0;
+    const stored = storePrintData({
+      songText: display.song,
+      songTitle: "",
+      chordSystem: display.system === "S" ? "S" : "G",
+      ...(display.language ? { language: display.language } : {}),
+      transpose: display.transpose ?? 0,
+      capo,
+      ...(display.instructions ? { instructions: display.instructions } : {}),
+      instructionsMode: showInstructions ? "instructions" : showSongComments ? "comments" : "off",
+      source: "client",
+    });
+    if (stored) void openPrintWindow(embedded ? window.location.href : this.fullEditorUrl);
   }
 
   /** Leave a borrowed entry — a locked session, or a shared link opened natively —

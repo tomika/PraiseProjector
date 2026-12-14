@@ -33,6 +33,7 @@ import { installLoggerInterceptor, setupLoggerIPC, closeLogViewerWindow } from "
 import { changeDisplay } from "./display";
 import { WindowBounds } from "../src/types/electron";
 import { applyMcpSettings, initializeMcpHost, shutdownMcpHost } from "./mcp-host";
+import { parsePrintJob, parsePrintPdf, type PrintJobResult } from "../common/print-job";
 
 const APPWINDOW_MIN_WIDTH = 360;
 const APPWINDOW_MIN_HEIGHT = 695;
@@ -1060,6 +1061,59 @@ ipcMain.handle("get-app-version", () => {
 ipcMain.handle("print:open-window", () => {
   openPrintWindow();
   return true;
+});
+
+/** The print IPC belongs to the print window alone: no other renderer may start a print job or write a file. */
+function isPrintWindowSender(sender: Electron.WebContents): boolean {
+  return !!printWindow && !printWindow.isDestroyed() && printWindow.webContents === sender;
+}
+
+ipcMain.handle("print:print-sheets", async (event, raw: unknown): Promise<PrintJobResult> => {
+  const job = parsePrintJob(raw);
+  if (!job || !isPrintWindowSender(event.sender)) return { ok: false, error: "Rejected print request" };
+  return new Promise<PrintJobResult>((resolve) => {
+    // The sheets carry their own margins as padding, so the print job adds none.
+    event.sender.print(
+      {
+        silent: false,
+        printBackground: true,
+        margins: { marginType: "none" },
+        pageSize: { width: job.pageSize.widthMicrons, height: job.pageSize.heightMicrons },
+        landscape: job.landscape,
+      },
+      (success, failureReason) => {
+        // A cancelled system dialog reports failure with this reason: not an error.
+        if (success) resolve({ ok: true });
+        else if (/cancel/i.test(failureReason)) resolve({ ok: false, cancelled: true });
+        else resolve({ ok: false, error: failureReason || "Print failed" });
+      }
+    );
+  });
+});
+
+ipcMain.handle("print:save-pdf", async (event, raw: unknown): Promise<PrintJobResult> => {
+  const request = parsePrintPdf(raw);
+  if (!request || !isPrintWindowSender(event.sender) || !printWindow) return { ok: false, error: "Rejected print request" };
+  try {
+    const target = await dialog.showSaveDialog(printWindow, {
+      title: "Save as PDF",
+      defaultPath: request.suggestedName,
+      filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (target.canceled || !target.filePath) return { ok: false, cancelled: true };
+    const data = await event.sender.printToPDF({
+      printBackground: true,
+      landscape: request.landscape,
+      // Inches here, micrometres in `print`.
+      pageSize: { width: request.pageSize.widthMicrons / 25400, height: request.pageSize.heightMicrons / 25400 },
+      margins: { top: 0, bottom: 0, left: 0, right: 0 },
+      preferCSSPageSize: true,
+    });
+    await fs.promises.writeFile(target.filePath, data);
+    return { ok: true, filePath: target.filePath };
+  } catch (error) {
+    return { ok: false, error: (error as Error).message };
+  }
 });
 
 const createWindow = () => {

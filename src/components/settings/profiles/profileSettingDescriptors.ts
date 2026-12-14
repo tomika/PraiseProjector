@@ -187,32 +187,7 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
   bool("traditionalSearchCaseSensitive", "songs", "CaseSensitiveSearch"),
   bool("traditionalSearchWholeWords", "songs", "MatchWholeWordsOnly"),
   // Printing
-  bool("printingTitle", "printing", "PrintTitle"),
-  bool("printingMetaData", "printing", "ShowOtherMetadata"),
-  bool("printingSuperScript", "printing", "SuperscriptChords"),
-  bool("printingBB", "printing", "ProfileSettingPrintEnglishNoteNames"),
-  {
-    key: "printingMollMode",
-    group: "printing",
-    label: "MollMode",
-    kind: "select",
-    options: [
-      { value: "Am", text: "Am" },
-      { value: "am", text: "am" },
-      { value: "a", text: "a" },
-    ],
-  },
-  {
-    key: "printingSectionLabels",
-    group: "printing",
-    label: "PrintSectionLabels",
-    kind: "select",
-    options: [
-      { value: "None", label: "None" },
-      { value: "Abbreviated", label: "Abbreviated" },
-      { value: "Full", label: "Full" },
-    ],
-  },
+  complex("printSettings", "printing", "ProfileSettingPrintSettings"),
   // Hardware control
   complex("hardwareInput", "control", "ProfileSettingHardwareBindings"),
   // Client view

@@ -431,16 +431,30 @@ export function ZoomPanel({ floating = false }: { readonly floating?: boolean })
 
         {fitsPage && (
           <div className="cv-zp-block" data-tutorial-id="client-zoom-columns">
-            <label className="cv-zp-slider-label" htmlFor="cv-zp-columns">
-              <span>{t("CvMaxColumns")}</span>
+            <div className="cv-zp-slider-label">
+              {/* The caption is the switch: "at most" lets the fit choose the count, "number of" fixes it. */}
+              <button
+                type="button"
+                className="cv-zp-columns-mode"
+                aria-pressed={view.exactColumns}
+                title={t(view.exactColumns ? "CvColumnsExactHint" : "CvColumnsMaxHint")}
+                data-tutorial-id="client-zoom-columns-mode"
+                onClick={() => set("exactColumns", !view.exactColumns)}
+              >
+                <span>{t(view.exactColumns ? "CvColumnCount" : "CvMaxColumns")}</span>
+                <span className="cv-zp-columns-mode-glyph" aria-hidden="true">
+                  ⇄
+                </span>
+              </button>
               <output htmlFor="cv-zp-columns">{view.maxColumns === 1 ? t("CvColumnsOff") : view.maxColumns}</output>
-            </label>
+            </div>
             <input
               id="cv-zp-columns"
               type="range"
               min="1"
               max={MAX_SONG_COLUMNS}
               step="1"
+              aria-label={t(view.exactColumns ? "CvColumnCount" : "CvMaxColumns")}
               value={view.maxColumns}
               onChange={(event) => set("maxColumns", Number(event.target.value))}
             />

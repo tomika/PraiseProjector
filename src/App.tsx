@@ -52,6 +52,7 @@ import {
 } from "./state/CurrentSongStore";
 import { setSharedSongFilter, subscribeSharedSongFilter } from "./state/SongFilterStore";
 import { useSettings } from "./hooks/useSettings";
+import { openPrintWindow, storePrintData } from "./services/printHandoff";
 import { useSettingsProfileBindings } from "./hooks/useSettingsProfileBindings";
 import { useSettingsProfilesHost } from "./services/settingsProfileSync/useSettingsProfilesHost";
 import { useSettingsProfilesAccount } from "./services/settingsProfileCloud/useSettingsProfilesAccount";
@@ -2435,28 +2436,22 @@ const AppContent: React.FC = () => {
 
     const song = getEditedSong();
 
+    // The song's own transposition, capo and instructions are those of the projected
+    // display when it shows this song (the editor itself holds only the text).
+    const display = getCurrentDisplay();
+    const shown = !!song?.Id && display.songId === song.Id;
     // Pass song data via localStorage so the print window can reconstruct it
-    const printData = {
+    const stored = storePrintData({
       songText: currentSongText,
       songTitle: song?.Title ?? "Song",
       chordSystem: song?.System ?? "G",
-    };
-    localStorage.setItem("pp-print-data", JSON.stringify(printData));
-
-    const openWebPrintWindow = () => {
-      const printUrl = new URL(window.location.href);
-      printUrl.hash = "/print";
-      window.open(printUrl.toString(), "_blank", "noopener,noreferrer");
-    };
-
-    if (window.electronAPI?.print?.openWindow) {
-      void window.electronAPI.print.openWindow().catch(() => {
-        openWebPrintWindow();
-      });
-      return;
-    }
-
-    openWebPrintWindow();
+      ...(song?.Language ? { language: song.Language } : {}),
+      transpose: shown ? (display.transpose ?? 0) : 0,
+      capo: shown ? Math.max(display.capo ?? 0, 0) : 0,
+      ...(shown && display.instructions ? { instructions: display.instructions } : {}),
+      source: "full",
+    });
+    if (stored) void openPrintWindow();
   }, [currentSongText]);
 
   const handleImportClick = () => {

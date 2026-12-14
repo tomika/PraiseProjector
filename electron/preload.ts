@@ -4,6 +4,7 @@ import { Settings } from "../src/types";
 import { ApiResponse } from "../common/ipc-types";
 import type { McpBridgeRequest, McpBridgeResponse } from "../common/mcp-bridge";
 import type { PpConvBridgeResult, PpConvHttpRequest } from "../common/pp-conv";
+import type { PrintJobOptions, PrintJobResult, PrintPdfOptions } from "../common/print-job";
 import type {
   PpConvDetection,
   PpConvEngineId,
@@ -579,6 +580,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // Print preview window management
   print: {
     openWindow: () => ipcRenderer.invoke("print:open-window"),
+    printSheets: (options: PrintJobOptions): Promise<PrintJobResult> => ipcRenderer.invoke("print:print-sheets", options),
+    savePdf: (options: PrintPdfOptions): Promise<PrintJobResult> => ipcRenderer.invoke("print:save-pdf", options),
   },
 });
 

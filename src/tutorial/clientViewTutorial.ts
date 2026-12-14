@@ -817,12 +817,12 @@ export const clientViewTutorial: TutorialDefinition = {
                   "[data-tutorial-id='client-zoom-columns']",
                   tx(
                     "Oszlopok",
-                    "A csúszkával megadhatod, legfeljebb hány egymás melletti oszlopba kerülhet egy hosszú dal; az 1 kikapcsolja az oszlopokat. Ezen belül az oszlopok számát a program választja ki: azt, amelyikkel a dal a legnagyobb betűvel fér ki, így egy rövid dal egy oszlopban marad. Alapesetben az oszlopok csak szakaszhatáron törnek. A Törés szakaszon belül is kapcsolóval egy szakasz is folytatódhat a következő oszlopban, de csak akkor, ha így az oszlopok érezhetően kiegyensúlyozottabbak. Oszlopok csak akkor lehetnek, ha a dal a teljes oldalhoz igazodik: nagyítás nélkül vagy Teljes oldal módban. A kottát tartalmazó dal egy oszlopban marad.",
+                    "A csúszkával megadhatod, legfeljebb hány egymás melletti oszlopba kerülhet egy hosszú dal; az 1 kikapcsolja az oszlopokat. Ezen belül az oszlopok számát a program választja ki: azt, amelyikkel a dal a legnagyobb betűvel fér ki, így egy rövid dal egy oszlopban marad. Az Oszlopok legfeljebb feliratra koppintva az Oszlopok száma állás jön: ilyenkor a dal mindig pontosan annyi oszlopba kerül, amennyit a csúszka mutat, akkor is, ha így kisebb a betű. Újabb koppintással visszaáll a választás a programra. Alapesetben az oszlopok csak szakaszhatáron törnek. A Törés szakaszon belül is kapcsolóval egy szakasz is folytatódhat a következő oszlopban, de csak akkor, ha így az oszlopok érezhetően kiegyensúlyozottabbak. Oszlopok csak akkor lehetnek, ha a dal a teljes oldalhoz igazodik: nagyítás nélkül vagy Teljes oldal módban. A kottát tartalmazó dal egy oszlopban marad.",
                     "Columns",
-                    "Use the slider to set the most columns side by side that a long song may spread over; 1 turns columns off. Within that, the app picks the number of columns: whichever shows the song with the largest font, so a short song stays in one column. By default the columns break only between sections. The Break inside sections too switch lets a section continue in the next column, but only when that balances the columns noticeably better. Columns are used only when the song fits the page: without zoom or in Fit page mode. A song that shows a score stays in one column."
+                    "Use the slider to set the most columns side by side that a long song may spread over; 1 turns columns off. Within that, the app picks the number of columns: whichever shows the song with the largest font, so a short song stays in one column. Tap the Columns at most caption to switch to Number of columns: the song then always takes exactly as many columns as the slider shows, even where that means a smaller font. Tap it again to let the app pick. By default the columns break only between sections. The Break inside sections too switch lets a section continue in the next column, but only when that balances the columns noticeably better. Columns are used only when the song fits the page: without zoom or in Fit page mode. A song that shows a score stays in one column."
                   ),
                   {
-                    helpIcons: [{ label: "1–4" }, "images/column-break-line.svg"],
+                    helpIcons: [{ label: "1–4" }, { label: "⇄" }, "images/column-break-line.svg"],
                     prepare: openClientZoomPanel,
                     unavailable: tl(
                       "Az oszlopok beállítása rejtve van, ha a Zoom be fülön a Szélesség vagy a Kézi mód van kiválasztva. Nagyítás nélkül vagy Teljes oldal módban újra megjelenik.",
@@ -965,25 +965,6 @@ export const clientViewTutorial: TutorialDefinition = {
             }
           ),
           s(
-            "more-switch",
-            "[data-tutorial-id='client-more-home']",
-            tx(
-              "Vissza a teljes nézetre",
-              "Nyisd meg a kliensnézet More menüjét, majd válaszd a Switch UI lehetőséget, ha elérhető. Ha a kliensnézet a teljes alkalmazáson belül fut, a teljes nézet átveszi a kiválasztott dalt. A beépített bemutató Visszatérés a teljes nézetre gombja ott folytatja a bemutatót.",
-              "Back to full view",
-              "Open More in client view and choose Switch UI, where available. When the client view is open inside the full app, the full view takes over the selected song. In the built-in tutorial, Return to full view continues the tour there."
-            ),
-            {
-              helpIcons: ["images/full-ui.svg"],
-              prepare: openClientMoreMenu,
-              unavailable: tl(
-                "A Switch UI gomb csak ott jelenik meg, ahol ezen az eszközön elérhető a teljes nézet. Egy másik eszköz vetítését követő nézetből nem érhető el.",
-                "Switch UI appears only where full view is available on this device. It is not offered in a view that follows another device's projection."
-              ),
-              actions: [{ id: "switch-full", label: tl("Visszatérés a teljes nézetre", "Return to full view"), command: "switch-full" }],
-            }
-          ),
-          s(
             "more-profiles",
             "[data-tutorial-id='client-more-profiles']",
             tx(
@@ -1017,6 +998,43 @@ export const clientViewTutorial: TutorialDefinition = {
             {
               helpIcons: ["images/user.svg", "fa fa-desktop", { label: "●" }, { label: "↺" }, "images/profile-sync.svg"],
               prepare: openClientMoreMenu,
+            }
+          ),
+          s(
+            "more-switch",
+            "[data-tutorial-id='client-more-home']",
+            tx(
+              "Vissza a teljes nézetre",
+              "Nyisd meg a kliensnézet More menüjét, majd válaszd a Switch UI lehetőséget, ha elérhető. Ha a kliensnézet a teljes alkalmazáson belül fut, a teljes nézet átveszi a kiválasztott dalt. A beépített bemutató Visszatérés a teljes nézetre gombja ott folytatja a bemutatót.",
+              "Back to full view",
+              "Open More in client view and choose Switch UI, where available. When the client view is open inside the full app, the full view takes over the selected song. In the built-in tutorial, Return to full view continues the tour there."
+            ),
+            {
+              helpIcons: ["images/full-ui.svg"],
+              prepare: openClientMoreMenu,
+              unavailable: tl(
+                "A Switch UI gomb csak ott jelenik meg, ahol ezen az eszközön elérhető a teljes nézet. Egy másik eszköz vetítését követő nézetből nem érhető el.",
+                "Switch UI appears only where full view is available on this device. It is not offered in a view that follows another device's projection."
+              ),
+              actions: [{ id: "switch-full", label: tl("Visszatérés a teljes nézetre", "Return to full view"), command: "switch-full" }],
+            }
+          ),
+          s(
+            "more-print",
+            "[data-tutorial-id='client-more-print']",
+            tx(
+              "Nyomtatás",
+              "A More menü Nyomtatás gombja megnyitja a nyomtatási ablakot a most látható dallal, az átültetéssel, a capóval, az utasításokkal és a dal nyelvével. Az ablakban papírméretet, tájolást, margókat, egy oldalra illesztést vagy rögzített betűméretet, oszlopokat és a kliensnézetben is látható dalnézet-beállításokat állíthatsz. Az Átvétel a kliensnézetből gombokkal a kliensnézet normál vagy nagyítás beállításait másolhatod át. Mentés PDF-be az asztali alkalmazásban érhető el.",
+              "Print",
+              "Choose Print in the More menu to open the print window with the song shown now, with its transposition, capo, instructions and language. In the window you set the paper size, orientation, margins, fit on one page or a fixed font size, columns and the same song view options as in the client view. Take over from client view copies the client view's plain or zoom settings. Save as PDF is available in the desktop app."
+            ),
+            {
+              helpIcons: ["images/print.svg"],
+              prepare: openClientMoreMenu,
+              unavailable: tl(
+                "A Nyomtatás gomb csak ott jelenik meg, ahol van nyomtatási ablak: az asztali alkalmazásban és a böngészőben futó teljes alkalmazásban, ha éppen látható egy dal. Androidon és más eszköz vetítését követő nézetben nem érhető el.",
+                "Print appears only where there is a print window: in the desktop app and in the full app running in a browser, while a song is shown. It is not offered on Android or in a view that follows another device's projection."
+              ),
             }
           ),
           s(

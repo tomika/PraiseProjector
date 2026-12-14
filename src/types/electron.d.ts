@@ -2,6 +2,7 @@ import { Display as PPDisplay, DisplayUpdateRequest as PPDisplayUpdateRequest } 
 import type { WebServerApiClient, WebServerInterface } from "../../common/webserver-interface";
 import type { McpBridgeRequest, McpBridgeResponse, McpServerStatus } from "../../common/mcp-bridge";
 import type { PpConvBridgeResult, PpConvHttpRequest } from "../../common/pp-conv";
+import type { PrintJobOptions, PrintJobResult, PrintPdfOptions } from "../../common/print-job";
 import type {
   PpConvDetection,
   PpConvEngineId,
@@ -213,6 +214,10 @@ export interface IElectronAPI {
   // Print preview window
   print?: {
     openWindow: () => Promise<boolean>;
+    /** The print window's sheets through the system print dialog (the print window only). */
+    printSheets: (options: PrintJobOptions) => Promise<PrintJobResult>;
+    /** The print window's sheets as a PDF the user saves through a dialog (the print window only). */
+    savePdf: (options: PrintPdfOptions) => Promise<PrintJobResult>;
   };
 }
 

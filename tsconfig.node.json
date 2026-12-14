@@ -11,6 +11,7 @@
     "vite.config.ts",
     "src/types.ts",
     "src/types/udp.ts",
+    "src/services/printSettings.ts",
     "common/**/*.ts"
   ],
   "exclude": [
