@@ -469,8 +469,9 @@
   margin-left: 0.35rem;
 }
 
-/* Narrow dialog: the secondary footer buttons show only their icons. */
-.settings-modal-dialog.narrow .settings-footer-label {
+/* The secondary footer buttons show only their icons when their labels do not
+   fit (measured in SettingsForm, the class "compact"). */
+.settings-modal-footer.compact .settings-footer-label {
   display: none;
 }
 
@@ -478,10 +479,14 @@
   min-width: 4.5rem;
 }
 
-.settings-modal-footer .btn {
+/* One height for every footer button: an icon-only button is as tall as the
+   text buttons beside it. */
+.settings-modal-footer > .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  align-self: stretch;
+  white-space: nowrap;
 }
 
 .settings-log-button {
