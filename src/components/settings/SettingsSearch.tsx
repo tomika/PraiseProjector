@@ -79,6 +79,7 @@ function findSettings(dialog: HTMLElement | null, query: string, language: Langu
     const category = pane.dataset.settingsCategory ?? "";
     const categoryText = simplifyString(category);
     for (const element of pane.querySelectorAll<HTMLElement>(SEARCH_SELECTOR)) {
+      if (element.hasAttribute("data-settings-search-skip")) continue;
       const field = element.matches(FIELD_SELECTOR);
       if ((field || element.hasAttribute("data-settings-search-song-languages")) && (element as HTMLInputElement).labels?.length) continue;
       const text = field ? "" : labelText(element).trim();

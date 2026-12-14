@@ -103,5 +103,7 @@
   "imagelist_expand": "Expand image list",
   "imagelist_external_image": "External image from folder",
 
-  "dbsync_dblclk_resolve": "Double-click to view or resolve"
+  "dbsync_dblclk_resolve": "Double-click to view or resolve",
+
+  "setting_info": "Show or hide the explanation"
 }

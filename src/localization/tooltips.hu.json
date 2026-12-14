@@ -104,5 +104,7 @@
   "imagelist_expand": "Képlista nagyítása",
   "imagelist_external_image": "Külső kép a mappából",
 
-  "dbsync_dblclk_resolve": "Dupla kattintás a megtekintéshez vagy feloldáshoz"
+  "dbsync_dblclk_resolve": "Dupla kattintás a megtekintéshez vagy feloldáshoz",
+
+  "setting_info": "Magyarázat megjelenítése vagy elrejtése"
 }

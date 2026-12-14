@@ -1,0 +1,17 @@
+.setting-info-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.setting-info-btn {
+  flex: none;
+  line-height: 1;
+  color: var(--bs-secondary-color);
+  text-decoration: none;
+}
+
+.setting-info-btn:hover,
+.setting-info-btn[aria-expanded="true"] {
+  color: var(--bs-link-color);
+}
