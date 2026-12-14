@@ -5,9 +5,10 @@ import { pickProfileSettings, withProfileSettings } from "../../services/setting
 
 test("the strip placement keeps a valid value and carries the replaced boolean over", () => {
   assert.equal(normalizeOptionsStripPlacement("shift"), "shift");
-  assert.equal(normalizeOptionsStripPlacement(undefined), "cover");
+  assert.equal(normalizeOptionsStripPlacement(undefined), "shift", "the default slides the song down");
+  assert.equal(normalizeOptionsStripPlacement("bogus"), "shift");
   assert.equal(normalizeOptionsStripPlacement(undefined, false), "reflow", "covering off meant the re-laid-out push");
-  assert.equal(normalizeOptionsStripPlacement(undefined, true), "cover");
+  assert.equal(normalizeOptionsStripPlacement(undefined, true), "cover", "covering on stays covering");
   assert.equal(normalizeOptionsStripPlacement("bogus", false), "reflow");
   assert.equal(normalizeOptionsStripPlacement("cover", false), "cover", "a stored new value wins");
 });

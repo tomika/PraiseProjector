@@ -4,12 +4,12 @@
  *  grip (`clientViewOptionsGripOpacity` idle, `clientViewOptionsGripActiveOpacity`
  *  under the mouse or dragged), in whole percents. The panel's minimum keeps its text
  *  readable over the song, the grip's keeps it easy to find. */
-export const OPTIONS_PANEL_OPACITY_DEFAULT = 100;
+export const OPTIONS_PANEL_OPACITY_DEFAULT = 95;
 export const OPTIONS_PANEL_OPACITY_MIN = 70;
 export const OPTIONS_PANEL_OPACITY_MAX = 100;
 
 export const OPTIONS_GRIP_OPACITY_MIN = 50;
-export const OPTIONS_GRIP_OPACITY_DEFAULT = 80;
+export const OPTIONS_GRIP_OPACITY_DEFAULT = 60;
 export const OPTIONS_GRIP_ACTIVE_OPACITY_DEFAULT = 100;
 
 /** A stored value made valid; anything but a finite number gives the default. */

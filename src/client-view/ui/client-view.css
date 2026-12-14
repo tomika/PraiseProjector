@@ -711,8 +711,8 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
      clientViewOptionsBarOpacity / clientViewOptionsPanelOpacity, set on #mainView):
      the button rows (--cv-strip-height) take one opacity, the rest the other. */
   --cv-options-bg: linear-gradient(
-    color-mix(in srgb, var(--cv-panel-bg) var(--cv-options-bar-opacity, 100%), transparent) var(--cv-strip-height, 0px),
-    color-mix(in srgb, var(--cv-panel-bg) var(--cv-options-panel-opacity, 100%), transparent) var(--cv-strip-height, 0px)
+    color-mix(in srgb, var(--cv-panel-bg) var(--cv-options-bar-opacity, 95%), transparent) var(--cv-strip-height, 0px),
+    color-mix(in srgb, var(--cv-panel-bg) var(--cv-options-panel-opacity, 95%), transparent) var(--cv-strip-height, 0px)
   );
   background: var(--cv-options-bg);
   color: var(--cv-panel-fg);
@@ -858,7 +858,7 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
 .cv-blind-grip {
   /* Settings clientViewOptionsGripOpacity / clientViewOptionsGripActiveOpacity:
      only the grip itself fades, its attention dot stays solid. */
-  --cv-grip-alpha: var(--cv-grip-idle-opacity, 80%);
+  --cv-grip-alpha: var(--cv-grip-idle-opacity, 60%);
   position: absolute;
   top: 100%;
   /* Over the toolbar's grip slot (OptionsOverlay's --cv-grip-right). */
