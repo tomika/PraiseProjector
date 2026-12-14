@@ -11,8 +11,8 @@
  *   - Profiles         → always (settings profiles of the people sharing the device)
  *   - About            → always
  *
- * With the pull-down blind the first row ends with the switch to full view (or
- * About without it) instead of Close; that item then leaves this menu.
+ * The options panel's first row ends with the switch to full view (or About
+ * without it); that item then leaves this menu.
  *   - Exit             → state.canExit (native host shells only)
  *
  * Behaviour-only items dispatch a controller action; nothing here touches the
@@ -20,7 +20,7 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useClientViewState, useClientViewStore, useOptionsPanelPreferences } from "../controller/ClientViewContext";
+import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { canUseSessions, clientViewTodoBadge, type ClientViewState, type ClientViewStore } from "../controller/ClientViewStore";
 import { TodoBadge } from "../../shared/TodoBadge";
 import { todoBadgeKind, type TodoBadgeKind } from "../../state/syncStatusStore";
@@ -77,9 +77,9 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
   }, [open]);
 
   const caps = state.capabilities;
-  // The pull-down blind ends its first row with one of these instead of Close.
+  // The options panel's first row ends with one of these (the panel rolls up by its grip).
   const fullViewSwitch = canSwitchToFullView(state, onHome);
-  const rowEnd = useOptionsPanelPreferences().pullDown ? (fullViewSwitch ? "home" : "about") : null;
+  const rowEnd = fullViewSwitch ? "home" : "about";
   const items: MenuItem[] = [
     // Account: the cloud-only affordances (canLogin is false for the host-gated
     // served client and the desktop embed).

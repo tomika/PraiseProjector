@@ -19,7 +19,6 @@ import { TextConfirmDialog } from "./TextConfirmDialog";
 import { InstructionsEditorDialog } from "./InstructionsEditorDialog";
 import { LoginDialog } from "./LoginDialog";
 import { MainToolbar } from "./MainToolbar";
-import { canSwitchToFullView } from "./MoreMenu";
 import { OptionsOverlay } from "./OptionsOverlay";
 import { SessionsDialog } from "./SessionsDialog";
 import { SettingsProfilesDialogCv } from "./SettingsProfilesDialogCv";
@@ -189,7 +188,7 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
   const bordered = UNIFORM_BUTTON_BORDERS ? " cv-bordered" : "";
   // The pull-down blind's button rows may push the song down instead of covering its top.
   const optionsPanel = useOptionsPanelPreferences();
-  const stripPush = optionsPanel.pullDown && !optionsPanel.stripCoversSong && state.optionsStrip ? " cv-strip-push" : "";
+  const stripPush = !optionsPanel.stripCoversSong && state.optionsStrip ? " cv-strip-push" : "";
   // Only the background: the panel's text and buttons stay solid (see #options.overlay).
   const panelOpacity = {
     "--cv-options-bar-opacity": `${optionsPanel.barOpacity}%`,
@@ -238,7 +237,6 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
       <div className="mainTable">
         <MainToolbar
           pullRef={pull.containerRef}
-          fullView={canSwitchToFullView(state, onHome)}
           onPrev={() => songViewRef.current?.navigate(false)}
           onNext={() => songViewRef.current?.navigate(true)}
         />

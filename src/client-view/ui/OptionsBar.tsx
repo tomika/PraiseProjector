@@ -13,7 +13,7 @@ import { ChordProAbc, ChordProDocument, getChordSystem } from "../../../chordpro
 import { analyzeDocumentKeys } from "../../../chordpro/key-analysis";
 import { CHORDFORMAT_ROMAN_MASK } from "../../../chordpro/render/chord-visual";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
-import { useClientViewState, useClientViewStore, useOptionsPanelPreferences } from "../controller/ClientViewContext";
+import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { canUseHighlightLamp, CHORD_MODES, type ChordBoxKind, type DarkMode } from "../controller/ClientViewStore";
 import { HighlightOpacityDialog } from "./HighlightOpacityDialog";
 import { canSwitchToFullView, MoreMenu, switchToFullView } from "./MoreMenu";
@@ -50,7 +50,6 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
   const state = useClientViewState();
   const s = state.displaySettings;
   const { optionsOpen, display } = state;
-  const pullDown = useOptionsPanelPreferences().pullDown;
   const syncBadge = todoBadgeKind(state.syncStatus);
   // The pull-down blind's button rows show this bar too.
   const barShown = optionsOpen || state.optionsStrip;
@@ -260,14 +259,10 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
           <span>Ab</span>
         </label>
 
-        {/* Close ends the first row (lines up with the more-menu below it). The
-            pull-down blind rolls up by its grip, so there the switch to full view
-            (About where there is none) takes its place and leaves the more-menu. */}
-        {!pullDown ? (
-          <button type="button" id="closeOptions" className="cv-iconbtn" title={t("Close")} onClick={() => store.toggleOptions(false)}>
-            <img className="btnImg cv-opt-icon" src={icon("close-up.svg")} alt={t("Close")} />
-          </button>
-        ) : canSwitchToFullView(state, onHome) ? (
+        {/* The first row ends (in line with the more-menu below it) with the switch
+            to full view, or About where there is none; both leave the more-menu. The
+            panel itself rolls up by its grip. */}
+        {canSwitchToFullView(state, onHome) ? (
           <button
             type="button"
             className="cv-iconbtn cv-row-end-btn"

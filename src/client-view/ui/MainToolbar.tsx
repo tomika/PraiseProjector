@@ -1,6 +1,6 @@
 /**
  * MainToolbar — the top control bar (#mainToolbar in the legacy index.html):
- * Prev / Options / Capo / Transpose / network status / Fullscreen / Next.
+ * Prev / the options panel's grip slot / Capo / Transpose / network status / Fullscreen / Next.
  * Every control dispatches a controller action; none touches the backend.
  *
  * The button ORDER is data-driven and INDEPENDENT per layout (see uiConfig):
@@ -14,13 +14,11 @@ import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject }
 import {
   useClientPerformancePreferences,
   useClientPerformanceProfile,
-  useOptionsPanelPreferences,
   useClientViewState,
   useClientViewStore,
 } from "../controller/ClientViewContext";
 import { resolvePerformanceFeature } from "../../shared/performanceSettings";
-import { isViewingRemoteDisplay, showsNetworkIndicator, clientViewTodoBadge } from "../controller/ClientViewStore";
-import { TodoBadge } from "../../shared/TodoBadge";
+import { isViewingRemoteDisplay, showsNetworkIndicator } from "../controller/ClientViewStore";
 import type { NetworkStatus } from "../api/ClientApi";
 import type { StringKey } from "../../localization/LocalizationContext";
 import { TOOLBAR_ORDER_HORIZONTAL, TOOLBAR_ORDER_VERTICAL, type ToolbarButtonKey } from "./uiConfig";
@@ -73,12 +71,9 @@ export function MainToolbar({
   onPrev,
   onNext,
   pullRef,
-  fullView,
 }: {
   onPrev?: () => void;
   onNext?: () => void;
-  /** This view can switch to the full view (see MoreMenu's canSwitchToFullView). */
-  fullView: boolean;
   /** Attaches the pull-to-refresh gesture (see usePullToRefresh) to the toolbar. */
   pullRef?: RefObject<HTMLDivElement>;
 }) {
@@ -126,12 +121,6 @@ export function MainToolbar({
   }, []);
   const vertical = widePane && !state.optionsOpen;
   const order = vertical ? TOOLBAR_ORDER_VERTICAL : TOOLBAR_ORDER_HORIZONTAL;
-  // Without the options button the panel is a pull-down blind (its grip lives in
-  // OptionsOverlay). A grip hanging over the horizontal toolbar gets a free slot in
-  // its middle: the buttons go into two equal halves around it, so the gap stays
-  // exactly under the centred grip (the wide layout's blind hangs beside the column).
-  const { pullDown, gripOverToolbar } = useOptionsPanelPreferences();
-  const gripGap = pullDown && gripOverToolbar && !widePane;
 
   // Horizontal strip on a narrow screen: shrink the buttons until they all fit
   // rather than letting the last ones run off the right edge. The vertical
@@ -140,8 +129,7 @@ export function MainToolbar({
   // as the auto-fit host whenever the toolbar is mounted with one.
   const ownToolbarRef = useRef<HTMLDivElement>(null);
   const toolbarRef = pullRef ?? ownToolbarRef;
-  // Split around the grip's gap, each half has to fit on its own.
-  useAutoFitScale(toolbarRef, { enabled: !vertical, rowSelector: gripGap ? ".cv-toolbar-half" : undefined });
+  useAutoFitScale(toolbarRef, { enabled: !vertical });
 
   // Long-press plumbing for the wand (instructions) button. Editing is gated by
   // display-control capability. A long press — or the native contextmenu (touch
@@ -243,10 +231,6 @@ export function MainToolbar({
     setWheelDrag(null);
   }
 
-  // Everything the user can only finish behind the options panel is reported by ONE
-  // colour-coded dot on its button (see shared/TodoBadge).
-  const optionsBadge = clientViewTodoBadge(state, fullView);
-
   // One renderer per control key; the order arrays decide which appear and where.
   const controls: Record<ToolbarButtonKey, ReactNode> = {
     prev: follower ? null : (
@@ -260,12 +244,10 @@ export function MainToolbar({
         <img className="btnImg" src={icon("left.svg")} alt={t("CvPreviousSong")} />
       </div>
     ),
-    options: pullDown ? null : (
-      <div id="btnOptions" className="btnDiv left-aligned" onClick={() => store.toggleOptions()}>
-        <img className="btnImg" src={icon("options.svg")} alt={t("CvOptions")} />
-        {optionsBadge && <TodoBadge kind={optionsBadge} label={t("CvActionNeeded")} />}
-      </div>
-    ),
+    // The options panel opens by its pull-down blind's grip (OptionsOverlay), which
+    // hangs over this free slot: its place among the buttons (the vertical column's
+    // head, as the grip hangs from the top). OptionsOverlay measures where it is.
+    options: <div className="cv-toolbar-grip-slot" aria-hidden="true" />,
     home: state.capabilities.canReturnHome ? (
       <div id="btnHome" className="btnDiv" title={t("CvHome")} onClick={() => void store.returnHome()}>
         <img className="btnImg" src={icon("home.svg")} alt={t("CvHome")} />
@@ -406,16 +388,8 @@ export function MainToolbar({
 
   return (
     <>
-      <div className={`widthProtect${gripGap ? " cv-toolbar-split" : ""}`} id="mainToolbar" ref={toolbarRef}>
-        {gripGap ? (
-          <>
-            <div className="cv-toolbar-half">{buttons.slice(0, Math.ceil(buttons.length / 2))}</div>
-            <div className="cv-toolbar-grip-gap" aria-hidden="true" />
-            <div className="cv-toolbar-half">{buttons.slice(Math.ceil(buttons.length / 2))}</div>
-          </>
-        ) : (
-          buttons
-        )}
+      <div className="widthProtect" id="mainToolbar" ref={toolbarRef}>
+        {buttons}
       </div>
       {wheel === "transpose" && transposeBtnElement && transposeValueElement && (
         <WheelPicker

@@ -1,8 +1,8 @@
 /**
  * OptionsOverlay — the slide-in panel (#options.overlay) holding the chord
  * options, search bar and song list. Visibility is driven by the controller's
- * `optionsOpen` flag (legacy openOptions/closeOptions). The close button and
- * picking a song both return to the song view.
+ * `optionsOpen` flag (legacy openOptions/closeOptions) and `optionsStrip`: it is a
+ * pull-down blind opened and closed by its grip. Picking a song returns to the song view.
  */
 
 import {
@@ -15,15 +15,16 @@ import {
   type RefObject,
 } from "react";
 import { installPinchZoomHandler } from "../../../common/utils";
-import { useClientViewState, useClientViewStore, useOptionsPanelPreferences } from "../controller/ClientViewContext";
+import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { clientViewTodoBadge, isAppWatching, isFollowerView, isViewingRemoteDisplay, type OptionsStage } from "../controller/ClientViewStore";
 import { TodoBadge } from "../../shared/TodoBadge";
 import {
   BLIND_GRIP_HEIGHT,
   BLIND_TAP_SLOP,
   dragHeight,
+  gripRightOffset,
+  openGripRightOffset,
   settleOptionsBlind,
-  WIDE_TOOLBAR_WIDTH,
   showsSidePane,
   type BlindHeights,
 } from "./optionsBlind";
@@ -217,36 +218,40 @@ export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
             <SongList />
           )}
         </div>
-        {blind.enabled && (
-          <button
-            type="button"
-            className="cv-blind-grip"
-            data-tutorial-id="client-options-grip"
-            title={t("CvOptionsGrip")}
-            aria-label={t("CvOptionsGrip")}
-            aria-expanded={blind.stage !== "closed"}
-            {...blind.gripHandlers}
-          >
-            {blind.stage === "closed" && blind.badge && <TodoBadge kind={blind.badge} label={t("CvActionNeeded")} />}
-          </button>
-        )}
+        <button
+          type="button"
+          className="cv-blind-grip"
+          data-tutorial-id="client-options-grip"
+          title={t("CvOptionsGrip")}
+          aria-label={t("CvOptionsGrip")}
+          aria-expanded={blind.stage !== "closed"}
+          {...blind.gripHandlers}
+        >
+          {/* Rolled up it shows the options icon; with the button rows down three
+              lines, with the whole panel down one. */}
+          {blind.stage === "closed" ? (
+            <img className="btnImg cv-grip-icon" src={icon("options.svg")} alt="" />
+          ) : (
+            <span className={`cv-grip-mark${blind.stage === "strip" ? " cv-grip-mark-lines" : ""}`} aria-hidden="true" />
+          )}
+          {blind.stage === "closed" && blind.badge && <TodoBadge kind={blind.badge} label={t("CvActionNeeded")} />}
+        </button>
       </div>
     </>
   );
 }
 
 /**
- * The options panel as a pull-down blind (setting `clientViewOptionsPullDown`).
- * It hangs from the toolbar's top (setting `clientViewOptionsGripOverToolbar`) or
- * from the song area's top edge, measured into CSS variables on #mainView; its grip
- * sits under its bottom edge, flipped inside it once the whole panel is down. The
- * grip follows the finger and settles by {@link settleOptionsBlind};
- * a tap (or a keyboard click) advances closed → button rows → whole panel → closed.
+ * The options panel as a pull-down blind. It hangs from the toolbar's top, covering
+ * the toolbar, measured into CSS variables on #mainView; its grip sits under its
+ * bottom edge, over the toolbar's free slot where the options button used to be
+ * (MainToolbar), flipped inside it once the whole panel is down. The grip follows
+ * the finger and settles by {@link settleOptionsBlind}; a tap (or a keyboard
+ * click) advances closed → button rows → whole panel → closed.
  */
 function useOptionsBlind(overlayRef: RefObject<HTMLDivElement>, contentRef: RefObject<HTMLDivElement>, onHome?: () => void) {
   const store = useClientViewStore();
   const state = useClientViewState();
-  const { pullDown: enabled, gripOverToolbar } = useOptionsPanelPreferences();
   const stage: OptionsStage = state.optionsOpen ? "full" : state.optionsStrip ? "strip" : "closed";
   const drag = useRef<{
     pointerId: number;
@@ -267,14 +272,9 @@ function useOptionsBlind(overlayRef: RefObject<HTMLDivElement>, contentRef: RefO
     setSettled(false);
   }
 
-  // The blind turned off: no strip without it.
-  useEffect(() => {
-    if (!enabled && state.optionsStrip) store.setOptionsStage("closed");
-  }, [enabled, state.optionsStrip, store]);
-
   useEffect(() => {
     const overlay = overlayRef.current;
-    if (!enabled || stage !== "strip" || !overlay) return;
+    if (stage !== "strip" || !overlay) return;
     const settle = () => setSettled(true);
     const onEnd = (event: TransitionEvent) => {
       if (event.target === overlay && event.propertyName === "height") settle();
@@ -285,10 +285,10 @@ function useOptionsBlind(overlayRef: RefObject<HTMLDivElement>, contentRef: RefO
       overlay.removeEventListener("transitionend", onEnd);
       window.clearTimeout(fallback);
     };
-  }, [enabled, overlayRef, stage]);
+  }, [overlayRef, stage]);
 
   // How tall the button rows are: the strip's height and where the panel's
-  // background turns from the rows' opacity to the rest's (also without the blind).
+  // background turns from the rows' opacity to the rest's.
   useEffect(() => {
     const mainView = overlayRef.current?.closest<HTMLElement>("#mainView");
     const header = contentRef.current?.querySelector<HTMLElement>(".cv-options-header");
@@ -303,53 +303,74 @@ function useOptionsBlind(overlayRef: RefObject<HTMLDivElement>, contentRef: RefO
     };
   }, [contentRef, overlayRef]);
 
-  // Where the blind hangs: from the top of the toolbar (covering it) or from the
-  // song area's top edge (below the horizontal toolbar, left of the vertical one).
+  // Where the blind hangs: from the top of the toolbar, covering it; and where its
+  // rolled-up grip sits along its bottom edge: over the toolbar's grip slot.
   useEffect(() => {
     const overlay = overlayRef.current;
     const mainView = overlay?.closest<HTMLElement>("#mainView");
     const table = mainView?.querySelector<HTMLElement>(".mainTable");
     const toolbar = mainView?.querySelector<HTMLElement>("#mainToolbar");
     const header = contentRef.current?.querySelector<HTMLElement>(".cv-options-header");
-    if (!enabled || !mainView || !table || !toolbar || !header) return;
+    if (!overlay || !mainView || !table || !toolbar || !header) return;
+    const written = new Map<string, string>();
+    const write = (name: string, value: string) => {
+      if (written.get(name) === value) return;
+      written.set(name, value);
+      mainView.style.setProperty(name, value);
+    };
     const measure = () => {
       const area = table.getBoundingClientRect();
       const bar = toolbar.getBoundingClientRect();
+      const wide = !shouldUsePagingLayout(window.innerWidth, window.innerHeight);
       let songTop: number, top: number, left: number, width: number;
-      if (!shouldUsePagingLayout(window.innerWidth, window.innerHeight)) {
+      if (wide) {
         // Wide layout: the blind rolls up into the closed layout (song over the whole
         // view, toolbar column on the right), even while the side pane still shapes
         // the page, so pushing the side pane back into button rows never measures it.
         const view = mainView.getBoundingClientRect();
         songTop = top = view.top;
         left = view.left;
-        width = view.width - (gripOverToolbar ? 0 : WIDE_TOOLBAR_WIDTH);
+        width = view.width;
       } else {
         songTop = bar.bottom;
-        top = gripOverToolbar ? area.top : songTop;
+        top = area.top;
         left = area.left;
         width = area.width;
       }
-      mainView.style.setProperty("--cv-blind-top", `${Math.round(top)}px`);
-      mainView.style.setProperty("--cv-blind-left", `${Math.round(left)}px`);
-      mainView.style.setProperty("--cv-blind-width", `${Math.round(width)}px`);
+      write("--cv-blind-top", `${Math.round(top)}px`);
+      write("--cv-blind-left", `${Math.round(left)}px`);
+      write("--cv-blind-width", `${Math.round(width)}px`);
       // How far the button rows reach into the song, which they may push down instead.
-      mainView.style.setProperty("--cv-strip-push", `${Math.max(0, Math.round(top + header.offsetHeight - songTop))}px`);
-      mainView.style.setProperty("--cv-blind-grip", `${BLIND_GRIP_HEIGHT}px`);
+      write("--cv-strip-push", `${Math.max(0, Math.round(top + header.offsetHeight - songTop))}px`);
+      write("--cv-blind-grip", `${BLIND_GRIP_HEIGHT}px`);
+      // The slot is hidden while the side pane is open (the grip sits in the middle of
+      // a panel that is down): the wide layout's column, and so its slot, is at the right edge.
+      const slot = toolbar.querySelector<HTMLElement>(".cv-toolbar-grip-slot")?.getBoundingClientRect();
+      const gripWidth = overlay.querySelector<HTMLElement>(".cv-blind-grip")?.offsetWidth ?? 0;
+      if (slot && slot.width > 0) write("--cv-grip-right", `${Math.round(gripRightOffset(left, width, slot.left + slot.width / 2, gripWidth))}px`);
+      else if (wide) write("--cv-grip-right", "0px");
+      // Once the panel is down, the grip stands under the middle of the whole panel,
+      // already while only the button rows are down, so it does not move sideways
+      // between the two. The wide layout's whole panel is the side pane on the right half.
+      write("--cv-grip-open-right", `${Math.round(openGripRightOffset(width, wide, gripWidth))}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(table);
     observer.observe(toolbar);
     observer.observe(header);
+    // The slot moves with the buttons around it: they come and go, change their
+    // content, and the toolbar shrinks them (its font size) to fit.
+    const buttons = new MutationObserver(measure);
+    buttons.observe(toolbar, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class"] });
     window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
+      buttons.disconnect();
       window.removeEventListener("resize", measure);
-      for (const name of ["--cv-blind-top", "--cv-blind-left", "--cv-blind-width", "--cv-strip-push", "--cv-blind-grip"])
-        mainView.style.removeProperty(name);
+      for (const name of written.keys()) mainView.style.removeProperty(name);
     };
-  }, [contentRef, enabled, gripOverToolbar, overlayRef]);
+  }, [contentRef, overlayRef]);
 
   // The released blind takes its stage's height from CSS again, after the render
   // that set that stage: removing the dragged height earlier would let it jump.
@@ -422,8 +443,6 @@ function useOptionsBlind(overlayRef: RefObject<HTMLDivElement>, contentRef: RefO
     },
   };
 
-  const className = !enabled
-    ? ""
-    : ` cv-blind${stage === "strip" ? " strip" : ""}${stage === "strip" && settled && !dragging ? " cv-blind-settled" : ""}${dragging ? " cv-blind-dragging" : ""}`;
-  return { enabled, stage, className, gripHandlers, badge: clientViewTodoBadge(state, canSwitchToFullView(state, onHome)) };
+  const className = ` cv-blind${stage === "strip" ? " strip" : ""}${stage === "strip" && settled && !dragging ? " cv-blind-settled" : ""}${dragging ? " cv-blind-dragging" : ""}`;
+  return { stage, className, gripHandlers, badge: clientViewTodoBadge(state, canSwitchToFullView(state, onHome)) };
 }

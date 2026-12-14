@@ -510,8 +510,7 @@ export interface ClientViewState {
   leaderMode: boolean;
   sessions: OnlineSessionEntry[];
   optionsOpen: boolean;
-  /** Pull-down blind (setting `clientViewOptionsPullDown`) with only its button
-   *  rows down; never true while {@link optionsOpen}. Not persisted. */
+  /** The options panel's pull-down blind with only its button rows down; never true while {@link optionsOpen}. Not persisted. */
   optionsStrip: boolean;
   /** Pending song row selected by a hotkey while the options list is open. */
   hotkeySongId: string | null;

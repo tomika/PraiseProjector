@@ -219,8 +219,6 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
   complex("clientViewChordTransitions", "client-view", "ProfileSettingChordTransitions"),
   bool("clientViewKeepOptionsOpenInLandscape", "client-view", "SettingsClientViewKeepOptionsOpenInLandscape"),
   bool("clientViewCloseOptionsOnPortrait", "client-view", "SettingsClientViewCloseOptionsOnPortrait"),
-  bool("clientViewOptionsPullDown", "client-view", "SettingsClientViewOptionsPullDown"),
-  bool("clientViewOptionsGripOverToolbar", "client-view", "SettingsClientViewOptionsGripOverToolbar"),
   bool("clientViewOptionsStripCoversSong", "client-view", "SettingsClientViewOptionsStripCoversSong"),
   {
     key: "clientViewOptionsBarOpacity",

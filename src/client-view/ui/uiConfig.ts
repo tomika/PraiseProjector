@@ -48,9 +48,10 @@ export const TOOLBAR_ORDER_HORIZONTAL: ToolbarButtonKey[] = [
 ];
 
 export const TOOLBAR_ORDER_VERTICAL: ToolbarButtonKey[] = [
+  // The options panel's grip slot heads the column: the grip hangs from the top.
+  "options",
   "fullscreen",
   "home",
-  "options",
   "instructions",
   "prev",
   "next",

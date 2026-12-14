@@ -119,8 +119,6 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   choice("automaticViewSwitch", "client-view", "SettingsAutomaticViewSwitch", ["none", "portraitToClient", "orientation"]),
   bool("clientViewKeepOptionsOpenInLandscape", "client-view", "SettingsClientViewKeepOptionsOpenInLandscape"),
   bool("clientViewCloseOptionsOnPortrait", "client-view", "SettingsClientViewCloseOptionsOnPortrait"),
-  bool("clientViewOptionsPullDown", "client-view", "SettingsClientViewOptionsPullDown"),
-  bool("clientViewOptionsGripOverToolbar", "client-view", "SettingsClientViewOptionsGripOverToolbar"),
   bool("clientViewOptionsStripCoversSong", "client-view", "SettingsClientViewOptionsStripCoversSong"),
   int("clientViewOptionsBarOpacity", "client-view", "SettingsClientViewOptionsBarOpacity", OPTIONS_PANEL_OPACITY_MIN, OPTIONS_PANEL_OPACITY_MAX),
   int("clientViewOptionsPanelOpacity", "client-view", "SettingsClientViewOptionsPanelOpacity", OPTIONS_PANEL_OPACITY_MIN, OPTIONS_PANEL_OPACITY_MAX),

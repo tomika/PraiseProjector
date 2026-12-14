@@ -40,8 +40,6 @@ export const SETTINGS_PROFILE_KEYS = [
   "clientViewChordTransitions",
   "clientViewKeepOptionsOpenInLandscape",
   "clientViewCloseOptionsOnPortrait",
-  "clientViewOptionsPullDown",
-  "clientViewOptionsGripOverToolbar",
   "clientViewOptionsStripCoversSong",
   "clientViewOptionsBarOpacity",
   "clientViewOptionsPanelOpacity",

@@ -5,7 +5,6 @@ import {
   closeClientZoomPanel,
   ensureClientOptions,
   ensureClientListMode,
-  isClientOptionsOpen,
   isClientSplitLayout,
   openClientMoreMenu,
   openClientTutorialValuePicker,
@@ -378,24 +377,17 @@ export const clientViewTutorial: TutorialDefinition = {
     ),
     s(
       "options",
-      ["[data-tutorial-id='client-options-grip']", "#btnOptions"],
+      "[data-tutorial-id='client-options-grip']",
       tx(
         "Beállítások és listák",
-        "A képernyő tetején, középen lévő fogantyúval húzhatod le a megjelenítési beállításokat, a keresőt és – megfelelő jogosultsággal – a műsortárat, mint egy rolót. Egy kis húzásra vagy egy koppintásra csak a megjelenítési beállítások két gombsora nyílik le; az alján lévő fogantyút tovább húzva vagy rákoppintva a teljes panel lenyílik a képernyő aljáig, a fogantyú pedig átfordul a panel aljára. Széles képernyőn a teljes panel a dal mellett, a jobb oldalon áll: amint a gombsornál lejjebb húzod, a nézet átvált erre az elrendezésre: a dal a bal oldalra, az eszköztár fölé kerül, a panel pedig a jobb oldalon húzható tovább lefelé. Ha visszahúzod a gombsor magasságáig, a nézet visszavált. Felfelé tolva a roló visszahúzódik. Ha a fogantyú az eszköztár tetején van, a gombok között középen helyet kap, és elég magas ahhoz, hogy a képernyő széle alatt fogd meg, így nem indítod el a telefon saját lehúzó mozdulatát. A teljes nézet Beállítások → Kliensnézet lapján beállíthatod, hogy a fogantyú az eszköztár tetején legyen (ilyenkor a roló az eszköztárat is eltakarja) vagy az alján, hogy a lehúzott gombsor eltakarja-e a dal tetejét, vagy a dal alatta kezdődjön, mennyire legyen áttetsző a gombsor, illetve a panel többi részének háttere, és mennyire látsszon a fogantyú nyugalmi helyzetben, illetve egér alatt és húzás közben. Ha ott kikapcsolod „Az opciópanel lehúzható roló legyen” beállítást, a panelt az eszköztár Opciók gombja nyitja. Ha a fekvő nézet álló elrendezésbe vált, a dal melletti panel alapértelmezetten bezárul, hogy a dal kitöltse a képernyőt; ezt is ott kapcsolhatod ki.",
+        "A megjelenítési beállításokat, a keresőt és – megfelelő jogosultsággal – a műsortárat az eszköztáron, az Opciók ikonnal jelölt fogantyúval húzhatod le, mint egy rolót. Egy kis húzásra vagy egy koppintásra csak a megjelenítési beállítások két gombsora nyílik le. A fogantyú ekkor a gombsor alá kerül, oda, ahol a teljes panel közepe lesz, és három vonal látszik rajta. Az alján lévő fogantyút tovább húzva vagy rákoppintva a teljes panel lenyílik a képernyő aljáig. A fogantyú ilyenkor átfordul a panel aljának közepére, és egyetlen vonal látszik rajta. Felfelé tolva a roló visszahúzódik. Széles képernyőn a fogantyú a jobb oldali eszköztár tetején van, a teljes panel pedig a dal mellett, a jobb oldalon áll. Amint a gombsornál lejjebb húzod, a nézet átvált erre az elrendezésre: a dal a bal oldalra, az eszköztár fölé kerül, a panel pedig a jobb oldalon húzható tovább lefelé. Ha visszahúzod a gombsor magasságáig, a nézet visszavált. A fogantyú elég magas ahhoz, hogy a képernyő széle alatt fogd meg, így nem indítod el a telefon saját lehúzó mozdulatát. A teljes nézet Beállítások → Kliensnézet lapján beállíthatod, hogy a lehúzott gombsor eltakarja-e a dal tetejét, vagy a dal alatta kezdődjön. Ugyanitt megadhatod, mennyire legyen áttetsző a gombsor és a panel többi részének háttere, és mennyire látsszon a lehúzott panel fogantyúja nyugalmi helyzetben, illetve egér alatt és húzás közben. Felhúzott rolónál a fogantyú mindig teljesen fedett. Ha a fekvő nézet álló elrendezésbe vált, a dal melletti panel alapértelmezetten bezárul, hogy a dal kitöltse a képernyőt. Ezt is ott kapcsolhatod ki.",
         "Options and lists",
-        "Pull down the display settings, search and, with sufficient permission, the playlist like a blind by the grip at the top centre of the screen. A short pull or a tap brings down only the two button rows of the display settings; pull the grip at their bottom further or tap it to open the whole panel down to the bottom of the screen, where the grip flips to the panel's bottom edge. On a wide screen the whole panel stands beside the song on the right: as soon as you pull below the button rows, the view switches to that layout: the song moves to the left with the toolbar above it, and you keep pulling the panel down on the right. Push it back up to the button rows and the view switches back. Push it up to roll the blind back. When the grip sits at the top of the toolbar, it gets a free slot between the buttons in the middle, tall enough to take hold of below the screen edge without starting the phone's own pull-down gesture. Under Settings → Client view in full view you can put the grip at the top of the toolbar (the blind then covers the toolbar too) or at its bottom, choose whether the pulled-down button rows cover the top of the song or the song starts below them, set how see-through the background of the button rows and of the rest of the panel is, and how visible the grip is while idle and under the mouse or while dragged. Turn off Make the options panel a pull-down blind there to open the panel with the toolbar's Options button instead. When the landscape view turns to portrait, the panel beside the song closes by default so the song fills the screen; you can turn that off there too."
+        "Pull down the display settings, search and, with sufficient permission, the playlist like a blind by the grip on the toolbar marked with the Options icon. A short pull or a tap brings down only the two button rows of the display settings. The grip then moves below them, to where the middle of the whole panel will be, and shows three lines. Pull the grip at their bottom further or tap it to open the whole panel down to the bottom of the screen. The grip then flips to the middle of the panel's bottom edge and shows a single line. Push it up to roll the blind back. On a wide screen the grip sits at the top of the toolbar on the right, and the whole panel stands beside the song on the right. As soon as you pull below the button rows, the view switches to that layout: the song moves to the left with the toolbar above it, and you keep pulling the panel down on the right. Push it back up to the button rows and the view switches back. The grip is tall enough to take hold of below the screen edge without starting the phone's own pull-down gesture. Under Settings → Client view in full view you can choose whether the pulled-down button rows cover the top of the song or the song starts below them. You can also set how see-through the background of the button rows and of the rest of the panel is, and how visible the grip of the pulled-down panel is while idle and under the mouse or while dragged. With the blind rolled up the grip is always solid. When the landscape view turns to portrait, the panel beside the song closes by default so the song fills the screen. You can turn that off there too."
       ),
       {
-        // The grip of the pull-down blind is a short bar; the button is the other way to open the panel.
-        helpIcons: [{ label: "━" }, "images/options.svg"],
+        // The grip's face in each stage: rolled up, button rows, whole panel.
+        helpIcons: ["images/options.svg", { label: "☰" }, { label: "━" }],
         prepare: song,
-        unavailable: () =>
-          isClientSplitLayout() && isClientOptionsOpen()
-            ? tl(
-                "Széles képernyőn a beállítások panel a dal mellett jelenik meg. Most is nyitva van, ezért a megnyitó gombja el van rejtve. Ha a panel bezáró gombjával becsukod, a gomb visszakerül az eszköztárra.",
-                "On a wide screen the options panel appears beside the song. It is open now, so its button is hidden. Close the panel with its close button and the button returns to the toolbar."
-              )
-            : undefined,
       }
     ),
     s(
@@ -871,14 +863,14 @@ export const clientViewTutorial: TutorialDefinition = {
           ),
           s(
             "display-close",
-            ["#closeOptions", "[data-tutorial-id='client-options-full-view']", "[data-tutorial-id='client-options-about']"],
+            ["[data-tutorial-id='client-options-full-view']", "[data-tutorial-id='client-options-about']"],
             tx(
-              "Bezárás vagy teljes nézet",
-              "Ha a panelt az Opciók gomb nyitja, ez a gomb bezárja a beállítások panelt, és visszatér a dalnézethez. Lehúzható roló esetén a panelt a fogantyúja felfelé tolásával zárhatod be, ezért itt a teljes nézetre váltó gomb áll; ahol a teljes nézet nem érhető el, ott a Névjegy (About). Ilyenkor ezek a More menüből kimaradnak.",
-              "Close or full view",
-              "When the Options button opens the panel, this button closes it and returns to the full song view. The pull-down blind rolls up when you push its grip up, so here this place holds the switch to full view instead; where full view is not available, About. These then leave the More menu."
+              "Teljes nézet vagy névjegy",
+              "Az első gombsor végén a teljes nézetre váltó gomb áll. Ahol a teljes nézet nem érhető el, ott a Névjegy (About). Ezek ilyenkor a More menüből kimaradnak. A panelt a fogantyúja felfelé tolásával vagy egy koppintással zárhatod be.",
+              "Full view or About",
+              "The end of the first button row holds the switch to full view. Where full view is not available, it holds About. These then leave the More menu. Close the panel by pushing its grip up or tapping it."
             ),
-            { helpIcons: ["images/close-up.svg", "images/full-ui.svg", "images/about.svg"] }
+            { helpIcons: ["images/full-ui.svg", "images/about.svg"] }
           ),
         ],
       }

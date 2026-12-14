@@ -257,23 +257,16 @@ body,
   user-select: none;
 }
 
-/* The pull-down blind's grip over the toolbar (MainToolbar's gripGap): the buttons
-   spread over two equal halves around a free slot under the centred grip. */
+/* The options panel's grip hangs over this free slot, where the options button
+   used to be (MainToolbar; OptionsOverlay measures where it is). */
 #mainView {
   --cv-grip-width: 80px;
 }
 
-#mainToolbar .cv-toolbar-half {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-#mainToolbar .cv-toolbar-grip-gap {
+#mainToolbar .cv-toolbar-grip-slot {
   flex: none;
-  width: calc(var(--cv-grip-width) + 12px);
+  width: var(--cv-grip-width);
+  height: 1px;
 }
 
 #mainToolbar .btnDiv {
@@ -756,7 +749,6 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   }
   #mainView:not(.options-open) #mainToolbar {
     flex-direction: column;
-    /* WIDE_TOOLBAR_WIDTH in optionsBlind.ts: the pull-down blind slides off this column. */
     width: 56px;
     height: 100%;
     padding: 8px 0;
@@ -766,6 +758,13 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
     border-left: 1px solid rgba(0, 0, 0, 0.15);
     overflow-y: auto;
     overflow-x: hidden;
+  }
+
+  /* The grip hangs from the top, so its slot heads the column (no wider than it:
+     the grip reaches over the song's edge, see gripRightOffset). */
+  #mainView:not(.options-open) #mainToolbar .cv-toolbar-grip-slot {
+    width: 100%;
+    height: calc(var(--cv-blind-grip, 44px) - 8px);
   }
 
   #mainView.options-open .mainTable {
@@ -780,9 +779,9 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
     /* Nothing but the page lies behind the side pane: no see-through background. */
     background: var(--cv-panel-bg);
   }
-  /* With the pull-down blind the side pane has no Close button: its grip, flipped
-     onto the pane's bottom edge like the whole panel's, rolls it up. */
-  #mainView.options-open #mainToolbar #btnOptions {
+  /* The side pane's grip, flipped onto its bottom edge like the whole panel's,
+     rolls it up: the toolbar above the song keeps no slot for it. */
+  #mainView.options-open #mainToolbar .cv-toolbar-grip-slot {
     display: none;
   }
   /* Only the full-width SCROLL page needs vertical scroll in the split pane;
@@ -794,11 +793,10 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   }
 }
 
-/* Pull-down blind (setting clientViewOptionsPullDown; see OptionsOverlay's
-   useOptionsBlind). It hangs from the toolbar's top or the song area's top edge,
-   measured into the --cv-blind-* variables, and stops at three heights: 0, the
-   two button rows (--cv-strip-height) and the whole panel down to the bottom of
-   the screen, where the grip flips inside it. #options lets the grip hang out;
+/* Pull-down blind (see OptionsOverlay's useOptionsBlind). It hangs from the
+   toolbar's top, measured into the --cv-blind-* variables, and stops at three
+   heights: 0, the two button rows (--cv-strip-height) and the whole panel down to
+   the bottom of the screen, where the grip flips inside it. #options lets the grip hang out;
    its content does the clipping. */
 #options.overlay.cv-blind {
   top: var(--cv-blind-top, 0px);
@@ -856,8 +854,8 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   --cv-grip-alpha: var(--cv-grip-idle-opacity, 80%);
   position: absolute;
   top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
+  /* Over the toolbar's grip slot (OptionsOverlay's --cv-grip-right). */
+  right: var(--cv-grip-right, 0px);
   width: var(--cv-grip-width);
   height: var(--cv-blind-grip, 44px);
   display: flex;
@@ -871,6 +869,7 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   cursor: grab;
   touch-action: none;
   transition:
+    right 0.3s ease,
     background-color 150ms ease,
     box-shadow 150ms ease;
 }
@@ -886,6 +885,22 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   --cv-grip-alpha: var(--cv-grip-active-opacity, 100%);
 }
 
+/* Rolled up, the grip stands in for the options button on the toolbar: solid, the
+   opacity settings apply only while the panel is down. */
+#options.cv-blind:not(.strip):not(.open) .cv-blind-grip {
+  --cv-grip-alpha: 100%;
+  background: linear-gradient(var(--cv-panel-bg), var(--cv-panel-bg)), var(--cv-panel-solid);
+}
+
+/* Only rolled up does the grip sit over the toolbar's slot; once the panel is down
+   it stands under the middle of the whole panel (the wide layout's side pane), with
+   the button rows too, so it does not move sideways between the two (OptionsOverlay's
+   --cv-grip-open-right, from the right edge, which the side pane shares). */
+#options.cv-blind.strip .cv-blind-grip,
+#options.cv-blind.open .cv-blind-grip {
+  right: var(--cv-grip-open-right, calc(50% - var(--cv-grip-width) / 2));
+}
+
 /* The whole panel reaches the bottom: the grip flips up onto its bottom edge. */
 #options.cv-blind.open .cv-blind-grip {
   top: auto;
@@ -898,13 +913,28 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   cursor: grabbing;
 }
 
-.cv-blind-grip::before {
-  content: "";
+.cv-blind-grip .cv-grip-icon {
+  width: 28px;
+  height: 28px;
+  pointer-events: none;
+}
+
+/* One line with the whole panel down; three (box shadows) with the button rows. */
+.cv-grip-mark {
+  --cv-grip-mark-color: color-mix(in srgb, var(--cv-panel-fg) calc(var(--cv-grip-alpha) * 0.7), transparent);
   width: 32px;
   height: 4px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--cv-panel-fg) calc(var(--cv-grip-alpha) * 0.7), transparent);
+  background: var(--cv-grip-mark-color);
   transition: background-color 150ms ease;
+}
+
+.cv-grip-mark.cv-grip-mark-lines {
+  width: 26px;
+  height: 3px;
+  box-shadow:
+    0 -8px 0 var(--cv-grip-mark-color),
+    0 8px 0 var(--cv-grip-mark-color);
 }
 
 .overlay-content {
@@ -3828,7 +3858,6 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
    The more-button's dot anchors to .cv-more (its container, already position:relative
    above), not to .cv-more-btn itself — so it stays pinned to the row's top-right
    corner even as the button is bottom-aligned within that taller container. */
-#btnOptions,
 .cv-row-end-btn,
 .cv-more-item {
   position: relative;

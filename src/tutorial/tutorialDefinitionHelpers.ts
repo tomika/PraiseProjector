@@ -71,16 +71,8 @@ export function ensureClientOptions(open: boolean): void {
   const isOpen = overlay.classList.contains("open");
   const strip = overlay.classList.contains("strip");
   if (open ? isOpen : !isOpen && !strip) return;
-  if (!open && visibleElement("#closeOptions")) {
-    clickVisible("#closeOptions");
-    return;
-  }
-  if (open && visibleElement("#btnOptions")) {
-    clickVisible("#btnOptions");
-    return;
-  }
-  // The pull-down blind has neither: each click on its grip advances it at once in
-  // the store (rolled up → button rows → whole panel → rolled up).
+  // Each click on the pull-down blind's grip advances it at once in the store
+  // (rolled up → button rows → whole panel → rolled up).
   const grip = visibleElement("[data-tutorial-id='client-options-grip']");
   if (!grip) return;
   const clicks = open ? (strip ? 1 : 2) : strip ? 2 : 1;

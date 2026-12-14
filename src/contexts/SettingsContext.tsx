@@ -162,8 +162,6 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       clientViewSessionsFoundPopup: "local",
       clientViewKeepOptionsOpenInLandscape: true,
       clientViewCloseOptionsOnPortrait: true,
-      clientViewOptionsPullDown: true,
-      clientViewOptionsGripOverToolbar: true,
       clientViewOptionsStripCoversSong: true,
       clientViewOptionsBarOpacity: OPTIONS_PANEL_OPACITY_DEFAULT,
       clientViewOptionsPanelOpacity: OPTIONS_PANEL_OPACITY_DEFAULT,

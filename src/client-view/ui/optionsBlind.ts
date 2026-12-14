@@ -1,6 +1,5 @@
 /**
- * The options panel as a pull-down blind (setting `clientViewOptionsPullDown`):
- * the pure rules of the grip gesture. The component lives in OptionsOverlay.
+ * The options panel as a pull-down blind: the pure rules of the grip gesture. The component lives in OptionsOverlay.
  *
  * Heights are measured from the blind's top edge (the song area's top): `closed`
  * is 0, `strip` the height of the panel's two button rows, `full` the whole panel.
@@ -53,8 +52,27 @@ export function settleOptionsBlind(from: OptionsStage, height: number, heights: 
   return from;
 }
 
-/** Width (px) of the wide layout's vertical toolbar column (see client-view.css). */
-export const WIDE_TOOLBAR_WIDTH = 56;
+/**
+ * Where the grip sits along the blind's bottom edge, as its distance (px) from the
+ * blind's right edge: centred over the toolbar's grip slot (at `slotCenter`, in the
+ * same coordinates as `left`), but never out of the blind. This is the rolled-up
+ * blind's place; once the panel is down, see {@link openGripRightOffset}.
+ */
+export function gripRightOffset(left: number, width: number, slotCenter: number, gripWidth: number): number {
+  const right = left + width - slotCenter - gripWidth / 2;
+  return Math.max(0, Math.min(Math.max(0, width - gripWidth), right));
+}
+
+/**
+ * Where the grip of a pulled-down blind sits (button rows or whole panel), as its
+ * distance (px) from the blind's right edge: under the middle of the whole panel. In
+ * the wide layout that is the side pane, the right half of the blind's `width`, and
+ * the blind's right edge stays where the side pane's is.
+ */
+export function openGripRightOffset(width: number, wide: boolean, gripWidth: number): number {
+  const panelWidth = wide ? width / 2 : width;
+  return Math.max(0, panelWidth / 2 - gripWidth / 2);
+}
 
 /** Wide layout: how far below the button rows (px) a pull switches to the side pane
  *  layout, and how far up it has to come back to leave it (a gap, so it does not

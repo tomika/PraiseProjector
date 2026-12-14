@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dragHeight, settleOptionsBlind, showsSidePane, type BlindHeights } from "../optionsBlind";
+import { dragHeight, gripRightOffset, openGripRightOffset, settleOptionsBlind, showsSidePane, type BlindHeights } from "../optionsBlind";
 
 const H: BlindHeights = { strip: 100, full: 800 };
 
@@ -40,4 +40,18 @@ test("in the wide layout a pull below the button rows shows the side pane, with 
   assert.equal(showsSidePane(130, H, false), true);
   assert.equal(showsSidePane(110, H, true), true, "once shown, it stays a little longer on the way back");
   assert.equal(showsSidePane(105, H, true), false);
+});
+
+test("the grip centres over the toolbar's slot, inside the blind", () => {
+  // Portrait: a 400 px wide blind from x=0, the slot centred at x=120, an 80 px grip.
+  assert.equal(gripRightOffset(0, 400, 120, 80), 240);
+  // The wide layout's 56 px column at the right edge: the wider grip stays inside.
+  assert.equal(gripRightOffset(0, 1000, 972, 80), 0);
+  // A slot near the left edge never pushes the grip out of the blind.
+  assert.equal(gripRightOffset(0, 400, 10, 80), 320);
+});
+
+test("a pulled-down grip stands under the middle of the whole panel", () => {
+  assert.equal(openGripRightOffset(400, false, 80), 160, "portrait: the middle of the blind");
+  assert.equal(openGripRightOffset(1280, true, 80), 280, "wide: the middle of the side pane on the right half");
 });

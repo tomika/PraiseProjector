@@ -70,10 +70,6 @@ export function useClientPerformancePreferences(): PerformancePreferences {
 }
 
 export interface OptionsPanelPreferences {
-  /** The panel is a pull-down blind with a grip; off: the toolbar button opens it (`clientViewOptionsPullDown`). */
-  pullDown: boolean;
-  /** The blind's grip sits at the toolbar's top and the blind covers the toolbar; off: it hangs below it. */
-  gripOverToolbar: boolean;
   /** The blind's button rows cover the song's top; off: the song starts below them. */
   stripCoversSong: boolean;
   /** Background opacity (%) of the button rows and of the rest of the panel over the song. */
@@ -96,8 +92,6 @@ export function useOptionsPanelPreferences(): OptionsPanelPreferences {
       // Unreadable settings: the defaults below.
     }
     return {
-      pullDown: stored.clientViewOptionsPullDown !== false,
-      gripOverToolbar: stored.clientViewOptionsGripOverToolbar !== false,
       stripCoversSong: stored.clientViewOptionsStripCoversSong !== false,
       barOpacity: normalizeOptionsPanelOpacity(stored.clientViewOptionsBarOpacity),
       panelOpacity: normalizeOptionsPanelOpacity(stored.clientViewOptionsPanelOpacity),
