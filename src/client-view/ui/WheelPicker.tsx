@@ -9,6 +9,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { armPostCloseEventFence, useModalOutsideDismiss } from "./modalPopupEvents";
 
 export interface WheelPickerProps {
   /** Ordered values, rendered top→bottom or left→right in array order. */
@@ -51,42 +52,9 @@ const VERTICAL_WIDTH = 72;
 const CENTER_ITEM = Math.floor(VISIBLE / 2);
 /** Below this much total pointer travel, a release is a tap, not a drag. */
 const TAP_SLOP_PX = 6;
-const BLOCKED_OUTSIDE_EVENTS = [
-  "pointerdown",
-  "pointermove",
-  "pointerup",
-  "pointercancel",
-  "mousedown",
-  "mousemove",
-  "mouseup",
-  "touchstart",
-  "touchmove",
-  "touchend",
-  "touchcancel",
-  "wheel",
-  "click",
-  "dblclick",
-  "contextmenu",
-] as const;
-const POST_CLOSE_EVENT_FENCE_MS = 500;
 
 type WheelOrientation = "vertical" | "horizontal";
 type WheelMetrics = { itemWidth: number; itemHeight: number; width: number; height: number };
-
-function blockEvent(event: Event) {
-  event.preventDefault();
-  event.stopImmediatePropagation();
-}
-
-// A pointer tap's `click` (and compatibility mouse/touch events) are delivered
-// after the picker has unmounted. Keep a short document-level fence alive so the
-// closing gesture cannot activate an element that has just been exposed below it.
-function armPostCloseEventFence() {
-  const swallow = (event: Event) => blockEvent(event);
-  const remove = () => BLOCKED_OUTSIDE_EVENTS.forEach((type) => document.removeEventListener(type, swallow, true));
-  BLOCKED_OUTSIDE_EVENTS.forEach((type) => document.addEventListener(type, swallow, { capture: true, passive: false }));
-  window.setTimeout(remove, POST_CLOSE_EVENT_FENCE_MS);
-}
 
 function getMetrics(orientation: WheelOrientation, selectionAnchor?: HTMLElement): WheelMetrics {
   if (orientation === "horizontal") {
@@ -264,38 +232,13 @@ export function WheelPicker({
     return () => anchor.focus();
   }, [anchor]);
 
-  // Kept current every render (same ref-refresh pattern as settleToRef below) so
-  // the document listeners — registered once on mount — always call the latest
-  // onClose/revert closures without having to re-register on every render.
-  const onCloseRef = useRef(onClose);
-  const revertToOpeningValueRef = useRef(revertToOpeningValue);
-  useLayoutEffect(() => {
-    onCloseRef.current = onClose;
-    revertToOpeningValueRef.current = revertToOpeningValue;
-  });
-
   // This is a modal interaction surface, even though it is not a dialog: while
   // open, pointer, mouse and touch events outside it must never reach the page.
-  // An outside press dismisses it, but that same press (and its later events)
-  // remains consumed by the post-close fence above.
-  useEffect(() => {
-    let closing = false;
-    const onDocumentEvent = (event: Event) => {
-      const target = event.target;
-      if (target instanceof Node && wheelRef.current?.contains(target)) return;
-      if (target instanceof Element && target.closest(".pp-tutorial-layer")) return;
-      blockEvent(event);
-      const beginsInteraction = event.type === "pointerdown" || event.type === "mousedown" || event.type === "touchstart";
-      if (beginsInteraction && !closing) {
-        closing = true;
-        revertToOpeningValueRef.current();
-        armPostCloseEventFence();
-        onCloseRef.current();
-      }
-    };
-    BLOCKED_OUTSIDE_EVENTS.forEach((type) => document.addEventListener(type, onDocumentEvent, { capture: true, passive: false }));
-    return () => BLOCKED_OUTSIDE_EVENTS.forEach((type) => document.removeEventListener(type, onDocumentEvent, true));
-  }, []);
+  // An outside press is a cancel: it restores the opening value, then closes.
+  useModalOutsideDismiss(wheelRef, () => {
+    revertToOpeningValue();
+    onClose();
+  });
 
   // If the controlled value changes from outside while no drag is active,
   // snap the track to it (the snap transition stays enabled outside a drag).
@@ -421,6 +364,7 @@ export function WheelPicker({
     <div
       ref={wheelRef}
       className={`cv-wheel cv-wheel-${orientation}${dark ? "" : " cv-wheel-light"}`}
+      data-tutorial-id="cv-value-picker"
       role="slider"
       tabIndex={0}
       aria-label={ariaLabel}

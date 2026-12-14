@@ -110,6 +110,9 @@ export interface Settings {
   clientViewOptionsGripOpacity: number;
   /** Opacity (%) of the grip under the mouse or while dragged. */
   clientViewOptionsGripActiveOpacity: number;
+  /** How the client view picks the Transpose and Capo values: the turning wheel or a
+   *  plain drop-down list. Absent means the wheel. */
+  clientViewPitchPicker: "wheel" | "list";
   /** Client view song list row font size in px (pinch / Ctrl+wheel on the list). */
   clientViewListRowFontSize: number;
   /** Leader pickers (full-view load dialog, client view) arrange the other

@@ -14,6 +14,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject }
 import {
   useClientPerformancePreferences,
   useClientPerformanceProfile,
+  useClientViewPitchPicker,
   useClientViewState,
   useClientViewStore,
 } from "../controller/ClientViewContext";
@@ -27,6 +28,7 @@ import { useLongPress } from "./useLongPress";
 import { useAutoFitScale } from "./useAutoFitScale";
 import { useWheelDragOpen, type WheelDragOpenPayload } from "./useWheelDragOpen";
 import { WheelPicker } from "./WheelPicker";
+import { ValueListPicker } from "./ValueListPicker";
 import { shouldUsePagingLayout } from "../../utils/viewLayout";
 import { useLocalization } from "../../localization/LocalizationContext";
 
@@ -83,6 +85,10 @@ export function MainToolbar({
   const performanceProfile = useClientPerformanceProfile();
   const performancePreferences = useClientPerformancePreferences();
   const livePitchPreviewEnabled = resolvePerformanceFeature(performancePreferences.clientViewLivePitchPreviewMode, performanceProfile.chordProSlow);
+  // Settings → Client view: the turning wheel (default) or a plain drop-down list.
+  // The list has no drag-to-open: a drag off the control does nothing there.
+  const pitchPicker = useClientViewPitchPicker();
+  const ValuePicker = pitchPicker === "list" ? ValueListPicker : WheelPicker;
   // View-only: a Client follower, OR App mode while watching a session (legacy
   // ppdWatchMode). Either way no navigation or transpose — the display mirrors the
   // leader (legacy setLeader(false)/ppdWatchMode hid btnPrev/btnNext/divTranspose).
@@ -181,6 +187,7 @@ export function MainToolbar({
   // openCapoPicker's own precondition.
   const transposeDrag = useWheelDragOpen({
     orientation: "horizontal",
+    enabled: pitchPicker === "wheel",
     onOpen: (drag) => {
       pendingTransposeRef.current = state.transpose;
       setWheelDrag(drag);
@@ -189,7 +196,7 @@ export function MainToolbar({
   });
   const capoDrag = useWheelDragOpen({
     orientation: "horizontal",
-    enabled: state.displaySettings.useCapo,
+    enabled: state.displaySettings.useCapo && pitchPicker === "wheel",
     onOpen: (drag) => {
       pendingCapoRef.current = state.capo;
       setWheelDrag(drag);
@@ -392,7 +399,7 @@ export function MainToolbar({
         {buttons}
       </div>
       {wheel === "transpose" && transposeBtnElement && transposeValueElement && (
-        <WheelPicker
+        <ValuePicker
           values={TRANSPOSE_RANGE}
           value={state.transpose}
           format={transposeOption}
@@ -418,7 +425,7 @@ export function MainToolbar({
         />
       )}
       {wheel === "capo" && capoBtnElement && capoValueElement && (
-        <WheelPicker
+        <ValuePicker
           values={CAPO_RANGE}
           value={state.capo}
           format={(v) => (v >= 0 ? String(v) : "—")}

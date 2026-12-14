@@ -287,9 +287,9 @@ export const clientViewTutorial: TutorialDefinition = {
             ["#capo", "#mainToolbar"],
             tx(
               "Capo",
-              "Rövid koppintás vagy kattintás kapcsolja be és ki a capót. Hosszú nyomással, jobb kattintással, a külön lenyíló vezérlővel vagy vízszintes elhúzással közvetlen capoérték választható.",
+              "Rövid koppintás vagy kattintás kapcsolja be és ki a capót. Hosszú nyomással, jobb kattintással, a külön lenyíló vezérlővel vagy – forgótárcsánál – vízszintes elhúzással közvetlen capoérték választható.",
               "Capo",
-              "Tap or click briefly to toggle capo. Hold, right-click, use the separate dropdown control or just drag horizontally to choose a capo value directly."
+              "Tap or click briefly to toggle capo. Hold, right-click, use the separate dropdown control or, with the wheel picker, just drag horizontally to choose a capo value directly."
             ),
             { helpIcons: ["images/capo.svg"] }
           ),
@@ -298,9 +298,9 @@ export const clientViewTutorial: TutorialDefinition = {
             ["#transpose", "#mainToolbar"],
             tx(
               "Transzponálás",
-              "Koppintás, kattintás vagy vízszintes elhúzás nyitja az értékválasztót, ahol félhangonként állítható a megnyitott dal hangneme. A vetített dal vezérlésekor a módosítás a közös kijelzőre is átkerül. Egy másik, adatbázisból vagy mentett listából helyben megnyitott dal transzponálása helyi marad.",
+              "Koppintás, kattintás vagy – forgótárcsánál – vízszintes elhúzás nyitja az értékválasztót, ahol félhangonként állítható a megnyitott dal hangneme. A vetített dal vezérlésekor a módosítás a közös kijelzőre is átkerül. Egy másik, adatbázisból vagy mentett listából helyben megnyitott dal transzponálása helyi marad.",
               "Transpose",
-              "Tap, click or drag horizontally to open the picker and transpose the viewed song by semitones. While controlling the projected song, changes also reach the shared display. Transposing a different song opened locally from the database or a saved list stays local."
+              "Tap, click or, with the wheel picker, drag horizontally to open the picker and transpose the viewed song by semitones. While controlling the projected song, changes also reach the shared display. Transposing a different song opened locally from the database or a saved list stays local."
             ),
             { helpIcons: ["images/transpose.svg"] }
           ),
@@ -309,14 +309,14 @@ export const clientViewTutorial: TutorialDefinition = {
             "#transpose, #capo",
             tx(
               "Értékválasztó",
-              "Az értékek húzással, a látható lehetőségekkel vagy billentyűzettel léptethetők; a transzponálás és a capo vezérlőjéről indított húzás közvetlenül is megnyitja a választót. Az Enter billentyű vagy egy konkrét értékre való kattintás az új értéket érvényesíti, az Esc vagy az értékválasztó mellé kattintás az eredeti értéket állítja vissza.",
+              "Az értékek húzással, a látható lehetőségekkel vagy billentyűzettel léptethetők; a transzponálás és a capo vezérlőjéről indított húzás közvetlenül is megnyitja a választót. Az Enter billentyű vagy egy konkrét értékre való kattintás az új értéket érvényesíti, az Esc vagy az értékválasztó mellé kattintás az eredeti értéket állítja vissza.\n\nHa a forgótárcsa helyett hagyományos legördülő listát szeretnél, a teljes nézet Beállítások → Kliensnézet lapján válaszd a Legördülő lista lehetőséget. A lista minden értéket megmutat a vezérlő alatt; koppints a kívántra. Ilyenkor a vezérlőről indított húzás nem nyitja meg a választót, és ugyanez a választó jelenik meg a műsortár soraiban is.",
               "Value picker",
-              "Drag, use the visible choices or use the keyboard to step through values; dragging from the transpose or capo control also opens the picker directly. Pressing Enter or clicking a specific value applies that new value; pressing Escape or clicking outside the value picker closes it and restores the original value."
+              "Drag, use the visible choices or use the keyboard to step through values; dragging from the transpose or capo control also opens the picker directly. Pressing Enter or clicking a specific value applies that new value; pressing Escape or clicking outside the value picker closes it and restores the original value.\n\nIf you prefer a plain drop-down list to the wheel, choose Drop-down list under Settings → Client view in the full view. The list shows every value below the control; tap the one you want. Dragging from the control then does not open the picker, and the playlist rows use the same picker."
             ),
             {
               helpIcons: ["images/transpose.svg", "images/capo.svg"],
               prepare: openClientTutorialValuePicker,
-              highlightTargets: ["#transpose", "#capo", ".cv-wheel"],
+              highlightTargets: ["#transpose", "#capo", "[data-tutorial-id='cv-value-picker']"],
             }
           ),
           s(

@@ -146,8 +146,10 @@
 /* The wheel picker is portalled to document.body (WheelPicker.tsx), so it has no
    #mainView ancestor and NO descendant selector above can reach it — it would
    always inherit the dark :root tokens. Its host passes the view's dark state
-   down as this class instead. */
-.cv-wheel.cv-wheel-light {
+   down as this class instead. The drop-down value list (ValueListPicker.tsx) is
+   portalled the same way. */
+.cv-wheel.cv-wheel-light,
+.cv-value-list.cv-value-list-light {
   --cv-panel-bg: #efefef;
   --cv-panel-fg: #1f1f1f;
   --cv-panel-border: rgba(0, 0, 0, 0.18);
@@ -3897,7 +3899,8 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
    --cv-accent at its dark value (the dialogs/chord selector share that rule).
    The wheel paints its current detent and highlight in the accent directly on
    the light panel, so it takes the same light "selected" colour #options uses. */
-.cv-wheel.cv-wheel-light {
+.cv-wheel.cv-wheel-light,
+.cv-value-list.cv-value-list-light {
   --cv-accent: #bd5806;
 }
 .cv-wheel-horizontal {
@@ -3961,6 +3964,42 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   height: var(--cv-wheel-item-height);
   box-sizing: border-box;
   border: 1px solid var(--cv-accent);
+}
+/* Drop-down value list: the plain alternative to the wheel (Settings → Client view). */
+.cv-value-list {
+  position: fixed;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background: var(--cv-panel-solid);
+  border: 1px solid var(--cv-panel-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  z-index: 1100;
+  -webkit-user-select: none;
+  user-select: none;
+  outline: none;
+  scrollbar-color: var(--cv-scroll-thumb) var(--cv-scroll-track);
+}
+.cv-value-list-item {
+  height: 36px;
+  line-height: 36px;
+  padding: 0 8px;
+  text-align: center;
+  font-size: 1.05rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--cv-panel-fg);
+  cursor: pointer;
+}
+.cv-value-list-item:hover {
+  background: var(--cv-panel-hover);
+}
+.cv-value-list-item.cv-value-list-current {
+  color: var(--cv-accent);
+  box-shadow: inset 0 0 0 1px var(--cv-accent);
 }
 .cv-hardware-feedback {
   position: fixed;

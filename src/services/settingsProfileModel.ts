@@ -46,6 +46,7 @@ export const SETTINGS_PROFILE_KEYS = [
   "clientViewOptionsGripOpacity",
   "clientViewOptionsGripActiveOpacity",
   "clientViewListRowFontSize",
+  "clientViewPitchPicker",
 ] as const satisfies readonly (keyof Settings)[];
 
 /** Keys that are device level unless the device moves them to the profiles: the full view's own settings and the projection look. */

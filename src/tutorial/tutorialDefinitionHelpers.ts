@@ -167,14 +167,17 @@ export function closeClientZoomPanel(): void {
   }
 }
 
+/** The open Transpose/Capo picker: the wheel or the drop-down list (Settings → Client view). */
+const VALUE_PICKER = "[data-tutorial-id='cv-value-picker']";
+
 export function openClientTutorialValuePicker(): () => void {
-  if (!visibleElement(".cv-wheel")) clickVisible("#transpose");
+  if (!visibleElement(VALUE_PICKER)) clickVisible("#transpose");
   return () => {
-    if (!visibleElement(".cv-wheel")) return;
+    if (!visibleElement(VALUE_PICKER)) return;
     // Follow the picker's normal outside-dismiss path: restore its opening value,
     // run onClose and consume the synthetic closing interaction.
     //
-    // CAUTION: this dismissal arms WheelPicker's armPostCloseEventFence(), a
+    // CAUTION: this dismissal arms the pickers' armPostCloseEventFence(), a
     // document-level CAPTURE fence that swallows every pointer/mouse/touch/click
     // event for POST_CLOSE_EVENT_FENCE_MS (500 ms) — synthetic .click() calls
     // included. TutorialHost runs this cleanup immediately before the next step's

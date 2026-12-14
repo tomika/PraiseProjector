@@ -19,12 +19,13 @@
 
 import { useRef, useState, type MouseEvent as ReactMouseEvent, type TouchEvent as ReactTouchEvent } from "react";
 import type { SongFound } from "../api/ClientApi";
-import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
+import { useClientViewPitchPicker, useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { cursorRowIndex, shownPlaylistRow, visibleListRows } from "../controller/preselectionCommands";
 import { icon } from "./assets";
 import { markerStyle, TitleCell } from "./SongList";
 import { useWheelDragOpen, type WheelDragOpenPayload } from "./useWheelDragOpen";
 import { WheelPicker } from "./WheelPicker";
+import { ValueListPicker } from "./ValueListPicker";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { foundTypeTitle } from "./foundTypeTitle";
@@ -89,9 +90,13 @@ export function PlaylistEditor() {
   // the finger. Only one pointer is active at a time, so a single origin ref
   // records which cell the gesture began on for the shared handlers below.
   const [wheelDrag, setWheelDrag] = useState<WheelDragOpenPayload | null>(null);
+  // Settings → Client view: the drop-down list has no drag-to-open.
+  const pitchPicker = useClientViewPitchPicker();
+  const ValuePicker = pitchPicker === "list" ? ValueListPicker : WheelPicker;
   const dragOriginRef = useRef<{ index: number; kind: "transpose" | "capo"; value: number } | null>(null);
   const cellDrag = useWheelDragOpen({
     orientation: "vertical",
+    enabled: pitchPicker === "wheel",
     onOpen: (drag) => {
       const origin = dragOriginRef.current;
       dragOriginRef.current = null;
@@ -420,7 +425,7 @@ export function PlaylistEditor() {
       </div>
 
       {wheel && wheelAnchor && wheelSelectionAnchor && (
-        <WheelPicker
+        <ValuePicker
           values={wheel.kind === "transpose" ? TRANSPOSE_RANGE : CAPO_RANGE}
           value={pendingValue}
           format={wheel.kind === "transpose" ? transposeOption : (v) => (v >= 0 ? String(v) : "—")}

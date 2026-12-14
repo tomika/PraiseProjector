@@ -252,6 +252,16 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
     min: OPTIONS_GRIP_OPACITY_MIN,
     max: OPTIONS_PANEL_OPACITY_MAX,
   },
+  {
+    key: "clientViewPitchPicker",
+    group: "client-view",
+    label: "SettingsClientViewPitchPicker",
+    kind: "select",
+    options: [
+      { value: "wheel", label: "SettingsClientViewPitchPickerWheel" },
+      { value: "list", label: "SettingsClientViewPitchPickerList" },
+    ],
+  },
   { key: "clientViewListRowFontSize", group: "client-view", label: "ProfileSettingListRowFontSize", kind: "number", min: 12, max: 30 },
   // Projection look (device level unless moved)
   { key: "displayFontName", group: "projection", label: "Font", kind: "text" },

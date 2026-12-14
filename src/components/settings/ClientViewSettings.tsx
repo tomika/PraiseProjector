@@ -17,6 +17,7 @@ import {
   OPTIONS_PANEL_OPACITY_MAX,
   OPTIONS_PANEL_OPACITY_MIN,
 } from "../../shared/optionsPanelOpacity";
+import { normalizeClientViewPitchPicker } from "../../shared/pitchPickerSetting";
 import { SettingInfo } from "./SettingInfo";
 import "./ClientViewSettings.css";
 type CheckboxKey = "clientViewKeepOptionsOpenInLandscape" | "clientViewCloseOptionsOnPortrait" | "clientViewOptionsStripCoversSong";
@@ -88,6 +89,20 @@ export default function ClientViewSettings({ settings, updateSetting }: Props) {
           <option value="none">{t("SettingsAutomaticViewSwitchNone")}</option>
           <option value="portraitToClient">{t("SettingsAutomaticViewSwitchPortraitToClient")}</option>
           <option value="orientation">{t("SettingsAutomaticViewSwitchOrientation")}</option>
+        </select>
+      </div>
+      <div className="form-group mt-2">
+        <SettingInfo description={t("SettingsClientViewPitchPickerDescription")}>
+          <label htmlFor="clientViewPitchPicker">{t("SettingsClientViewPitchPicker")}</label>
+        </SettingInfo>
+        <select
+          id="clientViewPitchPicker"
+          className="form-control"
+          value={settings.clientViewPitchPicker}
+          onChange={(e) => updateSetting("clientViewPitchPicker", normalizeClientViewPitchPicker(e.target.value))}
+        >
+          <option value="wheel">{t("SettingsClientViewPitchPickerWheel")}</option>
+          <option value="list">{t("SettingsClientViewPitchPickerList")}</option>
         </select>
       </div>
       {checkbox("clientViewKeepOptionsOpenInLandscape", "SettingsClientViewKeepOptionsOpenInLandscape")}

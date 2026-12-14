@@ -130,6 +130,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
     OPTIONS_GRIP_OPACITY_MIN,
     OPTIONS_PANEL_OPACITY_MAX
   ),
+  choice("clientViewPitchPicker", "client-view", "SettingsClientViewPitchPicker", ["wheel", "list"]),
   choice("clientViewAutoScanSessions", "clients", "SettingsClientViewAutoScanSessions", SCAN),
   choice("clientViewSessionsFoundPopup", "clients", "SettingsClientViewSessionsFoundPopup", SCAN),
   int("ppdWatchTimeoutSeconds", "clients", "SettingsPpdWatchTimeout", PPD_MIN_WATCH_TIMEOUT_SECONDS, PPD_MAX_WATCH_TIMEOUT_SECONDS),

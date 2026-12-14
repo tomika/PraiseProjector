@@ -14,6 +14,7 @@ import { ClientViewStore, type ClientViewState } from "./ClientViewStore";
 import { getClientPerformanceSnapshot, subscribeClientPerformance, type ClientPerformanceSnapshot } from "../../shared/clientPerformanceProfile";
 import { normalizePerformancePreferences, type PerformancePreferences } from "../../shared/performanceSettings";
 import { normalizeOptionsGripActiveOpacity, normalizeOptionsGripOpacity, normalizeOptionsPanelOpacity } from "../../shared/optionsPanelOpacity";
+import { normalizeClientViewPitchPicker, type ClientViewPitchPicker } from "../../shared/pitchPickerSetting";
 
 const ClientViewContext = hotStableContext<ClientViewStore | null>(import.meta.hot, "clientViewContext", null);
 
@@ -98,5 +99,20 @@ export function useOptionsPanelPreferences(): OptionsPanelPreferences {
       gripOpacity: normalizeOptionsGripOpacity(stored.clientViewOptionsGripOpacity),
       gripActiveOpacity: normalizeOptionsGripActiveOpacity(stored.clientViewOptionsGripActiveOpacity),
     };
+  }, [revision]);
+}
+
+/** Wheel or drop-down list for the Transpose and Capo values, read from `pp-settings` like the options panel's preferences. */
+export function useClientViewPitchPicker(): ClientViewPitchPicker {
+  const revision = useSyncExternalStore(subscribePerformancePreferences, getPerformancePreferencesRevision, getPerformancePreferencesRevision);
+  return useMemo(() => {
+    try {
+      const parsed: unknown = revision ? JSON.parse(revision) : {};
+      return normalizeClientViewPitchPicker(
+        parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>).clientViewPitchPicker : undefined
+      );
+    } catch {
+      return normalizeClientViewPitchPicker(undefined);
+    }
   }, [revision]);
 }

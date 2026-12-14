@@ -84,6 +84,10 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
       hu: ["opciópanel átlátszósága", "áttetsző dallista"],
       en: ["options panel transparency", "see-through song list"],
     },
+    clientViewPitchPicker: {
+      hu: ["transzponálás legördülő lista", "capo választó lista", "forgatható értékválasztó", "forgótárcsa"],
+      en: ["transpose drop-down list", "capo value list", "wheel spinner"],
+    },
     clientViewOptionsStripCoversSong: { hu: ["gombsor a dal fölött", "dal eltolása lefelé"], en: ["button strip over song", "push song down"] },
     clientViewAutoScanSessions: {
       hu: ["aktív vetítések keresése", "munkamenetek felderítése"],

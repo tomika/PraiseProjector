@@ -7,6 +7,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { syncSettingsToBackend } from "../services/settingsSync";
 import { readPersistedSettings, EXTERNALLY_WRITTEN_BOOLEAN_KEYS } from "../services/settingsStore";
 import { CLIENT_VIEW_LIST_ROW_FONT_SIZE_DEFAULT, normalizeClientViewListRowFontSize } from "../shared/listRowFontSize";
+import { CLIENT_VIEW_PITCH_PICKER_DEFAULT, normalizeClientViewPitchPicker } from "../shared/pitchPickerSetting";
 import {
   normalizeOptionsGripActiveOpacity,
   normalizeOptionsGripOpacity,
@@ -167,6 +168,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       clientViewOptionsPanelOpacity: OPTIONS_PANEL_OPACITY_DEFAULT,
       clientViewOptionsGripOpacity: OPTIONS_GRIP_OPACITY_DEFAULT,
       clientViewOptionsGripActiveOpacity: OPTIONS_GRIP_ACTIVE_OPACITY_DEFAULT,
+      clientViewPitchPicker: CLIENT_VIEW_PITCH_PICKER_DEFAULT,
       clientViewListRowFontSize: CLIENT_VIEW_LIST_ROW_FONT_SIZE_DEFAULT,
       ppdWatchTimeoutSeconds: PPD_DEFAULT_WATCH_TIMEOUT_SECONDS,
       clientViewActiveInputProfileId: "factory",
@@ -262,6 +264,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         merged.scoreDefaults = normalizeScoreDefaults(loaded.scoreDefaults);
         merged.clientViewChordTransitions = normalizeChordTransitionSettings(loaded.clientViewChordTransitions);
         merged.clientViewListRowFontSize = normalizeClientViewListRowFontSize(loaded.clientViewListRowFontSize);
+        merged.clientViewPitchPicker = normalizeClientViewPitchPicker(loaded.clientViewPitchPicker);
         merged.clientViewOptionsBarOpacity = normalizeOptionsPanelOpacity(loaded.clientViewOptionsBarOpacity);
         merged.clientViewOptionsPanelOpacity = normalizeOptionsPanelOpacity(loaded.clientViewOptionsPanelOpacity);
         merged.clientViewOptionsGripOpacity = normalizeOptionsGripOpacity(loaded.clientViewOptionsGripOpacity);
