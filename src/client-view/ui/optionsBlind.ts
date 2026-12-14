@@ -77,18 +77,18 @@ export function openGripRightOffset(width: number, wide: boolean, gripWidth: num
   return Math.max(0, panelWidth / 2 - gripWidth / 2);
 }
 
-/** Wide layout: how far below the button rows (px) a pull switches to the side pane
- *  layout, and how far up it has to come back to leave it (a gap, so it does not
- *  flicker between the two at the boundary). */
-export const SIDE_PANE_ENTER = 24;
-export const SIDE_PANE_LEAVE = 8;
+/** Wide layout: how far up (px) the pull has to come back past the point that
+ *  opens the whole panel before the side pane layout is left again, so it does
+ *  not flicker at that point. */
+export const SIDE_PANE_SLACK = 8;
 
 /**
  * Wide layout, where the whole panel is the side pane on the right half: whether a
- * pull at `height` shows the side pane layout. Below the button rows the layout turns
- * into the side pane (the song moves to the left half, the toolbar to its top) and the
- * panel follows the finger down on the right; back up at the rows it turns back.
+ * pull that started at `from` shows the side pane layout at `height`. It does only
+ * where releasing opens the whole panel (the song moves to the left half, the
+ * toolbar to its top, and the panel follows the finger on the right), so the
+ * layout never changes back on release. The release asks this too.
  */
-export function showsSidePane(height: number, heights: BlindHeights, showing: boolean): boolean {
-  return height > heights.strip + (showing ? SIDE_PANE_LEAVE : SIDE_PANE_ENTER);
+export function showsSidePane(from: OptionsStage, height: number, heights: BlindHeights, showing: boolean): boolean {
+  return settleOptionsBlind(from, showing ? height + SIDE_PANE_SLACK : height, heights) === "full";
 }

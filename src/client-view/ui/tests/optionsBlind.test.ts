@@ -35,11 +35,16 @@ test("the dragged height follows the finger within the panel", () => {
   assert.equal(dragHeight("full", -300, H), 500);
 });
 
-test("in the wide layout a pull below the button rows shows the side pane, with a gap against flicker", () => {
-  assert.equal(showsSidePane(110, H, false), false, "just below the rows: still the rows");
-  assert.equal(showsSidePane(130, H, false), true);
-  assert.equal(showsSidePane(110, H, true), true, "once shown, it stays a little longer on the way back");
-  assert.equal(showsSidePane(105, H, true), false);
+test("the wide layout shows the side pane only where releasing opens the whole panel", () => {
+  for (const from of ["closed", "strip", "full"] as const) {
+    for (let height = 0; height <= H.full; height += 5) {
+      assert.equal(showsSidePane(from, height, H, false), settleOptionsBlind(from, height, H) === "full", `${from} ${height}`);
+    }
+  }
+  // Pulling down from the rows, the whole panel opens from 275 px on (strip + a quarter of the rest).
+  assert.equal(showsSidePane("strip", 270, H, false), false);
+  assert.equal(showsSidePane("strip", 270, H, true), true, "once shown, it stays a little longer on the way back");
+  assert.equal(showsSidePane("strip", 260, H, true), false);
 });
 
 test("the grip centres over the toolbar's slot, inside the blind", () => {

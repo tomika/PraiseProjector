@@ -401,7 +401,9 @@ function useOptionsBlind(overlayRef: RefObject<HTMLDivElement>, contentRef: RefO
       return;
     }
     const height = dragHeight(current.from, event.clientY - current.startY, current.heights);
-    store.setOptionsStage(settleOptionsBlind(current.from, height, current.heights));
+    // The side pane layout on screen is kept: what is seen is what the release gives.
+    const sidePane = current.wide && showsSidePane(current.from, height, current.heights, store.getSnapshot().optionsOpen);
+    store.setOptionsStage(sidePane ? "full" : settleOptionsBlind(current.from, height, current.heights));
   };
 
   const gripHandlers = {
@@ -428,13 +430,13 @@ function useOptionsBlind(overlayRef: RefObject<HTMLDivElement>, contentRef: RefO
       current.moved = true;
       const height = dragHeight(current.from, dy, current.heights);
       overlay.style.height = `${height}px`;
-      // Wide layout: below the button rows the layout turns into the side pane (the
-      // real one: song on the left half, toolbar on top of it) and the panel follows
-      // the finger down on the right; back up at the rows it turns back. The release
-      // still settles from where the drag started.
+      // Wide layout: once pulled far enough to open the whole panel, the layout turns
+      // into the side pane (the real one: song on the left half, toolbar on top of it)
+      // and the panel follows the finger on the right; back above that point it turns
+      // back. The release still settles from where the drag started.
       if (!current.wide) return;
       const showing = store.getSnapshot().optionsOpen;
-      const sidePane = showsSidePane(height, current.heights, showing);
+      const sidePane = showsSidePane(current.from, height, current.heights, showing);
       if (sidePane !== showing) store.setOptionsStage(sidePane ? "full" : "strip");
     },
     onPointerUp: (event: ReactPointerEvent<HTMLButtonElement>) => finish(event, false),
