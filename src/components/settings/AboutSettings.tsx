@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useLocalization } from "../../localization/LocalizationContext";
-import { cloudApi } from "../../../common/cloudApi";
+import { PRAISEPROJECTOR_WEBSITE_URL } from "../../../common/site-urls";
 import { getSettingsAboutLicenseSections } from "../../about-licenses";
 import { useSettings } from "../../contexts/SettingsContext";
 import { useUpdate } from "../../contexts/UpdateContext";
@@ -39,10 +39,6 @@ const AboutSettings: React.FC = () => {
     };
   }, [isNativeBundleRuntime]);
   const licenseSections = getSettingsAboutLicenseSections(isElectronRuntime ? "full-electron" : "frontend-only");
-
-  // Derive site URL from API base URL (remove the path portion)
-  const apiBaseUrl = cloudApi.getBaseUrl();
-  const siteUrl = apiBaseUrl.replace(/(https?:\/\/[^/]+).*/, "$1");
 
   const selectedUpdateChannel = settings?.updateChannel ?? "stable";
   const { updateAvailable, downloadProgress, updateDownloaded, checking, checkForUpdates, downloadUpdate, installUpdate } = useUpdate();
@@ -139,8 +135,8 @@ const AboutSettings: React.FC = () => {
       <WebAppBundleSettings />
       <p>
         {t("AboutMoreInfo")}{" "}
-        <a href={siteUrl} target="_blank" rel="noopener noreferrer">
-          {siteUrl.replace(/^https?:\/\//, "")}
+        <a href={PRAISEPROJECTOR_WEBSITE_URL} target="_blank" rel="noopener noreferrer">
+          {PRAISEPROJECTOR_WEBSITE_URL.replace(/^https?:\/\//, "")}
         </a>
         .
       </p>
