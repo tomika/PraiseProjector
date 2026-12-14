@@ -395,7 +395,13 @@ function useOptionsBlind(overlayRef: RefObject<HTMLDivElement>, contentRef: RefO
     if (!current || current.pointerId !== event.pointerId) return;
     drag.current = null;
     setDragging(false);
-    if (cancelled) return;
+    if (cancelled) {
+      // The drag may have switched the side pane layout on or off: back to where it started.
+      const { optionsOpen, optionsStrip } = store.getSnapshot();
+      const shown: OptionsStage = optionsOpen ? "full" : optionsStrip ? "strip" : "closed";
+      if (shown !== current.from) store.setOptionsStage(current.from);
+      return;
+    }
     if (!current.moved) {
       store.advanceOptionsStage();
       return;
