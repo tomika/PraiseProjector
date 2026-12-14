@@ -475,13 +475,21 @@
   display: none;
 }
 
+/* Icon only: still wide enough to tap. */
+.settings-modal-footer.compact > :is(.settings-log-button, .settings-reset-button, .settings-exit-button) {
+  min-width: 2.75rem;
+}
+
 .settings-ok-button {
   min-width: 4.5rem;
 }
 
 /* One height for every footer button: an icon-only button is as tall as the
-   text buttons beside it. */
+   text buttons beside it. A button never shrinks below its content: its label
+   would spill onto its neighbour, and SettingsForm could not tell that the
+   labels do not fit. */
 .settings-modal-footer > .btn {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;

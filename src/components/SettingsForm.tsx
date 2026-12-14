@@ -242,30 +242,26 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
   }, [settingsLoaded]);
 
   // The secondary footer buttons drop their labels only when the footer
-  // cannot hold them. The width they need is measured while they are shown.
+  // cannot hold them. Measured with the labels shown, anew at every change: the
+  // font size, and so the width they need, follows the window.
   const footerRef = useRef<HTMLDivElement>(null);
-  const footerFullWidth = useRef(0);
-  const [footerCompact, setFooterCompact] = useState(false);
   const footerLabelsKey = [t("Logs"), t("ResetToDefaults"), t("ExitApp")].join("|");
   useLayoutEffect(() => {
     const footer = footerRef.current;
     if (!footer) return;
-    footerFullWidth.current = 0;
     const update = () => {
-      if (!footer.classList.contains("compact")) {
-        const style = getComputedStyle(footer);
-        const gap = parseFloat(style.columnGap) || 0;
-        const children = Array.from(footer.children) as HTMLElement[];
-        const content = children.reduce(
-          (sum, child) => sum + (child.classList.contains("settings-footer-spacer") ? 0 : child.getBoundingClientRect().width),
-          0
-        );
-        footerFullWidth.current =
-          content + gap * Math.max(0, children.length - 1) + (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
-      }
-      setFooterCompact(footerFullWidth.current > footer.clientWidth + 0.5);
+      footer.classList.remove("compact");
+      const style = getComputedStyle(footer);
+      const gap = parseFloat(style.columnGap) || 0;
+      const children = Array.from(footer.children) as HTMLElement[];
+      const content = children.reduce(
+        (sum, child) => sum + (child.classList.contains("settings-footer-spacer") ? 0 : child.getBoundingClientRect().width),
+        0
+      );
+      const needed = content + gap * Math.max(0, children.length - 1) + (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      footer.classList.toggle("compact", needed > footer.clientWidth + 0.5);
     };
-    setFooterCompact(false);
+    update();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(update);
     observer.observe(footer);
@@ -666,7 +662,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
           </div>
           {renderTabContent()}
         </div>
-        <div ref={footerRef} className={`settings-modal-footer${footerCompact ? " compact" : ""}`} data-settings-category={t("Settings")}>
+        <div ref={footerRef} className="settings-modal-footer" data-settings-category={t("Settings")}>
           {(!!window.electronAPI?.logs || onOpenLogs) && (
             <button
               type="button"
