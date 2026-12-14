@@ -18,7 +18,8 @@
  *   theme's too; FIT_WIDTH keeps the theme's font unless the song fits and can grow.
  * - Columns (FIT_PAGE only): the song is fitted in one, two, … columns side by
  *   side, and the count that shows the largest font on screen wins; a tie keeps
- *   fewer columns. The layout shares the fitted width among the columns.
+ *   fewer columns (or, `exact`, the requested count alone). The layout shares
+ *   the fitted width among the columns.
  * - Whether the page scrolls is decided here, from the fitted height, not left
  *   to CSS. A page that scrolls loses its scrollbar gutter, so the song is laid
  *   out for that narrower width; a song that fits uses the full width.
@@ -82,8 +83,12 @@ export interface SongFitInput {
   readonly minFontSize?: number;
   /** FIT_PAGE with instructions collapses repeats that a full expansion would show. */
   readonly collapsedRepeats: boolean;
-  /** FIT_PAGE may lay the song out in up to `max` columns; absent keeps one. Ignored by the other modes. */
-  readonly columns?: { readonly max: number };
+  /**
+   * FIT_PAGE may lay the song out in up to `max` columns; absent keeps one.
+   * `exact` lays it out in exactly `max` columns instead of choosing the count.
+   * Ignored by the other modes.
+   */
+  readonly columns?: { readonly max: number; readonly exact?: boolean };
   /**
    * Lays the song out in `state` and resolves with the size it settles at; the
    * renderer may report it from a probe before anything is committed. Null when
@@ -216,15 +221,16 @@ export async function planSongFit(input: SongFitInput): Promise<SongFit | null> 
     return { state, size };
   };
 
-  let fitted = await fitAt(1);
+  const columnChoice = !manual && !scrollMode && input.columns && input.columns.max > 1 ? input.columns : null;
+  let fitted = await fitAt(columnChoice?.exact ? columnChoice.max : 1);
   if (!fitted) return null;
-  if (!manual && !scrollMode && input.columns && input.columns.max > 1) {
+  if (columnChoice && !columnChoice.exact) {
     // The column count that shows the largest font on screen; more columns only
     // while each one is larger still, so a tie keeps fewer.
     const screenFont = (fit: { state: FitLayoutState; size: FitLayoutSize }) =>
       (fit.state.fontSize ?? input.themeFontSize) * scaleAt(fit.size, pane.width);
     let restore = false;
-    for (let columns = 2; columns <= input.columns.max; ++columns) {
+    for (let columns = 2; columns <= columnChoice.max; ++columns) {
       const trial = await fitAt(columns);
       if (isCancelled()) return null;
       restore = true;

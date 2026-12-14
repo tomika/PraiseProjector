@@ -351,6 +351,14 @@ test("more columns are tried only while each count shows a larger font", async (
   assert.ok(!log.some((state) => state.columns === 3));
 });
 
+test("an exact column count lays the song out in that many columns only", async () => {
+  // Three columns show a smaller font than two, yet the count is fixed.
+  const { fit, log } = await planColumns(TALL_SONG, { mode: "FIT_PAGE", columns: { max: 3, exact: true } });
+
+  assert.equal(fit.state.columns, 3);
+  assert.ok(log.every((state) => state.columns === 3));
+});
+
 test("columns are ignored outside the full page", async () => {
   for (const mode of ["FIT_WIDTH", "MANUAL"] as const) {
     const { log } = await planColumns(TALL_SONG, { mode, columns: { max: 3 } });

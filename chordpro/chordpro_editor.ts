@@ -605,6 +605,12 @@ export interface ChordProEditorOptions {
   readonly commentDisplay?: CommentDisplayMode;
   /** The song's language (`common/song-language.ts`): where its words may be split into syllables. */
   readonly language?: string;
+  /**
+   * A print surface: the song is laid out for paper (the print window), so the
+   * title stays in the song and the chord diagrams are drawn without their
+   * tap and drag handling. The width policies are those of any other host.
+   */
+  readonly print?: boolean;
 }
 
 /**
@@ -904,7 +910,7 @@ export class ChordProEditor extends ChordDrawer {
   private musicMeta: MusicMetaPlacement = "stacked";
   private metaLayout: MetaLayoutOptions | undefined = undefined;
   /** Read-only flow option: the body in side-by-side columns (see `setColumns`). */
-  private columns: { readonly count: number; readonly breakAt: ColumnBreak } | null = null;
+  private columns: { readonly count: number; readonly breakAt: ColumnBreak; readonly paging?: { readonly pageHeight: number } } | null = null;
   private autoSplitLines = false;
   private shrinkWrappedContent = false;
   private displayNormalizedChord = false;
@@ -1029,7 +1035,7 @@ export class ChordProEditor extends ChordDrawer {
     window.addEventListener("pp-settings-changed", this.handleScoreDefaultsChanged);
     this.hyphenationUnsubscribe = subscribeHyphenation(this.handleHyphenationChanged);
     this.songLanguage = options?.language || undefined;
-    this.printSurface = !!this.parent_div.closest(".print-editor-area");
+    this.printSurface = !!options?.print;
     this.viewportAlignedTitle = !!options?.viewportAlignedTitle && !this.printSurface;
     this.commentDisplay = options?.commentDisplay ?? "SHOW";
     this.rxStartsWithChord = new RegExp("^" + system.chordLikeRegexPattern);
@@ -1861,10 +1867,21 @@ export class ChordProEditor extends ChordDrawer {
    * columns, breaking at section boundaries or (preferring those) at any line.
    * 1 or less is the single column. Like the other flow options it applies only
    * to plain read-only views, and a song showing a score stays in one column.
+   *
+   * `paging` lays the song out for a printout instead: the columns (one
+   * included) fill page after page of `pageHeight` layout pixels, the title
+   * on the first page only; the layout snapshot then reports its `pages`.
    */
-  setColumns(count: number, breakAt: ColumnBreak = "section", draw = true) {
-    const columns = count > 1 ? { count: Math.floor(count), breakAt } : null;
-    if (this.columns?.count === columns?.count && this.columns?.breakAt === columns?.breakAt) return;
+  setColumns(count: number, breakAt: ColumnBreak = "section", draw = true, paging?: { readonly pageHeight: number } | null) {
+    const pageHeight = paging && paging.pageHeight > 0 ? paging.pageHeight : 0;
+    const columnCount = Math.max(1, Math.floor(count));
+    const columns = pageHeight ? { count: columnCount, breakAt, paging: { pageHeight } } : columnCount > 1 ? { count: columnCount, breakAt } : null;
+    if (
+      this.columns?.count === columns?.count &&
+      this.columns?.breakAt === columns?.breakAt &&
+      (this.columns?.paging?.pageHeight ?? 0) === (columns?.paging?.pageHeight ?? 0)
+    )
+      return;
     this.columns = columns;
     this.invalidateDisplaySemantics();
     if (draw) this.draw();
@@ -1985,7 +2002,7 @@ export class ChordProEditor extends ChordDrawer {
    */
   private createDiagramInput(): DomDiagramInput | null {
     // Gated on `chordBoxType` alone: diagrams are NOT readonly-only.
-    if (!this.chordPro || !this.chordBoxType || this.printSurface) return null;
+    if (!this.chordPro || !this.chordBoxType) return null;
     const chordBoxType = this.chordBoxType;
     const sequence = this.getDisplaySequence();
     const document = sequence?.document ?? this.chordPro;
@@ -2003,7 +2020,8 @@ export class ChordProEditor extends ChordDrawer {
 
   private drawDomChordDiagram(chordBoxType: ChordBoxType, chord: string, svg: SVGSVGElement) {
     const size = chordBoxType === "PIANO" ? this.displayProps.pianoChordSize : this.displayProps.guitarChordSize;
-    if (!svg.dataset.ppDiagramBound) {
+    // Paper takes no taps: a print surface draws the diagrams only.
+    if (!svg.dataset.ppDiagramBound && !this.printSurface) {
       svg.dataset.ppDiagramBound = "1";
       svg.style.cursor = "pointer";
       // Variant cycling (drag) / play (tap). These listeners live on
@@ -2092,7 +2110,7 @@ export class ChordProEditor extends ChordDrawer {
       readOnly: this.readOnly,
       differential: this.differentialDisplay,
       instructionsMode: this.instructionsRenderMode,
-      widthPolicy: this.printSurface ? "PRINT" : this.autoSplitLines ? (this.shrinkWrappedContent ? "WRAP_CONTENT" : "FIT_WIDTH") : "FIT_PAGE",
+      widthPolicy: this.autoSplitLines ? (this.shrinkWrappedContent ? "WRAP_CONTENT" : "FIT_WIDTH") : "FIT_PAGE",
       clipMetaToSongWidth: this.fitsToPane,
       viewportAlignedTitle: this.viewportAlignedTitle,
       sequence: this.getDisplaySequence(),

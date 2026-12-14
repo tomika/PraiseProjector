@@ -438,10 +438,10 @@ function bindEditor(editorDiv: HTMLDivElement) {
       const instance = getBoundEditor();
       if (instance) instance.setFlowOptions(options, draw);
     },
-    /** Read-only side-by-side columns; see `ChordProEditor.setColumns`. */
-    setColumns: (count: number, breakAt: ColumnBreak = "section", draw = true) => {
+    /** Read-only side-by-side columns, or a printout's pages with `paging`; see `ChordProEditor.setColumns`. */
+    setColumns: (count: number, breakAt: ColumnBreak = "section", draw = true, paging?: { readonly pageHeight: number } | null) => {
       const instance = getBoundEditor();
-      if (instance) instance.setColumns(count, breakAt, draw);
+      if (instance) instance.setColumns(count, breakAt, draw, paging);
     },
     /**
      * Re-layout the song to its pane (mirrors praiseprojector.ts updateEditor).

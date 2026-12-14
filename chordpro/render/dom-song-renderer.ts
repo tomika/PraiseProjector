@@ -84,6 +84,12 @@ export interface DiagramLayoutOptions {
   readonly verticalMargin: number;
   /** Metadata height already included in songSize; reserved across the page. */
   readonly headerHeight?: number;
+  /**
+   * A printout's page height (see `SongLayoutOptions.pageHeight`): the
+   * diagrams go below the song, and a row of them that would cross a page's
+   * bottom margin starts on the next page.
+   */
+  readonly pageHeight?: number;
 }
 
 /**
@@ -139,6 +145,8 @@ export function placeChordDiagrams(
   // contribute its true width to the composite bounds.
   const naturalColumns = Math.max(1, Math.min(count, Math.floor((songSize.width + chordGap) / chordStepX)));
   let best = belowGrid(naturalColumns);
+  const pageHeight = options.pageHeight && options.pageHeight > 0 ? options.pageHeight : 0;
+  if (pageHeight) return placePagedChordDiagrams(renderableChords, songSize, chordSize, chordGap, naturalColumns, options, pageHeight);
   if (targetRatio > 0) {
     // In a normalized pane of targetRatio x 1, minimizing this extent maximizes
     // min(paneWidth / width, paneHeight / height), i.e. the visible font/box size.
@@ -165,6 +173,37 @@ export function placeChordDiagrams(
   return { placements, songOffsetX: best.side ? 0 : (best.width - songSize.width) / 2, width: best.width, height: best.height };
 }
 
+/** Diagrams below a paged song: whole rows, each moved to the next page when it would cross a page's bottom margin. */
+function placePagedChordDiagrams(
+  chords: readonly string[],
+  songSize: { readonly width: number; readonly height: number },
+  chordSize: { readonly width: number; readonly height: number },
+  chordGap: number,
+  perLine: number,
+  options: DiagramLayoutOptions,
+  pageHeight: number
+): DiagramLayoutResult {
+  const margin = options.verticalMargin;
+  const width = Math.max(songSize.width, perLine * (chordSize.width + chordGap) - chordGap);
+  const rows = Math.ceil(chords.length / perLine);
+  const rowTops: number[] = [];
+  let y = songSize.height + margin;
+  for (let row = 0; row < rows; ++row) {
+    const page = Math.floor(y / pageHeight);
+    // A row taller than a page cannot be helped; any other row keeps to its page.
+    if (y + chordSize.height > (page + 1) * pageHeight - margin && chordSize.height <= pageHeight - 2 * margin) y = (page + 1) * pageHeight + margin;
+    rowTops.push(y);
+    y += chordSize.height + chordGap;
+  }
+  const placements = chords.map((chord, index) => ({
+    chord,
+    x: (index % perLine) * (chordSize.width + chordGap),
+    y: rowTops[Math.floor(index / perLine)],
+  }));
+  const bottom = rows ? rowTops[rows - 1] + chordSize.height + margin : songSize.height;
+  return { placements, songOffsetX: (width - songSize.width) / 2, width, height: Math.max(songSize.height, bottom) };
+}
+
 /**
  * What `DomSongRenderer.probeLayout` reports: the size the next commit will
  * settle at; null when the layout has no geometry; "pending" when only the
@@ -184,6 +223,8 @@ export interface LayoutSnapshot {
   readonly height: number;
   readonly revision: number;
   readonly settled: boolean;
+  /** Paged layouts only (`columns.paging`): the pages the composite takes, diagrams included. */
+  readonly pages?: number;
 }
 
 export type LayoutListener = (snapshot: LayoutSnapshot) => void;
@@ -218,13 +259,14 @@ export class LayoutSnapshotCoordinator {
     if (this.snapshot.settled) this.snapshot = { ...this.snapshot, settled: false };
   }
 
-  commit(width: number, height: number, settled: boolean) {
+  commit(width: number, height: number, settled: boolean, pages?: number) {
     if (this.disposed) return this.snapshot;
     this.snapshot = {
       width,
       height,
       revision: this.snapshot.revision + 1,
       settled,
+      ...(pages !== undefined ? { pages } : {}),
     };
     this.queueNotification();
     if (settled) this.resolveWaiters();
@@ -429,8 +471,10 @@ export interface DomSongRendererInput extends SemanticRevisions {
    * at section boundaries or, preferring those, at any line. Honoured only where
    * `flowOptionsApply`, and never for a song showing a score: abcjs sizes the
    * staff from the song's width, which a column would have to share.
+   * `paging` (a printout) fills the columns page by page instead, one column
+   * included; a song showing a score is then paged in one column.
    */
-  readonly columns?: { readonly count: number; readonly breakAt: ColumnBreak } | null;
+  readonly columns?: { readonly count: number; readonly breakAt: ColumnBreak; readonly paging?: ColumnPaging | null } | null;
   readonly readOnly: boolean;
   readonly differential: boolean;
   readonly instructionsMode: DisplayInstructionsMode;
@@ -550,14 +594,26 @@ export function flowOptionsApply(input: Pick<DomSongRendererInput, "readOnly" | 
   return input.readOnly && !input.differential && !input.instructionsPane;
 }
 
-/** The column request the layout honours: none outside plain read-only views or for a song showing a score. */
+/** A printout's pages: the song's page height in layout pixels. */
+export interface ColumnPaging {
+  readonly pageHeight: number;
+}
+
+/**
+ * The column request the layout honours: none outside plain read-only views or
+ * for a song showing a score. A paged request is honoured with one column too,
+ * and a song showing a score keeps its pages in one column.
+ */
 export function effectiveColumns(
   input: Pick<DomSongRendererInput, "readOnly" | "differential" | "instructionsPane" | "columns">,
   plan: Pick<DisplayPlan, "occurrences">
 ) {
   const columns = input.columns;
-  if (!columns || columns.count <= 1 || !flowOptionsApply(input)) return null;
-  return plan.occurrences.some((occurrence) => occurrence.kind === "abc") ? null : columns;
+  if (!columns || !flowOptionsApply(input)) return null;
+  const hasScore = plan.occurrences.some((occurrence) => occurrence.kind === "abc");
+  if (columns.paging && columns.paging.pageHeight > 0) return hasScore ? { ...columns, count: 1 } : columns;
+  if (columns.count <= 1) return null;
+  return hasScore ? null : columns;
 }
 
 function revisionsKey(input: DomSongRendererInput) {
@@ -1097,7 +1153,7 @@ export class DomSongRenderer {
       // that changed and came back before this frame. A snapshot marked pending
       // meanwhile must still settle, or its waiters wait for a commit that never comes.
       const current = this.snapshots.getSnapshot();
-      if (!current.settled && !this.measurer.fontsPending && !abcPending) this.snapshots.commit(current.width, current.height, true);
+      if (!current.settled && !this.measurer.fontsPending && !abcPending) this.snapshots.commit(current.width, current.height, true, current.pages);
       return;
     }
     this.commit(plan, layout, !this.measurer.fontsPending && !abcPending);
@@ -1199,6 +1255,7 @@ export class DomSongRenderer {
     const columns = effectiveColumns(input, plan);
     const layoutOptions = {
       ...(columns ? { columns: columns.count, columnBreak: columns.breakAt } : {}),
+      ...(columns?.paging ? { pageHeight: columns.paging.pageHeight } : {}),
       tagWidths,
       ...(tagHeights ? { tagHeights } : {}),
       overlayRevMoveCost: input.overlayRevMoveCost,
@@ -1562,13 +1619,14 @@ export class DomSongRenderer {
       const node = this.doc.createElement("div");
       node.className = "chp-dom-column";
       node.style.left = `${column.left}px`;
+      node.style.top = `${column.top ?? 0}px`;
       node.style.width = `${layout.columnWidth ?? 0}px`;
       node.style.height = `${column.height}px`;
       body.appendChild(node);
       return { column, node };
     });
     body.classList.toggle("chp-dom-columns", columnNodes.length > 0);
-    if (columnNodes.length) body.style.height = `${Math.max(...columnNodes.map(({ column }) => column.height))}px`;
+    if (columnNodes.length) body.style.height = `${Math.max(...columnNodes.map(({ column }) => (column.top ?? 0) + column.height))}px`;
     const parentFor = (index: number) => columnNodes.find(({ column }) => column.start <= index && index < column.end)?.node ?? body;
 
     for (const [occurrenceIndex, occurrenceLayout] of layout.occurrences.entries()) {
@@ -1694,7 +1752,9 @@ export class DomSongRenderer {
       : geometry;
     this.positionCaret(editing);
     this.positionEditingDecorations(plan, editing);
-    const snapshot = this.snapshots.commit(composite.width, composite.height, settled);
+    const pageHeight = this.pageHeight();
+    const pages = pageHeight ? Math.max(layout.pages ?? 1, Math.ceil(composite.height / pageHeight - 1e-6)) : undefined;
+    const snapshot = this.snapshots.commit(composite.width, composite.height, settled, pages);
     // Commit the same logical dimensions onto the owned root; callers never
     // observe canvas backing-store/device-pixel-ratio dimensions in DOM mode.
     this.root.dataset.layoutRevision = String(snapshot.revision);
@@ -2232,8 +2292,9 @@ export class DomSongRenderer {
     // Reading hostRatio() for the pane-fitted case measured the host's momentary
     // box, which for a cold-rendered neighbour (prev/next) page is wide, so the
     // diagrams landed to the SIDE and only corrected once that page became current.
-    const fallbackRatio = this.input.clipMetaToSongWidth ? 0 : this.hostRatio();
-    const targetRatio = diagrams.targetRatio > 0 ? diagrams.targetRatio : fallbackRatio;
+    const pageHeight = this.pageHeight();
+    const fallbackRatio = this.input.clipMetaToSongWidth || pageHeight ? 0 : this.hostRatio();
+    const targetRatio = pageHeight ? 0 : diagrams.targetRatio > 0 ? diagrams.targetRatio : fallbackRatio;
     return placeChordDiagrams(
       diagrams.chords,
       { width: songWidth, height: layout.height },
@@ -2245,9 +2306,16 @@ export class DomSongRenderer {
         // Only a viewport-aligned title can extend over the diagram region.
         // Song-width metadata leaves the side columns available from the top.
         headerHeight: this.input.viewportAlignedTitle ? layout.metaHeight : 0,
+        ...(pageHeight ? { pageHeight } : {}),
       },
       diagrams.canRender
     );
+  }
+
+  /** A printout's page height when the current input pages the song, else 0. */
+  private pageHeight() {
+    const paging = this.input.columns?.paging;
+    return paging && paging.pageHeight > 0 && flowOptionsApply(this.input) ? paging.pageHeight : 0;
   }
 
   private hostRatio() {

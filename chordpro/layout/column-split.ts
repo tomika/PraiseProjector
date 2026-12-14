@@ -113,3 +113,122 @@ export function planColumns(items: readonly ColumnSplitItem[], count: number, br
   const lines = bestSplit(items, columns, (index) => (items[index].blank ? null : sectionBoundary(index) ? "section" : "line"));
   return finish(lines.inner > 0 && lines.height >= sections.height * (1 - LINE_BREAK_GAIN) ? sections : lines);
 }
+
+/** One column of a paged split: the items `[start, end)` in column slot `slot`. */
+export interface PagedColumn {
+  readonly start: number;
+  readonly end: number;
+  /** Slot index: page `Math.floor(slot / columnsPerPage)`, position `slot % columnsPerPage` on it. */
+  readonly slot: number;
+  /** Height of its items, its trailing blank lines left out. */
+  readonly height: number;
+}
+
+/**
+ * Fills columns of fixed height one after the other, page by page, for a
+ * printout: unlike {@link planColumns} the columns are not balanced, each takes
+ * as much as fits. `capacity(slot)` is the height available in a column slot
+ * (the first page's slots are shorter by the title and metadata).
+ *
+ * - A column ends at a section boundary when one is in reach; with
+ *   `breakAt: "line"` it ends at the last line that fits instead, unless a
+ *   section boundary keeps at least `1 - PAGED_SECTION_SLACK` of that fill.
+ * - A section that would not fit a whole empty column anyway is broken at a
+ *   line in both modes, so it does not leave a gap before it.
+ * - An item taller than every column gets a column of its own (it overflows);
+ *   one that only misses a short slot moves on to the next slot.
+ * - A blank line never starts a column and does not count at a column's end.
+ * - The last page's columns are balanced like {@link planColumns} when the
+ *   balanced columns fit it, so a short song does not leave its right columns empty.
+ */
+export const PAGED_SECTION_SLACK = 0.25;
+
+export function planPagedColumns(
+  items: readonly ColumnSplitItem[],
+  columnsPerPage: number,
+  capacity: (slot: number) => number,
+  fullCapacity: number,
+  breakAt: ColumnBreak = "section"
+): PagedColumn[] {
+  const n = items.length;
+  const prefix = [0];
+  for (const item of items) prefix.push(prefix[prefix.length - 1] + Math.max(0, item.height));
+  const trimmedEnd = [0];
+  for (let i = 1; i <= n; ++i) trimmedEnd.push(items[i - 1].blank ? trimmedEnd[i - 1] : i);
+  const columnHeight = (start: number, end: number) => Math.max(0, prefix[Math.max(start, trimmedEnd[end])] - prefix[start]);
+  const sectionBoundary = (index: number) => index > 0 && index < n && !items[index].blank && (items[index].sectionStart || items[index - 1].blank);
+  const lineBoundary = (index: number) => index > 0 && index < n && !items[index].blank;
+  /** The end of the section starting at `index`: the next section boundary, or the song's end. */
+  const sectionEnd = (index: number) => {
+    let end = index + 1;
+    while (end < n && !sectionBoundary(end)) ++end;
+    return end;
+  };
+
+  const columns: PagedColumn[] = [];
+  let start = 0;
+  let slot = 0;
+  // Bounded: every slot either places at least one item or is skipped once for a taller one.
+  while (start < n) {
+    const cap = capacity(slot);
+    // The furthest end whose (trimmed) height fits the slot.
+    let fit = start;
+    while (fit < n && columnHeight(start, fit + 1) <= cap + EPSILON) ++fit;
+    if (fit === start) {
+      // Not even the first item fits: try the next slot, unless no slot is taller.
+      if (cap + EPSILON < fullCapacity && items[start].height <= fullCapacity + EPSILON) {
+        ++slot;
+        continue;
+      }
+      fit = start + 1;
+    }
+    let end = fit;
+    if (fit < n) {
+      let lineEnd = fit;
+      while (lineEnd > start + 1 && !lineBoundary(lineEnd)) --lineEnd;
+      if (!lineBoundary(lineEnd)) lineEnd = fit;
+      let sectionEndAt = fit;
+      while (sectionEndAt > start && !sectionBoundary(sectionEndAt)) --sectionEndAt;
+      const hasSection = sectionEndAt > start;
+      // The section the column would push on would not fit an empty column anyway.
+      const nextSectionTooTall = hasSection && columnHeight(sectionEndAt, sectionEnd(sectionEndAt)) > fullCapacity + EPSILON;
+      if (!hasSection || nextSectionTooTall) end = lineEnd;
+      else if (breakAt === "line" && columnHeight(start, sectionEndAt) < columnHeight(start, lineEnd) * (1 - PAGED_SECTION_SLACK)) end = lineEnd;
+      else end = sectionEndAt;
+    }
+    columns.push({ start, end, slot, height: columnHeight(start, end) });
+    start = end;
+    while (start < n && items[start].blank) ++start;
+    ++slot;
+  }
+  // Blank lines the loop skipped at the end of a column stay with that column.
+  const filled = columns.map((column, index) => ({ ...column, end: columns[index + 1]?.start ?? n }));
+  return balanceLastPage(items, filled, Math.max(1, Math.floor(columnsPerPage)), capacity, breakAt);
+}
+
+/** The last page's columns balanced over all of its slots, when they fit them; otherwise `columns` unchanged. */
+function balanceLastPage(
+  items: readonly ColumnSplitItem[],
+  columns: readonly PagedColumn[],
+  columnsPerPage: number,
+  capacity: (slot: number) => number,
+  breakAt: ColumnBreak
+): PagedColumn[] {
+  if (columnsPerPage < 2 || columns.length === 0) return [...columns];
+  const page = Math.floor(columns[columns.length - 1].slot / columnsPerPage);
+  const first = columns.findIndex((column) => Math.floor(column.slot / columnsPerPage) === page);
+  const firstSlot = columns[first].slot;
+  const slots = (page + 1) * columnsPerPage - firstSlot;
+  if (slots < 2) return [...columns];
+  const offset = columns[first].start;
+  const split = planColumns(items.slice(offset), slots, breakAt);
+  const room = Math.min(...Array.from({ length: slots }, (_, index) => capacity(firstSlot + index)));
+  if (split.heights.some((height) => height > room + EPSILON)) return [...columns];
+  const balanced = split.starts.map((start, index) => ({
+    start: offset + start,
+    end: offset + (split.starts[index + 1] ?? items.length - offset),
+    slot: firstSlot + index,
+    height: split.heights[index],
+  }));
+  return [...columns.slice(0, first), ...balanced];
+}

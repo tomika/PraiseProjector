@@ -162,7 +162,7 @@ export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, 
   const bodyTop = plan.display.verticalMargin + metaHeight;
   let y = bodyTop;
   let songMaxRight = firstTagBoundary + layout.tagGap;
-  // Multi-column: each column restarts at the body's top, shifted by its left offset.
+  // Multi-column: each column restarts at the body's top (a paged one at its page's), shifted by its left offset.
   const columnOf: number[] = [];
   layout.columns?.forEach((column, index) => {
     for (let i = column.start; i < column.end; ++i) columnOf[i] = index;
@@ -172,7 +172,7 @@ export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, 
   for (const [occurrenceIndex, entry] of layout.occurrences.entries()) {
     const columnIndex = layout.columns ? (columnOf[occurrenceIndex] ?? 0) : undefined;
     const column = columnIndex !== undefined ? layout.columns?.[columnIndex] : undefined;
-    if (column && column.start === occurrenceIndex) y = bodyTop;
+    if (column && column.start === occurrenceIndex) y = bodyTop + (column.top ?? 0);
     const tagBoundary = firstTagBoundary + (column?.left ?? 0);
     const contentLeft = tagBoundary + layout.tagGap;
     const top = y;

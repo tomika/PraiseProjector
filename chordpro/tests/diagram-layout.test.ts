@@ -147,3 +147,20 @@ for (const headerFraction of [0, 0.5, 1]) {
     }
   });
 }
+
+test("a paged song gets its diagrams below, a row that would cross the page moving to the next page", () => {
+  // Two diagrams per row (song 140 wide); the first row fits the first page, the second does not.
+  const song = { width: 140, height: 300 };
+  const pageHeight = 400;
+  const layout = placeChordDiagrams(chords, song, guitar, 2, { ...margins, pageHeight }, canRender);
+  const rows = [...new Set(layout.placements.map(({ y }) => y))];
+
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0], song.height + margins.verticalMargin);
+  assert.equal(rows[1], pageHeight + margins.verticalMargin, "the second row starts on the next page");
+  for (const y of rows) {
+    const page = Math.floor(y / pageHeight);
+    assert.ok(y + guitar.height <= (page + 1) * pageHeight - margins.verticalMargin, "no row crosses a page");
+  }
+  assert.equal(layout.height, rows[2] + guitar.height + margins.verticalMargin);
+});

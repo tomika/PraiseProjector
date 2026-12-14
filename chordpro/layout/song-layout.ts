@@ -8,7 +8,7 @@ import { DEFAULT_WORD_STRETCH, MAX_CHORD_ALIGN } from "../chordpro_styles";
 import { layoutRow, wordStretchWeight, type RowCaretStop, type RowGlyphRequest } from "./row-layout";
 import { segmentVisualUnits } from "./text-units";
 import { buildWordSources, computeBreakCosts, computeWordMetrics, isWhitespaceText, type WordSource } from "./word-metrics";
-import { planColumns, type ColumnBreak, type ColumnSplitItem } from "./column-split";
+import { planColumns, planPagedColumns, type ColumnBreak, type ColumnSplitItem } from "./column-split";
 import { estimateBaseline, layoutMetaItems, type MetaSeparator } from "./meta-layout";
 
 export type SongWidthPolicy = "FIT_PAGE" | "FIT_WIDTH" | "WRAP_CONTENT" | "PRINT";
@@ -43,13 +43,21 @@ export interface SongLayoutOptions {
    */
   readonly columns?: number;
   readonly columnBreak?: ColumnBreak;
+  /**
+   * A printout's page height: the columns fill page after page instead of
+   * being balanced (see `planPagedColumns`), page `j` taking the song's
+   * `[j * pageHeight, (j + 1) * pageHeight)`. Applies to one column too.
+   */
+  readonly pageHeight?: number;
 }
 
-/** One body column: the occurrences `[start, end)`, `left` relative to the body's left edge. */
+/** One body column: the occurrences `[start, end)`, `left` and `top` relative to the body's top left corner. */
 export interface LayoutColumn {
   readonly start: number;
   readonly end: number;
   readonly left: number;
+  /** Paged layouts only: the column's page offset below the body's top; absent is 0. */
+  readonly top?: number;
   readonly height: number;
 }
 
@@ -196,12 +204,14 @@ export interface SongLayoutResult {
   readonly metaSeparators?: readonly MetaSeparator[];
   readonly occurrences: readonly LayoutOccurrence[];
   /**
-   * Present only when more than one column was requested. `bodyWidth`,
+   * Present only when more than one column (or pages) was requested. `bodyWidth`,
    * `tagLaneWidth` and `tagGap` then describe each column.
    */
   readonly columns?: readonly LayoutColumn[];
   /** With `columns`: the width of one column, its tag lane included. */
   readonly columnWidth?: number;
+  /** Paged layouts only (`SongLayoutOptions.pageHeight`): the number of pages the song takes. */
+  readonly pages?: number;
 }
 
 /** Horizontal space between two body columns. */
@@ -841,7 +851,8 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
     columnContentWidth = Math.max(columnContentWidth, tagLaneWidth + tagGap + Math.max(blockWidth, labelWidth));
   }
 
-  if (columnCount > 1)
+  const pageHeight = options.pageHeight && options.pageHeight > 0 ? options.pageHeight : 0;
+  if (columnCount > 1 || pageHeight)
     return layoutColumns(plan, options, {
       pending,
       columnCount,
@@ -952,23 +963,63 @@ function layoutColumns(plan: DisplayPlan, options: SongLayoutOptions, input: Col
   // as its widest occurrence. A row that cannot break widens every column alike.
   const constrainedColumn = Number.isFinite(input.bodyMeasure) ? input.bodyMeasure + lane : 0;
   const columnWidth = input.fillsConstrainedWidth ? Math.max(constrainedColumn, input.columnContentWidth) : input.columnContentWidth;
-  const split = planColumns(columnSplitItems(input.occurrences), input.columnCount, options.columnBreak);
-  const columns: LayoutColumn[] = split.starts.map((start, index) => ({
-    start,
-    end: split.starts[index + 1] ?? input.occurrences.length,
-    left: index * (columnWidth + input.gap),
-    height: split.heights[index],
-  }));
-  const columnsWidth = 2 * margin + columns.length * columnWidth + (columns.length - 1) * input.gap;
+  const pageHeight = options.pageHeight && options.pageHeight > 0 ? options.pageHeight : 0;
   const filled = input.fillsConstrainedWidth && input.constrainedWidth > 0 ? input.constrainedWidth : 0;
-  // Metadata spans the columns, so it widens the song only beyond all of them.
-  const width = Math.max(1, Math.ceil(Math.max(filled, columnsWidth, input.metaWidth)));
-  const bodyHeight = columns.reduce((maximum, column) => Math.max(maximum, column.height), 0);
-  const placedMeta = placeMeta(plan, input.meta, input.metaHeight, width);
+  const items = columnSplitItems(input.occurrences);
+  let columns: LayoutColumn[];
+  let width: number;
+  let placedMeta: ReturnType<typeof placeMeta>;
+  let height: number;
+  let pages: number | undefined;
+  if (pageHeight) {
+    // A page holds `columnCount` columns; the metadata (first page only) is
+    // placed first, since it decides how much of the first page is left.
+    const columnsWidth = 2 * margin + input.columnCount * columnWidth + (input.columnCount - 1) * input.gap;
+    width = Math.max(1, Math.ceil(Math.max(filled, columnsWidth, input.metaWidth)));
+    placedMeta = placeMeta(plan, input.meta, input.metaHeight, width);
+    const verticalMargin = plan.display.verticalMargin;
+    const bodyTop = verticalMargin + placedMeta.height;
+    const pageOf = (slot: number) => Math.floor(slot / input.columnCount);
+    const regionTop = (page: number) => (page === 0 ? bodyTop : page * pageHeight + verticalMargin);
+    const regionBottom = (page: number) => (page + 1) * pageHeight - verticalMargin;
+    const fullCapacity = Math.max(0, pageHeight - 2 * verticalMargin);
+    const paged = planPagedColumns(
+      items,
+      input.columnCount,
+      (slot) => Math.max(0, regionBottom(pageOf(slot)) - regionTop(pageOf(slot))),
+      fullCapacity,
+      options.columnBreak
+    );
+    columns = paged.map((column) => ({
+      start: column.start,
+      end: column.end,
+      left: (column.slot % input.columnCount) * (columnWidth + input.gap),
+      top: regionTop(pageOf(column.slot)) - bodyTop,
+      height: column.height,
+    }));
+    const lastPage = paged.length ? pageOf(paged[paged.length - 1].slot) : 0;
+    const bodyBottom = columns.reduce((maximum, column) => Math.max(maximum, bodyTop + (column.top ?? 0) + column.height), bodyTop);
+    height = Math.max(1, Math.ceil(bodyBottom + verticalMargin));
+    pages = Math.max(lastPage + 1, Math.ceil(height / pageHeight - 1e-6));
+  } else {
+    const split = planColumns(items, input.columnCount, options.columnBreak);
+    columns = split.starts.map((start, index) => ({
+      start,
+      end: split.starts[index + 1] ?? input.occurrences.length,
+      left: index * (columnWidth + input.gap),
+      height: split.heights[index],
+    }));
+    const columnsWidth = 2 * margin + columns.length * columnWidth + (columns.length - 1) * input.gap;
+    // Metadata spans the columns, so it widens the song only beyond all of them.
+    width = Math.max(1, Math.ceil(Math.max(filled, columnsWidth, input.metaWidth)));
+    const bodyHeight = columns.reduce((maximum, column) => Math.max(maximum, column.height), 0);
+    placedMeta = placeMeta(plan, input.meta, input.metaHeight, width);
+    height = Math.max(1, Math.ceil(2 * plan.display.verticalMargin + placedMeta.height + bodyHeight));
+  }
   return {
     pending: input.pending,
     width,
-    height: Math.max(1, Math.ceil(2 * plan.display.verticalMargin + placedMeta.height + bodyHeight)),
+    height,
     bodyWidth:
       Number.isFinite(input.bodyMeasure) && input.widthPolicy !== "WRAP_CONTENT" ? Math.max(0, input.bodyMeasure) : Math.max(0, columnWidth - lane),
     tagLaneWidth: input.tagLaneWidth,
@@ -979,5 +1030,6 @@ function layoutColumns(plan: DisplayPlan, options: SongLayoutOptions, input: Col
     occurrences: input.occurrences,
     columns,
     columnWidth,
+    ...(pages !== undefined ? { pages } : {}),
   };
 }

@@ -146,3 +146,53 @@ test("columns apply only to plain read-only views without a score", () => {
   assert.ok(score.occurrences.some((occurrence) => occurrence.kind === "abc"));
   assert.equal(effectiveColumns(readOnly, score), null);
 });
+
+test("a paged layout fills its pages: the column that does not fit starts on the next page", () => {
+  const songPlan = plan();
+  const single = layoutSong(songPlan, measurer, options(songPlan));
+  const display = songPlan.display;
+  const verse = single.occurrences.slice(0, 3).reduce((total, entry) => total + entry.height, 0);
+  // The verse fits the first page, the chorus does not.
+  const pageHeight = 2 * display.verticalMargin + verse + 1;
+  const layout = layoutSong(songPlan, measurer, { ...options(songPlan), pageHeight, widthPolicy: "FIT_WIDTH", contentWidth: 600 });
+
+  assert.equal(layout.pages, 2);
+  const [first, second] = layout.columns!;
+  assert.deepEqual([first.start, first.end, first.top ?? 0], [0, 3, 0]);
+  assert.equal(second.start, 3);
+  assert.equal(second.left, first.left);
+  const bodyTop = display.verticalMargin + layout.metaHeight;
+  assert.equal(bodyTop + (second.top ?? 0), pageHeight + display.verticalMargin);
+  assert.ok(layout.height <= 2 * pageHeight);
+
+  // The geometry follows the column onto its page.
+  const geometry = buildGeometryIndex(songPlan, layout);
+  assert.equal(geometry.occurrences[second.start].top, pageHeight + display.verticalMargin);
+});
+
+test("a paged layout keeps two columns side by side on one page", () => {
+  const songPlan = plan();
+  const layout = layoutSong(songPlan, measurer, {
+    ...options(songPlan),
+    columns: 2,
+    pageHeight: 10000,
+    widthPolicy: "FIT_WIDTH",
+    contentWidth: 1000,
+  });
+  assert.equal(layout.pages, 1);
+  const [first, second] = layout.columns!;
+  assert.deepEqual([first.start, first.end, second.start, second.end], [0, 3, 3, 6]);
+  assert.equal(second.top ?? 0, 0);
+  assert.ok(second.left > 0);
+});
+
+test("pages apply to one column and to a song showing a score, in one column", () => {
+  const songPlan = plan();
+  const paged = { count: 1, breakAt: "section" as const, paging: { pageHeight: 500 } };
+  const readOnly = { readOnly: true, differential: false, columns: paged };
+  assert.deepEqual(effectiveColumns(readOnly, songPlan), paged);
+  assert.equal(effectiveColumns({ ...readOnly, readOnly: false }, songPlan), null);
+
+  const score = plan(`${SONG}\n{start_of_abc}\nX:1\nK:C\nCDEF|\n{end_of_abc}`);
+  assert.deepEqual(effectiveColumns({ ...readOnly, columns: { ...paged, count: 3 } }, score), paged);
+});
