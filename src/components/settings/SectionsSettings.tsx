@@ -12,16 +12,15 @@ const SectionsSettings: React.FC<SectionsSettingsProps> = ({ settings, updateSet
 
   const handleSectionSelectionChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value;
-    updateSetting("sectionSelByEditorLineSel", value === "Click" || value === "Both");
-    updateSetting("sectionSelByEditorDblclk", value === "Double Click" || value === "Both");
+    updateSetting("sectionSelByEditorLineSel", value === "Click");
+    updateSetting("sectionSelByEditorDblclk", value === "Double Click");
   };
 
+  // A former "both" choice shows as a click: the click selects the section
+  // already, so both gestures together behave as the click alone.
   const getSectionSelectionValue = () => {
-    const line = settings.sectionSelByEditorLineSel;
-    const dbl = settings.sectionSelByEditorDblclk;
-    if (line && dbl) return "Both";
-    if (line) return "Click";
-    if (dbl) return "Double Click";
+    if (settings.sectionSelByEditorLineSel) return "Click";
+    if (settings.sectionSelByEditorDblclk) return "Double Click";
     return "None";
   };
 
@@ -39,7 +38,6 @@ const SectionsSettings: React.FC<SectionsSettingsProps> = ({ settings, updateSet
           <option value="None">{t("SettingsSectionSelNone")}</option>
           <option value="Click">{t("SettingsSectionSelClick")}</option>
           <option value="Double Click">{t("SettingsSectionSelDoubleClick")}</option>
-          <option value="Both">{t("SettingsSectionSelBoth")}</option>
         </select>
       </div>
 

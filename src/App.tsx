@@ -1347,8 +1347,10 @@ const AppContent: React.FC = () => {
   const handleLineSelect = (lineNumber: number) => {
     const editedSong = getEditedSong();
     const projectedSong = getProjectedSong();
-    // Only call onLineSelect if edited and projected songs are the same
-    if (settings?.sectionSelByEditorLineSel && editedSong?.Id === projectedSong?.Id) {
+    // Only call onLineSelect if edited and projected songs are the same. The
+    // editor calls it only for the gesture the setting names (click or double
+    // click), so either setting lets it through.
+    if ((settings?.sectionSelByEditorLineSel || settings?.sectionSelByEditorDblclk) && editedSong?.Id === projectedSong?.Id) {
       if (previewPanelRef.current) {
         previewPanelRef.current.selectSectionByLine(lineNumber);
         previewPanelRef.current.setSectionListFocused();

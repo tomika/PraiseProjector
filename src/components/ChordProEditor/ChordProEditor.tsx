@@ -39,6 +39,8 @@ const EDITOR_TABS: { id: ChordProEditorTab; labelKey: StringKey; iconClass: stri
   { id: "chordpro", labelKey: "ChordProCodeEditor", iconClass: "fa fa-code" },
 ];
 const EDITOR_TABS_ICON_MODE_HYSTERESIS_PX = 24;
+/** The editor's own double-click window: a chord's dialog waits it out when a double click selects sections. */
+const CHORD_DIALOG_DOUBLE_CLICK_WAIT_MS = 500;
 
 function EditorTabs({
   activeTab,
@@ -361,10 +363,34 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     isChordSelectorOpen: () => !!this.getBoundChordProAPI()?.hasChordSelectorOpen(),
     handleChordBoxTouch: (e, down) => {
       const settings = this.props.settings;
-      if (settings?.sectionSelByEditorLineSel || settings?.sectionSelByEditorDblclk) return false;
-      return this.chordProHost ? (this.getBoundChordProAPI()?.handleExternalChordBoxTouch(e as MouseEvent, down, true) ?? false) : false;
+      // A click selects the section: a chord takes no click.
+      if (settings?.sectionSelByEditorLineSel) return false;
+      const api = this.chordProHost ? this.getBoundChordProAPI() : undefined;
+      if (!api) return false;
+      if (!settings?.sectionSelByEditorDblclk) return api.handleExternalChordBoxTouch(e as MouseEvent, down, true);
+      // A double click selects the section, so a click on a chord opens its
+      // dialog only once no second click followed: an open dialog would take
+      // that second click from the song.
+      if (down) {
+        this.cancelPendingChordDialog();
+        return api.handleExternalChordBoxTouch(e as MouseEvent, true);
+      }
+      if (api.handleExternalChordBoxTouch(e as MouseEvent, false)) return true;
+      const release = e as MouseEvent;
+      this.pendingChordDialog = window.setTimeout(() => {
+        this.pendingChordDialog = null;
+        this.getBoundChordProAPI()?.handleExternalChordBoxTouch(release, false, true);
+      }, CHORD_DIALOG_DOUBLE_CLICK_WAIT_MS);
+      return false;
     },
   });
+  private pendingChordDialog: number | null = null;
+
+  private cancelPendingChordDialog() {
+    if (this.pendingChordDialog === null) return;
+    window.clearTimeout(this.pendingChordDialog);
+    this.pendingChordDialog = null;
+  }
 
   constructor(props: ChordProEditorProps) {
     super(props);
@@ -515,6 +541,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
   }
 
   componentWillUnmount() {
+    this.cancelPendingChordDialog();
     this.renderMeasurementGeneration += 1;
     this.cleanupResizeObserver();
     this.cancelScheduledRefresh();
