@@ -29,9 +29,9 @@ import "./SettingsForm.css";
 import { useSettings } from "../hooks/useSettings";
 import { useDatabase } from "../hooks/useDatabase";
 import { useTooltips } from "../localization/TooltipContext";
-import { useLocalization, type StringKey } from "../localization/LocalizationContext";
+import { useLocalization, type LanguageSetting, type StringKey } from "../localization/LocalizationContext";
 import { useAuth } from "../contexts/AuthContext";
-import { useTheme } from "../contexts/ThemeContext";
+import { useTheme, type ThemeSetting } from "../contexts/ThemeContext";
 import { useUpdate } from "../contexts/UpdateContext";
 import { useMessageBox } from "../contexts/MessageBoxContext";
 import { TypesenseClient } from "../../common/typesense-client";
@@ -194,8 +194,10 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
   const profilesDraft = useSettingsProfilesDraft(settings, replaceSettings, updateSetting, getDefaultSettings);
   const { leaders, setLeaders, saveLeaders, revertLeaders } = useDatabase();
   const { tt } = useTooltips();
-  const { t, setLanguageSetting } = useLocalization();
+  const { t, languageSetting, setLanguageSetting } = useLocalization();
   const theme = useTheme();
+  /** Theme and language as they were before the first reset of this dialog (applied live), for Cancel. */
+  const liveChoicesBeforeReset = useRef<{ theme: ThemeSetting; language: LanguageSetting } | null>(null);
   const { isGuest, username } = useAuth();
   const { hasUpdate } = useUpdate();
   const { showMessage, showConfirmAsync } = useMessageBox();
@@ -435,6 +437,12 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
     // Revert all changes and close
     revertSettings();
     revertLeaders();
+    // A reset applied theme and language live: Cancel takes them back too.
+    const beforeReset = liveChoicesBeforeReset.current;
+    if (beforeReset) {
+      theme.setThemeSetting(beforeReset.theme);
+      setLanguageSetting(beforeReset.language);
+    }
     onClose();
   };
 
@@ -448,6 +456,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
     // Theme and language of the active profile are live choices owned by their
     // own contexts (the General tab shows those, not the draft): reset them there.
     if (profilesDraft.editingId === profilesDraft.activeId) {
+      liveChoicesBeforeReset.current ??= { theme: theme.themeSetting, language: languageSetting };
       const defaults = getDefaultSettings();
       theme.setThemeSetting(defaults.theme);
       setLanguageSetting(defaults.language);
