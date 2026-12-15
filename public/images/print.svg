@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<svg viewBox="0 0 500 500" width="500" height="500" xmlns="http://www.w3.org/2000/svg">
-  <polyline style="stroke: rgb(0, 0, 0); stroke-width: 50px; stroke-linecap: round; fill: none; stroke-linejoin: round;" points="140 175 140 45 360 45 360 175"/>
-  <polyline style="stroke: rgb(0, 0, 0); stroke-width: 50px; stroke-linecap: round; fill: none; stroke-linejoin: round;" points="130 360 50 360 50 175 450 175 450 360 370 360"/>
-  <polyline style="stroke: rgb(0, 0, 0); stroke-width: 50px; stroke-linecap: round; fill: none; stroke-linejoin: round;" points="140 290 140 455 360 455 360 290 140 290"/>
-</svg>

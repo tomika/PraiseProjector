@@ -1,4 +1,4 @@
-import { normalizePrintData, PRINT_DATA_KEY, resolvePrintRoute, type PrintData, type PrintRoute } from "./printData";
+import { normalizePrintData, PRINT_DATA_KEY, type PrintData } from "./printData";
 
 /** Stores the song for the print window to read. False when storage refuses it. */
 export function storePrintData(data: PrintData): boolean {
@@ -17,16 +17,6 @@ export function readStoredPrintData(): PrintData | null {
   } catch {
     return null;
   }
-}
-
-/** Whether this runtime can print, and through which route. `webPrintRoute`: this page's bundle serves `#/print`. */
-export function detectPrintRoute(webPrintRoute: boolean): PrintRoute | null {
-  if (typeof window === "undefined") return null;
-  return resolvePrintRoute({
-    electronPrint: typeof window.electronAPI?.print?.openWindow === "function",
-    hostDevice: !!window.hostDevice,
-    webPrintRoute,
-  });
 }
 
 /** The print route of the page at `pageUrl` (the web app's own document). */

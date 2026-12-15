@@ -1020,24 +1020,6 @@ export const clientViewTutorial: TutorialDefinition = {
             }
           ),
           s(
-            "more-print",
-            "[data-tutorial-id='client-more-print']",
-            tx(
-              "Nyomtatás",
-              "A More menü Nyomtatás gombja megnyitja a nyomtatási ablakot a most látható dallal, az átültetéssel, a capóval, az utasításokkal és a dal nyelvével. Az ablakban papírméretet, tájolást, margókat, egy oldalra illesztést vagy rögzített betűméretet, oszlopokat és a kliensnézetben is látható dalnézet-beállításokat állíthatsz. Az Átvétel a kliensnézetből gombokkal a kliensnézet normál vagy nagyítás beállításait másolhatod át. Mentés PDF-be az asztali alkalmazásban érhető el.",
-              "Print",
-              "Choose Print in the More menu to open the print window with the song shown now, with its transposition, capo, instructions and language. In the window you set the paper size, orientation, margins, fit on one page or a fixed font size, columns and the same song view options as in the client view. Take over from client view copies the client view's plain or zoom settings. Save as PDF is available in the desktop app."
-            ),
-            {
-              helpIcons: ["images/print.svg"],
-              prepare: openClientMoreMenu,
-              unavailable: tl(
-                "A Nyomtatás gomb csak ott jelenik meg, ahol van nyomtatási ablak: az asztali alkalmazásban és a böngészőben futó teljes alkalmazásban, ha éppen látható egy dal. Androidon és más eszköz vetítését követő nézetben nem érhető el.",
-                "Print appears only where there is a print window: in the desktop app and in the full app running in a browser, while a song is shown. It is not offered on Android or in a view that follows another device's projection."
-              ),
-            }
-          ),
-          s(
             "more-about",
             ["[data-tutorial-id='client-more-about']", ".cv-more-menu"],
             tx(

@@ -8,7 +8,7 @@ import { readClientViewPrintSource } from "../client-view/controller/clientViewP
 import { localizeChordSelectorLabels } from "../shared/chordSelectorLabels";
 import { SONG_META_LAYOUT_CHOICES } from "../shared/metaLayoutSetting";
 import { readStoredPrintData } from "../services/printHandoff";
-import { printNetShift, type PrintData } from "../services/printData";
+import { PRINT_DATA_KEY, printNetShift, type PrintData } from "../services/printData";
 import { createPrintSurface, layoutPrint, type PrintSurface } from "../services/printLayout";
 import {
   PRINT_MAX_COLUMNS,
@@ -45,12 +45,6 @@ const CHORD_MODE_CHOICES: ReadonlyArray<{ value: number; label: string }> = [
   { value: 256, label: "VI" },
   { value: 512, label: `${UnicodeSymbol.flat}VI` },
 ];
-
-const initialSettings = (data: PrintData | null): PrintSettings => {
-  const stored = readPrintSettings();
-  // What the client view showed (its wand) is what the song is printed with.
-  return data?.instructionsMode ? { ...stored, instructions: data.instructionsMode } : stored;
-};
 
 type Update = (change: (settings: PrintSettings) => PrintSettings) => void;
 
@@ -151,8 +145,8 @@ const PrintWindow: React.FC = () => {
   const styles = appSettings?.chordProStyles ?? null;
   const settingsReady = appSettings !== null;
 
-  const data = useMemo(() => readStoredPrintData(), []);
-  const [settings, setSettings] = useState<PrintSettings>(() => initialSettings(data));
+  const [data, setData] = useState<PrintData | null>(() => readStoredPrintData());
+  const [settings, setSettings] = useState<PrintSettings>(() => readPrintSettings());
   const [useAsDefault, setUseAsDefault] = useState(true);
   const [panelOpen, setPanelOpen] = useState(true);
   const [zoomMode, setZoomMode] = useState<"fit" | "actual">("fit");
@@ -178,6 +172,26 @@ const PrintWindow: React.FC = () => {
   const song = useMemo(() => (data ? new Song(data.songText, data.chordSystem) : null), [data]);
   const songTitle = data?.songTitle || song?.Title || "";
 
+  // An open print window is only brought to the front when another song is
+  // printed (Electron), so it takes over the song stored since: announced by
+  // `storage`, and read again when the window is focused in case that event
+  // was missed. The settings in the panel stay.
+  useEffect(() => {
+    const reload = () => {
+      const next = readStoredPrintData();
+      if (next) setData((current) => (current && JSON.stringify(current) === JSON.stringify(next) ? current : next));
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === PRINT_DATA_KEY) reload();
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("focus", reload);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("focus", reload);
+    };
+  }, []);
+
   // Force light mode + set document title
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", "light");
@@ -188,10 +202,11 @@ const PrintWindow: React.FC = () => {
     if (chordSelectorRef.current) localizeChordSelectorLabels(chordSelectorRef.current, t);
   }, [t]);
 
-  // The renderer host, bound once.
+  // The renderer host, bound once: a newer song is loaded into the same surface.
+  const hasData = data !== null;
   useEffect(() => {
     const host = hostRef.current;
-    if (!host || !data) return;
+    if (!host || !hasData) return;
     const surface = createPrintSurface(host);
     surfaceRef.current = surface;
     return () => {
@@ -199,7 +214,7 @@ const PrintWindow: React.FC = () => {
       surface.api.dispose();
       if (surfaceRef.current === surface) surfaceRef.current = null;
     };
-  }, [data, supersedeLayouts]);
+  }, [hasData, supersedeLayouts]);
 
   // Lay the song out whenever a setting changes; a newer layout supersedes an older one.
   useEffect(() => {
@@ -236,7 +251,7 @@ const PrintWindow: React.FC = () => {
     observer.observe(area);
     setPreviewWidth(area.clientWidth);
     return () => observer.disconnect();
-  }, [data]);
+  }, [hasData]);
 
   const pageMm = pageSizeMm(settings.paper);
   const content = pageContentPx(settings.paper);

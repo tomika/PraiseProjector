@@ -9,7 +9,6 @@
  *   - Clear list       → playlist editor mode (confirm, disabled when empty)
  *   - Save list        → capabilities.canPersistPlaylist (leader/profile target)
  *   - Profiles         → always (settings profiles of the people sharing the device)
- *   - Print            → a song is shown and the runtime can print (Electron, or a web bundle with the print route)
  *   - About            → always
  *
  * The options panel's first row ends with the switch to full view (or About
@@ -140,13 +139,6 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
       show: fullViewSwitch && rowEnd !== "home",
       dot: todoBadgeKind(state.syncStatus),
       run: () => switchToFullView(store, onHome),
-    },
-    {
-      id: "print",
-      label: t("CvPrint"),
-      image: "print.svg",
-      show: store.printRoute(Boolean(onHome)) !== null,
-      run: () => store.printCurrentSong(Boolean(onHome)),
     },
     { id: "about", label: t("CvAbout"), image: "about.svg", show: rowEnd !== "about", run: () => store.openAbout() },
     { id: "exit", label: t("CvExit"), image: "power.svg", show: state.canExit, run: () => void store.exitApp() },

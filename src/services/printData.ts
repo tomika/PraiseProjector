@@ -19,9 +19,6 @@ export interface PrintData {
   capo: number;
   /** The song's instructions, which order its sections. */
   instructions?: string;
-  /** The wand state of the client view the song was printed from, when it is the source. */
-  instructionsMode?: "off" | "comments" | "instructions";
-  source: "full" | "client";
 }
 
 const clampInt = (value: unknown, min: number, max: number): number =>
@@ -36,7 +33,6 @@ export function normalizePrintData(raw: unknown): PrintData | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.songText !== "string" || r.songText.trim() === "") return null;
-  const mode = r.instructionsMode;
   return {
     songText: r.songText,
     songTitle: typeof r.songTitle === "string" ? r.songTitle : "",
@@ -45,26 +41,10 @@ export function normalizePrintData(raw: unknown): PrintData | null {
     transpose: clampInt(r.transpose, -48, 48),
     capo: clampInt(r.capo, 0, 24),
     ...(typeof r.instructions === "string" && r.instructions ? { instructions: r.instructions } : {}),
-    ...(mode === "off" || mode === "comments" || mode === "instructions" ? { instructionsMode: mode } : {}),
-    source: r.source === "client" ? "client" : "full",
   };
 }
 
 /** The shift the chords are displayed with: the transposition less the capo fret. */
 export function printNetShift(data: Pick<PrintData, "transpose" | "capo">): number {
   return data.transpose - data.capo;
-}
-
-/** How a print window can be opened from here. */
-export type PrintRoute = "electron" | "web";
-
-/**
- * Where printing works: Electron has a native print job; a browser prints through
- * the web app's `#/print` route when its bundle serves it. The Android WebView
- * (a host device without Electron) has no print bridge at all.
- */
-export function resolvePrintRoute(env: { electronPrint: boolean; hostDevice: boolean; webPrintRoute: boolean }): PrintRoute | null {
-  if (env.electronPrint) return "electron";
-  if (env.hostDevice) return null;
-  return env.webPrintRoute ? "web" : null;
 }

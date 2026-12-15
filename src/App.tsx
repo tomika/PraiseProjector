@@ -2451,7 +2451,6 @@ const AppContent: React.FC = () => {
       transpose: shown ? (display.transpose ?? 0) : 0,
       capo: shown ? Math.max(display.capo ?? 0, 0) : 0,
       ...(shown && display.instructions ? { instructions: display.instructions } : {}),
-      source: "full",
     });
     if (stored) void openPrintWindow();
   }, [currentSongText]);

@@ -55,8 +55,6 @@ import type { StringKey } from "../../localization/LocalizationContext";
 import { requestOwnClientViewOnHome } from "../../services/clientViewHandoff";
 import { transitionInstructionsPatch } from "../../services/clientViewDisplayUpdate";
 import { hasUnsavedChanges } from "../../services/unsavedChangesReport";
-import { detectPrintRoute, openPrintWindow, storePrintData } from "../../services/printHandoff";
-import type { PrintRoute } from "../../services/printData";
 import type { LicenseSection } from "../../about-licenses";
 import { shouldUsePagingLayout } from "../../utils/viewLayout";
 import { normalizeOptionsGripTap, optionsGripTapTarget } from "../../shared/optionsGripTap";
@@ -3189,35 +3187,6 @@ export class ClientViewStore {
       /* storage may be unavailable — navigation still works */
     }
     window.location.assign(this.fullEditorUrl);
-  }
-
-  /**
-   * How the shown song can be printed from here, null where it cannot (no song,
-   * the Android WebView, or a standalone page whose bundle has no print route).
-   * `embedded`: this client view runs inside the full app's own document.
-   */
-  printRoute(embedded: boolean): PrintRoute | null {
-    if (!this.state.display.song?.trim()) return null;
-    return detectPrintRoute(embedded || this.state.capabilities.canOpenFullEditor);
-  }
-
-  /** Print the shown song with its transposition, capo, instructions and language. */
-  printCurrentSong(embedded: boolean): void {
-    if (this.printRoute(embedded) === null) return;
-    const { display, displaySettings, showInstructions, showSongComments } = this.state;
-    const capo = displaySettings.useCapo ? Math.max(display.capo ?? 0, 0) : 0;
-    const stored = storePrintData({
-      songText: display.song,
-      songTitle: "",
-      chordSystem: display.system === "S" ? "S" : "G",
-      ...(display.language ? { language: display.language } : {}),
-      transpose: display.transpose ?? 0,
-      capo,
-      ...(display.instructions ? { instructions: display.instructions } : {}),
-      instructionsMode: showInstructions ? "instructions" : showSongComments ? "comments" : "off",
-      source: "client",
-    });
-    if (stored) void openPrintWindow(embedded ? window.location.href : this.fullEditorUrl);
   }
 
   /** Leave a borrowed entry — a locked session, or a shared link opened natively —
