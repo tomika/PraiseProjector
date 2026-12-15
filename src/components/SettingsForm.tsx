@@ -31,6 +31,7 @@ import { useDatabase } from "../hooks/useDatabase";
 import { useTooltips } from "../localization/TooltipContext";
 import { useLocalization, type StringKey } from "../localization/LocalizationContext";
 import { useAuth } from "../contexts/AuthContext";
+import { useTheme } from "../contexts/ThemeContext";
 import { useUpdate } from "../contexts/UpdateContext";
 import { useMessageBox } from "../contexts/MessageBoxContext";
 import { TypesenseClient } from "../../common/typesense-client";
@@ -193,7 +194,8 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
   const profilesDraft = useSettingsProfilesDraft(settings, replaceSettings, updateSetting, getDefaultSettings);
   const { leaders, setLeaders, saveLeaders, revertLeaders } = useDatabase();
   const { tt } = useTooltips();
-  const { t } = useLocalization();
+  const { t, setLanguageSetting } = useLocalization();
+  const theme = useTheme();
   const { isGuest, username } = useAuth();
   const { hasUpdate } = useUpdate();
   const { showMessage, showConfirmAsync } = useMessageBox();
@@ -443,6 +445,13 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
     });
     if (!confirmed) return;
     resetSettingsToDefaults();
+    // Theme and language of the active profile are live choices owned by their
+    // own contexts (the General tab shows those, not the draft): reset them there.
+    if (profilesDraft.editingId === profilesDraft.activeId) {
+      const defaults = getDefaultSettings();
+      theme.setThemeSetting(defaults.theme);
+      setLanguageSetting(defaults.language);
+    }
   };
 
   const handleExitApp = async () => {

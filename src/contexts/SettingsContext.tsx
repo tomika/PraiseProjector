@@ -450,8 +450,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
+  // The selected leader is the app's working state, not a setting (Cancel keeps it too).
   const resetSettingsToDefaults = useCallback(() => {
-    setSettings(createDefaultSettings());
+    setSettings((prev) => ({ ...createDefaultSettings(), selectedLeader: prev?.selectedLeader }));
   }, [createDefaultSettings]);
 
   // Sync current settings to the backend through the webserver bridge.
