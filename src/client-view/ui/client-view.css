@@ -899,6 +899,18 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   background: linear-gradient(var(--cv-panel-bg), var(--cv-panel-bg)), var(--cv-panel-solid);
 }
 
+/* In portrait the panel tokens stay dark even in light mode (the pulled-down panel is
+   dark), but the grip's colour is that of what it hangs into: rolled up it sits on the
+   light toolbar, with only the button rows down it hangs below the panel over the light
+   song. Both take the toolbar's look, like the wide layout's light panel tokens do; with
+   the whole panel down the grip is inside the dark panel and keeps its tokens. */
+#mainView:not(.dark) #options.cv-blind:not(.open) .cv-blind-grip {
+  --cv-panel-bg: var(--cv-toolbar-bg);
+  --cv-panel-solid: var(--cv-toolbar-bg);
+  --cv-panel-fg: #1f1f1f;
+  --cv-icon-invert: invert(0);
+}
+
 /* Pulled down, the grip keeps its place over the toolbar's slot in portrait; in the
    wide layout it stands under the middle of the side pane, with the button rows too,
    so it does not move sideways between the two (OptionsOverlay's --cv-grip-open-right,
