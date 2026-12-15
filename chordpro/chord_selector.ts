@@ -8,6 +8,34 @@ import { ChordBoxType } from "./chord_drawer";
 
 const universalNoteCodes = ["a", "a#", "b", "c", "c#", "d", "d#", "e", "f", "f#", "g", "g#"];
 
+/** Movement (CSS px) past which a press on a diagram is a swipe, not a tap. */
+const TAP_SLOP_PX = 10;
+
+/** Horizontal extent (canvas pixels) of what is drawn over the background, which fills the canvas. */
+function canvasInkSpan(canvas: HTMLCanvasElement): { left: number; right: number } | null {
+  if (!canvas.width || !canvas.height) return null;
+  let data: Uint8ClampedArray;
+  try {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  } catch {
+    return null;
+  }
+  const differs = (i: number) =>
+    Math.abs(data[i] - data[0]) + Math.abs(data[i + 1] - data[1]) + Math.abs(data[i + 2] - data[2]) + Math.abs(data[i + 3] - data[3]) > 48;
+  const columnHasInk = (x: number) => {
+    for (let y = 0; y < canvas.height; ++y) if (differs((y * canvas.width + x) * 4)) return true;
+    return false;
+  };
+  let left = 0;
+  while (left < canvas.width && !columnHasInk(left)) ++left;
+  if (left >= canvas.width) return null;
+  let right = canvas.width - 1;
+  while (right > left && !columnHasInk(right)) --right;
+  return { left, right: right + 1 };
+}
+
 export type ChordSelectorOptions = {
   tuning?: string;
   mode?: "SELECT" | "CREATE" | "SHOW";
@@ -29,6 +57,12 @@ export type ChordSelectorOptions = {
   musicChordBox?: string;
   applySelector?: string;
   closeSelector?: string;
+  /** Buttons playing the piano / guitar diagram, shown while the chord can be edited
+   *  (read-only, a tap on the diagram itself plays it). */
+  pianoPlaySelector?: string;
+  guitarPlaySelector?: string;
+  /** Plays a diagram's chord in the variant the dialog shows. */
+  chordBoxPlayer?: (type: ChordBoxType, chord: ChordDetails, variant: number) => void;
   /** Lets the embedding UI confirm discarding changes without coupling this
    * shared selector to a particular dialog implementation. */
   onConfirmDiscard?: (discard: () => void) => void;
@@ -51,6 +85,14 @@ export class ChordSelector {
   private musicChordBox: HTMLElement | null = null;
   private selectedChordHitBox: HTMLCanvasElement | null = null;
   private swipeStartPos = 0;
+  private swipeStartY = 0;
+  /** The chord the diagrams show, for playing them. */
+  private drawnChord: ChordDetails | null = null;
+  private chordBoxPlayer?: (type: ChordBoxType, chord: ChordDetails, variant: number) => void;
+  private playButtons: HTMLElement[] = [];
+  private playButtonCanvases: Array<[HTMLCanvasElement | null, HTMLElement]> = [];
+  /** Where the user dropped the dialog, from the visible area's top left; null: centred. */
+  private viewOffset: { x: number; y: number } | null = null;
   private guitarVariant = 0;
   private pianoVariant = 0;
   private guitarHitBoxes: NoteHitBox[] = [];
@@ -281,6 +323,20 @@ export class ChordSelector {
       if (this.applyButton) this.applyButton.onclick = () => this.closeDialog(true);
     } else this.applyButton = null;
 
+    this.chordBoxPlayer = options.chordBoxPlayer;
+    const bindPlayButton = (id: string | undefined, canvas: () => HTMLCanvasElement | null) => {
+      const button = id ? ChordSelector.findElementById(parent, id) : null;
+      if (!button) return;
+      button.onclick = () => this.playChordBox(canvas());
+      this.playButtons.push(button);
+      this.playButtonCanvases.push([canvas(), button]);
+    };
+    bindPlayButton(options.pianoPlaySelector, () => this.pianoChordBox);
+    bindPlayButton(options.guitarPlaySelector, () => this.guitarChordBox);
+
+    const titleBar = parent.querySelector<HTMLElement>(".chordSelector-titlebar");
+    if (titleBar) this.bindTitleBarDrag(titleBar);
+
     setTimeout(() => {
       if (options.chord) this.updateForm(options.chord);
       else this.updateFrom(this.selBaseNote);
@@ -399,6 +455,7 @@ export class ChordSelector {
   private onMouseDown(e: MouseEvent) {
     this.selectedChordHitBox = this.getChordElementByPos(e.clientX, e.clientY);
     this.swipeStartPos = this.selectedChordHitBox ? e.clientX : 0;
+    this.swipeStartY = e.clientY;
   }
 
   private onMouseUp(e: MouseEvent) {
@@ -406,6 +463,8 @@ export class ChordSelector {
       const hit = this.getChordElementByPos(e.clientX, e.clientY);
       const rect = this.selectedChordHitBox.getBoundingClientRect();
       let offset = e.clientX - this.swipeStartPos;
+      // A swipe switches the layout; only a press that stayed put is a tap.
+      const tap = hit === this.selectedChordHitBox && Math.abs(offset) <= TAP_SLOP_PX && Math.abs(e.clientY - this.swipeStartY) <= TAP_SLOP_PX;
       if (hit !== this.selectedChordHitBox || Math.abs(offset) >= rect.width / 3) {
         offset = offset > 0 ? 1 : -1;
         if (this.selectedChordHitBox === this.guitarChordBox) this.guitarVariant += offset;
@@ -414,13 +473,26 @@ export class ChordSelector {
       } else if (!this.readOnly && hit === this.selectedChordHitBox) {
         if (hit === this.guitarChordBox) this.clickHandler(this.guitarHitBoxes, e);
         else if (hit === this.pianoChordBox) this.clickHandler(this.pianoHitBoxes, e);
-      }
+      } else if (this.readOnly && tap) this.playChordBox(hit);
       this.selectedChordHitBox = hit;
       this.swipeStartPos = 0;
     }
   }
 
+  /** Plays the chord of a diagram in the variant it shows. */
+  private playChordBox(canvas: HTMLCanvasElement | null) {
+    if (!canvas || !this.drawnChord || !this.chordBoxPlayer) return;
+    if (canvas === this.guitarChordBox) this.chordBoxPlayer("GUITAR", this.drawnChord, this.guitarVariant);
+    else if (canvas === this.pianoChordBox) this.chordBoxPlayer("PIANO", this.drawnChord, this.pianoVariant);
+  }
+
   get inModal() {
+    // A dialog element hidden by something else than closeDialog is no open
+    // dialog: an editor must not keep ignoring the song for it.
+    if (this.inModalState && this.parent.style.display === "none") {
+      this.inModalState = false;
+      this.stopFollowingViewport();
+    }
     return this.inModalState;
   }
 
@@ -541,6 +613,7 @@ export class ChordSelector {
   drawChord(desc: string, resize_only = false) {
     const chord = this.identifyChord(desc, true);
     if (!chord) return;
+    this.drawnChord = chord;
 
     if (!resize_only && this.musicChordBox) {
       let hasLowRegNote = false;
@@ -575,6 +648,7 @@ export class ChordSelector {
     if (this.guitarChordBox && this.chordBoxDrawer)
       this.guitarHitBoxes = this.chordBoxDrawer("GUITAR", chord, this.guitarChordBox, this.guitarVariant);
     if (this.pianoChordBox && this.chordBoxDrawer) this.pianoHitBoxes = this.chordBoxDrawer("PIANO", chord, this.pianoChordBox, this.pianoVariant);
+    this.alignPlayButtons();
   }
 
   /*
@@ -751,7 +825,11 @@ export class ChordSelector {
       input.readOnly = this.readOnly;
     }
     if (this.applyButton) makeVisible(this.applyButton, !this.readOnly);
+    for (const button of this.playButtons) makeVisible(button, !this.readOnly && !!this.chordBoxPlayer);
 
+    // Laid out but not shown until it stands at its final place: its size, and
+    // with it the place, settles only with the canvas sizes below.
+    this.parent.style.visibility = "hidden";
     this.parent.style.display = "block";
     this.parent.style.filter = "";
     this.applyTheme();
@@ -759,6 +837,11 @@ export class ChordSelector {
     chord = this.normalizeChordInput(chord);
     if (chord) this.updateForm(chord);
     this.openedChord = this.normalizeChord(this.updateFrom());
+    this.syncCanvasSizes();
+    this.placeInView();
+    // The song may scroll under it (and the window resize): it stays where it stands.
+    window.addEventListener("scroll", this.handleViewportChange, { capture: true, passive: true });
+    window.addEventListener("resize", this.handleViewportChange);
 
     // When opening from a hidden state (or inside another modal), CSS layout can settle one
     // or two frames later. Re-sync intrinsic canvas sizes to avoid crushed chord charts.
@@ -767,7 +850,136 @@ export class ChordSelector {
       this.syncCanvasSizes();
       const refreshed = this.updateFrom();
       if (refreshed) this.drawChord(refreshed, false);
+      this.placeInView();
+      this.alignPlayButtons();
+      this.parent.style.visibility = "";
     });
+  }
+
+  /** The visible part (viewport coordinates) of the dialog's scrolling and clipping ancestors. */
+  private visibleArea() {
+    let left = 0;
+    let top = 0;
+    let right = window.innerWidth;
+    let bottom = window.innerHeight;
+    for (let node = this.parent.parentElement; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+      const rect = node.getBoundingClientRect();
+      const scaleX = node.offsetWidth ? rect.width / node.offsetWidth : 1;
+      const scaleY = node.offsetHeight ? rect.height / node.offsetHeight : 1;
+      const clientLeft = rect.left + node.clientLeft * scaleX;
+      const clientTop = rect.top + node.clientTop * scaleY;
+      left = Math.max(left, clientLeft);
+      top = Math.max(top, clientTop);
+      right = Math.min(right, clientLeft + node.clientWidth * scaleX);
+      bottom = Math.min(bottom, clientTop + node.clientHeight * scaleY);
+    }
+    return right > left && bottom > top ? { left, top, right, bottom } : null;
+  }
+
+  /**
+   * An absolutely placed dialog sits in its containing block, which in an
+   * editor is the whole song: centred there it would lie outside the visible
+   * part of a long, scrolled song, and it would scroll away with the song. It
+   * is placed in the visible area instead (centred until the user drags it by
+   * its title, then where it was dropped), kept inside it (a dialog taller or
+   * wider than the area keeps its top or left edge in view), and placed again
+   * whenever the song scrolls, so it stands still on the screen. A fixed
+   * dialog is the viewport's and keeps its stylesheet place.
+   */
+  private placeInView() {
+    const dialog = this.parent;
+    dialog.style.left = "";
+    dialog.style.top = "";
+    dialog.style.transform = "";
+    if (getComputedStyle(dialog).position !== "absolute") return;
+    const container = dialog.offsetParent;
+    if (!(container instanceof HTMLElement)) return;
+    const area = this.visibleArea();
+    if (!area) return;
+
+    // Placed by its top left corner: the stylesheet's -50% translate is dropped.
+    dialog.style.transform = "none";
+    const size = dialog.getBoundingClientRect();
+    let x = this.viewOffset ? area.left + this.viewOffset.x : (area.left + area.right - size.width) / 2;
+    let y = this.viewOffset ? area.top + this.viewOffset.y : (area.top + area.bottom - size.height) / 2;
+    x = Math.max(area.left, Math.min(x, area.right - size.width));
+    y = Math.max(area.top, Math.min(y, area.bottom - size.height));
+    if (this.viewOffset) this.viewOffset = { x: x - area.left, y: y - area.top };
+    // The containing block may be CSS-scaled (the client view scales its song).
+    const box = container.getBoundingClientRect();
+    const scaleX = container.offsetWidth ? box.width / container.offsetWidth : 1;
+    const scaleY = container.offsetHeight ? box.height / container.offsetHeight : 1;
+    dialog.style.left = `${(x - box.left) / (scaleX || 1) - container.clientLeft + container.scrollLeft}px`;
+    dialog.style.top = `${(y - box.top) / (scaleY || 1) - container.clientTop + container.scrollTop}px`;
+  }
+
+  /** Lets the dialog be moved by its title bar, inside the visible area. */
+  private bindTitleBarDrag(titleBar: HTMLElement) {
+    titleBar.addEventListener("pointerdown", (down: PointerEvent) => {
+      if (!down.isPrimary || down.button !== 0) return;
+      if (down.target instanceof Element && down.target.closest("button, input")) return;
+      const area = this.visibleArea();
+      if (!area) return;
+      const rect = this.parent.getBoundingClientRect();
+      const grab = { x: down.clientX - rect.left, y: down.clientY - rect.top };
+      // Neither a text selection nor the host's page scroll or turn.
+      down.preventDefault();
+      down.stopPropagation();
+      try {
+        titleBar.setPointerCapture(down.pointerId);
+      } catch {
+        // A pointer that is already gone: the moves below still arrive.
+      }
+      const move = (e: PointerEvent) => {
+        if (e.pointerId !== down.pointerId) return;
+        const current = this.visibleArea();
+        if (!current) return;
+        this.viewOffset = { x: e.clientX - grab.x - current.left, y: e.clientY - grab.y - current.top };
+        this.placeInView();
+      };
+      const end = (e: PointerEvent) => {
+        if (e.pointerId !== down.pointerId) return;
+        titleBar.removeEventListener("pointermove", move);
+        titleBar.removeEventListener("pointerup", end);
+        titleBar.removeEventListener("pointercancel", end);
+      };
+      titleBar.addEventListener("pointermove", move);
+      titleBar.addEventListener("pointerup", end);
+      titleBar.addEventListener("pointercancel", end);
+    });
+  }
+
+  /**
+   * Centres each play button under the ink of its diagram: the diagram is
+   * centred in its canvas, but its drawing is not symmetric (the guitar's fret
+   * numbers, the piano's varying keys).
+   */
+  private alignPlayButtons() {
+    for (const [canvas, button] of this.playButtonCanvases) {
+      button.style.transform = "";
+      if (!canvas || button.classList.contains("hidden") || !this.inModalState) continue;
+      const canvasRect = canvas.getBoundingClientRect();
+      const buttonRect = button.getBoundingClientRect();
+      const ink = canvasInkSpan(canvas);
+      if (!ink || canvasRect.width <= 0 || buttonRect.width <= 0) continue;
+      const pxPerUnit = canvasRect.width / canvas.width;
+      const inkCenter = canvasRect.left + ((ink.left + ink.right) / 2) * pxPerUnit;
+      // The dialog may sit in a CSS-scaled song (client view).
+      const scale = button.offsetWidth ? buttonRect.width / button.offsetWidth : 1;
+      const shift = (inkCenter - (buttonRect.left + buttonRect.width / 2)) / (scale || 1);
+      if (Math.abs(shift) >= 0.5) button.style.transform = `translateX(${Math.round(shift)}px)`;
+    }
+  }
+
+  private readonly handleViewportChange = () => {
+    if (this.inModalState) this.placeInView();
+  };
+
+  private stopFollowingViewport() {
+    window.removeEventListener("scroll", this.handleViewportChange, { capture: true });
+    window.removeEventListener("resize", this.handleViewportChange);
   }
 
   private normalizeChord(chord: string | undefined) {
@@ -796,7 +1008,9 @@ export class ChordSelector {
     this.onCloseOnceCallback = undefined;
     if (once) once(selected);
     if (this.onCloseCallback) this.onCloseCallback(selected);
+    this.stopFollowingViewport();
     this.parent.style.display = "none";
+    this.parent.style.visibility = "";
     this.inModalState = false;
     this.openedChord = "";
   }

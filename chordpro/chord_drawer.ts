@@ -6,6 +6,7 @@ import { ChordDetails, isHalfNote } from "./note_system";
 import { buildChordVisualModel, ChordVisualToken, CHORDFORMAT_BB, CHORDFORMAT_LCMOLL, CHORDFORMAT_SIMPLIFIED } from "./render/chord-visual";
 import { NoteHitBox, Rectangle, Size } from "./ui_base";
 import { CanvasDiagramSurface, DiagramSurface, SvgDiagramSurface } from "./render/diagram-surface";
+import { playChord } from "./midi";
 
 export {
   CHORDFORMAT_LCMOLL,
@@ -295,6 +296,28 @@ export class ChordDrawer {
     ctx.restore();
 
     return true;
+  }
+
+  /**
+   * Plays the chord as its guitar or piano diagram shows it in the given
+   * variant (the chord dialog's own variant, not the song's remembered one).
+   */
+  playChordBox(type: ChordBoxType, chord: ChordDetails, variantIndex: number) {
+    const notes = new Set<number>();
+    if (type === "PIANO") this.genPianoChordNotes(chord, notes, variantIndex);
+    else if (type === "GUITAR") {
+      const rv = this.getActualChordLayout(chord);
+      if (!rv || !this.chordSelector) return;
+      const count = rv.layouts.length;
+      const layout = rv.layouts[((variantIndex % count) + count) % count];
+      const tuning = this.chordSelector.tuning;
+      const capo = this.getCapo();
+      for (let string = 0; string < tuning.length; ++string) {
+        const pos = layout[string];
+        if (pos !== null) notes.add(tuning[string] + capo + pos);
+      }
+    }
+    if (notes.size > 0) playChord(type, Array.from(notes));
   }
 
   getActualChordLayout(chord: string | ChordDetails) {

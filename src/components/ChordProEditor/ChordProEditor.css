@@ -4,6 +4,8 @@
    truth next to the PageFlip controller). Applied via .pp-flip-perspective on
    .editor-iframe-container and .pp-flip-hide-scrollbar (added by the controller). */
 @import "../../../chordpro/pageFlip.css";
+/* The chord dialog's title bar and play buttons. */
+@import "../../../chordpro/chordSelectorChrome.css";
 
 .chordpro-editor-container {
   display: flex;

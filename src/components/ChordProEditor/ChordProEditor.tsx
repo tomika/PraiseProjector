@@ -220,6 +220,10 @@ type ChordProAPIBound = {
 const CHORD_PRO_MARKUP = `
     <div style="outline: none; position: relative;"></div>
     <div id="chordsel" class="chordSelector" style="display: none;">
+        <div class="chordSelector-titlebar">
+            <span data-pp-label="ChordSelectorTitle">Chord editor</span>
+            <button type="button" id="closeSelector" class="chordSelector-close" data-pp-label-aria="Close"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M1.5 1.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button>
+        </div>
         <table style="width: 100%">
             <tr>
                 <td data-pp-label="ChordSelectorBaseNote">Base&nbsp;note</td>
@@ -269,13 +273,21 @@ const CHORD_PRO_MARKUP = `
             <tr>
                 <td style="height: 100px; width: 30%;">
                     <div id="musicChordBox" style="max-width:100px; display: block;"></div>
-                    <input type="button" id="applySelector" value="OK">
                 </td>
                 <td style="height: 100px; width: 42%;">
                     <canvas id="pianoChordBox"></canvas>
                 </td>
                 <td style="height: 100px; width: 28%;">
                     <canvas id="guitarChordBox"></canvas>
+                </td>
+            </tr>
+            <tr>
+                <td><input type="button" id="applySelector" class="chordSelector-action" value="OK"></td>
+                <td class="chordSelector-play-cell">
+                    <input type="button" id="pianoPlay" class="chordSelector-action chordSelector-play" data-pp-label-aria="ChordSelectorPlayPiano" value="&#9654;&#xFE0E;">
+                </td>
+                <td class="chordSelector-play-cell">
+                    <input type="button" id="guitarPlay" class="chordSelector-action chordSelector-play" data-pp-label-aria="ChordSelectorPlayGuitar" value="&#9654;&#xFE0E;">
                 </td>
             </tr>
         </table>

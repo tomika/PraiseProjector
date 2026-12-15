@@ -81,6 +81,7 @@ function sharedSelector() {
     selectorHost(),
     {
       ...IDS,
+      chordBoxPlayer: (type, chord, variant) => selectorDrawer?.playChordBox(type, chord, variant),
       onClose: () => {
         const closed = onSelectorClosed;
         onSelectorClosed = null;

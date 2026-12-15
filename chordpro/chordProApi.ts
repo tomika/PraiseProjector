@@ -37,6 +37,12 @@ const editorChordSelectorHosts = new WeakMap<HTMLDivElement, HTMLDivElement>();
 const editorChordSelectorDiscardHandlers = new WeakMap<HTMLDivElement, (discard: () => void) => void>();
 let chordSelector: ChordSelector | null = null;
 let chordSelectorHost: HTMLDivElement | null = null;
+// One selector per dialog element. A selector binds the dialog's buttons (OK,
+// close, play) to itself, so a second one on the same element, made when another
+// host's editor came in between, took the buttons from the one an editor opened
+// the dialog with: that one then stayed open for good, and its editor ignored the
+// song.
+const chordSelectorsByHost = new WeakMap<HTMLDivElement, ChordSelector>();
 let currentLocaleHandler: ((s: string) => string) | null = null;
 let currentTooltipHandler: ((key: string) => string | undefined) | null = null;
 let currentAbcLocale: "en" | "hu" = "en";
@@ -112,7 +118,14 @@ function ensureChordSelector(system: ChordSystem, editorDiv?: HTMLDivElement | n
     return undefined;
   }
 
-  if (!chordSelector || chordSelectorHost !== host) {
+  const existing = chordSelectorsByHost.get(host);
+  if (existing) {
+    chordSelector = existing;
+    chordSelectorHost = host;
+    chordSelector.setNoteSystem(system);
+    const discardHandler = editorChordSelectorDiscardHandlers.get(editorDiv ?? host);
+    if (discardHandler) chordSelector.setConfirmDiscardHandler(discardHandler);
+  } else {
     chordSelector = new ChordSelector(
       system,
       host,
@@ -132,6 +145,10 @@ function ensureChordSelector(system: ChordSystem, editorDiv?: HTMLDivElement | n
         pianoChordBox: "pianoChordBox",
         musicChordBox: "musicChordBox",
         applySelector: "applySelector",
+        closeSelector: "closeSelector",
+        pianoPlaySelector: "pianoPlay",
+        guitarPlaySelector: "guitarPlay",
+        chordBoxPlayer: (type, chord, variant) => activeEditor?.playChordBox(type, chord, variant),
         onConfirmDiscard: editorChordSelectorDiscardHandlers.get(editorDiv ?? host),
       },
       (type: ChordBoxType, chord: string | ChordDetails, canvas: HTMLCanvasElement, variant: number) => {
@@ -141,9 +158,8 @@ function ensureChordSelector(system: ChordSystem, editorDiv?: HTMLDivElement | n
         return hits;
       }
     );
+    chordSelectorsByHost.set(host, chordSelector);
     chordSelectorHost = host;
-  } else {
-    chordSelector.setNoteSystem(system);
   }
 
   return chordSelector;

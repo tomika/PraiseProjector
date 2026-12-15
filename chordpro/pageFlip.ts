@@ -25,11 +25,19 @@
 interface SwipeState {
   dragX: number;
   dragY: number;
+  /** Viewport position of the press; `dragY` follows the finger while scrolling. */
+  startX: number;
+  startY: number;
+  /** The pointer left the tap slop: the release is not a tap. */
+  moved: boolean;
   direction: number;
   totalScroll: number;
   lastScroll?: number;
   startTime: number;
 }
+
+/** Movement (CSS px) past which a press is a scroll or swipe, not a tap. */
+const TAP_SLOP_PX = 10;
 
 export interface PageFlipConfig {
   /** The perspective + clipping container hosting the three stacked pages. */
@@ -241,12 +249,21 @@ export class PageFlip {
     const x = e.clientX;
     const y = e.clientY;
 
-    // A tap on a chord box pre-empts the gesture (chord-editing hosts only).
+    // A press inside the open chord dialog is the dialog's own (a swipe on a
+    // diagram switches its layout): it neither scrolls nor turns the page.
+    if (type === "down" && this.cfg.isChordSelectorOpen() && e.target instanceof Element && e.target.closest(".chordSelector")) {
+      this.swipeState = null;
+      return;
+    }
+
+    // A tap on a chord box pre-empts the gesture (chord-editing hosts only). A
+    // release after a scroll is no tap: the content moved with the finger, so
+    // it still lies over the chord it pressed.
     if (
       this.cfg.handleChordBoxTouch &&
       type !== "move" &&
       this.cfg.isInteractive() &&
-      (!this.swipeState || this.swipeState.direction === 0) &&
+      (!this.swipeState || (this.swipeState.direction === 0 && !this.swipeState.moved)) &&
       this.cfg.handleChordBoxTouch(e, type === "down")
     ) {
       this.swipeState = null;
@@ -270,7 +287,7 @@ export class PageFlip {
     if (el) {
       switch (type) {
         case "down":
-          this.swipeState = { dragX: x, dragY: y, direction: 0, totalScroll: 0, startTime: Date.now() };
+          this.swipeState = { dragX: x, dragY: y, startX: x, startY: y, moved: false, direction: 0, totalScroll: 0, startTime: Date.now() };
           break;
         case "up": {
           const s = this.swipeState;
@@ -327,6 +344,7 @@ export class PageFlip {
             const offsetX = x - s.dragX;
             const offsetY = y - s.dragY;
             if (offsetX === 0 && offsetY === 0) break;
+            if (!s.moved && Math.hypot(x - s.startX, y - s.startY) > TAP_SLOP_PX) s.moved = true;
             const direction = offsetX !== 0 ? offsetX / Math.abs(offsetX) : 0;
             const rect = el.getBoundingClientRect();
             const left = rect.left;

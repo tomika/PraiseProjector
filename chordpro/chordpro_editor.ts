@@ -730,7 +730,18 @@ export class ChordProEditor extends ChordDrawer {
   private chordDropTarget: ChordDropTarget | null = null;
   private sectionReferenceDrag: { point: Point; target: ReturnType<typeof resolveSectionReferenceDrop> } | null = null;
   private contextMenuElement: HTMLDivElement | null = null;
+  /** Whether an event belongs to the chord dialog, which sits inside the editor root. */
+  private isChordSelectorTarget(target: EventTarget | null) {
+    return !!this.chordSelector && target instanceof Node && this.chordSelector.parent.contains(target);
+  }
   private readonly handleContextMenu = (e: MouseEvent) => {
+    // The chord dialog's own fields keep their native menu (paste); the
+    // editor's menu never opens over the dialog, nor while it is open.
+    if (this.isChordSelectorTarget(e.target)) return;
+    if (this.chordSelector?.inModal) {
+      e.preventDefault();
+      return;
+    }
     const now = Date.now();
     // A multi-touch gesture is never a long press, nor is the native
     // contextmenu that may trail it after the fingers lift.
@@ -1413,6 +1424,19 @@ export class ChordProEditor extends ChordDrawer {
     };
 
     const onTouchStart = (e: TouchEvent) => {
+      // The chord dialog lives inside the editor root but handles its own
+      // touches, and stops their propagation before they reach the touched
+      // element. A long-press timer started here would then never see the
+      // touchend and open the context menu after a short tap on the dialog.
+      // While the dialog is open the song takes no taps, drags or long presses
+      // (a touch beside the dialog only scrolls).
+      if (this.isChordSelectorTarget(e.target) || this.chordSelector?.inModal) {
+        cancelLongPressTimer();
+        this.longPressStart = null;
+        this.longPressSelection = null;
+        this.touchActive = false;
+        return;
+      }
       // Ahead of the form-element filter, which drops a touchstart whose fingers
       // landed together (more than one changed touch).
       if (e.touches.length > 1) {
@@ -1464,6 +1488,7 @@ export class ChordProEditor extends ChordDrawer {
     };
 
     const onTouchMove = (e: TouchEvent) => {
+      if (this.isChordSelectorTarget(e.target)) return;
       if (this.multiTouchActive) {
         if (this.touchActive && e.cancelable) e.preventDefault();
         return;
@@ -1488,6 +1513,7 @@ export class ChordProEditor extends ChordDrawer {
     };
 
     const onTouchEnd = (e: TouchEvent) => {
+      if (this.isChordSelectorTarget(e.target)) return;
       if (this.multiTouchActive) {
         continueMultiTouch(e);
         return;
@@ -1562,6 +1588,7 @@ export class ChordProEditor extends ChordDrawer {
     };
 
     const onTouchCancel = (e: TouchEvent) => {
+      if (this.isChordSelectorTarget(e.target)) return;
       if (this.multiTouchActive) {
         continueMultiTouch(e);
         return;
@@ -2890,14 +2917,9 @@ export class ChordProEditor extends ChordDrawer {
   }
 
   onMouseDown(e: MouseEvent) {
-    if (this.chordSelector && this.chordSelector.inModal) {
-      // Don't close the dialog if the click is inside the chord selector
-      if (e.target instanceof Node && this.chordSelector.parent.contains(e.target)) {
-        return;
-      }
-      this.chordSelector.closeDialog(false, true);
-      return;
-    }
+    // The chord dialog closes through its own close button or OK only: a click
+    // beside it closed it inside the song but not outside, so it closes nowhere.
+    if (this.chordSelector && this.chordSelector.inModal) return;
 
     // Block canvas interaction while ABC editor modal is open
     if (this.abcEditor?.isOpen) return;
@@ -2993,11 +3015,16 @@ export class ChordProEditor extends ChordDrawer {
   }
 
   handleExternalChordBoxTouch(event: MouseEvent, down: boolean, showChordDialog?: boolean) {
+    // The song under the open chord dialog takes no taps.
+    if (this.chordSelector?.inModal) return false;
     const pos = this.normalizeMousePos(event);
     if (down) {
       const box = this.HitTestCoords(pos);
       if (box instanceof ChordBoxHitBox || (this.readOnly && (box instanceof ChordProChordHitBox || box instanceof GridChordHitBox))) {
-        this.updateMouseDownPos(event);
+        // The editor's own mousedown stamps this press for double-click
+        // detection. Stamping it here too made one click a double click, whose
+        // delayed handler closed the dialog a quick click had just opened.
+        this.updateMouseDownPos(event, true);
         return box instanceof ChordBoxHitBox;
       }
     } else if (this.checkChordBoxTouch(pos) || (showChordDialog && this.readOnly && this.checkChordBoxOrTemplateHit(event))) {
@@ -3178,14 +3205,7 @@ export class ChordProEditor extends ChordDrawer {
   }
 
   onDoubleClick(e: MouseEvent) {
-    if (this.chordSelector && this.chordSelector.inModal) {
-      // Don't close the dialog if the double-click is inside the chord selector
-      if (e.target instanceof Node && this.chordSelector.parent.contains(e.target)) {
-        return;
-      }
-      this.chordSelector.closeDialog(false, true);
-      return;
-    }
+    if (this.chordSelector && this.chordSelector.inModal) return;
 
     if (this.readOnly) {
       const line_obj = this.HitTestLine(e);

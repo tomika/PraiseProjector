@@ -1,0 +1,74 @@
+/* The chord dialog's title bar and play buttons, shared by the full view's editor
+   and the client view (both @import this file). The dialog closes only through
+   its close button or OK, never by a click beside it, and is moved by its title.
+   The rules carry two classes so they beat chordselector.css, which makes every
+   div inside the dialog a 100%-wide table. */
+
+.chordSelector .chordSelector-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+  width: auto;
+  /* Edge to edge over the dialog's 10px padding. */
+  margin: -10px -10px 8px;
+  padding: 3px 4px 3px 10px;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.4);
+  background: rgba(127, 127, 127, 0.14);
+  font-weight: 600;
+  user-select: none;
+  /* Dragged by the title: no browser panning may take the pointer over. */
+  touch-action: none;
+  cursor: move;
+}
+
+.chordSelector .chordSelector-close {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  line-height: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* A drawn cross: a font's × glyph sits off its box's middle. */
+.chordSelector .chordSelector-close svg {
+  display: block;
+  pointer-events: none;
+}
+
+.chordSelector .chordSelector-close:hover {
+  background: rgba(127, 127, 127, 0.25);
+}
+
+.chordSelector .chordSelector-play-cell {
+  text-align: center;
+  vertical-align: middle;
+}
+
+/* OK and the play buttons: one height; border, background and colour come from
+   the host's button style, the same for all three. The play buttons are moved
+   under the middle of their diagram by the selector (a translateX). */
+.chordSelector input[type="button"].chordSelector-action {
+  width: auto;
+  min-width: 44px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 4px;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.chordSelector input[type="button"].chordSelector-action.hidden {
+  display: none;
+}
