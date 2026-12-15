@@ -63,6 +63,22 @@
   margin-bottom: 0.85rem;
 }
 
+/* A card title takes the free width; its explanation opens under it from the info button. */
+.chordpro-styles-section-title {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+/* A reset button keeps its words on one line and moves under the title when the card is narrow. */
+.chordpro-styles-section-header:not(.chordpro-styles-preview-header) {
+  flex-wrap: wrap;
+}
+
+.chordpro-styles-section-header > .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
 .chordpro-styles-preview-frame {
   --pp-chordpro-hmargin: 5px;
   --pp-chordpro-vmargin: 5px;
@@ -255,6 +271,17 @@
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+
+/* A checkbox field keeps its label beside the box. */
+.form-check.chordpro-styles-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.form-check.chordpro-styles-field .form-check-input {
+  margin-top: 0;
 }
 
 .chordpro-styles-font-target-row,

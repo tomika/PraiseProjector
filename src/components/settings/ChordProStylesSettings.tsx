@@ -32,6 +32,7 @@ import { useLocalization } from "../../localization/LocalizationContext";
 import { useMessageBox } from "../../contexts/MessageBoxContext";
 import { useTheme } from "../../contexts/ThemeContext";
 import ChordProEditor from "../ChordProEditor/ChordProEditor";
+import { SettingInfo } from "./SettingInfo";
 import SafeSlider from "../SafeSlider";
 import { HyphenationModulesField } from "./HyphenationModulesField";
 import "./ChordProStylesSettings.css";
@@ -334,6 +335,15 @@ const ColorPickerField: React.FC<{
       onChange={(e) => onChange(e.target.value)}
     />
   </label>
+);
+
+/** A card's title with its explanation behind an info button, so the controls come first. */
+const SectionTitle: React.FC<{ title: string; help: string }> = ({ title, help }) => (
+  <div className="chordpro-styles-section-title">
+    <SettingInfo description={help}>
+      <h6 className="mb-0">{title}</h6>
+    </SettingInfo>
+  </div>
 );
 
 const SliderField: React.FC<{
@@ -990,10 +1000,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
 
   const layoutSectionHeader = (
     <div className="chordpro-styles-section-header">
-      <div>
-        <h6 className="mb-1">{t("ChordProStylesLayoutSection")}</h6>
-        <p className="text-muted mb-0">{t("ChordProStylesLayoutHelp")}</p>
-      </div>
+      <SectionTitle title={t("ChordProStylesLayoutSection")} help={t("ChordProStylesLayoutHelp")} />
       <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => confirmFactoryDefaultsReset(resetSpacingAndMargins)}>
         {t("ChordProStylesResetLayout")}
       </button>
@@ -1066,10 +1073,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
     <section className="card chordpro-styles-card" data-settings-search-id="ChordProStylesTagChipSection">
       <div className="card-body">
         <div className="chordpro-styles-section-header">
-          <div>
-            <h6 className="mb-1">{t("ChordProStylesTagChipSection")}</h6>
-            <p className="text-muted mb-0">{t("ChordProStylesTagChipHelp")}</p>
-          </div>
+          <SectionTitle title={t("ChordProStylesTagChipSection")} help={t("ChordProStylesTagChipHelp")} />
           <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => confirmFactoryDefaultsReset(resetTagChip)}>
             {t("ChordProStylesResetTagChip")}
           </button>
@@ -1261,16 +1265,17 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
         <div className="chordpro-styles-controls-column">
           <section className="card chordpro-styles-card">
             <div className="card-body">
-              <label className="form-check mb-1">
-                <input
-                  type="checkbox"
-                  className="form-check-input"
-                  checked={!!settings.stylesToClients}
-                  onChange={(e) => updateSetting("stylesToClients", e.target.checked)}
-                />
-                <span className="form-check-label">{t("ChordProStylesAdvertiseToClients")}</span>
-              </label>
-              <p className="text-muted mb-0">{t("ChordProStylesAdvertiseToClientsHelp")}</p>
+              <SettingInfo description={t("ChordProStylesAdvertiseToClientsHelp")}>
+                <label className="form-check mb-0">
+                  <input
+                    type="checkbox"
+                    className="form-check-input"
+                    checked={!!settings.stylesToClients}
+                    onChange={(e) => updateSetting("stylesToClients", e.target.checked)}
+                  />
+                  <span className="form-check-label">{t("ChordProStylesAdvertiseToClients")}</span>
+                </label>
+              </SettingInfo>
             </div>
           </section>
 
@@ -1279,10 +1284,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
               <section className="card chordpro-styles-card">
                 <div className="card-body">
                   <div className="chordpro-styles-section-header">
-                    <div>
-                      <h6 className="mb-1">{t("ChordProStylesTypographySection")}</h6>
-                      <p className="text-muted mb-0">{t("ChordProStylesTypographyHelp")}</p>
-                    </div>
+                    <SectionTitle title={t("ChordProStylesTypographySection")} help={t("ChordProStylesTypographyHelp")} />
                     <button
                       type="button"
                       className="btn btn-sm btn-outline-secondary"
@@ -1361,10 +1363,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
               <section className="card chordpro-styles-card">
                 <div className="card-body">
                   <div className="chordpro-styles-section-header">
-                    <div>
-                      <h6 className="mb-1">{t("ChordProStylesPaletteSection")}</h6>
-                      <p className="text-muted mb-0">{t("ChordProStylesPaletteHelp")}</p>
-                    </div>
+                    <SectionTitle title={t("ChordProStylesPaletteSection")} help={t("ChordProStylesPaletteHelp")} />
                     <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => confirmFactoryDefaultsReset(resetThemeColors)}>
                       {t("ChordProStylesResetThemeColors")}
                     </button>
@@ -1403,10 +1402,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
               <section className="card chordpro-styles-card">
                 <div className="card-body">
                   <div className="chordpro-styles-section-header">
-                    <div>
-                      <h6 className="mb-1">{t("ChordProStylesTextColorsSection")}</h6>
-                      <p className="text-muted mb-0">{t("ChordProStylesCommonSettingsHint")}</p>
-                    </div>
+                    <SectionTitle title={t("ChordProStylesTextColorsSection")} help={t("ChordProStylesCommonSettingsHint")} />
                     <button
                       type="button"
                       className="btn btn-sm btn-outline-secondary"
@@ -1513,10 +1509,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
               <section className="card chordpro-styles-card">
                 <div className="card-body">
                   <div className="chordpro-styles-section-header">
-                    <div>
-                      <h6 className="mb-1">{t("ChordProStylesColorSection")}</h6>
-                      <p className="text-muted mb-0">{t("ChordProStylesThemeOnlyHint")}</p>
-                    </div>
+                    <SectionTitle title={t("ChordProStylesColorSection")} help={t("ChordProStylesThemeOnlyHint")} />
                     <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => confirmFactoryDefaultsReset(resetThemeColors)}>
                       {t("ChordProStylesResetThemeColors")}
                     </button>
@@ -1547,10 +1540,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
               <section className="card chordpro-styles-card">
                 <div className="card-body">
                   <div className="chordpro-styles-section-header">
-                    <div>
-                      <h6 className="mb-1">{t("ChordProStylesDirectiveSection")}</h6>
-                      <p className="text-muted mb-0">{t("ChordProStylesDirectiveHelp")}</p>
-                    </div>
+                    <SectionTitle title={t("ChordProStylesDirectiveSection")} help={t("ChordProStylesDirectiveHelp")} />
                     <button
                       type="button"
                       className="btn btn-sm btn-outline-secondary"
