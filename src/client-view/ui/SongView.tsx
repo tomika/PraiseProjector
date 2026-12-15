@@ -206,8 +206,8 @@ function buildChordFlags(s: DisplaySettings): number {
 }
 
 /** Notation, or the lyrics and chords derived from it, as the active view set chooses. */
-function abcDisplayMode(s: DisplaySettings): AbcDisplayMode {
-  return activeSongView(s).abcMode;
+function abcDisplayMode(view: SongViewOptions): AbcDisplayMode {
+  return view.abcMode;
 }
 
 /**
@@ -546,6 +546,7 @@ function renderSong(
   text: string,
   shift: number,
   settings: DisplaySettings,
+  view: SongViewOptions,
   chordProStyles: ChordProStylesSettings | null,
   dark: boolean,
   sizingMode: ZoomSizingMode,
@@ -560,12 +561,11 @@ function renderSong(
   api.load(text, false, undefined, undefined, true, { ...CLIENT_VIEW_EDITOR_OPTIONS, language, system });
   api.setStyles(chordProStyles, false);
   api.setCommentDisplay(commentDisplay, false);
-  const view = activeSongView(settings);
   const tagMode = view.tagMode;
   const boxType = settings.chordBoxType === "NO_CHORDS" ? "" : settings.chordBoxType;
   const flags = buildChordFlags(settings);
-  const autoWrap = wrapsLines(settings);
-  api.setAbcDisplayMode(abcDisplayMode(settings), false);
+  const autoWrap = wrapsLines(view);
+  api.setAbcDisplayMode(abcDisplayMode(view), false);
   api.setDisplayMode(
     !view.hideTitle,
     !view.hideMeta,
@@ -576,7 +576,7 @@ function renderSong(
     boxType,
     autoWrap && sizingMode === "MANUAL"
   );
-  api.setFlowOptions(flowOptions(settings), false);
+  api.setFlowOptions(flowOptions(view), false);
   if (shift !== 0) api.transpose(shift);
   api.darkMode(dark);
   api.applyInstructions(instructions.text ?? "", false, instructions.transitionVisible);
@@ -584,16 +584,16 @@ function renderSong(
     sizingMode,
     requestedFontSize: settings.zoomFontSize,
     autoWrap,
-    reflow: reflows(settings),
-    columns: columnLayout(activeSongView(settings), sizingMode),
+    reflow: reflows(view),
+    columns: columnLayout(view, sizingMode),
     showInstructions: instructions.shown,
     paneProbe,
   });
 }
 
 /** The active view set re-wraps each section as one paragraph. */
-function reflows(settings: DisplaySettings) {
-  return activeSongView(settings).wrapMode === "REFLOW";
+function reflows(view: SongViewOptions) {
+  return view.wrapMode === "REFLOW";
 }
 
 /** How a full page may split the song into columns; null keeps one column (one allowed, or another sizing mode). */
@@ -603,13 +603,12 @@ function columnLayout(view: Pick<SongViewOptions, "maxColumns" | "exactColumns" 
 }
 
 /** The active view set wraps over-wide lines; reflowed paragraphs always wrap. */
-function wrapsLines(settings: DisplaySettings) {
-  return activeSongView(settings).wrapMode !== "NONE";
+function wrapsLines(view: SongViewOptions) {
+  return view.wrapMode !== "NONE";
 }
 
 /** The active view set's read-only flow options. */
-function flowOptions(settings: DisplaySettings) {
-  const view = activeSongView(settings);
+function flowOptions(view: SongViewOptions) {
   return {
     inlineTags: view.tagMode !== "HIDDEN" && view.tagInline,
     mergeSectionLines: view.wrapMode === "REFLOW",
@@ -856,9 +855,11 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   // a wide-and-short landscape pane no longer needs forced FIT_WIDTH, because
   // FIT_PAGE can spread the song over several columns there.
   const sizingMode: ZoomSizingMode = settings.maxText ? settings.zoomSizingMode : "FIT_PAGE";
-  const autoWrap = wrapsLines(settings);
-  const reflow = reflows(settings);
-  const { maxColumns, exactColumns, columnBreak: columnBreakSetting } = activeSongView(settings);
+  // The view set in effect: of the zoom state, and of the sizing mode and orientation when split.
+  const view = activeSongView(settings, state.songViewContext);
+  const autoWrap = wrapsLines(view);
+  const reflow = reflows(view);
+  const { maxColumns, exactColumns, columnBreak: columnBreakSetting } = view;
   // Memoized on its primitives: the display effect lists it as a dependency.
   const columns = useMemo(
     () => columnLayout({ maxColumns, exactColumns, columnBreak: columnBreakSetting }, sizingMode),
@@ -1512,14 +1513,13 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       api.transpose(shiftDelta);
       appliedTransposeRef.current = wantShift;
     }
-    // The view set of the current zoom state decides title / meta / tags
+    // The view set in effect decides title / meta / tags
     // (praiseprojector.ts displayChanged() had a fixed plain view).
-    const view = activeSongView(settings);
     const tagMode = view.tagMode;
     // NO_CHORDS is a pseudo box-type: hide chords entirely with an empty box.
     const boxType = settings.chordBoxType === "NO_CHORDS" ? "" : settings.chordBoxType;
     const flags = buildChordFlags(settings);
-    api.setAbcDisplayMode(abcDisplayMode(settings), false);
+    api.setAbcDisplayMode(abcDisplayMode(view), false);
     api.setDisplayMode(
       !view.hideTitle,
       !view.hideMeta,
@@ -1530,7 +1530,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       boxType,
       autoWrap && sizingMode === "MANUAL"
     );
-    api.setFlowOptions(flowOptions(settings), false);
+    api.setFlowOptions(flowOptions(view), false);
     api.darkMode(dark);
     // Instructions: set the text on the editor here. fitAndZoom picks their render
     // mode (legacy displayChanged → enableInstructionRendering), since in full page
@@ -1624,6 +1624,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     sectionRepeatCounts,
     chordProStyles,
     settings,
+    view,
     dark,
     showInstructions,
     showRomanKey,
@@ -1693,6 +1694,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
           data.text,
           shift,
           settings,
+          view,
           chordProStyles,
           dark,
           sizingMode,
@@ -1727,6 +1729,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     state.selectedLeaderId,
     state.selectedPlaylistLabel,
     settings,
+    view,
     dark,
     sizingMode,
     commentDisplay,

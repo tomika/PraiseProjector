@@ -32,6 +32,22 @@ export function nextOrientation(
   return orientationOf(width, height);
 }
 
+const NON_TEXT_INPUT_TYPES = ["button", "checkbox", "radio", "range", "color", "file", "submit", "reset", "image"];
+
+/** A text field, where a soft keyboard opens. Checked by tag name, so it needs no DOM classes. */
+export function isTextEntry(element: Element | null | undefined): boolean {
+  if (!element) return false;
+  if (element.tagName === "TEXTAREA") return true;
+  if (element.tagName === "INPUT") return !NON_TEXT_INPUT_TYPES.includes((element as HTMLInputElement).type);
+  return (element as HTMLElement).isContentEditable === true;
+}
+
+/** A soft keyboard may be open: a text field has the focus on a touch screen. */
+export function softKeyboardLikely(): boolean {
+  if (typeof document === "undefined" || typeof window === "undefined") return false;
+  return isTextEntry(document.activeElement) && !!window.matchMedia?.("(pointer: coarse)").matches;
+}
+
 /**
  * Tracks the last seen width across resize events and returns a state updater
  * per event. React may run an updater after later events have already been

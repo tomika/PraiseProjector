@@ -230,3 +230,22 @@ test("comments are hidden only with the instructions off", () => {
   assert.equal(printCommentDisplay("comments"), "PREVIEW");
   assert.equal(printCommentDisplay("instructions"), "PREVIEW");
 });
+
+test("with split view sets, taking over picks the sizing mode's set for the paper's orientation", () => {
+  const plain = clientDisplay().plainView;
+  const display = {
+    ...clientDisplay({ zoomSizingMode: "FIT_PAGE" }),
+    songViews: {
+      FIT_PAGE: { ...plain, tagMode: "HIDDEN" as const },
+      "FIT_PAGE:LANDSCAPE": { ...plain, wrapMode: "NONE" as const },
+      "OFF:PORTRAIT": { ...plain, hideTitle: true },
+    },
+  };
+  const landscape = normalizePrintSettings({ paper: { orientation: "landscape" } });
+  const portrait = normalizePrintSettings({ paper: { orientation: "portrait" } });
+  const both = { perMode: true, perOrientation: true };
+  assert.equal(fromClientViewSettings(display, "zoom", { base: landscape, split: both }).view.wrapMode, "NONE");
+  assert.equal(fromClientViewSettings(display, "zoom", { base: portrait, split: both }).view.tagMode, "HIDDEN", "falls back to the mode's set");
+  assert.equal(fromClientViewSettings(display, "plain", { base: portrait, split: both }).view.hideTitle, true);
+  assert.equal(fromClientViewSettings(display, "zoom", { base: landscape }).view.wrapMode, "REFLOW", "without a split: the zoom set");
+});

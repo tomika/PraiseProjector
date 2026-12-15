@@ -6,6 +6,7 @@ import type { StringKey } from "../../../localization/LocalizationContext";
 import type { ProfileValueNaming } from "../../../services/settingsProfileCloud/profileDocDiff";
 import { humanizeProfileKey } from "../../../services/settingsProfileCloud/profileDocDiff";
 import { SONG_META_LAYOUT_CHOICES } from "../../../shared/metaLayoutSetting";
+import { songViewSlotLabel } from "../../../shared/songViewSetLabel";
 import { bindingChipLabel, bindingDetails, commandLabel } from "../hardware/hardwareSettingsModel";
 import { PROFILE_FIELD_LABELS } from "./profileFieldLabels";
 
@@ -97,7 +98,7 @@ export function createProfileValueLabels(t: Translate): ProfileValueLabels {
 
   const fieldLabel = (key: string): string => {
     const labelKey = own(PROFILE_FIELD_LABELS, key);
-    return labelKey ? t(labelKey) : humanizeProfileKey(key);
+    return labelKey ? t(labelKey) : (songViewSlotLabel(key, t) ?? humanizeProfileKey(key));
   };
 
   /** The custom profiles of one hardware view in one side's settings. */

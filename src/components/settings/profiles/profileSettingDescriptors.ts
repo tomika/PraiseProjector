@@ -194,6 +194,8 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
   complex("clientViewChordTransitions", "client-view", "ProfileSettingChordTransitions"),
   bool("clientViewKeepOptionsOpenInLandscape", "client-view", "SettingsClientViewKeepOptionsOpenInLandscape"),
   bool("clientViewCloseOptionsOnPortrait", "client-view", "SettingsClientViewCloseOptionsOnPortrait"),
+  bool("clientViewSongViewPerMode", "client-view", "SettingsClientViewSongViewPerMode"),
+  bool("clientViewSongViewPerOrientation", "client-view", "SettingsClientViewSongViewPerOrientation"),
   {
     key: "clientViewOptionsGripTap",
     group: "client-view",

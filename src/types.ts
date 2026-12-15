@@ -100,6 +100,11 @@ export interface Settings {
   /** The view turning from the landscape (side-by-side) layout to portrait closes an
    *  open options panel, so the song fills the screen. Absent means on. */
   clientViewCloseOptionsOnPortrait: boolean;
+  /** The client view keeps a song view set per zoom sizing mode instead of one for
+   *  every zoom mode (see common/song-view-sets.ts). Absent means off. */
+  clientViewSongViewPerMode: boolean;
+  /** The client view keeps its song view sets per screen orientation. Absent means off. */
+  clientViewSongViewPerOrientation: boolean;
   /** What a tap on the rolled-up options grip opens: only the button rows, the whole
    *  panel in the landscape layout, or the whole panel always. Absent means the landscape one. */
   clientViewOptionsGripTap: "strip" | "full-landscape" | "full";

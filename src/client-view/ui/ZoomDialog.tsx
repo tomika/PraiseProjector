@@ -31,6 +31,8 @@ import { useClientViewState, useClientViewStore } from "../controller/ClientView
 import { activeSongView, MAX_SONG_COLUMNS, type SongWrapMode, type ZoomTagMode } from "../controller/ClientViewStore";
 import { icon } from "./assets";
 import { SIZING_MODES, ZoomSizingModeGlyph } from "./zoomSizingModes";
+import { songViewMode, songViewSlotKey } from "../../../common/song-view-sets";
+import { songViewSlotLabel } from "../../shared/songViewSetLabel";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 import { SONG_META_LAYOUT_CHOICES } from "../../shared/metaLayoutSetting";
 
@@ -266,8 +268,11 @@ function observeContentSize(panel: HTMLElement | null, onResize: () => void): ()
 export function ZoomPanel({ floating = false }: { readonly floating?: boolean }) {
   const store = useClientViewStore();
   const { t } = useLocalization();
-  const { displaySettings: s } = useClientViewState();
-  const view = activeSongView(s);
+  const { displaySettings: s, songViewContext } = useClientViewState();
+  const view = activeSongView(s, songViewContext);
+  // With the sets split per sizing mode or orientation: the name of the one edited here.
+  const slotKey = songViewSlotKey(songViewMode(s), songViewContext);
+  const slotLabel = slotKey ? songViewSlotLabel(slotKey, t) : undefined;
   const zoomOn = s.maxText;
   // The plain view always fits the page; zoom does in FIT_PAGE only.
   const fitsPage = !zoomOn || s.zoomSizingMode === "FIT_PAGE";
@@ -336,6 +341,11 @@ export function ZoomPanel({ floating = false }: { readonly floating?: boolean })
           {t("CvZoomTabOn")}
         </button>
       </div>
+      {slotLabel && (
+        <div className="cv-zp-slot" data-tutorial-id="client-zoom-slot">
+          {t("CvSongViewSetEdited").replace("{0}", slotLabel)}
+        </div>
+      )}
 
       <div className="cv-zp-section cv-zp-body" role="tabpanel">
         <div className="cv-zp-block cv-zp-grid" data-tutorial-id="client-zoom-visible">

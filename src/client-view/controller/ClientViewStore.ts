@@ -50,13 +50,21 @@ import {
   type TransitionSongPair,
 } from "../../../chordpro/transition-instruction";
 import { readSongLanguageSettings } from "../../../common/song-language-settings";
+import {
+  readSongViewSplit,
+  resolveSongView,
+  SONG_VIEW_SLOT_KEYS,
+  songViewMode,
+  withSongView,
+  type SongViewContext,
+} from "../../../common/song-view-sets";
 import { EMPTY_SYNC_STATUS, todoBadgeKind, type SyncStatus, type TodoBadgeKind } from "../../state/syncStatusStore";
 import type { StringKey } from "../../localization/LocalizationContext";
 import { requestOwnClientViewOnHome } from "../../services/clientViewHandoff";
 import { transitionInstructionsPatch } from "../../services/clientViewDisplayUpdate";
 import { hasUnsavedChanges } from "../../services/unsavedChangesReport";
 import type { LicenseSection } from "../../about-licenses";
-import { shouldUsePagingLayout } from "../../utils/viewLayout";
+import { nextOrientation, orientationOf, shouldUsePagingLayout, softKeyboardLikely } from "../../utils/viewLayout";
 import { normalizeOptionsGripTap, optionsGripTapTarget } from "../../shared/optionsGripTap";
 import { NO_CAPABILITIES, type PlaylistSaveTarget } from "../api/ClientApi";
 import { formatLocalDateLabel, parseScheduleDate } from "../../../common/date-only";
@@ -107,7 +115,8 @@ export type SongWrapMode = "NONE" | "WRAP" | "REFLOW";
 export const MAX_SONG_COLUMNS = 4;
 
 /** One set of song view options. The client view keeps one set for the plain
- *  view and one for zoom; the zoom panel edits the set of the current state. */
+ *  view and one for zoom, optionally split per sizing mode and per orientation
+ *  (see common/song-view-sets.ts); the zoom panel edits the set in effect. */
 export interface SongViewOptions {
   hideTitle: boolean;
   /** The metadata other than key, time and tempo. */
@@ -167,9 +176,29 @@ const defaultZoomView: SongViewOptions = {
   abcMode: "NOTATION",
 };
 
-/** The view options in effect: the zoom set while zoom (maxText) is on, the plain set otherwise. */
-export function activeSongView(settings: DisplaySettings): SongViewOptions {
-  return settings.maxText ? settings.zoomView : settings.plainView;
+/** The view options in effect: the set of the zoom state (and, when the sets are
+ *  split, of the sizing mode and the screen's orientation). */
+export function activeSongView(settings: DisplaySettings, context: SongViewContext): SongViewOptions {
+  return resolveSongView(settings, songViewMode(settings), context);
+}
+
+/** The screen as the view sets see its orientation (as the full view's layout does). */
+const isLandscapeViewport = (): boolean => typeof window !== "undefined" && orientationOf(window.innerWidth, window.innerHeight) === "landscape";
+
+/** The view sets' context from the settings and the current viewport. */
+function readSongViewContext(landscape = isLandscapeViewport()): SongViewContext {
+  return { ...readSongViewSplit(readPersistedSettings()), landscape };
+}
+
+/** The finer view sets of a snapshot, each checked; unknown keys are dropped. */
+function normalizeSongViews(raw: unknown): Partial<Record<string, SongViewOptions>> {
+  const out: Partial<Record<string, SongViewOptions>> = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const key of SONG_VIEW_SLOT_KEYS) {
+    const value = (raw as Record<string, unknown>)[key];
+    if (value && typeof value === "object") out[key] = normalizeSongView(value, key.startsWith("OFF") ? defaultPlainView : defaultZoomView);
+  }
+  return out;
 }
 
 /** A persisted view set with every field checked, falling back to `defaults`. */
@@ -361,6 +390,9 @@ export interface DisplaySettings {
   plainView: SongViewOptions;
   /** View options used while zoom is on. */
   zoomView: SongViewOptions;
+  /** The finer sets (per sizing mode and/or orientation) stored so far, by slot key;
+   *  a missing one falls back to a coarser set. Kept while the split is off. */
+  songViews: Partial<Record<string, SongViewOptions>>;
   /** Zoom's sizing mode, remembered while zoom is off. Automatic modes may only
    *  grow the fitted font after wrapping; MANUAL always preserves zoomFontSize. */
   zoomSizingMode: ZoomSizingMode;
@@ -380,6 +412,7 @@ const defaultDisplaySettings: DisplaySettings = {
   maxText: false,
   plainView: defaultPlainView,
   zoomView: defaultZoomView,
+  songViews: {},
   zoomSizingMode: "FIT_PAGE",
   zoomFontSize: 20,
 };
@@ -455,6 +488,7 @@ export function restoreDisplaySettings(stored: object): DisplaySettings {
     plainView: normalizeSongView(legacy.plainView, defaultPlainView),
     // A snapshot from before the view sets keeps its zoom choices.
     zoomView: legacy.zoomView ? normalizeSongView(legacy.zoomView, defaultZoomView) : legacyZoomView(legacy),
+    songViews: normalizeSongViews(legacy.songViews),
   };
   for (const key of LEGACY_ZOOM_KEYS) delete restored[key];
   if (!["", "GUITAR", "PIANO"].includes(restored.lastVisibleChordMode ?? "missing"))
@@ -518,6 +552,8 @@ export interface ClientViewState {
   optionsOpen: boolean;
   /** The options panel's pull-down blind with only its button rows down; never true while {@link optionsOpen}. Not persisted. */
   optionsStrip: boolean;
+  /** Which view set applies: the split chosen in the settings and the screen's orientation. Not persisted. */
+  songViewContext: SongViewContext;
   /** Pending song row selected by a hotkey while the options list is open. */
   hotkeySongId: string | null;
   /** That row's index in the visible list: one song may be listed more than once. */
@@ -768,6 +804,7 @@ function initialState(): ClientViewState {
     sessions: [],
     optionsOpen: false,
     optionsStrip: false,
+    songViewContext: readSongViewContext(),
     hotkeySongId: null,
     hotkeyRowIndex: null,
     archiveIndex: null,
@@ -1062,6 +1099,7 @@ export class ClientViewStore {
     // (`storage`), so the two views never diverge.
     if (typeof window !== "undefined") {
       const onThemeChange = () => this.syncTheme();
+      const onSongViewSplitChanged = () => this.syncSongViewContext();
       const onTransitionSettingsChanged = () => {
         const settings = normalizeChordTransitionSettings(readPersistedSettings().clientViewChordTransitions);
         if (!settings.enabled) this.dismissChordTransition();
@@ -1078,6 +1116,8 @@ export class ClientViewStore {
         void this.runSearch(this.state.searchText);
       };
       window.addEventListener("pp-settings-changed", onThemeChange);
+      window.addEventListener("pp-settings-changed", onSongViewSplitChanged);
+      window.addEventListener("storage", onSongViewSplitChanged);
       window.addEventListener("pp-settings-changed", onTransitionSettingsChanged);
       window.addEventListener("storage", onTransitionSettingsChanged);
       window.addEventListener("pp-settings-changed", onSongLanguagesChanged);
@@ -1086,6 +1126,8 @@ export class ClientViewStore {
       window.addEventListener("storage", onThemeChange);
       this.unsubscribes.push(() => {
         window.removeEventListener("pp-settings-changed", onThemeChange);
+        window.removeEventListener("pp-settings-changed", onSongViewSplitChanged);
+        window.removeEventListener("storage", onSongViewSplitChanged);
         window.removeEventListener("pp-settings-changed", onTransitionSettingsChanged);
         window.removeEventListener("storage", onTransitionSettingsChanged);
         window.removeEventListener("pp-settings-changed", onSongLanguagesChanged);
@@ -1101,9 +1143,20 @@ export class ClientViewStore {
       let lastWidth = window.innerWidth;
       const onViewportChange = () => {
         const wasWide = this.widePane;
+        const previousWidth = lastWidth;
         const widthChanged = window.innerWidth !== lastWidth;
         lastWidth = window.innerWidth;
         this.widePane = isWidePaneViewport();
+        // The view sets follow the orientation, but not a soft keyboard (it shrinks only the height).
+        const orientation = nextOrientation(
+          this.state.songViewContext.landscape ? "landscape" : "portrait",
+          previousWidth,
+          window.innerWidth,
+          window.innerHeight,
+          softKeyboardLikely()
+        );
+        const landscape = orientation === "landscape";
+        if (landscape !== this.state.songViewContext.landscape) this.set({ songViewContext: { ...this.state.songViewContext, landscape } });
         // Turning from the side-by-side layout to portrait would leave the panel
         // covering the whole song: close it unless the user wants it kept. Only a
         // rotation or a narrower window counts: a soft keyboard changes the height
@@ -3267,11 +3320,22 @@ export class ClientViewStore {
     return current();
   }
 
-  /** Change one option of the view set in effect (see {@link activeSongView}). */
+  /** Change one option of the view set in effect (see {@link activeSongView}). A
+   *  finer set not stored yet starts as a copy of the set it fell back to. */
   setSongViewOption<K extends keyof SongViewOptions>(key: K, value: SongViewOptions[K]): void {
     const settings = this.state.displaySettings;
-    const set = settings.maxText ? "zoomView" : "plainView";
-    this.set({ displaySettings: { ...settings, [set]: { ...settings[set], [key]: value } } });
+    const context = this.state.songViewContext;
+    const mode = songViewMode(settings);
+    const view = { ...resolveSongView(settings, mode, context), [key]: value };
+    this.set({ displaySettings: withSongView(settings, mode, context, view) });
+  }
+
+  /** Re-read the view set split from the settings (the orientation follows the viewport's resize events). */
+  private syncSongViewContext(): void {
+    const next = readSongViewContext(this.state.songViewContext.landscape);
+    const current = this.state.songViewContext;
+    if (next.perMode !== current.perMode || next.perOrientation !== current.perOrientation || next.landscape !== current.landscape)
+      this.set({ songViewContext: next });
   }
 
   /** Selecting a sizing mode also makes the zoomed song view active. */

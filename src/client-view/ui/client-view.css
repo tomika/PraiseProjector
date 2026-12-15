@@ -1749,6 +1749,11 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   background: linear-gradient(rgba(47, 123, 255, 0.18), rgba(47, 123, 255, 0.18)), var(--cv-panel-solid);
 }
 
+/* The song shows through the floating panel: the set's name gets a solid strip. */
+.cv-zoom-floating .cv-zp-slot {
+  background: var(--cv-panel-solid);
+}
+
 .cv-zoom-floating .cv-zp-tab,
 .cv-zoom-floating .cv-zp-tile:disabled,
 .cv-zoom-floating .cv-zp-tile.on.dim {
@@ -1842,6 +1847,14 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
 .cv-zp-tab.active {
   border-bottom-color: #2f7bff;
   opacity: 1;
+}
+
+/* Which of the split view sets the panel edits (per sizing mode / orientation). */
+.cv-zp-slot {
+  padding: 4px 8px 0;
+  font-size: 12px;
+  text-align: center;
+  opacity: 0.75;
 }
 
 /* The magnifier with − / + before the tab's label. */

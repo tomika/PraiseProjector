@@ -28,6 +28,8 @@ import {
   type PrintSettings,
 } from "../services/printSettings";
 import { readPrintSettings, writePrintSettings } from "../services/printSettingsStore";
+import { readPersistedSettings } from "../services/settingsStore";
+import { readSongViewSplit } from "../../common/song-view-sets";
 import "./PrintWindow.css";
 
 /** The preview never grows a sheet beyond this scale, however wide the window. */
@@ -305,7 +307,8 @@ const PrintWindow: React.FC = () => {
         return;
       }
       setStatus(null);
-      setSettings((current) => fromClientViewSettings(source.display, set, { base: current, instructions: source.instructions }));
+      const split = readSongViewSplit(readPersistedSettings());
+      setSettings((current) => fromClientViewSettings(source.display, set, { base: current, instructions: source.instructions, split }));
     },
     [t]
   );

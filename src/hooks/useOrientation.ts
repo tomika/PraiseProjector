@@ -1,16 +1,7 @@
 import { useState, useEffect } from "react";
-import { createOrientationResizeTracker, orientationOf, type Orientation } from "../utils/viewLayout";
+import { createOrientationResizeTracker, orientationOf, softKeyboardLikely, type Orientation } from "../utils/viewLayout";
 
 export type { Orientation };
-
-const isTextEntry = (el: Element | null): boolean => {
-  if (!el) return false;
-  if (el instanceof HTMLTextAreaElement) return true;
-  if (el instanceof HTMLInputElement) return !["button", "checkbox", "radio", "range", "color", "file", "submit", "reset", "image"].includes(el.type);
-  return el instanceof HTMLElement && el.isContentEditable;
-};
-
-const softKeyboardLikely = () => isTextEntry(document.activeElement) && !!window.matchMedia?.("(pointer: coarse)").matches;
 
 export const useOrientation = (): Orientation => {
   const [orientation, setOrientation] = useState<Orientation>(orientationOf(window.innerWidth, window.innerHeight));

@@ -48,7 +48,7 @@ const leaderLists = () => {
 
 export const clientViewTutorial: TutorialDefinition = {
   view: "client",
-  version: 21,
+  version: 22,
   cleanup: closeClientTutorialPopovers,
   steps: [
     s(
@@ -746,9 +746,9 @@ export const clientViewTutorial: TutorialDefinition = {
                   "[data-tutorial-id='client-zoom-tabs']",
                   tx(
                     "Zoom ki és Zoom be",
-                    "A két fül két külön beállításkészletet tartalmaz: az egyik a nagyítás nélküli, a másik a nagyított nézetre vonatkozik. A panel mindig az aktuális állapot fülén nyílik meg, és a fülek váltása a nagyítást is ki- vagy bekapcsolja, így mindig azt állítod, amit látsz. A Zoom be fül az utoljára használt nagyítási módot kapcsolja vissza.",
+                    "A két fül két külön beállításkészletet tartalmaz: az egyik a nagyítás nélküli, a másik a nagyított nézetre vonatkozik. A panel mindig az aktuális állapot fülén nyílik meg, és a fülek váltása a nagyítást is ki- vagy bekapcsolja, így mindig azt állítod, amit látsz. A Zoom be fül az utoljára használt nagyítási módot kapcsolja vissza.\n\nA teljes nézet Beállítások → Kliensnézet lapján két kapcsolóval tovább bonthatod a készleteket: a nagyítás minden módja (oldalhoz igazítás, szélességhez igazítás, kézi betűméret) saját készletet kaphat, és az álló és a fekvő képernyő is külön készletet kaphat, így legfeljebb nyolc készlet lehet. A készülék elforgatásakor a másik készlet lép életbe; a képernyő-billentyűzet megjelenése nem számít elforgatásnak. Ilyenkor a fülek alatt egy sor mutatja, melyik készletet állítod. Egy még nem módosított készlet az addig érvényeset mutatja.",
                     "Zoom off and Zoom on",
-                    "The two tabs hold two separate sets of settings: one for the view without zoom and one for the zoomed view. The panel opens on the tab of the current state, and switching tabs also turns zoom off or on, so you always adjust what you see. The Zoom on tab restores the last used zoom mode."
+                    "The two tabs hold two separate sets of settings: one for the view without zoom and one for the zoomed view. The panel opens on the tab of the current state, and switching tabs also turns zoom off or on, so you always adjust what you see. The Zoom on tab restores the last used zoom mode.\n\nOn the Settings → Client view page of the full view, two switches split the sets further: each zoom mode (fit page, fit width, manual font size) can get its own set, and so can portrait and landscape screens, up to eight sets. Rotating the device switches to the other set; the on-screen keyboard appearing does not count as rotating. A line under the tabs then names the set you are adjusting. A set you have not changed yet shows the one in effect so far."
                   ),
                   { helpIcons: ["images/zoom-out.svg", "images/zoom-in.svg"], prepare: openClientZoomPanel }
                 ),

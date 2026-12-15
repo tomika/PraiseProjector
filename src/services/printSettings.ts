@@ -10,6 +10,7 @@
  */
 import { SONG_META_LAYOUTS, type SongMetaLayout } from "../../common/meta-layout-setting";
 import type { PrintJobOptions } from "../../common/print-job";
+import { NO_SONG_VIEW_SPLIT, resolveSongView, type SongViewSplit } from "../../common/song-view-sets";
 
 // The client view's own option types (client-view/controller/ClientViewStore.ts), restated so
 // that this module, which `types.ts` imports for the Electron main process, stays free of the
@@ -84,6 +85,8 @@ export interface ClientViewDisplayInput {
   chordBoxType: PrintChordBoxKind;
   plainView: PrintViewOptions & { maxColumns: number; exactColumns: boolean };
   zoomView: PrintViewOptions & { maxColumns: number; exactColumns: boolean };
+  /** The finer view sets (per sizing mode and/or orientation), see common/song-view-sets.ts. */
+  songViews?: Partial<Record<string, PrintViewOptions & { maxColumns: number; exactColumns: boolean }>>;
   zoomSizingMode: "FIT_PAGE" | "FIT_WIDTH" | "MANUAL";
   zoomFontSize: number;
 }
@@ -284,16 +287,23 @@ export interface TakeOverOptions {
   base?: PrintSettings;
   /** The client view's wand state, when known. */
   instructions?: PrintInstructionsMode;
+  /** How the client view splits its view sets; the paper's orientation picks between portrait and landscape sets. */
+  split?: SongViewSplit;
 }
 
 /**
  * The client view's current song view settings as print settings: its chord
  * settings and one of its two view sets. The plain set fits the song on the page;
  * the zoom set carries its own sizing (manual font size, fit page, fit width).
+ * Where the client view splits its sets, the zoom set is the one of its remembered
+ * sizing mode, and the paper's orientation chooses the portrait or landscape set.
  */
 export function fromClientViewSettings(display: ClientViewDisplayInput, set: "plain" | "zoom", options: TakeOverOptions = {}): PrintSettings {
   const base = options.base ?? DEFAULT_PRINT_SETTINGS;
-  const source = set === "zoom" ? display.zoomView : display.plainView;
+  const source = resolveSongView(display, set === "zoom" ? display.zoomSizingMode : "OFF", {
+    ...(options.split ?? NO_SONG_VIEW_SPLIT),
+    landscape: base.paper.orientation === "landscape",
+  });
   const { maxColumns, exactColumns, ...view } = source;
   const sizing: PrintSettings["sizing"] =
     set === "plain" || display.zoomSizingMode === "FIT_PAGE"
