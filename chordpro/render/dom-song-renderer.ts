@@ -1641,16 +1641,17 @@ export class DomSongRenderer {
       const tagNode = this.doc.createElement("div");
       tagNode.className = "chp-dom-tag";
       const labelHeight = occurrenceLayout.labelHeight ?? 0;
+      const labelGap = occurrenceLayout.labelGap ?? 0;
       const firstLyricsY = occurrenceLayout.rows?.[0]?.lyricsY ?? occurrenceLayout.blockTextTop ?? 0;
       const firstLyricsTop = occurrenceLayout.tagSeparation + firstLyricsY;
       // Section separation belongs before the first row. The tag then shares
       // the exact top and line-height of that row's lyrics, so different tag
       // and lyric fonts cannot acquire unrelated CSS line boxes. An inline
-      // label instead fills the band that ends the separation, above the rows.
+      // label instead fills the band that ends `labelGap` above the rows.
       const tagLineHeight = labelHeight > 0 ? labelHeight : plan.display.lyricsLineHeight;
-      tagNode.style.paddingTop = `${labelHeight > 0 ? occurrenceLayout.tagSeparation - labelHeight : firstLyricsTop}px`;
+      tagNode.style.paddingTop = `${labelHeight > 0 ? occurrenceLayout.tagSeparation - labelGap - labelHeight : firstLyricsTop}px`;
       tagNode.style.lineHeight = `${tagLineHeight}px`;
-      if (labelHeight > 0) tagNode.style.height = `${occurrenceLayout.tagSeparation}px`;
+      if (labelHeight > 0) tagNode.style.height = `${occurrenceLayout.tagSeparation - labelGap}px`;
       if (instructionsAdapter && occurrence.tag?.visible) {
         tagNode.dataset.instructionsCollapseId = occurrence.id;
         tagNode.dataset.instructionsDragTag = instructionsAdapter.dragTagName;

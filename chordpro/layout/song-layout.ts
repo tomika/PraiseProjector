@@ -4,7 +4,7 @@ import type { DisplayOccurrence, DisplayPlan } from "../render/display-plan";
 import { CHORDFORMAT_NOCHORDS } from "../render/chord-visual";
 import type { TextMeasurer, MeasurementRequest } from "../render/text-measurer";
 import { breakLine, truncateLine } from "./line-break";
-import { DEFAULT_WORD_STRETCH, MAX_CHORD_ALIGN } from "../chordpro_styles";
+import { DEFAULT_INLINE_TAG_SPACE_BEFORE, DEFAULT_WORD_STRETCH, MAX_CHORD_ALIGN } from "../chordpro_styles";
 import { layoutRow, wordStretchWeight, type RowCaretStop, type RowGlyphRequest } from "./row-layout";
 import { segmentVisualUnits } from "./text-units";
 import { buildWordSources, computeBreakCosts, computeWordMetrics, isWhitespaceText, type WordSource } from "./word-metrics";
@@ -153,11 +153,14 @@ export interface LayoutOccurrence {
   readonly tagWidth: number;
   /**
    * Space before the first row: the section separation plus, for an inline
-   * label, the label band ({@link labelHeight}) at its end.
+   * label, the label band ({@link labelHeight}) and the gap below it
+   * ({@link labelGap}) at its end.
    */
   readonly tagSeparation: number;
-  /** Inline labels only: height of the label band that ends `tagSeparation`. */
+  /** Inline labels only: height of the label band, which ends `labelGap` above the first row. */
   readonly labelHeight?: number;
+  /** Inline labels only, when not 0: the space between the label band and the first row. */
+  readonly labelGap?: number;
   readonly rows?: readonly LayoutRow[];
   readonly grid?: LayoutGrid;
   readonly blockCaretStops?: readonly RowCaretStop[];
@@ -473,6 +476,29 @@ function inlineLabelHeight(plan: DisplayPlan, occurrence: DisplayOccurrence, tag
   return Math.ceil(Math.max(plan.display.lyricsLineHeight, tagHeights?.get(occurrence.id) ?? 0));
 }
 
+/**
+ * The section separation above a section's first row (or above its inline
+ * label): the configured space above an inline label, the fixed 10 px
+ * otherwise.
+ */
+function sectionSeparation(plan: DisplayPlan, occurrence: DisplayOccurrence, labelHeight: number) {
+  if (!occurrence.tag?.visible) return 0;
+  return labelHeight > 0 ? Math.max(0, plan.display.inlineTagSpaceBefore ?? DEFAULT_INLINE_TAG_SPACE_BEFORE) : 10;
+}
+
+/**
+ * The space between an inline label band and its section's first row. Above a
+ * chord line the chord box border and the empty top of the chord letters
+ * already keep the label apart; lyric letters reach the top of their line box
+ * with their accents (Á, Ő), so a first row without chords gets a clearance of
+ * a quarter lyric line on top of the configured space.
+ */
+function inlineLabelGap(plan: DisplayPlan, labelHeight: number, firstRowHasChords: boolean) {
+  if (labelHeight <= 0) return 0;
+  const after = Math.max(0, plan.display.inlineTagSpaceAfter ?? 0);
+  return after + (firstRowHasChords ? 0 : Math.round(plan.display.lyricsLineHeight / 4));
+}
+
 /** A seam's break cost: as cheap as a break after a comma, so a re-wrapped paragraph keeps a song line together where it fits. */
 export const SEAM_BREAK_COST = 1;
 
@@ -784,13 +810,16 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
     const tagWidth = lineTagWidth(plan, occurrence, options.tagWidths);
     const noChordSeparation = (plan.chordFormat & CHORDFORMAT_NOCHORDS) === CHORDFORMAT_NOCHORDS ? Math.max(2, plan.display.chordLineHeight / 2) : 0;
     const labelHeight = inlineLabelHeight(plan, occurrence, options.tagHeights);
-    const tagSeparation = (occurrence.tag?.visible ? 10 : 0) + noChordSeparation + labelHeight;
+    const separationAbove = sectionSeparation(plan, occurrence, labelHeight) + noChordSeparation + labelHeight;
     // An inline label occupies the content column, so the song is at least as wide as it.
     const labelWidth = labelHeight > 0 ? tagWidth : 0;
-    const labelFields = labelHeight > 0 ? { labelHeight } : {};
+    const labelFieldsFor = (labelGap: number) => (labelHeight > 0 ? { labelHeight, ...(labelGap > 0 ? { labelGap } : {}) } : {});
     if (occurrence.kind === "lyrics") {
       const lyricLayout = layoutLyrics(plan, occurrence, measured, options, bodyMeasure - occurrence.style.indent);
       pending ||= lyricLayout.pending;
+      const labelGap = inlineLabelGap(plan, labelHeight, (lyricLayout.rows[0]?.lyricsY ?? 0) > 0);
+      const tagSeparation = separationAbove + labelGap;
+      const labelFields = labelFieldsFor(labelGap);
       const rowsHeight = lyricLayout.rows.reduce((total, row) => total + row.height, 0);
       const contentWidth = lyricLayout.rows.reduce((maximum, row) => Math.max(maximum, row.width), Math.max(occurrence.style.indent, labelWidth));
       const height = tagSeparation + rowsHeight;
@@ -824,6 +853,11 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
         ? (measuredAbcHeight ?? Math.max(plan.display.lyricsLineHeight, 2 * plan.display.chordLineHeight))
         : textHeight + extraCommentHeight;
     const blockWidth = occurrence.style.indent + blockSize.width;
+    // A comment's text is centred in its spacing and a grid starts with chords,
+    // so neither needs the accent clearance of a lyric row.
+    const labelGap = inlineLabelGap(plan, labelHeight, true);
+    const tagSeparation = separationAbove + labelGap;
+    const labelFields = labelFieldsFor(labelGap);
     const height = tagSeparation + blockHeight;
     occurrences.push({
       id: occurrence.id,

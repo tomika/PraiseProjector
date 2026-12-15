@@ -82,6 +82,16 @@ export type ChordProDisplayProperties = {
   laneTagChipBorderWidth: number;
   laneTagChipRadius: number;
   laneTagChipOpacity: number;
+  /**
+   * Labels above their rows only: the space above the label (the section
+   * separation, 10 px before these fields existed) and the visible space
+   * between the label and its section's first row, in pixels, scaled with the
+   * fonts. A first row without chords also gets an automatic clearance for its
+   * accents (see `song-layout.ts`), so the gap looks alike with and without
+   * chords. Read-only views only.
+   */
+  inlineTagSpaceBefore: number;
+  inlineTagSpaceAfter: number;
 };
 
 /** The section-label chip fields of one placement; see `tagChipStyle`. */

@@ -6,6 +6,7 @@ import {
   cloneDirectiveStyles,
   cloneDisplayProperties,
   createDefaultChordProStylesSettings,
+  DEFAULT_INLINE_TAG_SPACE_BEFORE,
   defaultDisplayProperties,
   defaultStyles,
   normalizeChordProStyles,
@@ -1786,6 +1787,9 @@ export class ChordProEditor extends ChordDrawer {
     display.tagLyricsGap = Math.max(0, Math.round(display.tagLyricsGap * factor));
     display.chordLyricSep = Math.max(0, Math.round(display.chordLyricSep * factor));
     display.chordBorder = Math.max(0, Math.round(display.chordBorder * factor));
+    // Older styles may lack the label spacing; scale its fallback so it follows the fonts too.
+    display.inlineTagSpaceBefore = Math.max(0, Math.round((display.inlineTagSpaceBefore ?? DEFAULT_INLINE_TAG_SPACE_BEFORE) * factor));
+    display.inlineTagSpaceAfter = Math.max(0, Math.round((display.inlineTagSpaceAfter ?? 0) * factor));
 
     for (const key of Object.keys(directives)) {
       const style = directives[key];

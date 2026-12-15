@@ -281,10 +281,11 @@ export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, 
     }
     // The label is right-aligned in the tag lane (CSS `text-align: right` over a
     // fixed lane column) and shares the exact top/line-height of the first
-    // row's lyrics. An inline label is left-aligned in the band that ends the
-    // section separation.
+    // row's lyrics. An inline label is left-aligned in the band that ends
+    // `labelGap` above the first row; the band's hit area takes in that gap.
     const labelHeight = entry.labelHeight ?? 0;
-    const labelBand = labelHeight > 0 ? { top: top + entry.tagSeparation - labelHeight, bottom: top + entry.tagSeparation } : null;
+    const labelBand =
+      labelHeight > 0 ? { top: top + entry.tagSeparation - (entry.labelGap ?? 0) - labelHeight, bottom: top + entry.tagSeparation } : null;
     const tag =
       plan.showTags && entry.source.tag?.visible && labelBand
         ? {

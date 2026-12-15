@@ -24,10 +24,14 @@ const SONG = `{start_of_verse: Verse 1}
 {end_of_chorus}`;
 
 function plan(inlineTags: boolean, showTags = true, tagChips = false) {
+  return buildDisplayPlan(planInput(inlineTags, showTags, tagChips));
+}
+
+function planInput(inlineTags: boolean, showTags = true, tagChips = false) {
   const system = getChordSystem("G");
   const document = new ChordProDocument(system, SONG);
   const display = defaultDisplayProperties();
-  return buildDisplayPlan({
+  return {
     document,
     identities: new DisplayIdentityRegistry(),
     system,
@@ -42,7 +46,7 @@ function plan(inlineTags: boolean, showTags = true, tagChips = false) {
     tagChips,
     readOnly: true,
     sequence: projectDisplaySequence({ document, readOnly: true, instructionsMode: "" }),
-  });
+  };
 }
 
 function options(result: ReturnType<typeof plan>, tagHeight = 10): SongLayoutOptions {
@@ -169,4 +173,83 @@ test("a label on a chip counts the chip's inset in its width, in the column too"
   const chippedLayout = layoutSong(chipped, measurer, options(chipped));
   assert.equal(chippedLayout.tagLaneWidth, plainLayout.tagLaneWidth + 2 * inset);
   assert.equal(chippedLayout.occurrences[0].tagWidth, plainLayout.occurrences[0].tagWidth + 2 * inset);
+});
+
+const CHORDLESS_SONG = `{start_of_verse: Verse 1}
+Ámen, első sor
+[G]and more
+{end_of_verse}`;
+
+function chordlessPlan(display = defaultDisplayProperties()) {
+  const system = getChordSystem("G");
+  const document = new ChordProDocument(system, CHORDLESS_SONG);
+  return buildDisplayPlan({
+    document,
+    identities: new DisplayIdentityRegistry(),
+    system,
+    display,
+    directives: defaultStyles(display.lyricsFont),
+    chordFormat: 0,
+    showTitle: false,
+    showMeta: false,
+    showTags: true,
+    abbreviateTags: false,
+    inlineTags: true,
+    tagChips: true,
+    readOnly: true,
+    sequence: projectDisplaySequence({ document, readOnly: true, instructionsMode: "" }),
+  });
+}
+
+test("a label above a first row without chords keeps its accents clear; above chords nothing changes", () => {
+  const withChords = plan(true);
+  const withChordsLayout = layoutSong(withChords, measurer, options(withChords));
+  for (const occurrence of withChordsLayout.occurrences) assert.equal(occurrence.labelGap, undefined);
+  // The old fixed section separation stays the default space above the label.
+  const first = withChordsLayout.occurrences[0];
+  assert.equal(first.tagSeparation, 10 + (first.labelHeight ?? 0));
+
+  const chordless = chordlessPlan();
+  const layout = layoutSong(chordless, measurer, options(chordless));
+  const occurrence = layout.occurrences[0];
+  assert.equal(occurrence.rows?.[0].lyricsY, 0);
+  const clearance = Math.round(chordless.display.lyricsLineHeight / 4);
+  assert.ok(clearance > 0);
+  assert.equal(occurrence.labelGap, clearance);
+  assert.equal(occurrence.tagSeparation, 10 + (occurrence.labelHeight ?? 0) + clearance);
+
+  // The label sits above the gap; its hit band takes the gap in, up to the first row.
+  const geometry = buildGeometryIndex(chordless, layout).occurrences[0];
+  assert.ok(geometry.labelBand && geometry.tag && geometry.rows?.length);
+  assert.equal(geometry.tag.top + geometry.tag.height + clearance, geometry.rows[0].top);
+  assert.equal(geometry.labelBand.bottom, geometry.rows[0].top);
+});
+
+test("the space before and after a label above its lines can be set", () => {
+  const display = { ...defaultDisplayProperties(), inlineTagSpaceBefore: 3, inlineTagSpaceAfter: 6 };
+  const chordless = chordlessPlan(display);
+  const occurrence = layoutSong(chordless, measurer, options(chordless)).occurrences[0];
+  const clearance = Math.round(display.lyricsLineHeight / 4);
+  assert.equal(occurrence.labelGap, 6 + clearance);
+  assert.equal(occurrence.tagSeparation, 3 + (occurrence.labelHeight ?? 0) + 6 + clearance);
+
+  // Above a chord line only the configured space is added.
+  const withChords = buildDisplayPlan({ ...planInput(true), display, directives: defaultStyles(display.lyricsFont) });
+  const chordOccurrence = layoutSong(withChords, measurer, options(withChords)).occurrences[0];
+  assert.equal(chordOccurrence.labelGap, 6);
+  assert.equal(chordOccurrence.tagSeparation, 3 + (chordOccurrence.labelHeight ?? 0) + 6);
+
+  // The column placement keeps its fixed separation.
+  const lane = buildDisplayPlan({ ...planInput(false), display, directives: defaultStyles(display.lyricsFont) });
+  const laneOccurrence = layoutSong(lane, measurer, options(lane)).occurrences[0];
+  assert.equal(laneOccurrence.tagSeparation, 10);
+  assert.equal(laneOccurrence.labelGap, undefined);
+});
+
+test("older saved styles gain the label spacing, and out-of-range values are clamped", () => {
+  const styles = normalizeChordProStyles({ light: { display: { inlineTagSpaceBefore: 200, inlineTagSpaceAfter: -3 } } });
+  assert.equal(styles.light.display.inlineTagSpaceBefore, 60);
+  assert.equal(styles.light.display.inlineTagSpaceAfter, 0);
+  assert.equal(styles.dark.display.inlineTagSpaceBefore, defaultDisplayProperties().inlineTagSpaceBefore);
+  assert.equal(styles.dark.display.inlineTagSpaceAfter, 0);
 });

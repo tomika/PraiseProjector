@@ -51,6 +51,14 @@ export function clampTagChipRadius(value: number): number {
   return Math.max(0, Math.min(MAX_TAG_CHIP_RADIUS, Math.round(value)));
 }
 
+export const MAX_INLINE_TAG_SPACE = 60;
+/** The section separation above a label before it could be set (unscaled). */
+export const DEFAULT_INLINE_TAG_SPACE_BEFORE = 10;
+
+export function clampInlineTagSpace(value: number): number {
+  return Math.max(0, Math.min(MAX_INLINE_TAG_SPACE, Math.round(value)));
+}
+
 export function clampTagChipOpacity(value: number): number {
   return Math.max(0, Math.min(MAX_TAG_CHIP_OPACITY, Math.round(value)));
 }
@@ -115,6 +123,10 @@ export function defaultDisplayProperties(darkMode?: boolean): ChordProDisplayPro
     laneTagChipBorderWidth: 1,
     laneTagChipRadius: 5,
     laneTagChipOpacity: 100,
+    // Above-the-rows labels: the old fixed section separation above, nothing
+    // extra below (a first row without chords still clears its accents).
+    inlineTagSpaceBefore: lineH(DEFAULT_INLINE_TAG_SPACE_BEFORE),
+    inlineTagSpaceAfter: 0,
   };
 
   if (darkMode) {
@@ -331,7 +343,9 @@ function normalizeDisplayProperties(value: unknown, fallback: ChordProDisplayPro
                   ? clampTagChipRadius(fieldValue)
                   : key.endsWith("TagChipOpacity")
                     ? clampTagChipOpacity(fieldValue)
-                    : fieldValue;
+                    : key.startsWith("inlineTagSpace")
+                      ? clampInlineTagSpace(fieldValue)
+                      : fieldValue;
   }
 
   for (const key of ["guitarChordSize", "pianoChordSize"] as const) {

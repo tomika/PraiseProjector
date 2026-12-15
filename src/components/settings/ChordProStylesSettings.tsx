@@ -5,13 +5,16 @@ import {
   ChordProDisplayProperties,
   ChordProThemeStyles,
   DEFAULT_CHORD_ALIGN,
+  DEFAULT_INLINE_TAG_SPACE_BEFORE,
   DEFAULT_WORD_STRETCH,
+  MAX_INLINE_TAG_SPACE,
   MAX_TAG_LYRICS_GAP,
   MAX_TAG_CHIP_BORDER_WIDTH,
   MAX_TAG_CHIP_OPACITY,
   MAX_TAG_CHIP_RADIUS,
   MAX_CHORD_ALIGN,
   MAX_WORD_STRETCH,
+  clampInlineTagSpace,
   clampTagLyricsGap,
   clampTagChipBorderWidth,
   clampTagChipOpacity,
@@ -649,6 +652,10 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
       dark.display.chordAlign = defaultDisplay.chordAlign;
       light.display.avoidWordOverhang = defaultDisplay.avoidWordOverhang;
       dark.display.avoidWordOverhang = defaultDisplay.avoidWordOverhang;
+      light.display.inlineTagSpaceBefore = defaultDisplay.inlineTagSpaceBefore;
+      dark.display.inlineTagSpaceBefore = defaultDisplay.inlineTagSpaceBefore;
+      light.display.inlineTagSpaceAfter = defaultDisplay.inlineTagSpaceAfter;
+      dark.display.inlineTagSpaceAfter = defaultDisplay.inlineTagSpaceAfter;
 
       const directiveDefaults = fallback.directives;
       for (const directiveKey of directiveKeys) {
@@ -690,6 +697,8 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
         theme.display.wordStretch = defaultDisplay.wordStretch;
         theme.display.chordAlign = defaultDisplay.chordAlign;
         theme.display.avoidWordOverhang = defaultDisplay.avoidWordOverhang;
+        theme.display.inlineTagSpaceBefore = defaultDisplay.inlineTagSpaceBefore;
+        theme.display.inlineTagSpaceAfter = defaultDisplay.inlineTagSpaceAfter;
       }
     });
   };
@@ -795,6 +804,8 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
       theme.display.lyricsLineHeight = Math.max(1, Math.round(theme.display.lyricsLineHeight * ratio));
       theme.display.tagLyricsGap = clampTagLyricsGap(theme.display.tagLyricsGap * ratio);
       theme.display.chordLyricSep = Math.max(0, Math.round(theme.display.chordLyricSep * ratio));
+      theme.display.inlineTagSpaceBefore = clampInlineTagSpace((theme.display.inlineTagSpaceBefore ?? DEFAULT_INLINE_TAG_SPACE_BEFORE) * ratio);
+      theme.display.inlineTagSpaceAfter = clampInlineTagSpace((theme.display.inlineTagSpaceAfter ?? 0) * ratio);
       for (const key of Object.keys(theme.directives)) {
         const d = theme.directives[key];
         if (d.font) d.font = rescaleFont(d.font) ?? d.font;
@@ -1039,6 +1050,11 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
           const key = chipKey(suffix);
           (theme.display as Record<string, unknown>)[key] = defaults[key];
         }
+        // The spacing of labels above their rows lives on the same card.
+        if (tagChipPlacement === "inline") {
+          theme.display.inlineTagSpaceBefore = defaults.inlineTagSpaceBefore;
+          theme.display.inlineTagSpaceAfter = defaults.inlineTagSpaceAfter;
+        }
       }
     });
   };
@@ -1113,6 +1129,26 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
             onChange={(value) => updateDisplayCommon(chipKey("Opacity"), clampTagChipOpacity(value))}
           />
         </fieldset>
+        {tagChipPlacement === "inline" && (
+          <div className="chordpro-styles-grid">
+            <SliderField
+              label={t("ChordProStylesInlineTagSpaceBefore")}
+              searchId="ChordProStylesInlineTagSpaceBefore"
+              value={selectedThemeStyles.display.inlineTagSpaceBefore ?? DEFAULT_INLINE_TAG_SPACE_BEFORE}
+              min={0}
+              max={MAX_INLINE_TAG_SPACE}
+              onChange={(value) => updateDisplayCommon("inlineTagSpaceBefore", clampInlineTagSpace(value))}
+            />
+            <SliderField
+              label={t("ChordProStylesInlineTagSpaceAfter")}
+              searchId="ChordProStylesInlineTagSpaceAfter"
+              value={selectedThemeStyles.display.inlineTagSpaceAfter ?? 0}
+              min={0}
+              max={MAX_INLINE_TAG_SPACE}
+              onChange={(value) => updateDisplayCommon("inlineTagSpaceAfter", clampInlineTagSpace(value))}
+            />
+          </div>
+        )}
       </div>
     </section>
   );
