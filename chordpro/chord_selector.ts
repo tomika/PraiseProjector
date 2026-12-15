@@ -807,12 +807,22 @@ export class ChordSelector {
     return chord;
   }
 
-  showDialog(chord: string, readOnly: boolean, dark: boolean, onCloseOnce?: (chord?: string) => void) {
+  /**
+   * Who opened the dialog (an editor), for the host's drawing, playing and
+   * closing callbacks: several editors share one dialog element, and the one
+   * that last took a call need not be the one the dialog belongs to.
+   */
+  owner: object | null = null;
+
+  showDialog(chord: string, readOnly: boolean, dark: boolean, onCloseOnce?: (chord?: string) => void, owner?: object) {
+    this.owner = owner ?? null;
     this.inModalState = true;
     this.darkMode = dark;
     this.onCloseOnceCallback = onCloseOnce;
 
     this.readOnly = !!readOnly;
+    // The title says what the dialog is for: editing the chord, or showing it.
+    this.parent.classList.toggle("chordSelector-readonly", this.readOnly);
     // The `readonly` class alone is not styled anywhere: the fields themselves
     // must refuse pointer edits too, not only the keyboard (see handleKeyDown).
     for (const select of [this.selBaseNote, this.selBassNote, this.selModifier]) {
@@ -842,6 +852,9 @@ export class ChordSelector {
     // The song may scroll under it (and the window resize): it stays where it stands.
     window.addEventListener("scroll", this.handleViewportChange, { capture: true, passive: true });
     window.addEventListener("resize", this.handleViewportChange);
+    // Esc closes it like its × (a changed chord asks first). Captured, so the
+    // page's own Esc handlers (clearing the projected section) never see it.
+    window.addEventListener("keydown", this.handleEscape, true);
 
     // When opening from a hidden state (or inside another modal), CSS layout can settle one
     // or two frames later. Re-sync intrinsic canvas sizes to avoid crushed chord charts.
@@ -980,7 +993,19 @@ export class ChordSelector {
   private stopFollowingViewport() {
     window.removeEventListener("scroll", this.handleViewportChange, { capture: true });
     window.removeEventListener("resize", this.handleViewportChange);
+    window.removeEventListener("keydown", this.handleEscape, true);
   }
+
+  private readonly handleEscape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.defaultPrevented || !this.inModal) return;
+    // Another dialog over this one (the discard question) answers its own Esc.
+    const target = event.target instanceof Element ? event.target : null;
+    const container = target?.closest(".modal, dialog");
+    if (container && !container.contains(this.parent)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.closeDialog(false, true);
+  };
 
   private normalizeChord(chord: string | undefined) {
     return this.normalizeChordInput(chord).replace(/\s+/g, "");
@@ -1013,5 +1038,6 @@ export class ChordSelector {
     this.parent.style.visibility = "";
     this.inModalState = false;
     this.openedChord = "";
+    this.owner = null;
   }
 }

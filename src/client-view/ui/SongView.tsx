@@ -165,7 +165,8 @@ export interface SongViewHandle {
 export const CHORDSEL_MARKUP = `
   <div id="chordsel" class="chordSelector" style="display: none;">
     <div class="chordSelector-titlebar">
-      <span data-pp-label="ChordSelectorTitle">Chord editor</span>
+      <span class="chordSelector-title-edit" data-pp-label="ChordSelectorTitle">Chord editor</span>
+      <span class="chordSelector-title-view" data-pp-label="ChordSelectorViewTitle">Chord</span>
       <button type="button" id="closeSelector" class="chordSelector-close" data-pp-label-aria="Close"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M1.5 1.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button>
     </div>
     <table style="width: 100%">

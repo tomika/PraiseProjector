@@ -1,8 +1,16 @@
 /* The chord dialog's title bar and play buttons, shared by the full view's editor
    and the client view (both @import this file). The dialog closes only through
-   its close button or OK, never by a click beside it, and is moved by its title.
+   its close button, OK or Esc, never by a click beside it, and is moved by its title.
    The rules carry two classes so they beat chordselector.css, which makes every
    div inside the dialog a 100%-wide table. */
+
+/* Lifted off the song under it: a close contact shadow plus a wide, soft one. */
+.chordSelector {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.2),
+    0 6px 14px rgba(0, 0, 0, 0.24),
+    0 16px 36px rgba(0, 0, 0, 0.22);
+}
 
 .chordSelector .chordSelector-titlebar {
   display: flex;
@@ -20,6 +28,16 @@
   /* Dragged by the title: no browser panning may take the pointer over. */
   touch-action: none;
   cursor: move;
+}
+
+/* One title while the chord can be edited, another while it is only shown. */
+.chordSelector .chordSelector-title-view,
+.chordSelector.chordSelector-readonly .chordSelector-title-edit {
+  display: none;
+}
+
+.chordSelector.chordSelector-readonly .chordSelector-title-view {
+  display: inline;
 }
 
 .chordSelector .chordSelector-close {

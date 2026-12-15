@@ -637,6 +637,7 @@
   "ChordSelectorSteps": "Steps",
   "ChordSelectorNotes": "Notes",
   "ChordSelectorTitle": "Chord editor",
+  "ChordSelectorViewTitle": "Chord",
   "ChordSelectorPlayPiano": "Play the piano chord",
   "ChordSelectorPlayGuitar": "Play the guitar chord",
   "SyncResolve": "Resolve",

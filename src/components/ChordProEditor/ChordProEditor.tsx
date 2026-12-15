@@ -223,7 +223,8 @@ const CHORD_PRO_MARKUP = `
     <div style="outline: none; position: relative;"></div>
     <div id="chordsel" class="chordSelector" style="display: none;">
         <div class="chordSelector-titlebar">
-            <span data-pp-label="ChordSelectorTitle">Chord editor</span>
+            <span class="chordSelector-title-edit" data-pp-label="ChordSelectorTitle">Chord editor</span>
+            <span class="chordSelector-title-view" data-pp-label="ChordSelectorViewTitle">Chord</span>
             <button type="button" id="closeSelector" class="chordSelector-close" data-pp-label-aria="Close"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M1.5 1.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg></button>
         </div>
         <table style="width: 100%">
@@ -372,25 +373,37 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
       // dialog only once no second click followed: an open dialog would take
       // that second click from the song.
       if (down) {
+        // A press while the first click's dialog still waits is the double
+        // click's second one: its release opens nothing either.
+        this.secondChordClick = this.pendingChordDialog !== null;
         this.cancelPendingChordDialog();
         return api.handleExternalChordBoxTouch(e as MouseEvent, true);
       }
       if (api.handleExternalChordBoxTouch(e as MouseEvent, false)) return true;
+      if (this.secondChordClick) {
+        this.secondChordClick = false;
+        return false;
+      }
       const release = e as MouseEvent;
       this.pendingChordDialog = window.setTimeout(() => {
-        this.pendingChordDialog = null;
+        this.cancelPendingChordDialog();
         this.getBoundChordProAPI()?.handleExternalChordBoxTouch(release, false, true);
       }, CHORD_DIALOG_DOUBLE_CLICK_WAIT_MS);
+      // The release's coordinates hold only while the song stays put.
+      window.addEventListener("scroll", this.cancelPendingChordDialog, { capture: true, passive: true });
       return false;
     },
   });
   private pendingChordDialog: number | null = null;
+  /** The press just made was the second click of a double click on a chord. */
+  private secondChordClick = false;
 
-  private cancelPendingChordDialog() {
+  private readonly cancelPendingChordDialog = () => {
+    window.removeEventListener("scroll", this.cancelPendingChordDialog, { capture: true });
     if (this.pendingChordDialog === null) return;
     window.clearTimeout(this.pendingChordDialog);
     this.pendingChordDialog = null;
-  }
+  };
 
   constructor(props: ChordProEditorProps) {
     super(props);

@@ -110,6 +110,11 @@ function findChordSelectorHost(editorDiv?: HTMLDivElement | null): HTMLDivElemen
   return document.getElementById("chordsel") as HTMLDivElement | null;
 }
 
+/** The editor a chord dialog draws and closes for: the one that opened it, else the active one. */
+function ownerOf(selector: ChordSelector): ChordProEditor | null {
+  return (selector.owner as ChordProEditor | null) ?? activeEditor;
+}
+
 function ensureChordSelector(system: ChordSystem, editorDiv?: HTMLDivElement | null): ChordSelector | undefined {
   const host = findChordSelectorHost(editorDiv);
   if (!host) {
@@ -126,12 +131,12 @@ function ensureChordSelector(system: ChordSystem, editorDiv?: HTMLDivElement | n
     const discardHandler = editorChordSelectorDiscardHandlers.get(editorDiv ?? host);
     if (discardHandler) chordSelector.setConfirmDiscardHandler(discardHandler);
   } else {
-    chordSelector = new ChordSelector(
+    const selector: ChordSelector = new ChordSelector(
       system,
       host,
       {
         onClose: (chord?: string) => {
-          activeEditor?.chordSelectorClosed(chord);
+          ownerOf(selector)?.chordSelectorClosed(chord);
         },
         baseNoteSelector: "baseNoteSel",
         bassNoteSelector: "bassNoteSel",
@@ -148,17 +153,19 @@ function ensureChordSelector(system: ChordSystem, editorDiv?: HTMLDivElement | n
         closeSelector: "closeSelector",
         pianoPlaySelector: "pianoPlay",
         guitarPlaySelector: "guitarPlay",
-        chordBoxPlayer: (type, chord, variant) => activeEditor?.playChordBox(type, chord, variant),
+        chordBoxPlayer: (type, chord, variant) => ownerOf(selector)?.playChordBox(type, chord, variant),
         onConfirmDiscard: editorChordSelectorDiscardHandlers.get(editorDiv ?? host),
       },
       (type: ChordBoxType, chord: string | ChordDetails, canvas: HTMLCanvasElement, variant: number) => {
-        if (!activeEditor) return [];
+        const editor = ownerOf(selector);
+        if (!editor) return [];
         const hits: NoteHitBox[] = [];
-        activeEditor.chordBoxDrawHelper(type, chord, canvas, variant, undefined, hits);
+        editor.chordBoxDrawHelper(type, chord, canvas, variant, undefined, hits);
         return hits;
       }
     );
-    chordSelectorsByHost.set(host, chordSelector);
+    chordSelector = selector;
+    chordSelectorsByHost.set(host, selector);
     chordSelectorHost = host;
   }
 

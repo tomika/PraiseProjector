@@ -1719,8 +1719,9 @@ export class ChordProEditor extends ChordDrawer {
   darkMode(dark: boolean) {
     if (this.isDark !== dark) {
       this.isDark = dark;
-      this.chordSelector?.setDarkMode(dark);
+      // The colours first: the open chord dialog redraws its diagrams with them.
       this.applyStylesForCurrentTheme();
+      this.chordSelector?.setDarkMode(dark);
       this.invalidateStyleSemantics();
       const input = this.createDomRendererInput();
       if (this.domRenderer && input) this.domRenderer.updateTheme(input);
@@ -2281,7 +2282,7 @@ export class ChordProEditor extends ChordDrawer {
         if (!this.chordSelector || !this.multiChordChangeEnabled) return;
         const box = new ChordTemplateHitBox(0, 0, 0, this.displayProps.chordLineHeight, chord);
         if (!this.readOnly) this.changeActionTarget(box);
-        this.chordSelector.showDialog(chord, this.readOnly, this.isDark);
+        this.chordSelector.showDialog(chord, this.readOnly, this.isDark, undefined, this);
       },
     };
   }
@@ -3276,10 +3277,16 @@ export class ChordProEditor extends ChordDrawer {
             const selectorHost = document.getElementById("chordsel") as HTMLElement | null;
             const prevZ = selectorHost?.style.zIndex ?? "";
             if (selectorHost) selectorHost.style.zIndex = "1070";
-            this.chordSelector.showDialog(currentChord || "C", this.readOnly, this.isDark, (chord) => {
-              if (selectorHost) selectorHost.style.zIndex = prevZ;
-              onSelected(chord);
-            });
+            this.chordSelector.showDialog(
+              currentChord || "C",
+              this.readOnly,
+              this.isDark,
+              (chord) => {
+                if (selectorHost) selectorHost.style.zIndex = prevZ;
+                onSelected(chord);
+              },
+              this
+            );
           },
         },
         this.isDark,
@@ -3313,18 +3320,18 @@ export class ChordProEditor extends ChordDrawer {
       const gridChord = geometry ? hitTestGridChord(geometry, this.normalizeMousePos(e)) : null;
       if (gridChord) {
         this.gridChordSelectorTarget = gridChord;
-        this.chordSelector.showDialog(gridChord.text, this.readOnly, this.isDark);
+        this.chordSelector.showDialog(gridChord.text, this.readOnly, this.isDark, undefined, this);
         return true;
       }
       const box = this.HitTest(e);
       if (box instanceof ChordProChordHitBox) {
         if (!this.readOnly) this.changeActionTarget(box.chord);
-        this.chordSelector.showDialog(box.chord.text, this.readOnly, this.isDark);
+        this.chordSelector.showDialog(box.chord.text, this.readOnly, this.isDark, undefined, this);
         return true;
       }
       if (this.multiChordChangeEnabled && box instanceof ChordTemplateHitBox) {
         if (!this.readOnly) this.changeActionTarget(box);
-        this.chordSelector.showDialog(box.chord, this.readOnly, this.isDark);
+        this.chordSelector.showDialog(box.chord, this.readOnly, this.isDark, undefined, this);
         return true;
       }
     }
