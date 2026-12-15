@@ -9,13 +9,63 @@
   z-index: 1061;
 }
 
-.sp-compare-table th[scope="row"] {
-  font-weight: normal;
-  width: 40%;
+/* Wide by default; the corner handle resizes it (the scrollable dialog keeps it inside the window). */
+.sp-compare-backdrop .modal-dialog.sp-compare-dialog {
+  max-width: none;
+  width: fit-content;
+  margin-left: auto;
+  margin-right: auto;
 }
 
+.sp-compare-dialog .modal-content {
+  width: min(1100px, calc(100vw - 1rem));
+  min-width: min(420px, calc(100vw - 1rem));
+  max-width: calc(100vw - 1rem);
+  min-height: 240px;
+  resize: both;
+  overflow: hidden;
+}
+
+.sp-compare-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.sp-compare-table col.sp-compare-col-label {
+  width: 30%;
+}
+
+.sp-compare-table th[scope="row"] {
+  font-weight: normal;
+}
+
+.sp-compare-table th,
 .sp-compare-table td {
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sp-compare-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.sp-compare-table tr.sp-compare-group > th[scope="row"] {
+  font-weight: 600;
+}
+
+.sp-compare-table tr.sp-compare-leaf > th[scope="row"] {
+  padding-left: 1.5rem;
+  font-size: 0.9em;
+}
+
+.sp-compare-table tr.sp-compare-leaf > td {
+  font-size: 0.9em;
+}
+
+.sp-compare-path-sep {
+  opacity: 0.6;
 }
 
 .sp-compare-table tr.sp-compare-changed > * {
