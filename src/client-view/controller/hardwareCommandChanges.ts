@@ -1,6 +1,7 @@
 /** Pure P0 direct-command state changes, shared invariants with screen controls. */
 import type { ClientCommand, ClientToggleFamily, PreselectionCommand, SettingsProfileCommand } from "../../../common/hardware-input";
 import type { ClientViewInputAction } from "../../../common/client-view-input";
+import { resolveZoomFontSize, withZoomFontSize } from "../../../common/song-view-sets";
 import type { ChordBoxKind, ClientViewState, DisplaySettings } from "./ClientViewStore";
 
 /** Opens or closes a panel; it changes no display state (see ClientViewStore.zoomSettingsCommand). */
@@ -95,14 +96,12 @@ export function directCommandChange(state: ClientViewState, command: DirectClien
       settings = { ...settings, maxText: mode !== null, ...(mode !== null ? { zoomSizingMode: mode } : {}) };
       break;
     }
-    case "zoom-font":
-      settings = {
-        ...settings,
-        maxText: true,
-        zoomSizingMode: "MANUAL",
-        zoomFontSize: command.op === "set" ? command.value : clamp(settings.zoomFontSize + command.step, 10, 64),
-      };
+    case "zoom-font": {
+      const context = state.songViewContext;
+      const size = command.op === "set" ? command.value : clamp(resolveZoomFontSize(settings, context) + command.step, 10, 64);
+      settings = withZoomFontSize({ ...settings, maxText: true, zoomSizingMode: "MANUAL" }, context, size);
       break;
+    }
     default: {
       const field = boolFields[command.action];
       if (field) settings = { ...settings, [field]: toggle(!!settings[field], command.op) };

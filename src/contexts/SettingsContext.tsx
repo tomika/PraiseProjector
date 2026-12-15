@@ -169,6 +169,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       clientViewCloseOptionsOnPortrait: true,
       clientViewSongViewPerMode: false,
       clientViewSongViewPerOrientation: false,
+      clientViewZoomFontSizePerOrientation: false,
       clientViewOptionsGripTap: OPTIONS_GRIP_TAP_DEFAULT,
       clientViewOptionsStripPlacement: OPTIONS_STRIP_PLACEMENT_DEFAULT,
       clientViewOptionsBarOpacity: OPTIONS_PANEL_OPACITY_DEFAULT,

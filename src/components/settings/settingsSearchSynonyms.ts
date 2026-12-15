@@ -85,6 +85,10 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
       hu: ["zoom beállítások elforgatáskor", "álló és fekvő külön nézet"],
       en: ["zoom settings per orientation", "separate portrait and landscape view"],
     },
+    clientViewZoomFontSizePerOrientation: {
+      hu: ["betűméret elforgatáskor", "álló és fekvő külön betűméret"],
+      en: ["font size per orientation", "separate portrait and landscape font size"],
+    },
     clientViewOptionsBarOpacity: { hu: ["gombsor átlátszósága", "áttetsző gombsor"], en: ["button rows transparency", "see-through button rows"] },
     clientViewOptionsGripOpacity: { hu: ["fogantyú átlátszósága", "halvány fogantyú"], en: ["grip transparency", "faint grip"] },
     clientViewOptionsGripActiveOpacity: { hu: ["fogantyú húzás közben", "fogantyú egér alatt"], en: ["grip while dragging", "grip on hover"] },

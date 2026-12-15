@@ -18,6 +18,8 @@ export type SongViewOrientation = "PORTRAIT" | "LANDSCAPE";
 export interface SongViewSplit {
   perMode: boolean;
   perOrientation: boolean;
+  /** The manual font size is kept per orientation (its own switch). */
+  fontPerOrientation: boolean;
 }
 
 /** Where a view set applies: the split, the zoom state and the screen's orientation. */
@@ -25,7 +27,7 @@ export interface SongViewContext extends SongViewSplit {
   landscape: boolean;
 }
 
-export const NO_SONG_VIEW_SPLIT: SongViewSplit = { perMode: false, perOrientation: false };
+export const NO_SONG_VIEW_SPLIT: SongViewSplit = { perMode: false, perOrientation: false, fontPerOrientation: false };
 
 const ZOOM_MODES = ["FIT_PAGE", "FIT_WIDTH", "MANUAL"] as const;
 const ORIENTATIONS: readonly SongViewOrientation[] = ["PORTRAIT", "LANDSCAPE"];
@@ -97,9 +99,16 @@ export function withSongView<V, S extends SongViewSets<V>>(sets: S, mode: SongVi
 
 /** The split as stored in the settings (absent means off). */
 export function readSongViewSplit(
-  settings: { clientViewSongViewPerMode?: unknown; clientViewSongViewPerOrientation?: unknown } | null | undefined
+  settings:
+    | { clientViewSongViewPerMode?: unknown; clientViewSongViewPerOrientation?: unknown; clientViewZoomFontSizePerOrientation?: unknown }
+    | null
+    | undefined
 ): SongViewSplit {
-  return { perMode: settings?.clientViewSongViewPerMode === true, perOrientation: settings?.clientViewSongViewPerOrientation === true };
+  return {
+    perMode: settings?.clientViewSongViewPerMode === true,
+    perOrientation: settings?.clientViewSongViewPerOrientation === true,
+    fontPerOrientation: settings?.clientViewZoomFontSizePerOrientation === true,
+  };
 }
 
 /** A slot key's parts, for its label; undefined for anything else. */
@@ -107,4 +116,26 @@ export function parseSongViewSlotKey(key: string): { mode: SongViewMode | "ZOOM"
   if (!SONG_VIEW_SLOT_KEYS.includes(key)) return undefined;
   const [mode, orientation] = key.split(":") as [SongViewMode | "ZOOM", SongViewOrientation | undefined];
   return orientation ? { mode, orientation } : { mode };
+}
+
+/** The manual font size: one for every orientation, plus the per-orientation sizes stored so far. */
+export interface ZoomFontSizes {
+  zoomFontSize: number;
+  zoomFontSizes?: Partial<Record<SongViewOrientation, number>>;
+}
+
+/** The manual font size in effect: the orientation's own one while it is kept per orientation, else the shared one. */
+export function resolveZoomFontSize(settings: ZoomFontSizes, context: Pick<SongViewContext, "fontPerOrientation" | "landscape">): number {
+  if (!context.fontPerOrientation) return settings.zoomFontSize;
+  return settings.zoomFontSizes?.[context.landscape ? "LANDSCAPE" : "PORTRAIT"] ?? settings.zoomFontSize;
+}
+
+/** Settings with the manual font size in effect set to `size` (the shared one or the orientation's own). */
+export function withZoomFontSize<S extends ZoomFontSizes>(
+  settings: S,
+  context: Pick<SongViewContext, "fontPerOrientation" | "landscape">,
+  size: number
+): S {
+  if (!context.fontPerOrientation) return { ...settings, zoomFontSize: size };
+  return { ...settings, zoomFontSizes: { ...settings.zoomFontSizes, [context.landscape ? "LANDSCAPE" : "PORTRAIT"]: size } };
 }

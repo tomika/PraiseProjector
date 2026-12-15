@@ -26,7 +26,7 @@ import {
   useClientViewState,
   useClientViewStore,
 } from "../controller/ClientViewContext";
-import { activeSongView, isViewingRemoteDisplay } from "../controller/ClientViewStore";
+import { activeSongView, activeZoomFontSize, isViewingRemoteDisplay } from "../controller/ClientViewStore";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { recordChordProRenderDuration } from "../../shared/clientPerformanceProfile";
 import { resolvePerformanceFeature } from "../../shared/performanceSettings";
@@ -547,6 +547,7 @@ function renderSong(
   shift: number,
   settings: DisplaySettings,
   view: SongViewOptions,
+  zoomFontSize: number,
   chordProStyles: ChordProStylesSettings | null,
   dark: boolean,
   sizingMode: ZoomSizingMode,
@@ -582,7 +583,7 @@ function renderSong(
   api.applyInstructions(instructions.text ?? "", false, instructions.transitionVisible);
   void fitAndZoom(host, api, {
     sizingMode,
-    requestedFontSize: settings.zoomFontSize,
+    requestedFontSize: zoomFontSize,
     autoWrap,
     reflow: reflows(view),
     columns: columnLayout(view, sizingMode),
@@ -700,7 +701,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const appliedStylesRef = useRef<ChordProStylesSettings | null | undefined>(undefined);
   const appliedTransposeRef = useRef(0);
   const sizingModeRef = useRef<ZoomSizingMode>("FIT_PAGE");
-  const zoomFontSizeRef = useRef(settings.zoomFontSize);
+  const zoomFontSizeRef = useRef(activeZoomFontSize(settings, state.songViewContext));
   const autoWrapRef = useRef(false);
   const reflowRef = useRef(false);
   const columnsRef = useRef<ColumnLayout | null>(null);
@@ -768,10 +769,11 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
    *  The handover IS a mode change, so it raises the same toast a rotation does —
    *  otherwise the song silently stops fitting itself and nothing says why. */
   const beginManualFontSizing = useCallback((): number | null => {
-    const settings = store.getSnapshot().displaySettings;
+    const { displaySettings: settings, songViewContext } = store.getSnapshot();
     if (!settings.maxText) return null;
-    if (settings.zoomSizingMode === "MANUAL") return settings.zoomFontSize;
-    const baseline = clampManualFontSize(visualFontSize(hostRef.current, apiRef.current) ?? settings.zoomFontSize);
+    const fontSize = activeZoomFontSize(settings, songViewContext);
+    if (settings.zoomSizingMode === "MANUAL") return fontSize;
+    const baseline = clampManualFontSize(visualFontSize(hostRef.current, apiRef.current) ?? fontSize);
     store.setManualZoomFontSize(baseline);
     showZoomModeToast(zoomSizingModeMeta("MANUAL"));
     return baseline;
@@ -857,6 +859,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const sizingMode: ZoomSizingMode = settings.maxText ? settings.zoomSizingMode : "FIT_PAGE";
   // The view set in effect: of the zoom state, and of the sizing mode and orientation when split.
   const view = activeSongView(settings, state.songViewContext);
+  const zoomFontSize = activeZoomFontSize(settings, state.songViewContext);
   const autoWrap = wrapsLines(view);
   const reflow = reflows(view);
   const { maxColumns, exactColumns, columnBreak: columnBreakSetting } = view;
@@ -868,12 +871,12 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   // Mirror into a ref the once-bound ResizeObserver can read.
   useEffect(() => {
     sizingModeRef.current = sizingMode;
-    zoomFontSizeRef.current = settings.zoomFontSize;
+    zoomFontSizeRef.current = zoomFontSize;
     autoWrapRef.current = autoWrap;
     reflowRef.current = reflow;
     columnsRef.current = columns;
     showInstructionsRef.current = showInstructions;
-  }, [autoWrap, reflow, columns, settings.zoomFontSize, showInstructions, sizingMode]);
+  }, [autoWrap, reflow, columns, zoomFontSize, showInstructions, sizingMode]);
 
   useEffect(() => {
     const el = swipeRef.current;
@@ -972,15 +975,16 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       pinchMoved = false;
       lastPinchSteps = 0;
       pinchStartDistance = touchDistance(touches);
-      const displaySettings = store.getSnapshot().displaySettings;
+      const { displaySettings, songViewContext } = store.getSnapshot();
+      const fontSize = activeZoomFontSize(displaySettings, songViewContext);
       // An automatic fit mode pinches from the size currently on screen and is
       // committed as MANUAL by setManualZoomFontSize() below; only zoom-off keeps
       // the gesture inert (it stays a mode-cycling two-finger tap).
       pinchAdjustsFont = displaySettings.maxText;
       pinchBaselineFontSize =
         pinchAdjustsFont && displaySettings.zoomSizingMode !== "MANUAL"
-          ? clampManualFontSize(visualFontSize(hostRef.current, apiRef.current) ?? displaySettings.zoomFontSize)
-          : displaySettings.zoomFontSize;
+          ? clampManualFontSize(visualFontSize(hostRef.current, apiRef.current) ?? fontSize)
+          : fontSize;
       pinchPreviewHost = pinchAdjustsFont ? hostRef.current : null;
       pinchPreviewTransform = pinchPreviewHost?.style.transform ?? "";
       pinchActiveRef.current = true;
@@ -1566,7 +1570,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     // submitted, so settlement represents the exact page that will be revealed.
     const settledFit = fitAndZoom(host, api, {
       sizingMode,
-      requestedFontSize: settings.zoomFontSize,
+      requestedFontSize: zoomFontSize,
       autoWrap,
       reflow,
       columns,
@@ -1625,6 +1629,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     chordProStyles,
     settings,
     view,
+    zoomFontSize,
     dark,
     showInstructions,
     showRomanKey,
@@ -1695,6 +1700,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
           shift,
           settings,
           view,
+          zoomFontSize,
           chordProStyles,
           dark,
           sizingMode,
@@ -1730,6 +1736,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     state.selectedPlaylistLabel,
     settings,
     view,
+    zoomFontSize,
     dark,
     sizingMode,
     commentDisplay,

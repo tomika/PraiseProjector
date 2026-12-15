@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { createStoreFixture } from "../../../../tests/support/clientViewStoreFixture";
-import { activeSongView } from "../ClientViewStore";
+import { activeSongView, activeZoomFontSize } from "../ClientViewStore";
 
 type Fixture = Awaited<ReturnType<typeof createStoreFixture>>;
 let activeFixture: Fixture | null = null;
@@ -207,4 +207,23 @@ test("stored finer view sets are checked, unknown keys dropped", async () => {
   assert.equal(songViews.FIT_PAGE?.maxColumns, 4);
   assert.equal(songViews.FIT_PAGE?.hideTitle, true, "a zoom slot defaults like the zoom set");
   assert.equal(songViews["OFF:PORTRAIT"]?.hideTitle, false, "a zoom-off slot defaults like the plain set");
+});
+
+test("its own switch keeps the manual font size per orientation", async () => {
+  const f = await setup({ zoomFontSize: 24 }, { settings: { clientViewZoomFontSizePerOrientation: true }, window: { width: 1280, height: 800 } });
+  f.store.setManualZoomFontSize(30);
+  assert.equal(activeZoomFontSize(f.state().displaySettings, f.state().songViewContext), 30);
+  assert.equal(f.state().displaySettings.zoomFontSizes.LANDSCAPE, 30);
+  assert.equal(f.state().displaySettings.zoomFontSize, 24, "the shared size is untouched");
+
+  resize(f, 800, 1280);
+  assert.equal(activeZoomFontSize(f.state().displaySettings, f.state().songViewContext), 24, "portrait falls back to the shared size");
+  f.store.adjustManualZoomFontSize(-4);
+  assert.equal(f.state().displaySettings.zoomFontSizes.PORTRAIT, 20);
+
+  resize(f, 1280, 800);
+  assert.equal(activeZoomFontSize(f.state().displaySettings, f.state().songViewContext), 30);
+  assert.deepEqual(Object.keys(f.state().displaySettings.songViews), [], "the view sets are not split by it");
+  changeSettings(f, { clientViewZoomFontSizePerOrientation: false });
+  assert.equal(activeZoomFontSize(f.state().displaySettings, f.state().songViewContext), 24, "without the switch: the shared size");
 });

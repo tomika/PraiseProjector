@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useRef, type CSSProperties } from "react";
 import { useClientViewState, useClientViewStore, useOptionsPanelPreferences } from "../controller/ClientViewContext";
-import { canUseSessions, CHORD_MODES } from "../controller/ClientViewStore";
+import { activeZoomFontSize, canUseSessions, CHORD_MODES } from "../controller/ClientViewStore";
 import { AboutDialog } from "./AboutDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ChordTransitionDialog } from "./ChordTransitionDialog";
@@ -107,7 +107,7 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
           ]
         )
       : false,
-    "zoom-font": state.displaySettings.zoomFontSize,
+    "zoom-font": activeZoomFontSize(state.displaySettings, state.songViewContext),
     instructions: state.showInstructions,
   };
   const feedbackValue = feedback ? (feedback.value ?? feedbackValues[feedback.command.action]) : null;

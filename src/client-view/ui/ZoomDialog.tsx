@@ -28,7 +28,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
-import { activeSongView, MAX_SONG_COLUMNS, type SongWrapMode, type ZoomTagMode } from "../controller/ClientViewStore";
+import { activeSongView, activeZoomFontSize, MAX_SONG_COLUMNS, type SongWrapMode, type ZoomTagMode } from "../controller/ClientViewStore";
 import { icon } from "./assets";
 import { SIZING_MODES, ZoomSizingModeGlyph } from "./zoomSizingModes";
 import { songViewMode, songViewSlotKey } from "../../../common/song-view-sets";
@@ -270,6 +270,7 @@ export function ZoomPanel({ floating = false }: { readonly floating?: boolean })
   const { t } = useLocalization();
   const { displaySettings: s, songViewContext } = useClientViewState();
   const view = activeSongView(s, songViewContext);
+  const zoomFontSize = activeZoomFontSize(s, songViewContext);
   // With the sets split per sizing mode or orientation: the name of the one edited here.
   const slotKey = songViewSlotKey(songViewMode(s), songViewContext);
   const slotLabel = slotKey ? songViewSlotLabel(slotKey, t) : undefined;
@@ -494,7 +495,7 @@ export function ZoomPanel({ floating = false }: { readonly floating?: boolean })
           <div className="cv-zp-block">
             <label className="cv-zp-slider-label" htmlFor="cv-zp-font-size">
               <span>{t("CvManualFontSize")}</span>
-              <output htmlFor="cv-zp-font-size">{s.zoomFontSize}px</output>
+              <output htmlFor="cv-zp-font-size">{zoomFontSize}px</output>
             </label>
             <input
               id="cv-zp-font-size"
@@ -502,7 +503,7 @@ export function ZoomPanel({ floating = false }: { readonly floating?: boolean })
               min="10"
               max="64"
               step="1"
-              value={s.zoomFontSize}
+              value={zoomFontSize}
               onChange={(event) => store.setManualZoomFontSize(Number(event.target.value))}
             />
           </div>

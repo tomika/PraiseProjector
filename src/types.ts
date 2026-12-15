@@ -105,6 +105,8 @@ export interface Settings {
   clientViewSongViewPerMode: boolean;
   /** The client view keeps its song view sets per screen orientation. Absent means off. */
   clientViewSongViewPerOrientation: boolean;
+  /** The client view's manual zoom font size is kept per screen orientation. Absent means off. */
+  clientViewZoomFontSizePerOrientation: boolean;
   /** What a tap on the rolled-up options grip opens: only the button rows, the whole
    *  panel in the landscape layout, or the whole panel always. Absent means the landscape one. */
   clientViewOptionsGripTap: "strip" | "full-landscape" | "full";

@@ -32,6 +32,9 @@ export const PROFILE_FIELD_LABELS: Readonly<Record<string, StringKey>> = {
   songViews: "ProfileFieldSongViews",
   zoomSizingMode: "ProfileFieldZoomSizingMode",
   zoomFontSize: "ProfileFieldZoomFontSize",
+  zoomFontSizes: "ProfileFieldZoomFontSizes",
+  PORTRAIT: "PrintPortrait",
+  LANDSCAPE: "PrintLandscape",
   // Song view options (client view and print)
   hideTitle: "ProfileFieldHideTitle",
   hideMeta: "ProfileFieldHideMeta",

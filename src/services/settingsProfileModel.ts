@@ -43,6 +43,7 @@ export const SETTINGS_PROFILE_KEYS = [
   "clientViewCloseOptionsOnPortrait",
   "clientViewSongViewPerMode",
   "clientViewSongViewPerOrientation",
+  "clientViewZoomFontSizePerOrientation",
   "clientViewOptionsGripTap",
   "clientViewOptionsStripPlacement",
   "clientViewOptionsBarOpacity",

@@ -26,12 +26,14 @@ type CheckboxKey =
   | "clientViewKeepOptionsOpenInLandscape"
   | "clientViewCloseOptionsOnPortrait"
   | "clientViewSongViewPerMode"
-  | "clientViewSongViewPerOrientation";
+  | "clientViewSongViewPerOrientation"
+  | "clientViewZoomFontSizePerOrientation";
 type CheckboxLabel =
   | "SettingsClientViewKeepOptionsOpenInLandscape"
   | "SettingsClientViewCloseOptionsOnPortrait"
   | "SettingsClientViewSongViewPerMode"
-  | "SettingsClientViewSongViewPerOrientation";
+  | "SettingsClientViewSongViewPerOrientation"
+  | "SettingsClientViewZoomFontSizePerOrientation";
 type OpacityKey =
   | "clientViewOptionsBarOpacity"
   | "clientViewOptionsPanelOpacity"
@@ -116,6 +118,7 @@ export default function ClientViewSettings({ settings, updateSetting }: Props) {
       {checkbox("clientViewCloseOptionsOnPortrait", "SettingsClientViewCloseOptionsOnPortrait")}
       {checkbox("clientViewSongViewPerMode", "SettingsClientViewSongViewPerMode")}
       {checkbox("clientViewSongViewPerOrientation", "SettingsClientViewSongViewPerOrientation")}
+      {checkbox("clientViewZoomFontSizePerOrientation", "SettingsClientViewZoomFontSizePerOrientation")}
       <div className="form-group mt-2">
         <SettingInfo description={t("SettingsClientViewOptionsGripTapDescription")}>
           <label htmlFor="clientViewOptionsGripTap">{t("SettingsClientViewOptionsGripTap")}</label>

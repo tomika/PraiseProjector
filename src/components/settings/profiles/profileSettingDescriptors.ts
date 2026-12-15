@@ -196,6 +196,7 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
   bool("clientViewCloseOptionsOnPortrait", "client-view", "SettingsClientViewCloseOptionsOnPortrait"),
   bool("clientViewSongViewPerMode", "client-view", "SettingsClientViewSongViewPerMode"),
   bool("clientViewSongViewPerOrientation", "client-view", "SettingsClientViewSongViewPerOrientation"),
+  bool("clientViewZoomFontSizePerOrientation", "client-view", "SettingsClientViewZoomFontSizePerOrientation"),
   {
     key: "clientViewOptionsGripTap",
     group: "client-view",

@@ -243,9 +243,19 @@ test("with split view sets, taking over picks the sizing mode's set for the pape
   };
   const landscape = normalizePrintSettings({ paper: { orientation: "landscape" } });
   const portrait = normalizePrintSettings({ paper: { orientation: "portrait" } });
-  const both = { perMode: true, perOrientation: true };
+  const both = { perMode: true, perOrientation: true, fontPerOrientation: false };
   assert.equal(fromClientViewSettings(display, "zoom", { base: landscape, split: both }).view.wrapMode, "NONE");
   assert.equal(fromClientViewSettings(display, "zoom", { base: portrait, split: both }).view.tagMode, "HIDDEN", "falls back to the mode's set");
   assert.equal(fromClientViewSettings(display, "plain", { base: portrait, split: both }).view.hideTitle, true);
   assert.equal(fromClientViewSettings(display, "zoom", { base: landscape }).view.wrapMode, "REFLOW", "without a split: the zoom set");
+});
+
+test("taking over a manual zoom split per orientation uses the paper orientation's font size", () => {
+  const display = { ...clientDisplay({ zoomSizingMode: "MANUAL", zoomFontSize: 24 }), zoomFontSizes: { LANDSCAPE: 32 } };
+  const landscape = normalizePrintSettings({ paper: { orientation: "landscape" } });
+  const portrait = normalizePrintSettings({ paper: { orientation: "portrait" } });
+  const split = { perMode: false, perOrientation: false, fontPerOrientation: true };
+  assert.equal(fromClientViewSettings(display, "zoom", { base: landscape, split }).sizing.fontSizePt, 24);
+  assert.equal(fromClientViewSettings(display, "zoom", { base: portrait, split }).sizing.fontSizePt, 18);
+  assert.equal(fromClientViewSettings(display, "zoom", { base: landscape }).sizing.fontSizePt, 18);
 });

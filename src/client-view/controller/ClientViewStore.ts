@@ -53,10 +53,13 @@ import { readSongLanguageSettings } from "../../../common/song-language-settings
 import {
   readSongViewSplit,
   resolveSongView,
+  resolveZoomFontSize,
   SONG_VIEW_SLOT_KEYS,
   songViewMode,
   withSongView,
+  withZoomFontSize,
   type SongViewContext,
+  type SongViewOrientation,
 } from "../../../common/song-view-sets";
 import { EMPTY_SYNC_STATUS, todoBadgeKind, type SyncStatus, type TodoBadgeKind } from "../../state/syncStatusStore";
 import type { StringKey } from "../../localization/LocalizationContext";
@@ -180,6 +183,25 @@ const defaultZoomView: SongViewOptions = {
  *  split, of the sizing mode and the screen's orientation). */
 export function activeSongView(settings: DisplaySettings, context: SongViewContext): SongViewOptions {
   return resolveSongView(settings, songViewMode(settings), context);
+}
+
+/** The manual font size in effect (the orientation's own one while it is kept per orientation). */
+export function activeZoomFontSize(settings: DisplaySettings, context: SongViewContext): number {
+  return resolveZoomFontSize(settings, context);
+}
+
+/** A manual font size within the allowed range. */
+export const clampZoomFontSize = (size: number): number => Math.max(10, Math.min(64, Math.round(size)));
+
+/** The per-orientation manual font sizes of a snapshot, each checked. */
+function normalizeZoomFontSizes(raw: unknown): Partial<Record<SongViewOrientation, number>> {
+  const out: Partial<Record<SongViewOrientation, number>> = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const key of ["PORTRAIT", "LANDSCAPE"] as const) {
+    const value = (raw as Record<string, unknown>)[key];
+    if (typeof value === "number" && Number.isFinite(value)) out[key] = clampZoomFontSize(value);
+  }
+  return out;
 }
 
 /** The screen as the view sets see its orientation (as the full view's layout does). */
@@ -398,6 +420,9 @@ export interface DisplaySettings {
   zoomSizingMode: ZoomSizingMode;
   /** User-selected lyrics size for MANUAL mode, in CSS pixels. */
   zoomFontSize: number;
+  /** The MANUAL size per orientation, used while it is kept per orientation
+   *  (`clientViewZoomFontSizePerOrientation`); a missing one falls back to `zoomFontSize`. */
+  zoomFontSizes: Partial<Record<SongViewOrientation, number>>;
 }
 
 const defaultDisplaySettings: DisplaySettings = {
@@ -415,6 +440,7 @@ const defaultDisplaySettings: DisplaySettings = {
   songViews: {},
   zoomSizingMode: "FIT_PAGE",
   zoomFontSize: 20,
+  zoomFontSizes: {},
 };
 
 /**
@@ -489,6 +515,7 @@ export function restoreDisplaySettings(stored: object): DisplaySettings {
     // A snapshot from before the view sets keeps its zoom choices.
     zoomView: legacy.zoomView ? normalizeSongView(legacy.zoomView, defaultZoomView) : legacyZoomView(legacy),
     songViews: normalizeSongViews(legacy.songViews),
+    zoomFontSizes: normalizeZoomFontSizes(legacy.zoomFontSizes),
   };
   for (const key of LEGACY_ZOOM_KEYS) delete restored[key];
   if (!["", "GUITAR", "PIANO"].includes(restored.lastVisibleChordMode ?? "missing"))
@@ -3334,7 +3361,12 @@ export class ClientViewStore {
   private syncSongViewContext(): void {
     const next = readSongViewContext(this.state.songViewContext.landscape);
     const current = this.state.songViewContext;
-    if (next.perMode !== current.perMode || next.perOrientation !== current.perOrientation || next.landscape !== current.landscape)
+    if (
+      next.perMode !== current.perMode ||
+      next.perOrientation !== current.perOrientation ||
+      next.fontPerOrientation !== current.fontPerOrientation ||
+      next.landscape !== current.landscape
+    )
       this.set({ songViewContext: next });
   }
 
@@ -3358,24 +3390,14 @@ export class ClientViewStore {
   adjustManualZoomFontSize(delta: number): void {
     const settings = this.state.displaySettings;
     if (!settings.maxText || settings.zoomSizingMode !== "MANUAL") return;
-    this.set({
-      displaySettings: {
-        ...settings,
-        zoomFontSize: Math.max(10, Math.min(64, Math.round(settings.zoomFontSize + delta))),
-      },
-    });
+    const context = this.state.songViewContext;
+    this.set({ displaySettings: withZoomFontSize(settings, context, clampZoomFontSize(resolveZoomFontSize(settings, context) + delta)) });
   }
 
   /** Pinch/wheel zoom is an explicit user override of every automatic fit mode. */
   setManualZoomFontSize(fontSize: number): void {
-    this.set({
-      displaySettings: {
-        ...this.state.displaySettings,
-        maxText: true,
-        zoomSizingMode: "MANUAL",
-        zoomFontSize: Math.max(10, Math.min(64, Math.round(fontSize))),
-      },
-    });
+    const settings: DisplaySettings = { ...this.state.displaySettings, maxText: true, zoomSizingMode: "MANUAL" };
+    this.set({ displaySettings: withZoomFontSize(settings, this.state.songViewContext, clampZoomFontSize(fontSize)) });
   }
 
   /** Cycle the chord-box mode: none → guitar → piano → no-chords (legacy order). */
