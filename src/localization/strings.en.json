@@ -2177,7 +2177,7 @@
   "PrintPageLabel": "Page {0}",
   "PrintZoom": "Preview size",
   "PrintZoomFit": "Fit width",
-  "PrintZoomActual": "100 %",
+  "PrintZoomPage": "Whole page",
   "PrintSavePdf": "Save as PDF",
   "PrintPdfSaved": "The PDF is saved.",
   "PrintFailed": "Printing failed: {0}",

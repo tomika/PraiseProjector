@@ -10,17 +10,33 @@
   color: #212529;
 }
 
-/* ── Toolbar – wraps onto multiple lines when narrow ── */
+/* ── Toolbar: always one row, Close (web only; Electron has its title bar) at the right end. When the buttons do not
+   fit with their labels, PrintWindow adds .print-toolbar-compact and they show
+   only their symbols; the texts give way with an ellipsis. ── */
 .print-toolbar {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow: hidden;
   padding: 6px 12px;
   background-color: #ffffff;
   border-bottom: 1px solid #dee2e6;
-  gap: 8px 12px;
+  gap: 12px;
   z-index: 10;
+}
+
+.print-toolbar .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.print-toolbar-compact .print-btn-label {
+  display: none;
 }
 
 .print-toolbar-title {
@@ -29,8 +45,8 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: 1 1 12rem;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: 6rem;
 }
 
 .print-toolbar-song {
@@ -39,21 +55,93 @@
 
 .print-toolbar-info,
 .print-toolbar-status {
+  flex: 0 0 auto;
   font-size: 0.85rem;
   color: #6c757d;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.print-toolbar-status {
+  flex-shrink: 1;
+  min-width: 4rem;
 }
 
 .print-toolbar-status-error {
   color: #b02a37;
-  white-space: normal;
+}
+
+.print-toolbar-compact .print-toolbar-title,
+.print-toolbar-compact .print-toolbar-info,
+.print-toolbar-compact .print-toolbar-status {
+  flex-shrink: 1;
+  min-width: 0;
 }
 
 .print-toolbar-actions {
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 8px;
-  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.print-toolbar-compact {
+  gap: 8px;
+}
+
+.print-toolbar-compact .print-toolbar-actions {
+  gap: 6px;
+}
+
+.print-zoom-button {
+  min-width: 4.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fixed: the toolbar clips what overflows it. */
+.print-zoom-menu {
+  position: fixed;
+  z-index: 1060;
+  max-height: calc(100vh - 60px);
+  overflow-y: auto;
+  min-width: 10rem;
+  padding: 4px 0;
+  background-color: #ffffff;
+  border: 1px solid #ced4da;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.print-zoom-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 14px 4px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.print-zoom-menu-item:hover,
+.print-zoom-menu-item:focus-visible {
+  background-color: #e9ecef;
+  outline: none;
+}
+
+.print-zoom-menu-item .fa-check {
+  width: 0.9rem;
+  font-size: 0.75rem;
+}
+
+.print-zoom-menu-divider {
+  margin: 4px 0;
+  border-top: 1px solid #dee2e6;
 }
 
 /* ── Body: settings panel + preview ── */
@@ -88,7 +176,6 @@
 
 .print-group-title {
   margin: 0 -10px 8px;
-  padding: 6px 10px;
   font-size: 0.8rem;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -97,6 +184,45 @@
   background-color: #f8f9fa;
   border-bottom: 1px solid #dee2e6;
   border-radius: 6px 6px 0 0;
+}
+
+/* The whole heading is the fold button. */
+.print-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.print-group-toggle:focus-visible {
+  outline: 2px solid #0d6efd;
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.print-group-chevron {
+  width: 0.8rem;
+  font-size: 0.7rem;
+  opacity: 0.7;
+}
+
+.print-group-folded {
+  padding-bottom: 0;
+}
+
+.print-group-folded .print-group-title {
+  margin-bottom: 0;
+  border-bottom: 0;
+  border-radius: 6px;
 }
 
 .print-field {
@@ -172,15 +298,21 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: auto;
+  /* One finger scrolls; a pinch is the preview's own zoom, not the page's. */
+  touch-action: pan-x pan-y;
   padding: 24px;
   background-color: #e9ecef;
 }
 
+/* As wide as the widest sheet, so a zoomed-in sheet scrolls to both of its edges
+   instead of overflowing to the left out of reach. */
 .print-sheets {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 24px;
+  width: max-content;
+  min-width: 100%;
   transition: opacity 120ms ease;
 }
 
@@ -296,6 +428,8 @@
 
   .print-sheets {
     display: block;
+    width: auto;
+    min-width: 0;
     opacity: 1 !important;
   }
 
@@ -371,95 +505,25 @@
     gap: 6px;
   }
 
-  .print-toolbar::after {
-    content: "";
-    order: 0;
-    flex-basis: 100%;
-    height: 0;
-    margin-top: -6px;
-  }
-
-  .print-toolbar-actions {
-    display: contents;
-  }
-
   .print-toolbar-title {
-    order: -3;
-    flex: 1 1 0;
     font-size: 0.875rem;
   }
 
-  .print-toolbar-info {
-    order: -2;
+  /* Finger-sized buttons. */
+  .print-toolbar .btn {
+    min-height: 2.25rem;
   }
 
-  .print-toolbar-status {
-    order: 5;
-    flex-basis: 100%;
+  .print-toolbar-compact .btn:not(.print-zoom-button) {
+    min-width: 2.25rem;
+    padding-left: 0.4rem;
+    padding-right: 0.4rem;
   }
 
-  [data-tutorial-id="print-close"],
-  [data-tutorial-id="print-settings-toggle"],
-  [data-tutorial-id="print-button"],
-  [data-tutorial-id="print-save-pdf"] {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
-    min-width: 0;
-    height: 2.5rem;
-    min-height: 0;
-    padding: 0 0.5rem;
-    font-size: 0.8rem;
-  }
-
-  [data-tutorial-id="print-settings-toggle"] i,
-  [data-tutorial-id="print-button"] i,
-  [data-tutorial-id="print-save-pdf"] i {
-    width: 1.25rem;
-    height: 1.25rem;
-    margin: 0 !important;
-    font-size: 1.1rem;
-  }
-
-  [data-tutorial-id="print-close"] {
-    order: -1;
-    width: 2.25rem;
-    height: 2rem;
-    padding: 0;
-    font-size: 0 !important;
-  }
-
-  [data-tutorial-id="print-close"]::before {
-    content: "\2715";
-    font-size: 1rem;
-  }
-
-  [data-tutorial-id="print-settings-toggle"] {
-    order: 1;
-  }
-
-  [data-tutorial-id="print-zoom"] {
-    order: 2;
-    height: 2.5rem;
-  }
-
-  [data-tutorial-id="print-zoom"] .btn {
-    padding: 0 0.4rem;
-    font-size: 0.75rem;
-  }
-
-  [data-tutorial-id="print-save-pdf"],
-  [data-tutorial-id="print-button"] {
-    order: 3;
-    width: 2.75rem;
-    padding: 0;
-    font-size: 0 !important;
-  }
-
-  [data-tutorial-id="print-button"] {
-    order: 4;
-    margin-left: auto;
+  .print-zoom-button {
+    min-width: 3.6rem;
+    padding-left: 0.35rem;
+    padding-right: 0.35rem;
   }
 
   .print-body {

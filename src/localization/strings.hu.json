@@ -2178,7 +2178,7 @@
   "PrintPageLabel": "{0}. oldal",
   "PrintZoom": "Előnézet mérete",
   "PrintZoomFit": "Szélességhez",
-  "PrintZoomActual": "100 %",
+  "PrintZoomPage": "Egész oldal",
   "PrintSavePdf": "Mentés PDF-be",
   "PrintPdfSaved": "A PDF elkészült.",
   "PrintFailed": "A nyomtatás nem sikerült: {0}",
