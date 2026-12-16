@@ -262,7 +262,7 @@ const AppContent: React.FC = () => {
   const width = useWindowWidth();
   const orientation = useOrientation();
   const { settings, syncToBackend, updateSetting, updateSettingWithAutoSave } = useSettings();
-  const { selectedLeader, setSelectedLeaderId } = useLeader();
+  const { selectedLeader, setSelectedLeaderId, leaderChoice } = useLeader();
   const { hasUpdate } = useUpdate();
   const {
     networkUnavailable,
@@ -276,7 +276,8 @@ const AppContent: React.FC = () => {
     isLoading: isAuthLoading,
   } = useAuth();
   const { t, language } = useLocalization();
-  useSettingsProfileBindings(isAuthenticated && !isGuest ? username : null, selectedLeader?.id);
+  // The local identity, not the session: an offline start is the same account.
+  useSettingsProfileBindings(username, !isAuthLoading, leaderChoice);
   useSettingsProfilesHost();
   useSettingsProfilesAccount();
   const { showToast } = useToast();
@@ -3348,14 +3349,14 @@ const AppContent: React.FC = () => {
     const confirmed = await showConfirmAsync(t("LoadTodayPlaylistTitle"), t("AskLoadTodayPlaylist"), { confirmText: t("LoadPlaylistConfirm") });
     if (!confirmed) return;
 
-    // Select the leader and load the playlist.
+    // Select the leader (the user's choice: a profile bound to it activates) and load the playlist.
     // These are independent: loadScheduledPlaylist() sets the working copy and its source via ref,
     // while the leader context propagates asynchronously through React state.
     // PlaylistPanel.componentDidUpdate does not react to selectedLeader changes,
     // so there is no race condition or ordering dependency.
-    updateSettingWithAutoSave("selectedLeader", leaderId);
+    setSelectedLeaderId(leaderId);
     leftPanelRef.current?.loadScheduledPlaylist(leaderId, scheduled.date, scheduled.playlist);
-  }, [showConfirmAsync, t, updateSettingWithAutoSave]);
+  }, [showConfirmAsync, t, setSelectedLeaderId]);
 
   // Use paging mode whenever the client area is portrait or width is small.
   // Always use 3-panel layout in landscape mode.

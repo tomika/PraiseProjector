@@ -1,13 +1,24 @@
-import React, { useContext, useState, useEffect, useCallback, ReactNode } from "react";
+import React, { useContext, useState, useEffect, useCallback, useRef, ReactNode } from "react";
 import { hotStableContext } from "../utils/hotStableContext";
 import { Leader } from "../../db-common/Leader";
 import { Database } from "../../db-common/Database";
 import { useSettings } from "../hooks/useSettings";
 import { getWebServerInterface } from "../services/webServerBridge";
 
+/** A leader the user selected; a new object on every selection that changed the leader. */
+export interface LeaderChoice {
+  leaderId: string;
+}
+
 interface LeaderContextType {
   selectedLeader: Leader | null;
   setSelectedLeaderId: (leaderId: string | null) => void;
+  /**
+   * The last leader chosen through setSelectedLeaderId. Restoring the selection
+   * at startup, after a database switch or a settings profile switch, and the
+   * automatic choice of a single leader never set it.
+   */
+  leaderChoice: LeaderChoice | null;
   allLeaders: Leader[];
 }
 
@@ -41,6 +52,11 @@ export const LeaderProvider: React.FC<LeaderProviderProps> = ({ children }) => {
   const { settings, updateSettingWithAutoSave } = useSettings();
   const [allLeaders, setAllLeaders] = useState<Leader[]>([]);
   const [selectedLeader, setSelectedLeader] = useState<Leader | null>(null);
+  const [leaderChoice, setLeaderChoice] = useState<LeaderChoice | null>(null);
+  const selectedLeaderIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedLeaderIdRef.current = selectedLeader?.id ?? null;
+  }, [selectedLeader]);
   // Track the previous leaders list length to detect when it genuinely changes
   // (e.g. after sync or database switch), vs just re-running the effect.
   const prevLeadersCountRef = React.useRef<number | null>(null);
@@ -131,9 +147,12 @@ export const LeaderProvider: React.FC<LeaderProviderProps> = ({ children }) => {
         const db = Database.getInstance();
         const leaders = db.getAllLeaders();
         const leader = leaders.find((l) => l.id === leaderId);
+        if (leaderId !== selectedLeaderIdRef.current) setLeaderChoice({ leaderId });
+        selectedLeaderIdRef.current = leader?.id ?? null;
         setSelectedLeader(leader || null);
         updateSettingWithAutoSave("selectedLeader", leaderId);
       } else {
+        selectedLeaderIdRef.current = null;
         setSelectedLeader(null);
         updateSettingWithAutoSave("selectedLeader", undefined);
       }
@@ -141,5 +160,5 @@ export const LeaderProvider: React.FC<LeaderProviderProps> = ({ children }) => {
     [updateSettingWithAutoSave]
   );
 
-  return <LeaderContext.Provider value={{ selectedLeader, setSelectedLeaderId, allLeaders }}>{children}</LeaderContext.Provider>;
+  return <LeaderContext.Provider value={{ selectedLeader, setSelectedLeaderId, leaderChoice, allLeaders }}>{children}</LeaderContext.Provider>;
 };
