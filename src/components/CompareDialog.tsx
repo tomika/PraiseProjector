@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { diffWords } from "diff";
 import { Song, SongChange } from "../../db-common/Song";
@@ -170,6 +170,36 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
   const hasPreviousVersionInSongCheck = !isSongCheckMode || !!originalSong;
   const canShowDifferences = hasDifferences && (!isHistoryMode || hasPreviousVersionInHistory) && hasPreviousVersionInSongCheck;
   const showDiffActive = showDiff && canShowDifferences;
+  // A phone has no room for two songs side by side: the comparison opens on the differences, with
+  // both versions folded away. Not for a conflict, whose "keep this one" buttons are in the versions.
+  const phoneDiffOpenedRef = useRef(false);
+  useLayoutEffect(() => {
+    if (phoneDiffOpenedRef.current || !canShowDifferences || mode === "Conflict") return;
+    phoneDiffOpenedRef.current = true;
+    if (!window.matchMedia("(max-width: 599.98px)").matches) return;
+    preDiffCollapseStateRef.current = { leftCollapsed, rightCollapsed };
+    autoCollapsedForDiffRef.current = true;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setLeftCollapsed(true);
+    setRightCollapsed(true);
+    setShowDiff(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [canShowDifferences, mode, leftCollapsed, rightCollapsed]);
+  // Stepping on to a song with nothing to compare ends the differences: the versions folded away
+  // for them unfold again, else the dialog would show nothing at all. The next song with
+  // differences then opens on them again, as the dialog itself did.
+  useLayoutEffect(() => {
+    if (canShowDifferences || !autoCollapsedForDiffRef.current) return;
+    const restore = preDiffCollapseStateRef.current ?? { leftCollapsed: false, rightCollapsed: false };
+    autoCollapsedForDiffRef.current = false;
+    preDiffCollapseStateRef.current = null;
+    phoneDiffOpenedRef.current = false;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setShowDiff(false);
+    setLeftCollapsed(restore.leftCollapsed);
+    setRightCollapsed(restore.leftCollapsed && restore.rightCollapsed ? false : restore.rightCollapsed);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [canShowDifferences]);
 
   // Get the actual Song objects for group ID comparison
   const leftSong: Song | null = isHistoryMode ? getLeftSongForHistory() || null : isComparePairsMode ? currentPair?.left || null : originalSong;

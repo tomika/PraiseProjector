@@ -280,3 +280,29 @@
   color: #f2a7af;
   background-color: rgba(220, 53, 69, 0.3);
 }
+
+/* Phones: the footer's buttons in two tidy columns. */
+@media (max-width: 599.98px) {
+  .compare-dialog-backdrop .modal-header {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .compare-dialog-backdrop .modal-footer {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.35rem;
+    padding: 0.4rem 0.5rem calc(0.4rem + env(safe-area-inset-bottom));
+  }
+
+  .compare-dialog-backdrop .modal-footer > * {
+    margin: 0;
+  }
+
+  .compare-dialog-backdrop .modal-footer > .btn {
+    min-width: 0;
+    height: auto;
+    padding: 0.35rem 0.4rem;
+    font-size: 0.8rem;
+    line-height: 1.2;
+  }
+}
