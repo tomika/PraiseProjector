@@ -265,7 +265,6 @@ const AppContent: React.FC = () => {
   const { selectedLeader, setSelectedLeaderId } = useLeader();
   const { hasUpdate } = useUpdate();
   const {
-    loadInitialCredentials,
     networkUnavailable,
     recheckNetworkAvailability,
     restoreStoredSession,
@@ -528,11 +527,6 @@ const AppContent: React.FC = () => {
     window.addEventListener("pp-open-eula-dialog", handler);
     return () => window.removeEventListener("pp-open-eula-dialog", handler);
   }, []);
-
-  // Load saved credentials on mount
-  useEffect(() => {
-    loadInitialCredentials();
-  }, [loadInitialCredentials]);
 
   const [activePanel, setActivePanel] = useState<PanelType>(initialAppState?.activePanel ?? "side");
   const [showSettings, setShowSettings] = useState(false);

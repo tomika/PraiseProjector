@@ -572,8 +572,54 @@ class Database {
       Database.lastInitFailure = username;
       throw error;
     });
+    Database.notifyOpenStep();
 
     return Database.initPromise;
+  }
+
+  /**
+   * The first account of the session: `initialize(username)`, unless an account
+   * is already open or opening (then null; switch with `switchUser` instead).
+   */
+  public static openInitialAccount(username: string): Promise<Database> | null {
+    if (Database.isInitialized || Database.initPromise || Database.switchPromise) return null;
+    return Database.initialize(username);
+  }
+
+  // Set while the app is still choosing the first account to open (the auth
+  // context reads the stored sign-in, see holdInitialOpen).
+  private static initialOpenHeld = false;
+  private static openStepWaiters: (() => void)[] = [];
+
+  /**
+   * Until `releaseInitialOpen()`, `waitForReady()` waits for the account the app
+   * opens instead of opening the guest database itself, and a failed first open
+   * makes it wait for the next one (the app's fallback) instead of rejecting.
+   * Without this, whichever consumer asks first would publish the guest database
+   * for a moment, and every consumer would see the wrong account until the
+   * stored one is switched to. No effect once an account is open or opening.
+   */
+  public static holdInitialOpen(): void {
+    if (Database.isInitialized || Database.initPromise || Database.switchPromise) return;
+    Database.initialOpenHeld = true;
+  }
+
+  /** Ends `holdInitialOpen()`: the app has opened its account or given up. */
+  public static releaseInitialOpen(): void {
+    if (!Database.initialOpenHeld) return;
+    Database.initialOpenHeld = false;
+    Database.notifyOpenStep();
+  }
+
+  // An open or switch started, or the hold ended.
+  private static notifyOpenStep(): void {
+    const waiters = Database.openStepWaiters;
+    Database.openStepWaiters = [];
+    for (const wake of waiters) wake();
+  }
+
+  private static nextOpenStep(): Promise<void> {
+    return new Promise((resolve) => Database.openStepWaiters.push(resolve));
   }
 
   /**
@@ -605,25 +651,45 @@ class Database {
   private static lastInitFailure: string | null = null;
 
   public static async waitForReady(): Promise<Database> {
-    // If a user switch is in progress, wait for it to finish first. A failed or
-    // superseded switch leaves the current account active and valid.
-    if (Database.switchPromise) {
-      try {
-        return await Database.switchPromise;
-      } catch {
-        if (Database.isInitialized && Database.instance) return Database.instance;
+    // Opens that already failed: a newer one is waited for instead.
+    const failed = new Set<Promise<Database>>();
+    for (;;) {
+      // If a user switch is in progress, wait for it to finish first. A failed or
+      // superseded switch leaves the current account active and valid.
+      const switching = Database.switchPromise;
+      if (switching && !failed.has(switching)) {
+        try {
+          return await switching;
+        } catch {
+          if (Database.isInitialized && Database.instance) return Database.instance;
+          failed.add(switching);
+          continue;
+        }
       }
+      const initializing = Database.initPromise;
+      if (initializing && !failed.has(initializing)) {
+        if (!Database.initialOpenHeld) return initializing;
+        // The app falls back to another account when its first one fails.
+        try {
+          return await initializing;
+        } catch {
+          failed.add(initializing);
+          continue;
+        }
+      }
+      // If already initialized (e.g., after switchUser), return the instance
+      if (Database.isInitialized && Database.instance) {
+        return Database.instance;
+      }
+      // The app has not opened its account yet: never open the guest one meanwhile.
+      if (Database.initialOpenHeld) {
+        await Database.nextOpenStep();
+        continue;
+      }
+      if (Database.lastInitFailure === Database.currentUsername && Database.instance) return Database.instance;
+      // If not initialized yet, initialize with empty username
+      return Database.initialize();
     }
-    if (Database.initPromise) {
-      return Database.initPromise;
-    }
-    // If already initialized (e.g., after switchUser), return the instance
-    if (Database.isInitialized && Database.instance) {
-      return Database.instance;
-    }
-    if (Database.lastInitFailure === Database.currentUsername && Database.instance) return Database.instance;
-    // If not initialized yet, initialize with empty username
-    return Database.initialize();
   }
 
   /**
@@ -701,6 +767,7 @@ class Database {
         return next;
       });
     Database.switchPromise = task;
+    Database.notifyOpenStep();
     try {
       return await task;
     } finally {

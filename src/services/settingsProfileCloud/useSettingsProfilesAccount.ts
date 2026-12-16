@@ -6,6 +6,10 @@ import { reconcileSettingsProfilesAccount, startSettingsProfilesAccountTracking 
  * Keeps the listed settings profiles in step with the signed-in account: the
  * account of the open database (the guest database lists no account profiles).
  * Mounted once by the full app, which also hosts the embedded client view.
+ * At startup waitForReady() resolves with the account the auth context opens,
+ * never with a guest database opened meanwhile (Database.holdInitialOpen):
+ * reconciling with one would park the account's profiles and recreate the
+ * default profile when no device profile is left.
  */
 export function useSettingsProfilesAccount(): void {
   useEffect(() => {

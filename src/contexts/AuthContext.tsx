@@ -112,6 +112,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const authEpochRef = useRef(0);
   const authRequestControllerRef = useRef<AbortController | null>(null);
   const credentialLoadRef = useRef<Promise<void> | null>(null);
+  // This provider chooses the first account to open (the stored sign-in). Held
+  // already while rendering: descendants' effects ask for the database before
+  // this provider's own effect starts the startup load, which releases it.
+  useState(() => Database.holdInitialOpen());
 
   const beginAuthChange = useCallback(() => {
     authEpochRef.current++;
@@ -221,40 +225,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setIsLoading(true);
     setIsVerificationPending(true);
     try {
-      // In Electron, resolve the cloud API base URL from the main process (proxy-config.json)
-      // before any API calls. Without this, the renderer falls back to window.location.origin
-      // which is file:// in production builds, causing proxy validation to fail.
-      if (window.electronAPI?.getCloudApiHost) {
-        const host = await window.electronAPI.getCloudApiHost();
-        if (authEpochRef.current !== myEpoch) return;
-        if (host) {
-          cloudApi.setBaseUrl(host);
-        }
-      } else {
-        // Web mode: use the build-time / runtime resolved base URL
-        cloudApi.setBaseUrl(cloudApiBaseUrl);
-      }
-
-      // Set clientId early so cloudApi can use it for automatic token refresh.
-      const clientId = await getDeviceClientId();
-      if (authEpochRef.current !== myEpoch) return;
-      cloudApi.setClientId(clientId);
-
       const storedUsername = localStorage.getItem("auth_username")?.trim() || "";
-      const storedLegacyToken = localStorage.getItem("auth_token")?.trim() || "";
-      const storedSessionToken = tokenRef.current || localStorage.getItem("pp_session_token")?.trim() || "";
-      if (localStorage.getItem("pp_session_token")) persistSessionRef.current = true;
-      cloudApi.setFixedHeader("X-PP-Expected-User", storedUsername);
-      console.debug("[Auth] loadInitialCredentials:", {
-        hasUsername: !!storedUsername,
-        hasSessionToken: !!storedSessionToken,
-        hasLegacyToken: !!storedLegacyToken,
-        isElectron: !!window.electronAPI,
-      });
+      // At startup the stored account's local database opens before anything is
+      // awaited, and every consumer waits for it (Database.holdInitialOpen). Null
+      // when an account is already open.
+      const initialOpen = Database.openInitialAccount(storedUsername);
+      // Awaited below; settled here so a failure is never reported as unhandled.
+      initialOpen?.catch(() => undefined);
 
+      // The local database first: it needs neither the cloud endpoint nor the
+      // client id, so a failing cloud setup below cannot leave it undecided.
       if (storedUsername) {
         setUsername(storedUsername);
         try {
+          // The startup open is not superseded: a sign-in or sign-out meanwhile
+          // queues its own switch after it, and no session is applied before.
+          if (initialOpen) await initialOpen;
           // Superseded (e.g. a sign-out in another window meanwhile): never
           // publish this account's database after the identity has changed.
           await Database.switchUser(storedUsername, { isCurrent: () => authEpochRef.current === myEpoch });
@@ -280,14 +266,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           }
           return;
         }
-        if (authEpochRef.current !== myEpoch) return;
-        // The user's local database is now ready. Unblock the UI immediately so
-        // offline startup (state restore + playlist song switching) is never
-        // gated on the network session verification below, which hangs until the
-        // TCP timeout when offline. Verification still runs and is awaited (so
-        // restoreStoredSession() reflects its outcome), but only updates auth
-        // state — it no longer holds up local rendering.
-        setIsLoading(false);
       } else {
         setUsername(null);
         setUser(null);
@@ -302,16 +280,60 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         // (App state restore / playlist song load) safely proceed once it is done
         // — they re-resolve the ready database via Database.waitForReady().
         setAuthStatus("guest");
+        if (initialOpen) {
+          try {
+            await initialOpen;
+          } catch (error) {
+            console.error("Auth", "The guest database could not be opened", error);
+          }
+        }
         if (Database.getCurrentUsername() !== "") {
           await Database.switchUser("");
         }
-        if (authEpochRef.current !== myEpoch) return;
-        setIsLoading(false);
-
-        // Guest API requests omit credentials even if an offline logout left
-        // HttpOnly cookies behind. The online cleanup effect can revoke them.
-        return;
       }
+      if (authEpochRef.current !== myEpoch) return;
+
+      // In Electron, resolve the cloud API base URL from the main process (proxy-config.json)
+      // before any API calls (isLoading stays set until then). Without this, the renderer falls
+      // back to window.location.origin which is file:// in production builds, causing proxy
+      // validation to fail.
+      if (window.electronAPI?.getCloudApiHost) {
+        const host = await window.electronAPI.getCloudApiHost();
+        if (authEpochRef.current !== myEpoch) return;
+        if (host) {
+          cloudApi.setBaseUrl(host);
+        }
+      } else {
+        // Web mode: use the build-time / runtime resolved base URL
+        cloudApi.setBaseUrl(cloudApiBaseUrl);
+      }
+
+      // Set clientId early so cloudApi can use it for automatic token refresh.
+      const clientId = await getDeviceClientId();
+      if (authEpochRef.current !== myEpoch) return;
+      cloudApi.setClientId(clientId);
+
+      const storedLegacyToken = localStorage.getItem("auth_token")?.trim() || "";
+      const storedSessionToken = tokenRef.current || localStorage.getItem("pp_session_token")?.trim() || "";
+      if (localStorage.getItem("pp_session_token")) persistSessionRef.current = true;
+      cloudApi.setFixedHeader("X-PP-Expected-User", storedUsername);
+      console.debug("[Auth] loadInitialCredentials:", {
+        hasUsername: !!storedUsername,
+        hasSessionToken: !!storedSessionToken,
+        hasLegacyToken: !!storedLegacyToken,
+        isElectron: !!window.electronAPI,
+      });
+
+      // The local database is now ready. Unblock the UI immediately so offline
+      // startup (state restore + playlist song switching) is never gated on the
+      // network session verification below, which hangs until the TCP timeout
+      // when offline. Verification still runs and is awaited (so
+      // restoreStoredSession() reflects its outcome), but only updates auth
+      // state — it no longer holds up local rendering.
+      setIsLoading(false);
+      // Guest API requests omit credentials even if an offline logout left
+      // HttpOnly cookies behind. The online cleanup effect can revoke them.
+      if (!storedUsername) return;
 
       let session: SessionResponse | null = null;
       let networkUnavailable = false;
@@ -410,6 +432,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setAuthStatus(usernameRef.current ? "offline" : "guest");
       }
     } finally {
+      // Opened (the stored account or the guest fallback), superseded by a
+      // sign-in/out that switches itself, or failed: consumers may stop waiting.
+      Database.releaseInitialOpen();
       if (authRequestControllerRef.current === controller) {
         authRequestControllerRef.current = null;
       }
@@ -437,6 +462,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     void request.then(clear, clear);
     return request;
   }, [performCredentialLoad]);
+
+  // The startup load: it opens the first account and releases the hold above,
+  // so this provider starts it itself (shared with any earlier restore call).
+  useEffect(() => {
+    void loadInitialCredentials();
+  }, [loadInitialCredentials]);
 
   const login = async (username: string, password?: string): Promise<boolean> => {
     if (!password) return false;

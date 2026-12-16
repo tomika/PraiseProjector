@@ -670,8 +670,9 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
   private scrollWhenVisible = false;
   private filterBarRef: HTMLDivElement | null = null;
   private filterBarResizeObserver: ResizeObserver | null = null;
-  // Store reference to current database for cleanup
-  private currentDb: ReturnType<typeof Database.getInstance> | null = null;
+  // The open database whose updates refresh the list (followDatabase)
+  private currentDb: Database | null = null;
+  private mounted = false;
   private keyboardSelectionDebounceTimer: number | null = null;
   private keyboardNavRafId: number | null = null;
   private pendingKeyboardNavDelta = 0;
@@ -954,12 +955,32 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
     this.syncVirtualViewport = this.syncVirtualViewport.bind(this);
   }
 
+  private followDatabase(db: Database) {
+    if (this.currentDb === db) return;
+    this.currentDb?.emitter.off("db-updated", this.updateCategories);
+    this.currentDb = db;
+    db.emitter.on("db-updated", this.updateCategories);
+    this.updateCategories();
+  }
+
+  private handleDatabaseSwitched = () => {
+    if (this.mounted) this.followDatabase(Database.getInstance());
+  };
+
   componentDidMount() {
+    this.mounted = true;
     this.updateCategories();
 
-    // Listen for database updates to refresh song list (matching C# behavior)
-    this.currentDb = Database.getInstance();
-    this.currentDb.emitter.on("db-updated", this.updateCategories);
+    // Listen for database updates to refresh song list (matching C# behavior).
+    // Database.getInstance() may still be the placeholder before the first open,
+    // so follow the database that waitForReady() and every switch deliver.
+    void Database.waitForReady().then(
+      (db) => {
+        if (this.mounted && !this.currentDb) this.followDatabase(db);
+      },
+      () => undefined
+    );
+    window.addEventListener("pp-database-switched", this.handleDatabaseSwitched);
 
     void this.checkClipboardForImportableData();
     window.addEventListener("focus", this.handleWindowFocus);
@@ -969,10 +990,11 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
   }
 
   componentWillUnmount() {
-    // Remove database update listener
-    if (this.currentDb) {
-      this.currentDb.emitter.off("db-updated", this.updateCategories);
-    }
+    this.mounted = false;
+    // Remove database update listeners
+    window.removeEventListener("pp-database-switched", this.handleDatabaseSwitched);
+    this.currentDb?.emitter.off("db-updated", this.updateCategories);
+    this.currentDb = null;
     if (this.keyboardSelectionDebounceTimer !== null) {
       window.clearTimeout(this.keyboardSelectionDebounceTimer);
       this.keyboardSelectionDebounceTimer = null;
@@ -1016,16 +1038,8 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
       });
     }
 
-    // Detect user change via authToken change - need to re-subscribe to new database emitter
+    // A sign-in or sign-out (the database follows via handleDatabaseSwitched)
     if (prevProps.authToken !== this.props.authToken) {
-      // Unsubscribe from old database
-      if (this.currentDb) {
-        this.currentDb.emitter.off("db-updated", this.updateCategories);
-      }
-      // Subscribe to new database
-      this.currentDb = Database.getInstance();
-      this.currentDb.emitter.on("db-updated", this.updateCategories);
-      // Reload songs from new database
       this.updateCategories();
     }
 

@@ -45,9 +45,21 @@ function fixture(context: TestContext, { electron = false, stored = true } = {})
     // Accounts whose load waits for the given promise.
     slow: new Map<string, Promise<void>>(),
     loading: [] as string[],
+    // An account was opened or switched to (Database.openInitialAccount opens only the first).
+    opened: false,
+    // Database.holdInitialOpen: waitForReady() waits for the provider's first open.
+    held: false,
+    holdInitialOpen: () => {
+      if (!database.opened) database.held = true;
+    },
+    releaseInitialOpen: () => {
+      database.held = false;
+    },
+    openInitialAccount: (name: string) => (database.opened ? null : database.switchUser(name)),
     // Mirrors Database.switchUser: `isCurrent` is checked before loading and
     // right before publishing.
     switchUser: async (name: string, options: { isCurrent?: () => boolean } = {}) => {
+      database.opened = true;
       if (database.current === name) return;
       if (options.isCurrent && !options.isCurrent()) throw new DatabaseSwitchSupersededError(name);
       database.loading.push(name);
@@ -76,7 +88,7 @@ function fixture(context: TestContext, { electron = false, stored = true } = {})
     createElement: (_type: unknown, props: { value: Auth }) => props.value,
     useState: <T>(initial: T) => {
       const index = cursor++;
-      if (!(index in slots)) slots[index] = initial;
+      if (!(index in slots)) slots[index] = typeof initial === "function" ? (initial as () => T)() : initial;
       return [
         slots[index],
         (value: T | ((previous: T) => T)) => {
@@ -383,4 +395,51 @@ test("a logout in another tab clears the visible identity without another logout
   assert.equal(env.render().username, null);
   assert.equal(env.database.current, "");
   assert.equal(calls, 1);
+});
+
+test("the provider opens the stored account's database before the cloud setup, holding waiters until then", async (context) => {
+  const env = fixture(context, { electron: true });
+  const host = deferred<string>();
+  Object.assign((env.window as unknown as { electronAPI: object }).electronAPI, { getCloudApiHost: () => host.promise });
+  context.mock.method(globalThis, "fetch", async () => json(session()));
+  const auth = env.render();
+  assert.equal(env.database.held, true, "held while rendering, before any descendant's effect asks for the database");
+  assert.deepEqual(env.database.loading, ["alice"], "the startup load runs without an explicit call, the database first");
+  assert.equal(auth.username, null);
+  await tick();
+  assert.equal(env.database.current, "alice", "opened while the main process has not answered yet");
+  assert.equal(env.render().username, "alice");
+  assert.equal(env.render().isLoading, true, "the UI waits for the cloud endpoint before any request");
+  host.resolve("");
+  await env.render().loadInitialCredentials();
+  assert.equal(env.render().isAuthenticated, true);
+  assert.equal(env.database.held, false);
+  assert.deepEqual(env.database.loading, ["alice"], "the guest database was never opened");
+});
+
+test("a failing cloud setup keeps the stored account's database and identity, offline", async (context) => {
+  const env = fixture(context, { electron: true });
+  Object.assign((env.window as unknown as { electronAPI: object }).electronAPI, {
+    getCloudApiHost: async () => Promise.reject(new Error("IPC unavailable")),
+  });
+  context.mock.method(globalThis, "fetch", async () => assert.fail("No request without a cloud endpoint"));
+  await env.render().loadInitialCredentials();
+  assert.equal(env.database.current, "alice");
+  assert.equal(env.render().username, "alice");
+  assert.equal(env.render().authStatus, "offline");
+  assert.equal(env.render().isLoading, false);
+  assert.equal(env.database.held, false);
+});
+
+test("a guest startup opens the guest database and releases the hold", async (context) => {
+  const env = fixture(context, { stored: false });
+  context.mock.method(globalThis, "fetch", async () => json({ login: "", token: "" }));
+  env.render();
+  assert.equal(env.database.opened, true);
+  await env.render().loadInitialCredentials();
+  assert.equal(env.database.current, "");
+  assert.deepEqual(env.database.loading, []);
+  assert.equal(env.render().authStatus, "guest");
+  assert.equal(env.render().isLoading, false);
+  assert.equal(env.database.held, false);
 });

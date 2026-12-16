@@ -12,7 +12,8 @@ type AuthModule = typeof import("../AuthContext");
 type OnlineSessionModule = typeof import("../OnlineSessionContext");
 
 // Re-evaluate the production modules as Vite does during hot reload, while
-// rendering with real React contexts and hooks. Network/DB effects do not run in SSR.
+// rendering with real React contexts and hooks. Network/DB effects do not run in SSR;
+// only the provider's render-time hold of the first database open does.
 function loadModule<T>(file: string, modules: Record<string, unknown>, globals: Record<string, unknown> = {}): T {
   const source = readFileSync(new URL(file, import.meta.url), "utf8").replaceAll("import.meta.hot", "hot");
   const code = ts.transpileModule(source, {
@@ -36,7 +37,12 @@ function loadModule<T>(file: string, modules: Record<string, unknown>, globals: 
 function loadAuth(data?: Record<string, unknown>) {
   return loadModule<AuthModule>(
     "../AuthContext.tsx",
-    { "../../common/cloudApi": {}, "../config": {}, "../../db-common/Database": {}, "../utils/hotStableContext": hotStableContextModule },
+    {
+      "../../common/cloudApi": {},
+      "../config": {},
+      "../../db-common/Database": { Database: { holdInitialOpen() {} } },
+      "../utils/hotStableContext": hotStableContextModule,
+    },
     { hot: data ? { data } : undefined, console: { ...console, warn() {} } }
   );
 }

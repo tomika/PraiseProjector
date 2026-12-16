@@ -1542,6 +1542,25 @@ async function run() {
     mutable.songs[0].songdata.text = "{title: Changed after save was requested}";
     await savingSnapshot;
     equal(JSON.parse((await databaseStorage.getRaw("integration"))!).songs[0].songdata.text, state().songs[0].songdata.text);
+    // Startup: while the app holds its first open, waitForReady neither opens the
+    // guest database nor answers with a failed first open: it gets the app's choice.
+    Database.holdInitialOpen();
+    let early: Database | null = null;
+    const waiting = Database.waitForReady().then((ready) => (early = ready));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert(early === null && !Database.isReady(), "nothing is opened while the first open is held");
+    localStorage.setItem("pp-database-refused", "{}");
+    try {
+      await rejects(() => Database.openInitialAccount("refused")!);
+    } finally {
+      localStorage.removeItem("pp-database-refused");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert(early === null, "a failed first open is not the answer while held");
+    const fallback = Database.switchUser("integration");
+    Database.releaseInitialOpen();
+    assert((await waiting) === (await fallback) && Database.getCurrentUsername() === "integration");
+    assert(Database.openInitialAccount("other") === null, "only the first account is opened by openInitialAccount");
     const db = await Database.initialize("integration");
     db.autoSave = false;
     const added = new Song("{title: Queued song}\nLyrics");

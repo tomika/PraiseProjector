@@ -193,9 +193,8 @@ function RootView() {
     return () => clearTimeout(timer);
   }, [decidingHandoff, finishHandoff]);
   // Read the song count once the database of the RESOLVED user is readable. The
-  // auth context owns Database.switchUser and clears isLoading only after that
-  // switch, so waiting on it is what keeps this from reading a logged-in user's
-  // anonymous database (Database.waitForReady would happily initialize one).
+  // auth context opens it and clears isLoading only after that (until then
+  // Database.waitForReady waits for it too, see Database.holdInitialOpen).
   // App stays mounted underneath the gate, so its own startup runs meanwhile.
   useEffect(() => {
     if (!decidingHandoff || isAuthLoading) return;
