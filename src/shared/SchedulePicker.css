@@ -693,3 +693,25 @@
   margin-bottom: 0.5rem;
   font-size: 0.85rem;
 }
+
+/* Phones: the desktop dialog's minimum width is wider than the screen. */
+@media (max-width: 599.98px) {
+  .schedule-dialog:not(.schedule-picker--cv) {
+    min-width: 0;
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+  }
+
+  .schedule-dialog:not(.schedule-picker--cv) .dialog-header {
+    padding: 0.75rem;
+  }
+
+  .schedule-dialog:not(.schedule-picker--cv) .dialog-header h3 {
+    min-width: 0;
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
+  }
+}
