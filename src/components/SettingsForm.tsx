@@ -16,7 +16,7 @@ import ClientViewSettings from "./settings/ClientViewSettings";
 import HardwareControlSettings from "./settings/HardwareControlSettings";
 import PerformanceSettings from "./settings/PerformanceSettings";
 import ScoreSettings from "./settings/ScoreSettings";
-import PictureConversionSettings from "./settings/PictureConversionSettings";
+import ImportSettings from "./settings/ImportSettings";
 import ClientsSettings from "./settings/ClientsSettings";
 import McpSettings, { isMcpRuntimeAvailable } from "./settings/McpSettings";
 import ProfilesSettings from "./settings/ProfilesSettings";
@@ -62,7 +62,7 @@ function normalizeSettingsTab(tab: string | undefined, hasWebServerRuntime: bool
     "sections",
     "chordpro-styles",
     "score",
-    "picture-conversion",
+    "import",
     "clients",
     "about",
     "cloud-sync",
@@ -81,7 +81,7 @@ type SettingsTabId =
   | "searching"
   | "performance"
   | "hardware-control"
-  | "picture-conversion"
+  | "import"
   | "projecting"
   | "chordpro-styles"
   | "sections"
@@ -121,7 +121,7 @@ const SETTINGS_TAB_GROUPS: readonly SettingsTabGroup[] = [
       { id: "leaders", label: "SettingsPageLeaders", icon: "fa-users" },
       { id: "cloud-sync", label: "SettingsPageCloudSync", icon: "fa-cloud" },
       { id: "searching", label: "SettingsPageSearching", icon: "fa-search" },
-      { id: "picture-conversion", label: "SettingsPagePictureConversion", icon: "fa-camera" },
+      { id: "import", label: "SettingsPageImport", icon: "fa-camera" },
     ],
   },
   {
@@ -546,9 +546,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
       sections: <SectionsSettings settings={settings} updateSetting={updateSetting} />,
       "chordpro-styles": <ChordProStylesSettings settings={settings} updateSetting={updateSetting} />,
       score: <ScoreSettings settings={settings} updateSetting={updateSetting} />,
-      "picture-conversion": (
-        <PictureConversionSettings settings={settings} updateSetting={updateSetting} isActive={activeTab === "picture-conversion"} />
-      ),
+      import: <ImportSettings settings={settings} updateSetting={updateSetting} isActive={activeTab === "import"} />,
       images: <ImagesSettings settings={settings} updateSetting={updateSetting} />,
       clients: <ClientsSettings settings={settings} updateSetting={updateSetting} />,
       webserver: <WebServerSettings settings={settings} updateSetting={updateSetting} />,

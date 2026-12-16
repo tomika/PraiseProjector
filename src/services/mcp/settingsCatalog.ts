@@ -51,7 +51,7 @@ const PAGE_LABEL_KEYS: Record<string, string> = {
   webserver: "SettingsPageWebServer",
   netdisplay: "SettingsPageNetDisplay",
   "cloud-sync": "SettingsPageCloudSync",
-  "picture-conversion": "SettingsPagePictureConversion",
+  import: "SettingsPageImport",
   about: "SettingsPageAbout",
 };
 
@@ -110,7 +110,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
     writable: false,
   },
   choice("editorChordSystem", "general", "SettingsEditorChordSystem", ["G", "S"]),
-  { key: "defaultSongLanguage", page: "picture-conversion", labelKey: "DefaultSongLanguage", type: "string" },
+  { key: "defaultSongLanguage", page: "import", labelKey: "DefaultSongLanguage", type: "string" },
   int("serverPeekIntervalMinutes", "cloud-sync", "SettingsPeekIntervalMinutes", 1, 1440),
   int("syncDeclineTimeoutMinutes", "cloud-sync", "SettingsSyncDeclineTimeoutMinutes", 0, 1440),
   bool("showHeldSongs", "cloud-sync", "SettingsShowHeldSongs"),

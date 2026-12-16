@@ -262,8 +262,8 @@ export interface Settings {
   mcpAllowLiveControl: boolean;
   mcpConfirmChanges: boolean;
 
-  // pp-conv picture conversion service (song sheet / sheet music pictures → songs).
-  // An empty address turns picture import off; see src/services/ppConv.
+  // pp-conv conversion service (song sheet / sheet music pictures, PDFs, recordings → songs).
+  // An empty address turns pp-conv import off; see src/services/ppConv.
   ppConvUrl: string;
   /** Only when the service runs with PPCONV_TOKEN. */
   ppConvToken: string;

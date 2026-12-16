@@ -1857,7 +1857,7 @@
   "HardwareNoRows": "A profilban nincs sor. A „Művelet hozzáadása” gombbal vehető fel.",
   "HardwareLearningKeyboard": "Várakozás billentyűkombinációra; az Escape megszakítja.",
   "SettingsPageScore": "Kotta",
-  "SettingsPagePictureConversion": "Új dalok és importálás",
+  "SettingsPageImport": "Új dalok és importálás",
   "PpConvIntro": "A pp-conv szolgáltatással képről és PDF-ből akkordos dalszöveg vagy kotta, felvételből dalszöveg és akkordok importálhatók.",
   "PpConvInfoButton": "Részletek",
   "PpConvInfoTitle": "Importálás MI-vel és pp-conv-val",

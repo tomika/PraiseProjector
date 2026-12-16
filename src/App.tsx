@@ -3838,10 +3838,10 @@ const AppContent: React.FC = () => {
                   setEditedSong(song);
                   updateCurrentSongText(song.Text);
                 }}
-                onOpenPictureConversionSettings={() => {
+                onOpenImportSettings={() => {
                   setShowImportWizard(false);
                   setImportWizardInitialFiles(null);
-                  openSettings("picture-conversion");
+                  openSettings("import");
                 }}
               />
             </Suspense>

@@ -239,20 +239,14 @@ interface SongImporterWizardProps {
   onSongImported?: (song: Song) => void;
   initialFiles?: File[];
   /** Closes the importer and opens Settings → New songs and importing. */
-  onOpenPictureConversionSettings?: () => void;
+  onOpenImportSettings?: () => void;
 }
 
 /**
  * Complete port of C# SongImporterForm to React/TypeScript
  * 4-step wizard for importing songs from documents
  */
-export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
-  database,
-  onClose,
-  onSongImported,
-  initialFiles,
-  onOpenPictureConversionSettings,
-}) => {
+export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database, onClose, onSongImported, initialFiles, onOpenImportSettings }) => {
   useUnsavedChanges(true);
   const { t } = useLocalization();
   const normalizedChordSystem = getChordSystem("G");
@@ -609,20 +603,20 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({
   /** A message linking to the import settings when the host can open that page. */
   const withPpConvSettingsLink = useCallback(
     (key: StringKey): React.ReactNode => {
-      const page = `${t("Settings")} → ${t("SettingsGroupDatabase")} → ${t("SettingsPagePictureConversion")}`;
+      const page = `${t("Settings")} → ${t("SettingsGroupDatabase")} → ${t("SettingsPageImport")}`;
       const [before, after = ""] = t(key).split("{0}");
-      if (!onOpenPictureConversionSettings) return `${before}${page}${after}`;
+      if (!onOpenImportSettings) return `${before}${page}${after}`;
       return (
         <>
           {before}
-          <button type="button" className="btn btn-link song-importer-settings-link" onClick={onOpenPictureConversionSettings}>
+          <button type="button" className="btn btn-link song-importer-settings-link" onClick={onOpenImportSettings}>
             {page}
           </button>
           {after}
         </>
       );
     },
-    [onOpenPictureConversionSettings, t]
+    [onOpenImportSettings, t]
   );
 
   const showUnsupportedFile = useCallback(

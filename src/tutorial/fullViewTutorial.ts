@@ -636,8 +636,8 @@ export const fullViewTutorial: TutorialDefinition = {
           {
             id: "application-settings",
             label: tl(
-              "Profilok, nyelv, hardver, kotta, képkonvertálás és MI-asszisztens",
-              "Profiles, language, hardware, scores, picture conversion and AI assistant"
+              "Profilok, nyelv, hardver, kotta, importálás és MI-asszisztens",
+              "Profiles, language, hardware, scores, importing and AI assistant"
             ),
             steps: [
               s(
@@ -743,7 +743,7 @@ export const fullViewTutorial: TutorialDefinition = {
                 { helpIcons: [IconType.SETTINGS] }
               ),
               s(
-                "settings-picture-conversion",
+                "settings-import",
                 "[data-tutorial-id='full-toolbar-settings']",
                 tx(
                   huStrings.SettingsPicturePdfImport,
@@ -754,7 +754,7 @@ export const fullViewTutorial: TutorialDefinition = {
                 { helpIcons: [IconType.SETTINGS] }
               ),
               s(
-                "settings-picture-conversion-info",
+                "settings-import-info",
                 "[data-tutorial-id='full-toolbar-settings']",
                 tx(
                   huStrings.PpConvInfoTitle,

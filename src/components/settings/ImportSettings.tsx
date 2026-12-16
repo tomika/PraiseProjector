@@ -7,9 +7,9 @@ import { ppConvStatusText } from "../../services/ppConv/ppConvStatusText";
 import { Settings } from "../../types";
 import SongLanguageSelect from "../SongLanguageSelect";
 import { frequentSongLanguagesOf } from "../../../common/song-language";
-import PictureConversionInstaller from "./PictureConversionInstaller";
+import PpConvInstallerPanel from "./PpConvInstallerPanel";
 
-interface PictureConversionSettingsProps {
+interface ImportSettingsProps {
   settings: Settings;
   updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   isActive: boolean;
@@ -18,7 +18,7 @@ interface PictureConversionSettingsProps {
 const CHECK_DELAY_MS = 600;
 
 /** Settings → New songs and importing, including setup of the pp-conv service. */
-const PictureConversionSettings: React.FC<PictureConversionSettingsProps> = ({ settings, updateSetting, isActive }) => {
+const ImportSettings: React.FC<ImportSettingsProps> = ({ settings, updateSetting, isActive }) => {
   const { t } = useLocalization();
   const { showMessage } = useMessageBox();
   const [showToken, setShowToken] = useState(false);
@@ -125,7 +125,7 @@ const PictureConversionSettings: React.FC<PictureConversionSettingsProps> = ({ s
       {viaBrowser && <div className="text-muted small">{t("PpConvBrowserHint")}</div>}
 
       {installer && (
-        <PictureConversionInstaller
+        <PpConvInstallerPanel
           installer={installer}
           isActive={isActive}
           autoStart={settings.ppConvAutoStart === true}
@@ -143,4 +143,4 @@ const PictureConversionSettings: React.FC<PictureConversionSettingsProps> = ({ s
   );
 };
 
-export default PictureConversionSettings;
+export default ImportSettings;

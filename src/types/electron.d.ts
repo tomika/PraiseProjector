@@ -71,7 +71,7 @@ export interface IElectronAPI {
   ) => Promise<{ data: unknown; ppHeaders: Record<string, string> } | { error: { message: string; status?: number; data?: unknown } }>;
   proxyAbort?: (requestId: string) => void;
 
-  // pp-conv picture conversion service, reached from the main process
+  // pp-conv conversion service (pictures, PDFs, recordings), reached from the main process
   ppConv?: {
     request: (requestId: string, baseUrl: string, request: PpConvHttpRequest) => Promise<PpConvBridgeResult>;
     abort: (requestId: string) => void;

@@ -1856,7 +1856,7 @@
   "HardwareNoRows": "The profile has no rows. Use “Add action” to add some.",
   "HardwareLearningKeyboard": "Press a key combination; Escape cancels.",
   "SettingsPageScore": "Score",
-  "SettingsPagePictureConversion": "New songs and importing",
+  "SettingsPageImport": "New songs and importing",
   "PpConvIntro": "Use pp-conv to import chord sheets and sheet music from images and PDFs, or lyrics and chords from a recording.",
   "PpConvInfoButton": "Details",
   "PpConvInfoTitle": "Importing with AI and pp-conv",

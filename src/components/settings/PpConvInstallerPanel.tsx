@@ -15,7 +15,7 @@ import { usePpConvInstallerTask, type PpConvInstaller } from "../../hooks/usePpC
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 import { formatInstallerDuration, openPpConvModelsIfMissing, PP_CONV_PHASE_KEYS } from "../../services/ppConv/ppConvLocalService";
 
-interface PictureConversionInstallerProps {
+interface PpConvInstallerPanelProps {
   installer: PpConvInstaller;
   isActive: boolean;
   /** The service answers at `url` after an installation or a start. */
@@ -45,13 +45,7 @@ function fill(text: string, ...args: string[]): string {
  * (builds and starts) pp-conv from its GitHub repository with the one the user picks; shows
  * the installed version against the latest one and the automatic start and stop option.
  */
-const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
-  installer,
-  isActive,
-  onServiceReady,
-  autoStart,
-  onAutoStartChange,
-}) => {
+const PpConvInstallerPanel: React.FC<PpConvInstallerPanelProps> = ({ installer, isActive, onServiceReady, autoStart, onAutoStartChange }) => {
   const { t } = useLocalization();
   const { showConfirmAsync } = useMessageBox();
   const [detection, setDetection] = useState<PpConvDetection | null>(null);
@@ -338,4 +332,4 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
   );
 };
 
-export default PictureConversionInstaller;
+export default PpConvInstallerPanel;
