@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   formatPpConvVersion,
   installedPpConvVersion,
@@ -62,6 +62,23 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
   const { task: busy, phase, log, elapsedMs, run: runTask } = usePpConvInstallerTask(installer);
   const [outcome, setOutcome] = useState<{ text: string; failed: boolean } | null>(null);
   const detectedOnce = useRef(false);
+  const logRef = useRef<HTMLPreElement | null>(null);
+  /** The log follows new lines until the user scrolls away from its end; scrolling back to the end resumes it. */
+  const followLog = useRef(true);
+
+  useLayoutEffect(() => {
+    if (!log.length) {
+      followLog.current = true;
+      return;
+    }
+    const box = logRef.current;
+    if (box && followLog.current) box.scrollTop = box.scrollHeight;
+  }, [log]);
+
+  const onLogScroll = () => {
+    const box = logRef.current;
+    if (box) followLog.current = box.scrollHeight - box.scrollTop - box.clientHeight < 4;
+  };
 
   /** Looks for the engines and the installation; GitHub is asked again only when forced (it limits anonymous requests). */
   const load = useCallback(
@@ -285,7 +302,12 @@ const PictureConversionInstaller: React.FC<PictureConversionInstallerProps> = ({
         </div>
       )}
       {log.length > 0 && (
-        <pre className="small border rounded p-2 mb-2" style={{ maxHeight: "12em", overflow: "auto", whiteSpace: "pre-wrap" }}>
+        <pre
+          ref={logRef}
+          onScroll={onLogScroll}
+          className="small border rounded p-2 mb-2"
+          style={{ maxHeight: "12em", overflow: "auto", whiteSpace: "pre-wrap" }}
+        >
           {log.join("\n")}
         </pre>
       )}
