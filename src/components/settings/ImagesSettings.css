@@ -162,13 +162,14 @@
   color: var(--bs-secondary-color);
 }
 
-.empty-state {
+/* Scoped: the editor's "no song selected" placeholder is an .empty-state as well. */
+.images-settings .empty-state {
   background: var(--bs-tertiary-bg);
   border-radius: 0.375rem;
   color: var(--bs-secondary-color);
 }
 
-.empty-state .fa-image {
+.images-settings .empty-state .fa-image {
   opacity: 0.5;
 }
 
