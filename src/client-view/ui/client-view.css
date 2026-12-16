@@ -4093,3 +4093,10 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.38);
   cursor: pointer;
 }
+
+/* Phones: a license name that wraps stays left aligned like the list around it. */
+@media (max-width: 599.98px) {
+  .cv-about-link {
+    text-align: left;
+  }
+}
