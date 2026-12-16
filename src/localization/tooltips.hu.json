@@ -88,9 +88,9 @@
   "settings_cancel": "Változtatások elvetése és bezárás",
   "settings_apply": "Változtatások alkalmazása bezárás nélkül",
 
-  "songtree": "Kattints egy dalra, hogy megnyisd a szerkesztőben. Dupla kattintással a műsortárhoz adhatod és rögtön kivetítheted. A további lehetőségekhez kattints a jobb egérgombbal.",
-  "playlist": "Kattints a sorra a dal megjelenítéséhez. Húzással változtathatsz a sorrenden. Jobb kattintással többek között a hangnemet és a capót állíthatod be.",
-  "sectionlist": "Kattints egy szakaszra a kivetítéséhez. A színek jelzik, melyik részt látja most a közönség, melyik következik, és hogyan fér el a szöveg a képernyőn.\nEnter – a következő szakasz kivetítése vagy az ismétlés léptetése\nNyilak – a következő szakasz kiválasztása\nPage Up és Page Down – ugrás az előző vagy a következő dalblokkra\nBackspace – ugrás az aktuális dalblokk elejére\nEsc – a kijelölés törlése",
+  "songtree": "Egy dalra kattintva megnyílik a szerkesztőben. Dupla kattintással a műsortárba kerül, és rögtön ki is vetíthető. További lehetőségek a jobb egérgombbal.",
+  "playlist": "Egy sorra kattintva megjelenik a dal. A sorrend húzással változtatható. Jobb kattintással többek között a hangnem és a capo állítható be.",
+  "sectionlist": "Kattintásra a szakasz a vetítőre kerül. A színek jelzik, melyik részt látja most a közönség, melyik következik, és hogyan fér el a szöveg a képernyőn.\nEnter – a következő szakasz kivetítése vagy az ismétlés léptetése\nNyilak – a következő szakasz kiválasztása\nPage Up és Page Down – ugrás az előző vagy a következő dalblokkra\nBackspace – ugrás az aktuális dalblokk elejére\nEsc – a kijelölés törlése",
 
   "preview_panel_layout_toggle": "Előnézeti panel elrendezésének váltása",
   "preview_panel_layout_state_expanded": "vezérlők + előnézet",
@@ -98,7 +98,7 @@
   "preview_panel_layout_state_preview_collapsed": "csak vezérlők",
   "preview_panel_layout_state_tabs_and_preview_collapsed": "mindkettő összehúzva",
 
-  "preview_no_qrcode": "Kattints ide a QR-kód kivetítéséhez. A nézők a telefonjuk kamerájával beolvashatják a kódot, és a saját képernyőjükön követhetik a dalszöveget.",
+  "preview_no_qrcode": "Kattintásra a QR-kód a vetítőre kerül. A nézők a telefonjuk kamerájával beolvashatják a kódot, és a saját képernyőjükön követhetik a dalszöveget.",
   "preview_qrcode": "Húzással mozgatható · Görgővel átméretezhető · Kattintással elrejthető",
 
   "imagelist_expand": "Képlista nagyítása",
