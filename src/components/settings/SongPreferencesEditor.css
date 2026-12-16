@@ -85,3 +85,19 @@
 [data-theme="dark"] .song-preferences-table thead {
   background-color: var(--pp-bg-tertiary);
 }
+
+/* Phones: the "favourites from playlists" button gets a row of its own, as no icon alone says what it does. */
+@media (max-width: 599.98px) {
+  .song-preferences-inner div:has(> .pref-from-playlist-btn) {
+    flex-wrap: wrap !important;
+    row-gap: 0.4rem;
+  }
+
+  .pref-from-playlist-btn {
+    flex: 1 1 100%;
+    min-width: 0;
+    padding: 0.45rem 0.5rem;
+    line-height: 1.2;
+    white-space: normal;
+  }
+}

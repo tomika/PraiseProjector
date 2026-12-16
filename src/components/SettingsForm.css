@@ -660,3 +660,15 @@
 [data-theme="dark"] .hw-dialog-backdrop {
   --pp-button-border-color: #6c757d;
 }
+
+/* Phones: only the open tab keeps its label, so most tabs are reachable without scrolling. */
+@media (max-width: 599.98px) {
+  .settings-nav.horizontal .settings-nav-item:not(.active) .settings-nav-label {
+    display: none;
+  }
+
+  .settings-nav.horizontal .settings-nav-item:not(.active) {
+    min-width: 2.5rem;
+    justify-content: center;
+  }
+}

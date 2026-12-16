@@ -93,11 +93,19 @@ const LeadersSettings: React.FC<LeadersSettingsProps> = ({
           </select>
           {isGuest && (
             <>
-              <button className="btn btn-outline-secondary" onClick={handleAddClick} title={t("Add")}>
-                {t("Add")}
+              <button className="btn btn-outline-secondary" onClick={handleAddClick} title={t("Add")} aria-label={t("Add")}>
+                <i className="fa fa-plus" aria-hidden="true"></i>
+                <span className="leaders-settings-btn-label">{t("Add")}</span>
               </button>
-              <button className="btn btn-outline-secondary" onClick={onRemoveLeader} disabled={!canRemove} title={t("Remove")}>
-                {t("Remove")}
+              <button
+                className="btn btn-outline-secondary"
+                onClick={onRemoveLeader}
+                disabled={!canRemove}
+                title={t("Remove")}
+                aria-label={t("Remove")}
+              >
+                <i className="fa fa-trash" aria-hidden="true"></i>
+                <span className="leaders-settings-btn-label">{t("Remove")}</span>
               </button>
             </>
           )}

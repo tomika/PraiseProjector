@@ -57,3 +57,40 @@
 [data-theme="dark"] .leader-add-dialog-backdrop .modal-footer {
   border-top-color: var(--pp-border-color);
 }
+
+.leaders-settings-buttons .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  align-self: stretch;
+}
+
+/* The global `.btn i` rule sizes toolbar icons; these sit beside a text. */
+.leaders-settings-buttons .btn i {
+  width: auto;
+  height: auto;
+  font-size: 1em;
+}
+
+/* Phones: the buttons are their icons, so they stay on the leader select's row. */
+@media (max-width: 599.98px) {
+  .leaders-settings-buttons > select.form-control {
+    min-width: 0;
+  }
+
+  .leaders-settings-buttons .btn {
+    width: 2.75rem;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .leaders-settings-btn-label {
+    display: none;
+  }
+
+  .leaders-settings-container > .form-group,
+  .leaders-settings-container > fieldset {
+    margin-right: 0;
+  }
+}

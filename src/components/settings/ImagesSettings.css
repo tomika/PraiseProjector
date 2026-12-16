@@ -177,13 +177,36 @@
   .images-grid {
     grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
   }
+}
 
+/* Phones: the two import buttons share a row, and the empty library is a compact column. */
+@media (max-width: 599.98px) {
   .images-toolbar {
-    flex-direction: column;
+    flex-direction: row;
   }
 
   .images-toolbar .btn {
-    width: 100%;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    padding: 0.4rem 0.25rem;
+    font-size: 0.78rem;
+  }
+
+  .images-settings .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .images-settings .empty-state .fa-image {
+    font-size: 2rem;
+  }
+
+  .images-settings .empty-state p {
     margin-bottom: 0.25rem;
   }
 }

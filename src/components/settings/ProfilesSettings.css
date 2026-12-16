@@ -168,3 +168,125 @@
 .profiles-share.is-shared {
   border-color: var(--bs-success, #198754);
 }
+
+/* Phones: a setting is two lines, its name and scope above, the values of the profiles side by
+   side under them, so the profiles stay comparable without scrolling sideways. */
+@media (max-width: 599.98px) {
+  .profiles-table-wrap {
+    overflow: visible;
+  }
+
+  .profiles-table,
+  .profiles-table thead,
+  .profiles-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .profiles-table {
+    font-size: 0.8rem;
+  }
+
+  .profiles-table thead {
+    position: sticky;
+    top: -0.75rem;
+    z-index: 2;
+    background: var(--bs-body-bg, #fff);
+  }
+
+  .profiles-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+  }
+
+  .profiles-table th,
+  .profiles-table td {
+    display: block;
+    min-width: 0;
+    padding: 0.25rem 0.15rem;
+    border-bottom-width: 0;
+    white-space: normal;
+  }
+
+  .profiles-table thead th:nth-child(-n + 2) {
+    display: none;
+  }
+
+  .profiles-table thead th:nth-child(n + 3),
+  .profiles-table tr > td:nth-child(n + 3) {
+    flex: 1 1 0;
+    min-width: 5.5rem;
+  }
+
+  .profiles-table tr > td.profiles-shared-cell:nth-child(n + 3) {
+    flex-basis: 100%;
+  }
+
+  .profiles-table thead .profiles-col-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: center;
+    font-size: 0.7rem;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .profiles-group-row th {
+    flex: 1 1 100%;
+  }
+
+  .profiles-table .profiles-setting-label {
+    position: static;
+    flex: 1 1 calc(100% - 8.75rem);
+    min-width: 0;
+    max-width: none;
+    background: none;
+    font-weight: 500;
+  }
+
+  .profiles-table tr > td:nth-child(2) {
+    flex: 0 0 8.75rem;
+    text-align: right;
+  }
+
+  .profiles-table .profiles-scope {
+    min-width: 0;
+    width: 100%;
+    font-size: 0.75rem;
+  }
+
+  .profiles-table .profiles-cell {
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .profiles-table .profiles-cell .form-control,
+  .profiles-table .profiles-cell .form-select {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+    padding-left: 0.35rem;
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+  }
+
+  .profiles-table .profiles-cell .form-select {
+    padding-right: 1.1rem;
+    background-position: right 0.25rem center;
+    background-size: 10px 8px;
+  }
+
+  .profiles-table .profiles-cell .form-control-color {
+    width: 2.5rem;
+  }
+
+  .profiles-table .profiles-complex {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px;
+  }
+}
