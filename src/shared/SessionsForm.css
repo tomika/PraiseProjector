@@ -33,12 +33,39 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
 }
 
-/* Slim control strip in place of a title bar — just the close button (right). */
+/* Slim strip in place of a title bar: the upper part's heading and the close button. */
 .sessions-topbar {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
   align-items: center;
-  padding: 0.4rem 0.6rem 0;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem 0 1rem;
+}
+
+.sessions-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #2b5c9b;
+}
+
+.sessions-section-heading svg {
+  flex: none;
+  width: 1.2em;
+  height: 1.2em;
+}
+
+.sessions-share-heading::after {
+  content: "";
+  flex: 1;
+  min-width: 0.5rem;
+  height: 1px;
+  background: #d8dee6;
 }
 
 .sessions-close {
@@ -56,7 +83,7 @@
 }
 
 .sessions-modal-body {
-  padding: 0.5rem 1rem 1rem;
+  padding: 0.5rem 1rem 0.6rem;
   overflow-y: auto;
   flex: 1;
 }
@@ -64,8 +91,8 @@
 .sessions-modal-footer {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 1rem;
+  gap: 0.55rem;
+  padding: 0.55rem 1rem 1rem;
   border-top: 1px solid #dee2e6;
   background-color: #f8f9fa;
   border-radius: 0 0 0.5rem 0.5rem;
@@ -589,6 +616,14 @@
   color: var(--pp-text-color);
 }
 
+[data-theme="dark"] .sessions-section-heading {
+  color: #8ab4ff;
+}
+
+[data-theme="dark"] .sessions-share-heading::after {
+  background: var(--pp-border-color);
+}
+
 [data-theme="dark"] .sessions-modal-footer {
   background-color: var(--pp-bg-secondary);
   border-top-color: var(--pp-border-color);
@@ -722,6 +757,14 @@
 .sessions-form--cv .sessions-modal-footer {
   background: transparent;
   border-color: transparent;
+}
+
+.sessions-form--cv.dark .sessions-section-heading {
+  color: #8ab4ff;
+}
+
+.sessions-form--cv.dark .sessions-share-heading::after {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .sessions-form--cv .session-toggle-grid {

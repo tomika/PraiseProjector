@@ -290,6 +290,8 @@ export function SessionsDialog() {
       emptyLabel={searched ? t("NoSessionsFound") : t("SessionsTitle")}
       sessions={rows}
       onConnect={handleConnect}
+      connectHeading={t("SessionsConnectHeading")}
+      shareHeading={t("SessionsShareHeading")}
       connectLabel={t("SessionsConnect")}
       // Discovery runs continuously while the dialog is open, so the indicator
       // reflects that state rather than an individual round (mirrors the desktop hub).

@@ -176,6 +176,8 @@
   "SessionsTypeCol": "Type",
   "SessionsAddress": "Local search address",
   "SessionsResetAddress": "Default",
+  "SessionsConnectHeading": "Join someone's session",
+  "SessionsShareHeading": "Share my session",
   "SessionsStartHosting": "Start session",
   "SessionsStopHosting": "Stop session",
   "SessionsStartOnline": "Start online session",

@@ -93,6 +93,10 @@ export interface SessionsFormProps {
   /** Accessible name for the dialog (no visible title bar is rendered). */
   title: string;
   emptyLabel: string;
+  /** Heading of the upper part: the sessions of others to connect to. */
+  connectHeading: string;
+  /** Heading of the lower part: the ways of sharing the own session. */
+  shareHeading: string;
 
   sessions: SessionRow[];
   /** Per-row connect/attach action (the plug button at the end of each row). */
@@ -122,11 +126,40 @@ export interface SessionsFormProps {
   onClose: () => void;
 }
 
+const headingIconProps = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2.2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+} as const;
+
+const CONNECT_ICON = (
+  <svg {...headingIconProps}>
+    <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+    <path d="M10 17l5-5-5-5" />
+    <path d="M15 12H3" />
+  </svg>
+);
+
+const SHARE_ICON = (
+  <svg {...headingIconProps}>
+    <circle cx="18" cy="5" r="3" />
+    <circle cx="6" cy="12" r="3" />
+    <circle cx="18" cy="19" r="3" />
+    <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" />
+  </svg>
+);
+
 export function SessionsForm({
   variant,
   isDark = false,
   title,
   emptyLabel,
+  connectHeading,
+  shareHeading,
   sessions,
   onConnect,
   connectLabel,
@@ -205,8 +238,12 @@ export function SessionsForm({
   return (
     <div className={`sessions-modal-backdrop sessions-form${cvModifier}${darkClass}`} onClick={onClose}>
       <div className="sessions-modal-dialog" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        {/* Header-less control strip: just the close button (right). */}
+        {/* No title bar: the close button shares its row with the upper part's heading. */}
         <div className="sessions-topbar">
+          <h3 className="sessions-section-heading">
+            {CONNECT_ICON}
+            <span>{connectHeading}</span>
+          </h3>
           <button type="button" className="sessions-close" onClick={onClose} title={closeLabel} aria-label={closeLabel}>
             <span aria-hidden="true">&times;</span>
           </button>
@@ -331,7 +368,11 @@ export function SessionsForm({
 
         {sessionToggles && sessionToggles.length > 0 ? (
           <div className="sessions-modal-footer">
-            <div className="session-toggle-grid" role="group" aria-label={title}>
+            <h3 className="sessions-section-heading sessions-share-heading">
+              {SHARE_ICON}
+              <span>{shareHeading}</span>
+            </h3>
+            <div className="session-toggle-grid" role="group" aria-label={shareHeading}>
               {sessionToggles.map((toggle) => {
                 const qrUrl = toggle.qrUrl?.trim();
                 const canShowQr = toggle.isFeatureEnabled && !toggle.isControlDisabled && !!qrUrl;

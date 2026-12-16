@@ -173,6 +173,8 @@
   "SessionsTypeCol": "Típus",
   "SessionsAddress": "Helyi keresés címe",
   "SessionsResetAddress": "Alapértelmezett",
+  "SessionsConnectHeading": "Kapcsolódás mások vetítéséhez",
+  "SessionsShareHeading": "Saját vetítésem megosztása",
   "SessionsStartHosting": "Munkamenet indítása",
   "SessionsStopHosting": "Munkamenet leállítása",
   "SessionsStartOnline": "Online munkamenet indítása",

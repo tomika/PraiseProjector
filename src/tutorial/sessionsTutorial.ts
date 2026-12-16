@@ -12,9 +12,9 @@ export function sessionsTutorial(target: string, entryIcon: HelpIcon, prepare: T
     target,
     tx(
       "Közös vetítés indítása és követése",
-      "A felső listában válaszd ki a vetítést, amelyet követni szeretnél. Ha te irányítod a vetítést, az alsó kapcsolókkal adhatod meg, hogyan csatlakozzanak hozzád a többiek. Az elsővel az interneten, a másodikkal a helyi hálózaton, a harmadikkal a közeli eszközökkel oszthatod meg a vetítést.",
+      "Az ablak két részből áll. Fent, a Kapcsolódás mások vetítéséhez alatt válaszd ki a vetítést, amelyet követni szeretnél. Ha te irányítod a vetítést, lent, a Saját vetítésem megosztása alatti kapcsolókkal adhatod meg, hogyan csatlakozzanak hozzád a többiek. Az elsővel az interneten, a másodikkal a helyi hálózaton, a harmadikkal a közeli eszközökkel oszthatod meg a vetítést.",
       "Join or share a projection",
-      "Choose a projection from the list at the top to follow it. If you are running the projection, use the switches below the list to let others join. The first shares over the internet, the second on the local network and the third with nearby devices."
+      "The window has two parts. Under Join someone's session at the top, choose the session you want to follow. If you are running the projection, use the switches under Share my session to let others join. The first shares over the internet, the second on the local network and the third with nearby devices."
     ),
     {
       helpIcons: [entryIcon, "images/cloud-session.svg", "images/iweb-session.svg", "images/ppd-session.svg"],
@@ -37,9 +37,9 @@ export function sessionsTutorial(target: string, entryIcon: HelpIcon, prepare: T
           "[data-tutorial-id='sessions-broadcast-address']",
           tx(
             "Hol keressen a program?",
-            "Ha a gép egyszerre több hálózathoz csatlakozik, előfordulhat, hogy a program máshol keresi a vetítést. A Helyi keresés címe melletti nyíllal válaszd ki azt a hálózatot, amelyhez a vetítést megosztó eszköz csatlakozik. Ha kaptál hozzá címet, kézzel is beírhatod. Az Alapértelmezett gombbal visszaállhatsz az automatikus választásra.",
+            "Ha a gép egyszerre több hálózathoz csatlakozik, előfordulhat, hogy a program máshol keresi a vetítést. A Helyi keresés címe mezőben lévő nyíllal válaszd ki azt a hálózatot, amelyhez a vetítést megosztó eszköz csatlakozik. Ha kaptál hozzá címet, kézzel is beírhatod. Az Alapértelmezett gombbal visszaállhatsz az automatikus választásra.",
             "Where to search",
-            "If your computer is connected to several networks, it may be looking for the projection on the wrong one. Use the arrow beside Local search address to choose the network used by the device sharing the projection. You can also enter an address if you were given one. Choose Default to let the app select it again."
+            "If your computer is connected to several networks, it may be looking for the projection on the wrong one. Use the arrow in the Local search address field to choose the network used by the device sharing the projection. You can also enter an address if you were given one. Choose Default to let the app select it again."
           ),
           { helpIcons: [{ label: "⮟" }] }
         ),

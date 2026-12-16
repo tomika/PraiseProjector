@@ -401,6 +401,8 @@ const SessionsForm: React.FC<SessionsFormProps> = ({ onClose, cloudHostBasePath,
       emptyLabel={t("NoSessionsFound")}
       sessions={rows}
       onConnect={handleConnect}
+      connectHeading={t("SessionsConnectHeading")}
+      shareHeading={t("SessionsShareHeading")}
       connectLabel={t("SessionsConnect")}
       // Discovery runs continuously for as long as the dialog is open, so the
       // indicator reflects that state. Toggling it per scan round instead just
