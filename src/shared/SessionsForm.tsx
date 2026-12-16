@@ -20,7 +20,7 @@
  */
 
 import { QRCodeSVG } from "qrcode.react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./SessionsForm.css";
 
 /** The three discovered-session kinds shown in the type column. */
@@ -148,15 +148,25 @@ export function SessionsForm({
   const suppressNextIconClickRef = useRef<string | null>(null);
 
   // Address-picker dropdown. It is position:fixed (measured from the input) so it
-  // escapes the dialog's overflow clipping and can spill outside the dialog.
+  // escapes the dialog's overflow clipping and can spill outside the dialog. It is
+  // as wide as its longest interface (at least the input), moved left as far as
+  // needed to stay on the screen.
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [dropPos, setDropPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  const listRef = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
     if (!pickerOpen) return;
     const measure = () => {
       const rect = pickerRef.current?.getBoundingClientRect();
-      if (rect) setDropPos({ top: rect.bottom + 2, left: rect.left, width: rect.width });
+      const list = listRef.current;
+      if (!rect || !list) return;
+      const margin = 8;
+      const viewportWidth = document.documentElement.clientWidth;
+      list.style.top = `${rect.bottom + 2}px`;
+      list.style.minWidth = `${rect.width}px`;
+      list.style.maxWidth = `${viewportWidth - 2 * margin}px`;
+      list.style.left = "0px";
+      list.style.left = `${Math.max(margin, Math.min(rect.left, viewportWidth - margin - list.offsetWidth))}px`;
     };
     measure();
     const onPointerDown = (event: PointerEvent) => {
@@ -171,7 +181,7 @@ export function SessionsForm({
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };
-  }, [pickerOpen]);
+  }, [pickerOpen, details?.addressOptions]);
 
   useEffect(() => {
     if (!qrPopup) return;
@@ -293,7 +303,7 @@ export function SessionsForm({
                     <span aria-hidden="true">▾</span>
                   </button>
                   {pickerOpen ? (
-                    <ul className="sessions-addr-list" style={dropPos ? { top: dropPos.top, left: dropPos.left, width: dropPos.width } : undefined}>
+                    <ul className="sessions-addr-list" ref={listRef}>
                       {details.addressOptions.map((option) => (
                         <li key={option.value}>
                           <button

@@ -528,6 +528,8 @@
 .sessions-addr-list {
   position: fixed;
   z-index: 2000;
+  box-sizing: border-box;
+  width: max-content;
   margin: 0;
   padding: 0.25rem 0;
   list-style: none;
@@ -548,7 +550,7 @@
   color: #212529;
   font-size: 0.85rem;
   text-align: left;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -944,5 +946,26 @@
     width: 54px;
     height: 54px;
     padding: 3px;
+  }
+}
+
+/* Portrait phones: the label goes above the field, which would otherwise be too
+   narrow to show the address. */
+@media (max-width: 599.98px) {
+  .sessions-addr-row {
+    flex-wrap: wrap;
+    row-gap: 0.3rem;
+  }
+
+  .sessions-addr-label {
+    flex-basis: 100%;
+  }
+
+  .sessions-addr-combo {
+    flex-basis: 0;
+  }
+
+  .sessions-addr-item {
+    padding-block: 0.55rem;
   }
 }
