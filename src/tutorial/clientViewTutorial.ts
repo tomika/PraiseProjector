@@ -56,7 +56,7 @@ export const clientViewTutorial: TutorialDefinition = {
       null,
       tx(
         "Dalok a saját képernyődön",
-        "A kliensnézet az előadás közben használható egyszerűbb nézet. Telefonon, táblagépen és számítógépen is megnyithatod. A dalkönyvtárban megkereshetsz egy dalt, a műsortárban pedig az adott alkalomra sorba rendezett dalokat találod. Játszhatsz a saját listádból, vagy csatlakozhatsz egy közös vetítéshez, amit a program munkamenetnek nevez. Követő módban a dal akkor vált a képernyődön, amikor a vetítést irányító személy másik dalt választ.",
+        "A kliensnézet az előadás közben használható egyszerűbb nézet. Telefonon, táblagépen és számítógépen is megnyithatod. A dalkönyvtárban megkereshetsz egy dalt, a műsortárban pedig az adott alkalomra sorba rendezett dalokat találod. Játszhatsz a saját listádból, vagy csatlakozhatsz egy közös vetítéshez. Követő módban a dal akkor vált a képernyődön, amikor a vetítést irányító személy másik dalt választ.",
         "Reading songs on your own screen",
         "Client view is a simpler screen for use during a performance. Open it on a phone, tablet or computer. Look up a song in the song library or open the playlist to see the songs in order for this occasion. You can play from your own list or join a shared projection, called a session. In follower mode, your screen changes songs when the person controlling the projection chooses another song."
       )
@@ -690,7 +690,7 @@ export const clientViewTutorial: TutorialDefinition = {
             ["[data-tutorial-id='client-highlight']", ".cv-options-bar"],
             tx(
               "Kiemelés",
-              "Rövid kattintás vagy koppintás kapcsolja a kiemelést. Hosszú nyomás vagy jobb kattintás nyitja az átlátszóság beállítását. A kéz ikon a kiemelés vezérlését jelzi; a lehetőségek a munkamenet jogosultságaitól függnek.",
+              "Rövid kattintás vagy koppintás kapcsolja a kiemelést. Hosszú nyomás vagy jobb kattintás nyitja az átlátszóság beállítását. A kéz ikon a kiemelés vezérlését jelzi; a lehetőségek a közös vetítés jogosultságaitól függnek.",
               "Highlight",
               "A short click or tap toggles highlighting. Hold or right-click to open its opacity setting. A hand icon indicates highlight control; available actions depend on session permissions."
             ),
@@ -950,16 +950,16 @@ export const clientViewTutorial: TutorialDefinition = {
             "more-sessions",
             "[data-tutorial-id='client-more-sessions']",
             tx(
-              "Munkamenetek és kapcsolat",
-              "A More menü Sessions gombjával nyithatod meg a Munkamenetek ablakot. Itt megoszthatod a vetítésedet, vagy csatlakozhatsz más vetítéséhez. A gombsoron láthatod, hogy sikerült-e a csatlakozás.",
+              "Közös vetítés és kapcsolat",
+              "A Továbbiak menü Közös vetítés gombjával nyithatod meg a közös vetítés ablakát. Itt megoszthatod a vetítésedet, vagy csatlakozhatsz más vetítéséhez. A gombsoron láthatod, hogy sikerült-e a csatlakozás.",
               "Sessions and connection",
-              "Choose Sessions in the More menu to open the window for sharing your projection or joining one from another device. The main toolbar network indicator shows the current connection state."
+              "Choose Sessions in the More menu to open the window for sharing your projection or joining one from another device. A session is such a shared projection. The main toolbar network indicator shows the current connection state."
             ),
             {
               helpIcons: ["images/wifi.svg"],
               prepare: openClientMoreMenu,
               unavailable: tl(
-                "A Sessions gomb nem látszik, ha ez a nézet egy adott vetítéshez nyílt meg, például annak QR-kódjáról vagy linkjéről.",
+                "A Közös vetítés gomb nem látszik, ha ez a nézet egy adott vetítéshez nyílt meg, például annak QR-kódjáról vagy linkjéről.",
                 "Sessions is hidden when this view was opened for one particular projection, for example from its QR code or link."
               ),
             }

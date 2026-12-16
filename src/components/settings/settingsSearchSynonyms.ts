@@ -110,7 +110,7 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
     },
     clientViewAutoScanSessions: {
       hu: ["aktív vetítések keresése", "munkamenetek felderítése"],
-      en: ["discover active sessions", "find available sessions"],
+      en: ["discover active sessions", "find available sessions", "find shared projections"],
     },
     HyphenationModules: { hu: ["szótagolási szótár", "nyelvi elválasztási minták"], en: ["syllabification dictionary", "hyphenation patterns"] },
     ChordProStylesWordStretch: { hu: ["dalszöveg széthúzása az akkordok alatt"], en: ["spread lyrics under chords"] },

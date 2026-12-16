@@ -14,7 +14,7 @@ export function sessionsTutorial(target: string, entryIcon: HelpIcon, prepare: T
       "Közös vetítés indítása és követése",
       "Az ablak két részből áll. Fent, a Kapcsolódás mások vetítéséhez alatt válaszd ki a vetítést, amelyet követni szeretnél. Ha te irányítod a vetítést, lent, a Saját vetítésem megosztása alatti kapcsolókkal adhatod meg, hogyan csatlakozzanak hozzád a többiek. Az elsővel az interneten, a másodikkal a helyi hálózaton, a harmadikkal a közeli eszközökkel oszthatod meg a vetítést.",
       "Join or share a projection",
-      "The window has two parts. Under Join someone's session at the top, choose the session you want to follow. If you are running the projection, use the switches under Share my session to let others join. The first shares over the internet, the second on the local network and the third with nearby devices."
+      "A session is a shared projection that others can follow. The window has two parts. Under Join someone's session at the top, choose the session you want to follow. If you are running the projection, use the switches under Share my session to let others join. The first shares over the internet, the second on the local network and the third with nearby devices."
     ),
     {
       helpIcons: [entryIcon, "images/cloud-session.svg", "images/iweb-session.svg", "images/ppd-session.svg"],
