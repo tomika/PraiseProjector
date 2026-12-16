@@ -300,6 +300,12 @@ export default defineConfig(({ command, mode }) => {
             },
           }
         : {}),
+      // Build and test output is never a source. Watching it also fails outright
+      // on files another process holds open, e.g. the Cookies of a headless test
+      // browser profile under dist/tests (EBUSY ends the dev server).
+      watch: {
+        ignored: ["**/dist/**"],
+      },
       proxy: cloudApiHost
         ? {
             "/praiseprojector": {
