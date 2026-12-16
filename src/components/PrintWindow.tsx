@@ -150,7 +150,8 @@ const PrintWindow: React.FC = () => {
   const [data, setData] = useState<PrintData | null>(() => readStoredPrintData());
   const [settings, setSettings] = useState<PrintSettings>(() => readPrintSettings());
   const [useAsDefault, setUseAsDefault] = useState(true);
-  const [panelOpen, setPanelOpen] = useState(true);
+  // On a phone the panel covers the preview (see the CSS), so the window opens on the preview.
+  const [panelOpen, setPanelOpen] = useState(() => !window.matchMedia("(max-width: 599.98px)").matches);
   const [zoomMode, setZoomMode] = useState<"fit" | "actual">("fit");
   const [previewWidth, setPreviewWidth] = useState(0);
   const [pages, setPages] = useState<HTMLElement[]>([]);

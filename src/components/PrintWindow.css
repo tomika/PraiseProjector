@@ -357,3 +357,134 @@
   background-color: var(--pp-bg-secondary, #2a2d2e);
   border-bottom-color: var(--pp-border-color, #3c3c3c);
 }
+
+/* Phones, held upright: the settings open under the preview, so their effect stays in sight.
+   The toolbar is two rows; Close, Save as PDF and Print give up their labels for their symbols. */
+@media screen and (max-width: 599.98px) and (orientation: portrait) {
+  .print-window {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .print-toolbar {
+    padding: 6px;
+    gap: 6px;
+  }
+
+  .print-toolbar::after {
+    content: "";
+    order: 0;
+    flex-basis: 100%;
+    height: 0;
+    margin-top: -6px;
+  }
+
+  .print-toolbar-actions {
+    display: contents;
+  }
+
+  .print-toolbar-title {
+    order: -3;
+    flex: 1 1 0;
+    font-size: 0.875rem;
+  }
+
+  .print-toolbar-info {
+    order: -2;
+  }
+
+  .print-toolbar-status {
+    order: 5;
+    flex-basis: 100%;
+  }
+
+  [data-tutorial-id="print-close"],
+  [data-tutorial-id="print-settings-toggle"],
+  [data-tutorial-id="print-button"],
+  [data-tutorial-id="print-save-pdf"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-width: 0;
+    height: 2.5rem;
+    min-height: 0;
+    padding: 0 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  [data-tutorial-id="print-settings-toggle"] i,
+  [data-tutorial-id="print-button"] i,
+  [data-tutorial-id="print-save-pdf"] i {
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0 !important;
+    font-size: 1.1rem;
+  }
+
+  [data-tutorial-id="print-close"] {
+    order: -1;
+    width: 2.25rem;
+    height: 2rem;
+    padding: 0;
+    font-size: 0 !important;
+  }
+
+  [data-tutorial-id="print-close"]::before {
+    content: "\2715";
+    font-size: 1rem;
+  }
+
+  [data-tutorial-id="print-settings-toggle"] {
+    order: 1;
+  }
+
+  [data-tutorial-id="print-zoom"] {
+    order: 2;
+    height: 2.5rem;
+  }
+
+  [data-tutorial-id="print-zoom"] .btn {
+    padding: 0 0.4rem;
+    font-size: 0.75rem;
+  }
+
+  [data-tutorial-id="print-save-pdf"],
+  [data-tutorial-id="print-button"] {
+    order: 3;
+    width: 2.75rem;
+    padding: 0;
+    font-size: 0 !important;
+  }
+
+  [data-tutorial-id="print-button"] {
+    order: 4;
+    margin-left: auto;
+  }
+
+  .print-body {
+    flex-direction: column;
+  }
+
+  .print-preview-area {
+    order: -1;
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 10px;
+  }
+
+  .print-sheets {
+    gap: 10px;
+  }
+
+  .print-settings-side {
+    flex: 0 0 50%;
+    width: auto;
+    max-width: none;
+    min-height: 0;
+    border-right: 0;
+    border-top: 1px solid #dee2e6;
+    box-shadow: 0 -3px 10px rgba(0, 0, 0, 0.08);
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+}
