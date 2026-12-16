@@ -1064,3 +1064,78 @@
   font: inherit;
   vertical-align: baseline;
 }
+
+/* Phones: only the open step keeps its label and the title goes, whatever the measured fit says,
+   so Next, Save and Close are always on the screen. Held upright, the buttons get their own row. */
+@media (max-width: 599.98px), (max-height: 499.98px) and (max-width: 999.98px) and (orientation: landscape) {
+  .wizard-header {
+    flex-wrap: wrap;
+  }
+
+  .wizard-header .wizard-title,
+  .wizard-header .wizard-tabs button:not(.active) .wizard-step-label {
+    display: none;
+  }
+
+  .wizard-header .wizard-tabs button:not(.active) {
+    padding-inline-end: 0.3rem;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .wizard-header {
+    padding: 0.35rem 0.5rem;
+  }
+
+  .wizard-header .wizard-tabs {
+    flex: 1 1 100%;
+  }
+
+  .wizard-header .wizard-tabs button.active {
+    flex: 0 1 auto;
+    overflow: hidden;
+  }
+
+  .wizard-header .wizard-tabs button.active .wizard-step-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .wizard-header .wizard-actions {
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .wizard-header[data-fit] .wizard-actions .wizard-action-label {
+    display: inline;
+  }
+
+  .wizard-header .wizard-actions:has(.import-source-toggle) button:not(.close-button) {
+    min-width: 0;
+    padding-inline: 0.45rem;
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  .wizard-header .wizard-actions:has(.import-source-toggle) {
+    gap: 0.3rem;
+  }
+
+  .wizard-header .wizard-actions .import-source-toggle {
+    margin-inline-end: auto;
+  }
+
+  .chord-options {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    padding: 0.75rem;
+  }
+
+  .chord-options .chord-reset-button {
+    margin-left: 0;
+  }
+}
