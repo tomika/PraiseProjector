@@ -73,6 +73,36 @@ test("playlist colour changes and restores apply in order to repeated sections",
   );
 });
 
+test("only FULL shows the instructions' colours, other modes keep the song's own", () => {
+  const document = new ChordProDocument(system, source);
+  const instructions = new Instructions();
+  instructions.parse(["Chorus", formatTextColourInstruction("red"), "Chorus"].join("\n"), document);
+  const colours = (instructionsMode: "" | "COMMENT" | "FIRST_LINE") =>
+    projectDisplaySequence({ document, readOnly: true, instructions, instructionsMode, useTextColours: true })
+      .lines.filter((entry) => !entry.line.isComment)
+      .map((entry) => entry.textColour);
+  assert.deepEqual(colours(""), ["blue", "blue"]);
+  assert.ok(colours("FIRST_LINE").every((colour) => colour === "blue"));
+  assert.ok(colours("COMMENT").every((colour) => colour === "blue"));
+
+  const ranged = new Instructions();
+  ranged.parse("Chorus 2x", document);
+  ranged.setColourRanges(document, [{ from: 3, to: 4, colour: "red" }]);
+  const rangedColours = (instructionsMode: "" | "FIRST_LINE") =>
+    projectDisplaySequence({ document, readOnly: true, instructions: ranged, instructionsMode, useTextColours: true }).lines.map(
+      (entry) => entry.textColour
+    );
+  assert.ok(!rangedColours("").includes("red"));
+  assert.ok(!rangedColours("FIRST_LINE").includes("red"));
+  const colourOnly = new Instructions();
+  colourOnly.parse(formatTextColourInstruction("red"), document);
+  assert.ok(
+    !projectDisplaySequence({ document, readOnly: true, instructions: colourOnly, instructionsMode: "", useTextColours: true })
+      .lines.map((entry) => entry.textColour)
+      .includes("red")
+  );
+});
+
 test("a colour-only list preserves the song's order", () => {
   const colour = formatTextColourInstruction("red");
   const song = new Song(source, "G");

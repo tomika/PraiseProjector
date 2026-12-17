@@ -624,6 +624,16 @@ function labelAbcClone(line: ChordProLine) {
   if (line instanceof ChordProAbc && line.getSectionInfo().withoutModifiers()) line.headerLabel = readonlySectionLabel(line);
 }
 
+/**
+ * Whether the instructions' colours (colour switches, colour ranges) show. A
+ * repeated section may carry a different colour on every pass, so only FULL,
+ * which shows every pass, can tell them apart; the other modes and raw order
+ * show the song's own colours only.
+ */
+function showsInstructionColours(options: ProjectDisplaySequenceOptions) {
+  return !!options.useTextColours && (options.instructionsMode === "FULL" || !!options.colourEditing);
+}
+
 function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instructions: Instructions, abcMode: AbcDisplayMode): DisplaySequence {
   const document = options.document;
   const firstLines = new Map<string, ProjectedLine | null>();
@@ -635,7 +645,8 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
   const labels: string[] = new Array(instructions.items.length);
   const lines: ProjectedLine[] = [];
   const occurrences = Instructions.itemOccurrences(document, instructions.items);
-  const textColours = options.useTextColours ? instructions.textColours() : [];
+  const instructionColours = showsInstructionColours(options);
+  const textColours = instructionColours ? instructions.textColours() : [];
   let anchorKey: string | undefined;
   let colourRow = 0;
   let pass = 0;
@@ -666,7 +677,7 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
     // comment. An unknown section shows no occurrence and keeps one key of its own.
     const shown = occurrences[i] ?? [];
     const textColour = textColours[i];
-    const colourPattern = options.useTextColours ? item.lineColours : undefined;
+    const colourPattern = instructionColours ? item.lineColours : undefined;
     const base = JSON.stringify([item.value, item.transpose ?? 0, textColour, colourPattern]);
     const keys = shown.length ? shown.map(({ index }) => base + index) : [base];
     if (keys.every((key) => hiddenSections.has(key))) continue;
@@ -784,6 +795,7 @@ export function projectDisplaySequence(options: ProjectDisplaySequenceOptions): 
     });
   });
   const authoredColours = options.useTextColours ? options.document.textColours() : null;
+  const instructionColours = showsInstructionColours(options);
   const finish = (sequence: DisplaySequence): DisplaySequence => {
     const expandedSequence = document === options.document ? sequence : { ...sequence, document };
     if (!authoredColours && !options.colourEditing) return expandedSequence;
@@ -792,6 +804,7 @@ export function projectDisplaySequence(options: ProjectDisplaySequenceOptions): 
     let defaultColour: string | undefined;
     if (
       authoredColours &&
+      instructionColours &&
       plan &&
       (!sequence.instructed || plan.hasOnlyAnnotations) &&
       (plan.hasColourRanges || plan.items.some((item) => item.textColour))
@@ -819,7 +832,7 @@ export function projectDisplaySequence(options: ProjectDisplaySequenceOptions): 
         if (!origin || entry.line.isComment || entry.line.isInstrumental) return entry;
         const row = raw && entry.role === "document" && isInstructionColourLine(origin) ? rawIndex++ : undefined;
         const authored = authoredColours?.get(origin) ?? (origin.abcSource && authoredColours?.get(origin.abcSource));
-        const rawRangeColour = row !== undefined && authoredColours ? plan?.rawLineColour(row) : undefined;
+        const rawRangeColour = row !== undefined && authoredColours && instructionColours ? plan?.rawLineColour(row) : undefined;
         const override =
           origin.textColourTarget === "tab" ? undefined : (entry.textColour ?? rawRangeColour ?? rawColours.get(origin) ?? defaultColour);
         const textColour = override ?? authored;
