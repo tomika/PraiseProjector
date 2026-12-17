@@ -378,6 +378,9 @@ export interface DomEditingTagText extends DomEditingTextTarget {
   readonly line: ChordProLine;
 }
 
+/** What releasing a dragged chord does. */
+export type ChordDragOutcome = "move" | "insert" | "delete" | "none";
+
 /**
  * The drag ghost follows the pointer while its marker previews the insertion point.
  */
@@ -391,6 +394,11 @@ export type DomEditingDrag = {
       /** The body chord is hidden while its ghost renders. A template has no body chord. */
       readonly chord: ChordProChord | null;
       readonly marker: { readonly x: number; readonly y: number } | null;
+      /**
+       * What releasing the chord here does: move or insert it at the marker,
+       * delete it (over the chord strip) or nothing (it stays where it was).
+       */
+      readonly outcome: ChordDragOutcome;
     }
   | { readonly kind: "section"; readonly marker: { readonly y: number } | null }
 );
@@ -748,7 +756,7 @@ function editingKey(input: DomSongRendererInput) {
   // repaint every frame rather than only on drop-column changes.
   const drag = editing.drag
     ? `${editing.drag.kind}.${editing.drag.text}.${editing.drag.left}.${editing.drag.top}.${
-        editing.drag.kind === "chord" ? (editing.drag.marker?.x ?? "-") : "-"
+        editing.drag.kind === "chord" ? `${editing.drag.marker?.x ?? "-"}.${editing.drag.outcome}` : "-"
       }.${editing.drag.marker?.y ?? "-"}`
     : "-";
   return `edit:${caret}:${selection}:${chordText}:${tagText}:${drag}`;
@@ -1579,7 +1587,8 @@ export class DomSongRenderer {
     // Its width must be known before the geometry index is built.
     const chordStrip = this.doc.createElement("div");
     chordStrip.className = "chp-dom-chord-strip";
-    const stripWidth = this.renderChordStrip(chordStrip, plan, layout);
+    const strip = this.renderChordStrip(chordStrip, plan, layout);
+    const stripWidth = strip.width;
     const diagrams = this.doc.createElement("div");
     diagrams.className = "chp-dom-chord-diagrams";
     const composite = this.buildDiagrams(diagrams, layout, stripWidth);
@@ -1611,7 +1620,11 @@ export class DomSongRenderer {
     }
     body.style.setProperty("--chp-comment-border", plan.display.commentBorder);
 
-    const geometry = buildGeometryIndex(plan, layout, songOffsetX + stripWidth);
+    // The strip's whole column, down to the end of the song or of the strip.
+    const stripZone = stripWidth
+      ? { left: songOffsetX, top: strip.top, right: songOffsetX + stripWidth, bottom: Math.max(composite.height, strip.bottom) }
+      : undefined;
+    const geometry = buildGeometryIndex(plan, layout, songOffsetX + stripWidth, stripZone);
     body.appendChild(this.buildHighlightRoot(plan, geometry, layout, bodyLeft));
     // Multi-column: the occurrences go into absolutely placed column boxes, so
     // the body takes the tallest column's height explicitly.
@@ -2000,7 +2013,7 @@ export class DomSongRenderer {
    */
   private renderChordStrip(strip: HTMLDivElement, plan: DisplayPlan, layout: SongLayoutResult) {
     const input = this.input.chordStrip;
-    if (!input || input.chords.length === 0 || this.input.readOnly) return 0;
+    if (!input || input.chords.length === 0 || this.input.readOnly) return { width: 0, top: 0, bottom: 0 };
 
     // The strip starts below the metadata block; commit owns its horizontal
     // placement. An absolutely positioned child is placed from the root's padding
@@ -2064,7 +2077,8 @@ export class DomSongRenderer {
       maxWidth = Math.max(maxWidth, this.measureChordVisualWidth(visual, plan));
       top += plan.display.chordLineHeight + gap;
     }
-    return plan.display.horizontalMargin + maxWidth;
+    const stripTop = plan.display.verticalMargin + metaHeight;
+    return { width: plan.display.horizontalMargin + maxWidth, top: stripTop, bottom: stripTop + top };
   }
 
   /**
@@ -2155,17 +2169,41 @@ export class DomSongRenderer {
           height: 2,
         });
       }
+      // While a song chord is dragged, the strip shows that it takes chords
+      // away, and lights up while releasing would do so.
+      const zone = geometry.chordStrip;
+      if (drag.kind === "chord" && drag.chord && zone) {
+        const area = addBox("chp-dom-strip-delete-zone", {
+          x: zone.left,
+          top: zone.top,
+          width: zone.right - zone.left,
+          height: zone.bottom - zone.top,
+        });
+        area.classList.toggle("chp-dom-strip-delete-zone-active", drag.outcome === "delete");
+      }
+      const deleting = drag.kind === "chord" && drag.outcome === "delete";
       const ghost = this.doc.createElement("div");
       ghost.className = "chp-dom-drag-ghost";
-      ghost.classList.toggle("chp-dom-drag-nodrop", !drag.marker);
+      ghost.classList.toggle("chp-dom-drag-nodrop", drag.kind === "chord" ? drag.outcome === "none" : !drag.marker);
+      ghost.classList.toggle("chp-dom-drag-delete", deleting);
       ghost.style.left = `${drag.left}px`;
       ghost.style.top = `${drag.top}px`;
       const height = drag.kind === "chord" ? plan.display.chordLineHeight : plan.display.lyricsLineHeight;
       ghost.style.font = drag.kind === "chord" ? plan.display.chordFont : plan.display.tagFont;
       ghost.style.height = `${height}px`;
       ghost.style.lineHeight = `${height}px`;
-      ghost.style.color = drag.kind === "chord" ? plan.display.chordTextColor : plan.display.tagColor;
-      ghost.textContent = drag.text;
+      if (!deleting) ghost.style.color = drag.kind === "chord" ? plan.display.chordTextColor : plan.display.tagColor;
+      const label = this.doc.createElement("span");
+      label.className = "chp-dom-drag-label";
+      label.textContent = drag.text;
+      ghost.appendChild(label);
+      if (deleting) {
+        // The application's trash icon, as in the help.
+        const trash = this.doc.createElement("i");
+        trash.className = "fa fa-trash chp-dom-drag-trash";
+        trash.setAttribute("aria-hidden", "true");
+        ghost.appendChild(trash);
+      }
       this.decorationRoot.appendChild(ghost);
     }
   }
@@ -2376,8 +2414,10 @@ export class DomSongRenderer {
       });
       // The dragged chord keeps its layout slot (only its drawing is hidden,
       // its layout influence stays intact) while the ghost renders under the
-      // pointer instead.
-      if (editing?.drag?.kind === "chord" && editing.drag.chord === chord.source) node.classList.add("chp-dom-chord-dragging");
+      // pointer instead. Where releasing it changes nothing, it stays visible
+      // in its place, which is where it remains.
+      if (editing?.drag?.kind === "chord" && editing.drag.chord === chord.source && editing.drag.outcome !== "none")
+        node.classList.add("chp-dom-chord-dragging");
       // A marked chord carries a wavy underline. This is NOT gated on marking
       // mode — the wave shows whenever `marked` is truthy, read-only included
       // (a `# notes:` comment loads marks as -1), and marking mode only decides

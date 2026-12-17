@@ -15,7 +15,6 @@ import { getChordSystem, ChordSystem, ChordProDocument } from "./chordpro_base";
 import { ChordSelector } from "./chord_selector";
 import { getAllKnownChordModifier as collectKnownChordModifiers, getChordFindAndSplitPattern as collectChordPattern } from "./praiseprojector";
 import { ChordDetails, NoteSystemCode } from "./note_system";
-import * as clipboard from "./clipboard";
 import { ChordBoxType } from "./chord_drawer";
 import { NoteHitBox } from "./ui_base";
 import type { ChordProStylesSettings } from "./chordpro_styles";
@@ -206,13 +205,6 @@ function createEditor(
     eventHandlers,
     internalOptions
   );
-  if (eventHandlers?.OnCopy) {
-    editor.onCopy = (plain, chordpro) => {
-      // Write both MIME types to system clipboard (editor skips this when onCopy is set)
-      clipboard.writeItems(plain, chordpro, editor.system.systemCode).catch(() => {});
-      eventHandlers.OnCopy?.(chordpro ?? "");
-    };
-  }
   editors.set(editorDiv, editor);
   if (activate || !activeEditorDiv || activeEditorDiv === editorDiv) setActiveEditor(editorDiv);
   else activeEditor?.useChordSelectorNotation();

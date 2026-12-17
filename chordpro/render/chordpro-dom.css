@@ -550,6 +550,42 @@
   cursor: not-allowed;
 }
 
+/* Releasing here deletes the dragged chord: the ghost turns red, is struck
+ * through and carries a trash icon, so touch shows it without a cursor. */
+.chp-dom-drag-ghost.chp-dom-drag-delete {
+  color: var(--chp-delete-color, #dc3545);
+}
+
+.chp-dom-drag-ghost.chp-dom-drag-delete .chp-dom-drag-label {
+  text-decoration: line-through;
+}
+
+.chp-dom-drag-trash {
+  margin-left: 0.3em;
+  font-size: 0.85em;
+}
+
+/* The chord strip's column while a song chord is dragged: outlined as the
+ * place that removes it, filled while releasing would. */
+.chp-dom-strip-delete-zone {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px dashed var(--chp-delete-color, #dc3545);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.chp-dom-strip-delete-zone.chp-dom-strip-delete-zone-active {
+  border-style: solid;
+  background-color: color-mix(in srgb, var(--chp-delete-color, #dc3545) 15%, transparent);
+}
+
+/* During a drag the surface cursor tells what releasing does; the strip's
+ * own grab cursor must not hide it. */
+.chp-dom-root.chp-dom-drag-active * {
+  cursor: inherit !important;
+}
+
 /* Drop marker: a triangle whose apex
  * points DOWN at the resolved caret boundary, plus the 1px rule that links it
  * back to the dragged ghost. Only the TOP border is coloured, which is what

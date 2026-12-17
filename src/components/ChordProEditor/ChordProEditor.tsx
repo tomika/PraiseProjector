@@ -166,7 +166,7 @@ interface ChordProEditorState {
   /** Raw text of the meta fields being typed into. The song text always stores
    *  the trimmed value; a draft is shown only while it still trims to it. */
   metaDrafts: ReadonlyMap<string, string>;
-  commentBlockedByChords: boolean;
+  commentBlocked: boolean;
 }
 
 type ChordProAPIBound = {
@@ -412,7 +412,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
       chordProText: "",
       metaData: new Map(),
       metaDrafts: new Map(),
-      commentBlockedByChords: false,
+      commentBlocked: false,
     };
     this.isEditable = props.editMode ?? props.initialEditMode ?? false;
   }
@@ -1074,8 +1074,8 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
       OnCopy: () => {
         console.debug("Editor", "OnCopy called");
       },
-      OnSelectionChange: ({ commentBlockedByChords }) => {
-        if (this.state.commentBlockedByChords !== commentBlockedByChords) this.setState({ commentBlockedByChords });
+      OnSelectionChange: ({ commentBlocked }) => {
+        if (this.state.commentBlocked !== commentBlocked) this.setState({ commentBlocked });
       },
     };
   }
@@ -1587,7 +1587,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
               className="btn btn-light"
               title={this.props.tt?.("editor_set_comment")}
               data-tutorial-id="full-editor-comment"
-              disabled={!this.isEditable || this.state.commentBlockedByChords}
+              disabled={!this.isEditable || this.state.commentBlocked}
               onClick={this.handleCommentClick}
             >
               <Icon type={IconType.COMMENT} />

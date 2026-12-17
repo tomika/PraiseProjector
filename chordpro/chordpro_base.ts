@@ -1958,7 +1958,11 @@ export class ChordProDocument {
       return t + "}\n";
     };
 
+    let previous: ChordProLine | null = null;
     for (const line_obj of this.lines) {
+      // Neighbouring scores are separate blocks, or a reload would join them.
+      const nextScore = line_obj instanceof ChordProAbc && previous instanceof ChordProAbc;
+      previous = line_obj;
       strlist = [];
       for (const name of Array.from(context.keys()))
         if (name.startsWith("start_of_") && !line_obj.styles.has(name)) {
@@ -1972,7 +1976,7 @@ export class ChordProDocument {
         const section = name.startsWith("start_of_");
         if (line_obj.isComment && !section) return;
         if (!section || !context.has(name)) strlist.push(format_directive(name, value));
-        else if (context.get(name) !== value || line_obj.startsSection === name)
+        else if (context.get(name) !== value || line_obj.startsSection === name || (nextScore && name === "start_of_abc"))
           strlist.push("{end_of_" + name.substr(9) + "}\n" + format_directive(name, value));
         context.set(name, value);
       });

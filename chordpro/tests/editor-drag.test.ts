@@ -41,7 +41,8 @@ function editingSong(source: string, contentWidth?: number) {
       widthPolicy: contentWidth ? "FIT_WIDTH" : "FIT_PAGE",
       contentWidth,
     });
-    return buildGeometryIndex(plan, layout, 24);
+    // The chord strip's column: 24px wide, below a 4px band where no strip is drawn.
+    return buildGeometryIndex(plan, layout, 24, { left: 0, top: 4, right: 24, bottom: layout.height + 20 });
   };
   let geometry = render();
   const undoBuffer: unknown[] = [];
@@ -191,4 +192,53 @@ test("section labels can be dropped before the first section and after the last"
       assert.equal(doc.generateDocument(), expected);
     }
   }
+});
+
+test("a released chord does what its drag preview showed: move, delete over the strip, or nothing", () => {
+  const { editor, doc, geometry, undoBuffer, event, preview } = editingSong("[C]one\n{comment:cue}\ntwo");
+  const comment = geometry().occurrences.find((occurrence) => occurrence.occurrence.source.isComment)!;
+  const lastRow = geometry().occurrences.at(-1)!.rows![0];
+  const outcome = () => {
+    const drag = preview();
+    return drag?.kind === "chord" ? drag.outcome : undefined;
+  };
+  const dragTo = (point: Point) => {
+    const chordBox = geometry().chords[0];
+    editor.onMouseDown(event({ x: chordBox.left + 1, y: chordBox.top + 1 }));
+    editor.onMouseMove(event(point));
+    const shown = outcome();
+    editor.onMouseUp(event(point));
+    return shown;
+  };
+
+  // On a comment nothing happens, and the chord stays where it was.
+  assert.equal(dragTo({ x: comment.contentLeft + 5, y: comment.top + 2 }), "none");
+  assert.equal(doc.lines[0].text, "[C]one");
+  assert.equal(undoBuffer.length, 0);
+
+  // Left of the song but above the strip's column, nothing happens either.
+  assert.equal(dragTo({ x: 5, y: 2 }), "none");
+  assert.equal(doc.lines[0].text, "[C]one");
+
+  // A move shows its marker.
+  assert.equal(dragTo({ x: lastRow.left + lastRow.caretStops[2].pos + 1, y: lastRow.top + 2 }), "move");
+  assert.equal(doc.lines.at(-1)!.text, "tw[C]o");
+  assert.equal(undoBuffer.length, 1);
+
+  // Anywhere in the strip's column, below the song too, the chord is removed.
+  assert.equal(dragTo({ x: 5, y: geometry().height + 10 }), "delete");
+  assert.equal(doc.lines.at(-1)!.text, "two");
+  assert.equal(undoBuffer.length, 2);
+});
+
+test("a chord from the strip released over the strip adds nothing", () => {
+  const { editor, doc, geometry, undoBuffer, event, preview } = editingSong("[C]lyrics");
+  const row = geometry().occurrences[0].rows![0];
+  Reflect.get(editor, "beginTemplateDrag").call(editor, "Am", event({ x: 5, y: row.top + 2 }));
+  editor.onMouseMove(event({ x: 6, y: row.top + 20 }));
+  const drag = preview();
+  assert.equal(drag?.kind === "chord" ? drag.outcome : undefined, "none");
+  editor.onMouseUp(event({ x: 6, y: row.top + 20 }));
+  assert.equal(doc.lines[0].text, "[C]lyrics");
+  assert.equal(undoBuffer.length, 0);
 });

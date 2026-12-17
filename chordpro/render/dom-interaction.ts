@@ -130,6 +130,11 @@ export interface SongGeometryIndex {
    * inset. A drag released left of it is a no-drop (the chord returns to the strip).
    */
   readonly stripWidth: number;
+  /**
+   * The chord-template strip's whole column, below the metadata. A song chord
+   * released here is removed; the drag shows this area while it would be.
+   */
+  readonly chordStrip?: StripZone;
   readonly width: number;
   readonly height: number;
   /**
@@ -151,7 +156,21 @@ export interface SongGeometryIndex {
  * centers the song above a wider diagram strip. All interaction coordinates
  * must follow the same shift as the visible song; the pure layout stays local.
  */
-export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, leftOffset = 0): SongGeometryIndex {
+/** Root-local box of the chord-template strip's column. */
+export interface StripZone {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/** Whether a root-local point lies in the chord-template strip's column. */
+export function isInStripZone(index: SongGeometryIndex, point: Point) {
+  const zone = index.chordStrip;
+  return !!zone && point.x >= zone.left && point.x < zone.right && point.y >= zone.top && point.y < zone.bottom;
+}
+
+export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, leftOffset = 0, chordStrip?: StripZone): SongGeometryIndex {
   const metaHeight = layout.metaHeight;
   const firstTagBoundary = leftOffset + plan.display.horizontalMargin + layout.tagLaneWidth;
   // Keep the trailing label caret reachable without covering lyric clicks.
@@ -345,6 +364,7 @@ export function buildGeometryIndex(plan: DisplayPlan, layout: SongLayoutResult, 
     songMaxRight,
     highlightPadding,
     stripWidth: leftOffset,
+    ...(chordStrip ? { chordStrip } : {}),
     width,
     height: layout.height,
     ...(columns ? { columns } : {}),

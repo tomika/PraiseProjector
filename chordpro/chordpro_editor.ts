@@ -54,6 +54,7 @@ import {
   hitTestDiagram,
   hitTestGridChord,
   hitTestOccurrence,
+  isInStripZone,
   hitTestTag,
   isTagColumnPoint,
   normalizeClientPoint,
@@ -75,6 +76,7 @@ import {
   type LayoutListener,
   type LayoutProbe,
   type LayoutSnapshot,
+  type ChordDragOutcome,
 } from "./render/dom-song-renderer";
 
 export {
@@ -133,6 +135,22 @@ function remove_diacritics(str: string) {
 
 function is_word_boundary_char(ch: string) {
   return !/\b/gi.exec(remove_diacritics(ch));
+}
+
+/** Left or Right without a modifier: it ends a selection instead of moving past it. */
+function isPlainHorizontalArrow(e: KeyboardEvent, code: string) {
+  return (code === "LEFT" || code === "RIGHT") && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+}
+
+/**
+ * The transposition shortcut: Alt+Up/Down, or Shift with the numeric keypad's
+ * + and -. A typed + never transposes, since some layouts need Shift for it.
+ */
+function transposeShortcutStep(e: KeyboardEvent, code: string) {
+  if (e.ctrlKey || e.metaKey) return 0;
+  if (e.altKey && !e.shiftKey && (code === "UP" || code === "DOWN")) return code === "UP" ? 1 : -1;
+  if (e.shiftKey && !e.altKey && (e.code === "NumpadAdd" || e.code === "NumpadSubtract")) return e.code === "NumpadAdd" ? 1 : -1;
+  return 0;
 }
 
 /** The abcjs playback classes; injectable so tests can drive the async start. */
@@ -401,11 +419,123 @@ function parseTag(tag: string | DifferentialText) {
 */
 type ChordProEditorState = {
   data: string;
-  cursorTarget: number | string | ChordPosition;
+  cursorTarget: number | string | ChordPosition | TagPosition;
   cursorPos: number;
+  /** Chord ordinals survive rebuilding the document on undo and redo. */
+  caretChords?: { before: number[]; keptBreak: boolean };
+  /** The directive parser trims whitespace that can still be significant mid-edit. */
+  untrimmedComments?: [number, string][];
+  /** The transposition the song shows since it was opened. */
+  shift?: number;
 };
 
 type ChordPosition = { line: number; chord: number };
+/** A section label being edited: the line that shows it and the label's directive. */
+type TagPosition = { line: number; tag: string };
+
+/**
+ * A run of keystrokes that one undo step takes back. `trailing`: chords at the
+ * caret that stay after the typed text (they followed an erased selection).
+ */
+type TypingRun = {
+  kind: "insert" | "backspace" | "delete";
+  target: ActionTarget;
+  pos: number | null;
+  time: number;
+  lastChar?: string;
+  trailing?: ChordProChord[];
+};
+
+/**
+ * What an erased selection left at the caret: the chords there that belong to
+ * the text before it (the others belong to the text after it), and whether a
+ * selected line break between lines of different kinds had to stay. Valid
+ * while the song text and the caret are unchanged (`code`).
+ */
+type CaretChords = { line: ChordProLine; column: number; before: ChordProChord[]; keptBreak: boolean; code: string };
+
+/**
+ * How a copied line sat in its song: its sections, whether it opened one,
+ * whether all of its text was copied, and whether its whole section was.
+ */
+type CopiedLineKind = { whole: boolean; sections: [string, string][]; startsSection?: string; wholeSection: boolean };
+/** What a deferred clipboard action needs unchanged since it started. */
+type EditSnapshot = { document: ChordProDocument | null; target: ActionTarget; cursorPos: number | null; selection: string; text: string };
+
+/** A typing run ends after this long without a keystroke. */
+const TYPING_RUN_PAUSE_MS = 1500;
+
+/** A pasted line that keeps a line of its own: a score, a grid row, a comment or a line of a whole section. */
+function isPastedUnit(line: ChordProLine) {
+  return line instanceof ChordProAbc || line.isComment || Array.from(line.styles.keys()).some((name) => name.startsWith("start_of_"));
+}
+
+/**
+ * The line kinds of the last ChordPro text this app copied. Pasting the same
+ * text gives a whole copied line that gets a line of its own the kind it had
+ * (lyrics stay lyrics, a line outside a section stays outside), when that fits
+ * its new neighbours.
+ */
+let copiedLineKinds: { text: string; kinds: CopiedLineKind[] } | null = null;
+
+/** The sections a line belongs to, as a comparable key; a score's own block does not count. */
+function sectionKeyOf(line: ChordProLine | null | undefined) {
+  if (!line) return "";
+  return sectionKey(Array.from(line.styles.keys()).map((name) => [name, line.styles.get(name)] as [string, string]));
+}
+
+function sectionKey(sections: [string, string][]) {
+  return sections
+    .filter(([name]) => name.startsWith("start_of_") && name !== "start_of_abc")
+    .map(([name, value]) => name + ":" + value)
+    .sort()
+    .join("|");
+}
+
+/** A line without text, chords or source comments. */
+function isBlankLine(line: ChordProLine) {
+  return !(line instanceof ChordProAbc) && !line.lyrics && !line.chords.length && !line.comments.toString();
+}
+
+/** Adds source comments (`# …` lines) before or after the ones before a line. */
+function addComments(line: ChordProLine, comments: string, before: boolean) {
+  if (!comments) return;
+  const own = line.comments.toString();
+  line.comments = new DifferentialText(before ? comments + own : own + comments);
+}
+
+/** The section directive a line belongs to, if any. */
+function sectionDirectiveOf(line: ChordProLine) {
+  for (const name of line.styles.keys()) if (name.startsWith("start_of_")) return name;
+  return undefined;
+}
+
+/** Lyrics without the `[chord]` markers of a plain text. */
+/** A pasted line as grid row text: its chords become names in the text. */
+function gridTextOf(piece: ChordProLine) {
+  let text = "";
+  let ci = 0;
+  const addChord = (name: string) => {
+    if (text && !/\s$/.test(text)) text += " ";
+    text += name;
+  };
+  for (let i = 0; i <= piece.lyrics.length; ++i) {
+    let placed = false;
+    while (ci < piece.chords.length && (piece.chords[ci].pos <= i || i === piece.lyrics.length)) {
+      addChord(piece.chords[ci++].text);
+      placed = true;
+    }
+    if (i === piece.lyrics.length) break;
+    const char = piece.lyrics.charAt(i);
+    if (placed && !/\s/.test(char)) text += " ";
+    text += char;
+  }
+  return text;
+}
+
+function stripChordMarkers(text: string) {
+  return text.replace(/\[[^\]\n]*\]/g, "");
+}
 class ChordProSelection {
   constructor(
     public line: number,
@@ -558,7 +688,7 @@ import { rootFontSizePx as getRootFontSizePx } from "./root-font-size";
 export type InstructionsRenderMode = "" | "COMMENT" | "FIRST_LINE" | "FULL";
 export type HighlightingParams = { lyrics: string; from: number; to: number; section?: number; abcRange?: AbcRange };
 export type SectionRepeatCount = SharedSectionRepeatCount;
-export type ChordProSelectionState = { commentBlockedByChords: boolean };
+export type ChordProSelectionState = { commentBlocked: boolean };
 export type { MusicMetaPlacement, MetaLayoutOptions };
 /** Read-only flow options; see `ChordProEditor.setFlowOptions`. */
 export interface ChordProFlowOptions {
@@ -729,6 +859,8 @@ export class ChordProEditor extends ChordDrawer {
     });
   };
   private chordDropTarget: ChordDropTarget | null = null;
+  /** The pointer of a chord drag is over the chord strip's column. */
+  private chordDragOverStrip = false;
   private sectionReferenceDrag: { point: Point; target: ReturnType<typeof resolveSectionReferenceDrop> } | null = null;
   private contextMenuElement: HTMLDivElement | null = null;
   /** Whether an event belongs to the chord dialog, which sits inside the editor root. */
@@ -842,35 +974,121 @@ export class ChordProEditor extends ChordDrawer {
   };
   private insertCharFromInput(ch: string) {
     if (this.readOnly || !this.chordPro) return;
-    // Simulate what onKeyPressed does for a single character
-    let s = ch;
-    if (s === "\t") s = " ";
-    if (s !== " ") s = s.trim();
-    if (s === "" || s.length !== 1) return;
-
-    let draw = this.eraseSelection();
-    if (!draw) this.saveState();
-
-    if (this.actionTarget instanceof ChordProTagHitBox) {
-      const line_obj = this.actionTarget.target;
-      const name = this.actionTarget.parameter;
-      const value = line_obj.styles.get(name);
-      const cursorPos = this.cursorPos || 0;
-      this.setTagName(line_obj, name, value.substr(0, cursorPos) + s + value.substr(cursorPos));
-      this.cursorPos = cursorPos + 1;
-      draw = true;
-    } else if (this.actionTarget && !(this.actionTarget instanceof ChordProHitBox)) {
-      const cursorPos = this.cursorPos || 0;
-      this.actionTarget.insertString(cursorPos, s);
-      this.cursorPos = cursorPos + 1;
-      if (this.actionTarget instanceof ChordProChord) this.convertChordPrefixToPos(this.actionTarget);
-      draw = true;
-    }
-
-    if (draw) {
+    if (this.typeCharacter(ch)) {
       this.draw();
       this.requestDomCaretScroll();
     }
+  }
+
+  /** Types one character at the caret in place of the selection; false when nothing changed. */
+  private typeCharacter(s: string) {
+    if (s === "\t") s = " ";
+    if (s !== " ") s = s.trim();
+    if (s === "" || s.length !== 1) return false;
+
+    const erased = !!this.eraseSelection();
+    const target = this.actionTarget;
+    const cursorPos = this.cursorPos || 0;
+    let trailing: ChordProChord[] = [];
+    if (target instanceof ChordProTagHitBox) {
+      if (!erased) this.beginTypingEdit("insert", s);
+      const value = target.target.styles.get(target.parameter);
+      this.setTagName(target.target, target.parameter, value.substr(0, cursorPos) + s + value.substr(cursorPos));
+      this.cursorPos = cursorPos + 1;
+    } else if (target instanceof ChordProAbc) {
+      // A score takes no text: typing at it starts a line before it.
+      if (!erased) this.saveState();
+      const line = this.lineBeforeScore(target);
+      line.insertString(0, s);
+      this.changeActionTarget(line);
+      this.cursorPos = 1;
+      this.completeDocumentMutation();
+    } else if (target && !(target instanceof ChordProHitBox)) {
+      // A chord at the caret stays before typed text, unless it followed an erased selection.
+      if (target instanceof ChordProLine) trailing = this.trailingChordsAt(target, cursorPos);
+      if (!erased) this.beginTypingEdit("insert", s);
+      target.insertString(cursorPos, s);
+      if (trailing.length && target instanceof ChordProLine) {
+        for (const chord of trailing) chord.pos += s.length;
+        target.genText();
+      }
+      this.cursorPos = cursorPos + 1;
+      if (target instanceof ChordProChord) this.convertChordPrefixToPos(target);
+    } else return erased;
+    this.endTypingEdit("insert", s, trailing);
+    return true;
+  }
+
+  /** The chords at a lyric caret that stay after text typed there, also across a corrected typo. */
+  private trailingChordsAt(line: ChordProLine, column: number) {
+    const run = this.typingRun;
+    if (run && run.target === line && run.pos === column && run.trailing)
+      return run.trailing.filter((chord) => chord.line === line && chord.pos === column && line.chords.includes(chord));
+    const caret = this.currentCaretChords(line, column);
+    return caret ? line.chords.filter((chord) => chord.pos === column && !caret.before.includes(chord)) : [];
+  }
+
+  /** The caret record of the last erase, when the caret and the song are still where it left them. */
+  private currentCaretChords(line: ActionTarget, column: number | null) {
+    const caret = this.caretChords;
+    if (!caret || caret.line !== line || caret.column !== column || caret.code !== this.chordProCode) return null;
+    return caret;
+  }
+
+  private takeCaretChords(line: ChordProLine, column: number) {
+    const caret = this.currentCaretChords(line, column);
+    this.caretChords = null;
+    return caret;
+  }
+
+  /** A new lyric line right before a score, in the score's section. */
+  private lineBeforeScore(score: ChordProAbc) {
+    const line = this.lyricLineFor(score);
+    score.doc.lines.splice(score.getLineIndex(), 0, line);
+    return line;
+  }
+
+  /** A new empty lyric line (not in the song yet) in the section a score is in. */
+  private lyricLineFor(score: ChordProAbc) {
+    const line = new ChordProLine(score.doc);
+    score.styles.forEach((value, name) => {
+      if (name.startsWith("start_of_") && name !== "start_of_abc") line.styles.set(name, value);
+    });
+    return line;
+  }
+
+  /** Whether lyric lines are selected (a selection in a chord name or a label does not count). */
+  private hasLineSelection() {
+    return (
+      this.selectionStart instanceof ChordProSelection &&
+      this.selectionEnd instanceof ChordProSelection &&
+      this.comparePositions(this.selectionStart, this.selectionEnd) !== 0
+    );
+  }
+
+  /**
+   * Opens an undo step for one typed or deleted character unless it continues
+   * the current run: the same kind of key on the same target where the previous
+   * one left the caret, without a long pause and, when typing, not at the start
+   * of a new word.
+   */
+  private beginTypingEdit(kind: TypingRun["kind"], char?: string) {
+    const run = this.typingRun;
+    const continues =
+      !!run &&
+      run.kind === kind &&
+      run.target === this.actionTarget &&
+      run.pos === this.cursorPos &&
+      Date.now() - run.time < TYPING_RUN_PAUSE_MS &&
+      !(kind === "insert" && run.lastChar === " " && char !== " ");
+    if (!continues) this.saveState();
+  }
+
+  /** Records where a typed or deleted character left the caret. */
+  private endTypingEdit(kind: TypingRun["kind"], char?: string, trailing?: ChordProChord[]) {
+    // Keep the erase information until beginTypingEdit has saved the undo state.
+    this.caretChords = null;
+    this.typingRun = { kind, target: this.actionTarget, pos: this.cursorPos, time: Date.now(), lastChar: char, trailing };
   }
   private readonly handleWindowPaste = (evt: ClipboardEvent) => {
     this.systemPasteContent = evt.clipboardData?.getData("text/plain") || "";
@@ -882,7 +1100,10 @@ export class ChordProEditor extends ChordDrawer {
       evt.preventDefault();
     }
   };
-  onCopy: ((plain: string, chordpro: string) => void) | null = null;
+  /** Replaces the system clipboard write; a rejection means nothing was copied. */
+  onCopy: ((plain: string, chordpro: string) => void | Promise<void>) | null = null;
+  /** Told what was copied once the clipboard holds it. */
+  private copyNotification?: (chordpro: string) => unknown;
   private readonly onChordNotationPasteError?: (issue: ChordNotationIssue) => void;
   onPaste: (() => void) | null = null;
 
@@ -944,6 +1165,15 @@ export class ChordProEditor extends ChordDrawer {
   private keyAnalysisCache?: { document: ChordProDocument; analysis: DocumentKeyAnalysis };
 
   private inApplyState = false;
+  /** Consecutive keystrokes that share one undo step. */
+  private typingRun: TypingRun | null = null;
+  /**
+   * A chord or score just inserted with a placeholder: its first edit belongs
+   * to the insertion's undo step.
+   */
+  private freshInsertion: ChordProChord | ChordProAbc | null = null;
+  /** What the last erased selection left at the caret (see `CaretChords`). */
+  private caretChords: CaretChords | null = null;
   private multiChordChangeEnabled = true;
   private currentlyMarked?: Set<ChordProLine | ChordProChord>;
   private chordBoxType: ChordBoxType = "";
@@ -973,7 +1203,7 @@ export class ChordProEditor extends ChordDrawer {
   private selectionStart: number | ChordProSelection | null = null;
   private selectionEnd: number | ChordProSelection | null = null;
   private onSelectionChange: ((state: ChordProSelectionState) => void) | null = null;
-  private lastCommentBlockedByChords: boolean | null = null;
+  private lastCommentBlocked: boolean | null = null;
   /**
    * The lines currently displayed, in display order.
    *
@@ -1058,11 +1288,7 @@ export class ChordProEditor extends ChordDrawer {
       this.onLineSel = eventHandlers.OnLineSel ? (p) => eventHandlers.OnLineSel?.(p) : null;
       this.onLineDblclk = eventHandlers.OnLineDblclk ? (p) => eventHandlers.OnLineDblclk?.(p) : null;
       this.onSelectionChange = eventHandlers.OnSelectionChange ? (state) => eventHandlers.OnSelectionChange?.(state) : null;
-      this.onCopy = eventHandlers.OnCopy
-        ? (_plain, chordpro) => {
-            eventHandlers.OnCopy?.(chordpro ?? "");
-          }
-        : null;
+      this.copyNotification = eventHandlers.OnCopy;
       this.onPaste = eventHandlers.OnPaste
         ? () => {
             eventHandlers.OnPaste?.();
@@ -1210,21 +1436,7 @@ export class ChordProEditor extends ChordDrawer {
 
       this.invalidateDisplaySequence();
 
-      let m = /# notes:(.*)/.exec(chp);
-      if (m && m[1]) {
-        const value = m[1].trim();
-        const rx = /M([0-9]+)(?:\/([0-9]+))?/g;
-        while ((m = rx.exec(value))) {
-          const lineIndex = parseInt(m[1]);
-          if (lineIndex >= 0 && lineIndex < this.chordPro.lines.length) {
-            const line_obj = this.chordPro.lines[lineIndex];
-            if (m[2]) {
-              const chordIndex = parseInt(m[2]);
-              if (chordIndex >= 0 && chordIndex < line_obj.chords.length) line_obj.chords[chordIndex].marked = -1;
-            } else line_obj.marked = -1;
-          }
-        }
-      }
+      this.applyMarks(chp);
 
       this.prevText = this.chordProCode;
       this.completeDocumentMutation();
@@ -1232,6 +1444,25 @@ export class ChordProEditor extends ChordDrawer {
 
     this.reconcileRenderBackend();
     this.draw();
+  }
+
+  /** Restores the marks a `# notes:` line of the text lists (see `marks`). */
+  private applyMarks(text: string) {
+    if (!this.chordPro) return;
+    let m = /# notes:(.*)/.exec(text);
+    if (!m || !m[1]) return;
+    const value = m[1].trim();
+    const rx = /M([0-9]+)(?:\/([0-9]+))?/g;
+    while ((m = rx.exec(value))) {
+      const lineIndex = parseInt(m[1]);
+      if (lineIndex >= 0 && lineIndex < this.chordPro.lines.length) {
+        const line_obj = this.chordPro.lines[lineIndex];
+        if (m[2]) {
+          const chordIndex = parseInt(m[2]);
+          if (chordIndex >= 0 && chordIndex < line_obj.chords.length) line_obj.chords[chordIndex].marked = -1;
+        } else line_obj.marked = -1;
+      }
+    }
   }
 
   installLocaleHandler(handler: (s: string) => string) {
@@ -2226,6 +2457,7 @@ export class ChordProEditor extends ChordDrawer {
               y: target.lyricsTop + this.displayProps.lyricsLineHeight / 2 - 2 * this.displayProps.chordBorder - this.displayProps.chordLyricSep,
             }
           : null,
+        outcome: this.chordDragOutcome(box),
       };
     } else if (this.actionTarget instanceof ChordProTagHitBox && this.sectionReferenceDrag) {
       const { point, target } = this.sectionReferenceDrag;
@@ -2300,6 +2532,7 @@ export class ChordProEditor extends ChordDrawer {
     this.changeActionTarget(new ChordTemplateHitBox(startPos.x, startPos.y, width, this.displayProps.chordLineHeight, chord));
     this.dragData = null;
     this.chordDropTarget = null;
+    this.chordDragOverStrip = false;
     this.cursorPos = null;
     this.selectionStart = null;
     this.selectionEnd = null;
@@ -2313,7 +2546,10 @@ export class ChordProEditor extends ChordDrawer {
    */
   private setSurfaceCursor(cursor: string) {
     const surface = this.domRenderer?.element;
-    if (surface) surface.style.cursor = cursor;
+    if (!surface) return;
+    surface.style.cursor = cursor;
+    // The song's own cursors (the strip's grab) give way to the drag's.
+    surface.classList.toggle("chp-dom-drag-active", !!cursor);
   }
 
   /**
@@ -2662,6 +2898,7 @@ export class ChordProEditor extends ChordDrawer {
     this.selectionEnd = null;
     this.dragData = null;
     this.chordDropTarget = null;
+    this.chordDragOverStrip = false;
     this.sectionReferenceDrag = null;
   }
 
@@ -2675,13 +2912,15 @@ export class ChordProEditor extends ChordDrawer {
   }
 
   createState() {
-    let target: number | string | ChordPosition | null = null;
+    let target: number | string | ChordPosition | TagPosition | null = null;
 
     if (this.actionTarget) {
       if (this.actionTarget instanceof ChordProLine) target = this.actionTarget.getLineIndex();
       else if (this.actionTarget instanceof ChordProChord || this.actionTarget instanceof ChordProChordHitBox) {
         const chord = this.actionTarget instanceof ChordProChord ? this.actionTarget : this.actionTarget.chord;
         target = { line: chord.line.getLineIndex(), chord: chord.line.chords.indexOf(chord) };
+      } else if (this.actionTarget instanceof ChordProTagHitBox) {
+        target = { line: this.actionTarget.target.getLineIndex(), tag: this.actionTarget.parameter };
       }
     }
 
@@ -2697,29 +2936,63 @@ export class ChordProEditor extends ChordDrawer {
 
     const data = this.chordPro?.generateDocument(true).replace(/\n$/, "") ?? "";
     const marks = this.marks;
+    const caret = this.currentCaretChords(this.actionTarget, this.cursorPos);
+    const untrimmedComments: [number, string][] = [];
+    this.chordPro?.lines.forEach((line, index) => {
+      if (line.isComment && line.lyrics !== line.lyrics.trim()) untrimmedComments.push([index, line.lyrics]);
+    });
     return {
       data: marks ? data + "\n# notes: " + marks : data,
       cursorTarget: target || 0,
       cursorPos: this.cursorPos || 0,
+      untrimmedComments,
+      caretChords: caret ? { before: caret.before.map((chord) => caret.line.chords.indexOf(chord)), keptBreak: caret.keptBreak } : undefined,
+      shift: this.currentShift,
     };
   }
 
   saveState() {
     if (this.inApplyState) return;
-    this.redoBuffer = [];
+    const fresh = this.freshInsertion;
+    // The first edit of a just inserted placeholder completes the insertion.
+    if (fresh && (fresh === this.actionTarget || fresh === this.activeAbcBlock)) {
+      this.typingRun = null;
+      this.freshInsertion = null;
+      return;
+    }
+    this.pushUndoState(this.createState());
+  }
 
-    this.undoBuffer.push(this.createState());
+  /** Records a state taken before an edit as a new undo step. */
+  private pushUndoState(state: ChordProEditorState) {
+    if (this.inApplyState) return;
+    this.typingRun = null;
+    this.freshInsertion = null;
+    this.redoBuffer = [];
+    this.undoBuffer.push(state);
     if (this.undoBuffer.length > this.maxUndoSize) this.undoBuffer.splice(0, this.undoBuffer.length - this.maxUndoSize);
   }
 
   applyState(state: ChordProEditorState) {
     this.inApplyState = true;
+    this.typingRun = null;
+    this.freshInsertion = null;
+    this.caretChords = null;
 
     try {
       const target = state.cursorTarget;
 
       this.clearActionState();
       this.chordPro = new ChordProDocument(this.system, state.data);
+      for (const [index, text] of state.untrimmedComments ?? []) {
+        const line = this.chordPro.lines[index];
+        if (line?.isComment) {
+          line.setLyrics(text);
+          line.genText();
+        }
+      }
+      this.applyMarks(state.data);
+      if (state.shift !== undefined) this.currentShift = state.shift;
       this.completeDocumentMutation();
       this.cursorPos = state.cursorPos;
 
@@ -2727,12 +3000,30 @@ export class ChordProEditor extends ChordDrawer {
         // Metadata target: focus the HTML input if available.
         const metaEl = this.metaInputs.get(target);
         if (metaEl && metaEl.value instanceof HTMLInputElement) metaEl.value.focus();
+      } else if (typeof target !== "number" && "tag" in target) {
+        // A section label, resolved like a click on it would.
+        const line = this.chordPro.lines[target.line];
+        if (line?.styles.has(target.tag))
+          this.changeActionTarget(new ChordProTagHitBox(0, 0, 0, 0, line, target.tag, line.getTagInfo().tag.toString()));
+        else if (line) this.changeActionTarget(line);
       } else if (typeof target !== "number") {
         // Chord target, resolved straight from the restored document by line
         // and chord ordinal — no paint has to happen first.
         const chord = this.chordPro.lines[target.line]?.chords[target.chord];
         if (chord) this.changeActionTarget(chord);
-      } else this.changeActionTarget(this.chordPro.lines[target]);
+      } else {
+        const line = this.chordPro.lines[target];
+        this.changeActionTarget(line);
+        const caret = state.caretChords;
+        if (line && caret)
+          this.caretChords = {
+            line,
+            column: state.cursorPos,
+            before: line.chords.filter((_, index) => caret.before.includes(index)),
+            keptBreak: caret.keptBreak,
+            code: this.chordProCode,
+          };
+      }
 
       this.draw();
     } finally {
@@ -2758,6 +3049,8 @@ export class ChordProEditor extends ChordDrawer {
 
   changeActionTarget(target: ActionTarget) {
     if (this.actionTarget !== target) {
+      this.typingRun = null;
+      if (this.freshInsertion instanceof ChordProChord) this.freshInsertion = null;
       if (this.actionTarget instanceof ChordProChord) {
         const chord = this.actionTarget;
         chord.text = chord.text.trim();
@@ -2804,8 +3097,27 @@ export class ChordProEditor extends ChordDrawer {
     this.moveChord(chord, offset);
   }
 
-  eraseSelection() {
-    if (!this.chordPro) return;
+  /** A cut cannot take just a break between incompatible lines. */
+  private isProtectedBreak() {
+    const start = this.selectionStart;
+    const end = this.selectionEnd;
+    if (!this.chordPro || !(start instanceof ChordProSelection) || !(end instanceof ChordProSelection)) return false;
+    if (!start.col || end.line !== start.line + 1 || end.col !== 0) return false;
+    const first = this.chordPro.lines[start.line];
+    const last = this.chordPro.lines[end.line];
+    return !!last && start.col === first.lyrics.length && !first.canJoinWith(last);
+  }
+
+  /**
+   * Removes the selection; true when it changed the document. The selection
+   * ends either way. A cut or a paste over the selection (`likeCopy`) takes the
+   * chords a copy of the selection takes (see `getSelectedChordProTextWithDirectives`);
+   * typing over a selection keeps the chord at its start, as a lyric correction
+   * expects. Chords that followed the selection stay with the text after the
+   * caret (`caretChords`). Without `record` the caller records the undo step.
+   */
+  eraseSelection(likeCopy = false, record = true) {
+    if (!this.chordPro) return false;
 
     if (
       this.selectionStart instanceof ChordProSelection &&
@@ -2814,56 +3126,126 @@ export class ChordProEditor extends ChordDrawer {
     ) {
       const { lines } = this.chordPro;
       const start = this.selectionStart;
-      const end = this.selectionEnd;
-      const first = lines[start.line];
-      const last = lines[end.line];
-      let column = start.col;
-      let target = first;
-      if (last && end.line === start.line + 1 && start.col === first.lyrics.length && end.col === 0) {
-        // deleteLineBreak saves the undo state only when it really joins the lines.
-        this.deleteLineBreak(first, last);
+      const remember = (line: ChordProLine, column: number, before: ChordProChord[], keptBreak = false) => {
+        this.changeActionTarget(line);
+        this.cursorPos = column;
+        this.caretChords = { line, column, before: before.filter((chord) => line.chords.includes(chord)), keptBreak, code: this.chordProCode };
+      };
+      // A selection made by Select All ends past the last line, not after a line
+      // break: the song keeps its metadata and starts over with one plain line.
+      if (start.line === 0 && start.col === 0 && this.selectionEnd.line >= lines.length) {
         this.selectionStart = this.selectionEnd = null;
+        const only = lines.length === 1 ? lines[0] : null;
+        if (only && isBlankLine(only) && !only.isComment && !only.startsSection && !Array.from(only.styles.keys()).length) {
+          remember(only, 0, []);
+          return false;
+        }
+        if (record) this.saveState();
+        const line = new ChordProLine(this.chordPro);
+        lines.splice(0, lines.length, line);
+        this.completeDocumentMutation();
+        remember(line, 0, []);
         return true;
       }
-      this.saveState();
-      if (start.line === end.line) {
-        first.deleteString(start.col, end.col - start.col);
-      } else {
-        const keepFirst = start.col > 0;
-        let removeFrom = start.line;
-        if (keepFirst) {
-          if (start.col < first.lyrics.length) {
-            first.chords = first.chords.filter((chord) => chord.pos < start.col);
-            first.deleteString(start.col, first.lyrics.length - start.col);
-          }
-          ++removeFrom;
-        }
-
-        let removeTo = end.line;
-        if (last && end.col > 0) {
-          last.chords = last.chords.filter((chord) => chord.pos >= end.col);
-          last.deleteString(0, end.col);
-          if (!last.lyrics && !last.chords.length) ++removeTo;
-        }
-        this.chordPro.removeLines(removeFrom, removeTo - removeFrom);
-
-        if (keepFirst) {
-          if (last && removeTo === end.line) {
-            if (last.isBlank) this.chordPro.removeLines(removeFrom, 1);
-            else first.combineWithNext();
-          }
-        } else {
-          if (lines.length === 0) lines.push(new ChordProLine(this.chordPro));
-          target = lines[removeFrom] ?? lines[removeFrom - 1];
-          column = lines[removeFrom] ? 0 : target.lyrics.length;
-        }
-        this.completeDocumentMutation();
+      // A song's last score has no end of text to stop at: the selection then takes it.
+      const pastSong = this.selectionEnd.line >= lines.length;
+      const end =
+        !pastSong || lines[lines.length - 1] instanceof ChordProAbc
+          ? this.selectionEnd
+          : new ChordProSelection(lines.length - 1, lines[lines.length - 1].lyrics.length);
+      const first = lines[start.line];
+      const last: ChordProLine | undefined = lines[end.line];
+      // Check the original endpoint. Past the song, even a final chord-only
+      // line is part of the selection, not just the break before it.
+      const protectedBreak = this.isProtectedBreak();
+      this.selectionStart = this.selectionEnd = null;
+      // Past the end of the song from its end: only the end chords a cut takes are left to remove.
+      if (
+        start.line === end.line &&
+        start.col === end.col &&
+        !(likeCopy && end.col === first.lyrics.length && first.chords.some((chord) => chord.pos >= end.col))
+      ) {
+        remember(
+          first,
+          start.col,
+          first.chords.filter((chord) => chord.pos === start.col)
+        );
+        return false;
       }
 
-      this.changeActionTarget(target);
-      this.cursorPos = column;
-      this.selectionStart = null;
-      this.selectionEnd = null;
+      const breakOnly = !!last && end.line === start.line + 1 && start.col === first.lyrics.length && end.col === 0;
+      if (breakOnly && !likeCopy && !(first instanceof ChordProAbc)) {
+        // Like Delete at the end of the line. deleteLineBreak saves the undo state only when it really joins the lines.
+        const before = first.chords.filter((chord) => chord.pos === first.lyrics.length);
+        if (!this.deleteLineBreak(first, last)) return false;
+        if (this.actionTarget instanceof ChordProLine) remember(this.actionTarget, this.cursorPos ?? 0, before);
+        return true;
+      }
+      // Text before the selection stays on its line; a line break between lines
+      // that cannot share a line stays where it is, and a paste can use it again.
+      const prefixKept = start.col > 0;
+      if (protectedBreak) {
+        remember(
+          first,
+          start.col,
+          first.chords.filter((chord) => chord.pos === start.col),
+          true
+        );
+        return false;
+      }
+
+      if (record) this.saveState();
+      let target: ChordProLine;
+      let column = start.col;
+      let before: ChordProChord[] = [];
+      let keptBreak = false;
+      if (start.line === end.line) {
+        // A cut takes the chords its copy took; typing over a selection keeps the chord at its start.
+        if (likeCopy) {
+          const length = first.lyrics.length;
+          first.chords = first.chords.filter((chord) => chord.pos < start.col || (chord.pos >= end.col && end.col < length));
+        }
+        before = first.chords.filter((chord) => chord.pos === start.col);
+        first.deleteString(start.col, end.col - start.col);
+        target = first;
+      } else {
+        if (prefixKept && start.col < first.lyrics.length) {
+          first.chords = first.chords.filter((chord) => chord.pos < start.col);
+          first.deleteString(start.col, first.lyrics.length - start.col);
+        }
+        let suffixEmptied = false;
+        // A selection past the end of the song took the last line's end chords even when it has no text.
+        if (last && (end.col > 0 || pastSong)) {
+          // A copy, and so a cut, takes a line's end chords with its end, and the source comments before it.
+          last.chords = last.chords.filter((chord) => chord.pos >= end.col && !(likeCopy && end.col === last.lyrics.length));
+          last.deleteString(0, end.col);
+          last.comments = new DifferentialText();
+          suffixEmptied = !last.lyrics && !last.chords.length;
+        }
+        const lastIndex = last ? end.line : lines.length;
+        if (!prefixKept) {
+          // Only selected line breaks go: the rest of the last line stays, even when empty.
+          this.chordPro.removeLines(start.line, lastIndex - start.line);
+          if (last) target = last;
+          else {
+            // Up to the end of the song: an empty line stays where the selection started.
+            target = first instanceof ChordProAbc ? this.lyricLineFor(first) : this.lineShapedLike(first);
+            lines.splice(start.line, 0, target);
+          }
+          column = 0;
+        } else {
+          this.chordPro.removeLines(start.line + 1, lastIndex - start.line - 1);
+          before = first.chords.filter((chord) => chord.pos === start.col);
+          target = first;
+          if (last) {
+            if (first.canJoinWith(last)) first.combineWithNext();
+            else if (suffixEmptied) this.chordPro.removeLines(last.getLineIndex(), 1);
+            else keptBreak = true;
+          }
+        }
+      }
+      this.completeDocumentMutation();
+      remember(target, column, before, keptBreak);
       return true;
     }
 
@@ -2925,6 +3307,7 @@ export class ChordProEditor extends ChordDrawer {
     // The chord dialog closes through its own close button or OK only: a click
     // beside it closed it inside the song but not outside, so it closes nowhere.
     if (this.chordSelector && this.chordSelector.inModal) return;
+    this.typingRun = null;
 
     // Block canvas interaction while ABC editor modal is open
     if (this.abcEditor?.isOpen) return;
@@ -2982,6 +3365,7 @@ export class ChordProEditor extends ChordDrawer {
         this.changeActionTarget(box);
         this.dragData = null;
         this.chordDropTarget = null;
+        this.chordDragOverStrip = false;
         this.cursorPos = null;
       } else if (box instanceof ChordProTagHitBox) {
         this.changeActionTarget(box);
@@ -3130,6 +3514,7 @@ export class ChordProEditor extends ChordDrawer {
       this.finishChordDrag(this.actionTarget, e);
       this.dragData = null;
       this.chordDropTarget = null;
+      this.chordDragOverStrip = false;
       this.setSurfaceCursor("");
       this.draw();
     } else if (this.actionTarget instanceof ChordProTagHitBox && this.sectionReferenceDrag) {
@@ -3255,6 +3640,7 @@ export class ChordProEditor extends ChordDrawer {
         {
           onAbcTextChanged: (newText) => {
             if (!this.activeAbcBlock) return;
+            this.saveState();
             const newLines = newText.split("\n");
             (this.activeAbcBlock as unknown as { lines: string[] }).lines.splice(0, Infinity, ...newLines);
             if (this.onChange) {
@@ -3264,6 +3650,7 @@ export class ChordProEditor extends ChordDrawer {
             this.draw();
           },
           onClose: () => {
+            if (this.freshInsertion === this.activeAbcBlock) this.freshInsertion = null;
             this.activeAbcBlock = null;
           },
           onOpenChordSelector: (currentChord, onSelected) => {
@@ -3297,6 +3684,7 @@ export class ChordProEditor extends ChordDrawer {
     } else {
       this.abcEditor.setDark(this.isDark);
     }
+    if (this.freshInsertion !== abc) this.freshInsertion = null;
     this.activeAbcBlock = abc;
     abc.updateMeta();
     this.abcEditor.open(abc.getAbc(true, false), this.getAbcEditorDefaults());
@@ -3371,8 +3759,7 @@ export class ChordProEditor extends ChordDrawer {
         const start = this.lastMouseDown ?? point;
         this.dragData = new ChordProDragStart(box.left, box.top, start.x, start.y);
       }
-      this.previewChordDrop(box, point);
-      this.setSurfaceCursor(this.chordDropTarget ? "grabbing" : "not-allowed");
+      this.setSurfaceCursor(this.previewChordDrop(box, point) === "none" ? "not-allowed" : "grabbing");
       this.draw();
     } else if (this.actionTarget instanceof ChordProTagHitBox && typeof this.dragData === "number" && this.lastMouseDown) {
       const point = this.normalizeMousePos(e);
@@ -3488,15 +3875,33 @@ export class ChordProEditor extends ChordDrawer {
   private deleteAtLyricCaret(line: ChordProLine, column: number, backward: boolean) {
     if (line instanceof ChordProAbc) return false;
     if (backward ? column > 0 : column < line.lyrics.length) {
-      this.saveState();
-      this.cursorPos = backward ? column - 1 : column;
-      line.deleteString(this.cursorPos, 1);
+      const kind = backward ? "backspace" : "delete";
+      // Chords on the character following the deleted one stay with that
+      // character when the user types a replacement, in either direction.
+      const caret = backward ? column - 1 : column;
+      const trailing = backward ? [] : this.trailingChordsAt(line, column);
+      trailing.push(...line.chords.filter((chord) => chord.pos === caret + 1));
+      this.beginTypingEdit(kind);
+      this.cursorPos = caret;
+      line.deleteString(caret, 1);
+      this.endTypingEdit(
+        kind,
+        undefined,
+        trailing.filter((chord) => chord.pos === caret && line.chords.includes(chord))
+      );
       return true;
     }
 
     const left = backward ? line.getPrevLine() : line;
     const right = backward ? line : line.getNextLine();
     if (left && right && this.deleteLineBreak(left, right)) return true;
+
+    // An empty lyric line inserted before a score may have no preceding
+    // lyric line to return to. Backspace then returns to the score itself.
+    if (backward && (!left || left instanceof ChordProAbc)) {
+      const next = line.getNextLine();
+      if (next instanceof ChordProAbc && this.deleteLineBreak(line, next)) return true;
+    }
 
     // At a document edge an empty comment or grid still needs to be removable.
     if (!line.isBlank || (!line.isComment && !line.isGrid)) return false;
@@ -3515,7 +3920,7 @@ export class ChordProEditor extends ChordDrawer {
   }
 
   private deleteLineBreak(left: ChordProLine, right: ChordProLine) {
-    const blankLeft = left.isBlank && !(right instanceof ChordProAbc);
+    const blankLeft = right instanceof ChordProAbc ? isBlankLine(left) && !left.isComment && !left.isGrid : left.isBlank;
     const blankRight = right.isBlank && !(left instanceof ChordProAbc);
     if (!blankLeft && !blankRight && !left.canJoinWith(right, true)) return false;
 
@@ -3578,26 +3983,38 @@ export class ChordProEditor extends ChordDrawer {
 
     const startPos = new ChordProSelection(line_obj.getLineIndex(), this.cursorPos);
 
+    if (isPlainHorizontalArrow(e, code_string) && this.collapseLineSelection(code_string === "LEFT")) {
+      drawForCaret();
+      this.requestDomCaretScroll();
+      e.preventDefault();
+      return true;
+    }
+
     switch (code_string) {
       case "[":
       case "INSERT":
-        if (!line_obj.isComment) {
-          const chord = new ChordProChord(line_obj, this.initialChordValue(line_obj, this.cursorPos), this.cursorPos);
-          line_obj.insertChord(chord);
-          line_obj.genText();
-          this.changeActionTarget(chord);
-          this.cursorPos = 0;
-          this.selectionStart = 0;
-          this.selectionEnd = chord.text.length;
-          this.draw();
-        }
+        this.insertChordAtCaret();
         e.preventDefault();
         return false;
       case "ENTER": {
         const erased = this.eraseSelection();
-        if (this.actionTarget instanceof ChordProLine && !(this.actionTarget instanceof ChordProAbc)) {
+        if (this.actionTarget instanceof ChordProAbc) {
+          // Enter before a score opens an empty line above it, and the caret goes there.
           if (!erased) this.saveState();
-          this.changeActionTarget(this.actionTarget.splitAt(this.cursorPos));
+          this.changeActionTarget(this.lineBeforeScore(this.actionTarget));
+          this.cursorPos = 0;
+          this.completeDocumentMutation();
+          drawForCaret();
+        } else if (this.actionTarget instanceof ChordProLine) {
+          if (!erased) this.saveState();
+          const head = this.actionTarget;
+          const line = head.splitAt(this.cursorPos);
+          // The source comments before the line stay before its text.
+          if (line && this.cursorPos === 0) {
+            line.comments = head.comments;
+            head.comments = new DifferentialText();
+          }
+          this.changeActionTarget(line);
           this.cursorPos = 0;
           this.completeDocumentMutation();
           drawForCaret();
@@ -3607,7 +4024,11 @@ export class ChordProEditor extends ChordDrawer {
       }
       case "BACKSPACE":
       case "DELETE":
-        if (this.eraseSelection() || this.deleteAtLyricCaret(line_obj, this.cursorPos, code_string === "BACKSPACE")) drawForCaret();
+        // A selection that cannot be removed ends; no other character goes instead.
+        if (this.hasLineSelection()) {
+          this.eraseSelection();
+          drawForCaret();
+        } else if (this.deleteAtLyricCaret(line_obj, this.cursorPos, code_string === "BACKSPACE")) drawForCaret();
         modify_selection = false;
         break;
       case "UP":
@@ -3616,6 +4037,8 @@ export class ChordProEditor extends ChordDrawer {
             if (this.cursorPos === ch.pos) {
               this.changeActionTarget(ch);
               this.cursorPos = 0;
+              // A lyric selection does not carry over into the chord name.
+              this.selectionStart = this.selectionEnd = null;
               drawForCaret();
               modify_selection = false;
               this.dragData = null;
@@ -3645,8 +4068,7 @@ export class ChordProEditor extends ChordDrawer {
           this.changeActionTarget(nextLine);
           this.cursorPos = Math.min(nextLine.lyrics.length, this.cursorPos);
           line_obj = nextLine;
-        } else if (e.shiftKey) this.cursorPos = line_obj.lyrics.length;
-        else modify_selection = false;
+        } else this.cursorPos = line_obj.lyrics.length;
         break;
       case "LEFT":
         if (this.cursorPos <= 0) {
@@ -3723,6 +4145,11 @@ export class ChordProEditor extends ChordDrawer {
 
     if ((e.ctrlKey || e.metaKey) && ["LEFT", "RIGHT", "UP", "DOWN"].indexOf(code_string) < 0) return false;
 
+    if (isPlainHorizontalArrow(e, code_string) && this.collapseTextSelection(code_string === "LEFT")) {
+      this.draw();
+      return true;
+    }
+
     switch (code_string) {
       case "]":
       case "ENTER":
@@ -3738,8 +4165,9 @@ export class ChordProEditor extends ChordDrawer {
               this.moveChord(chord, -1);
             }
           } else if (this.cursorPos !== null) {
-            this.saveState();
+            this.beginTypingEdit("backspace");
             chord.deleteString(--this.cursorPos, 1);
+            this.endTypingEdit("backspace");
           }
         }
         modify_selection = false;
@@ -3747,8 +4175,9 @@ export class ChordProEditor extends ChordDrawer {
         break;
       case "DELETE":
         if (!this.eraseSelection() && this.cursorPos !== null && this.cursorPos < chord.text.length) {
-          this.saveState();
+          this.beginTypingEdit("delete");
           chord.deleteString(this.cursorPos, 1);
+          this.endTypingEdit("delete");
         }
         modify_selection = false;
         this.draw();
@@ -3822,6 +4251,11 @@ export class ChordProEditor extends ChordDrawer {
 
     if ((e.ctrlKey || e.metaKey) && ["LEFT", "RIGHT", "UP", "DOWN"].indexOf(code_string) < 0) return false;
 
+    if (isPlainHorizontalArrow(e, code_string) && this.collapseTextSelection(code_string === "LEFT")) {
+      this.draw();
+      return true;
+    }
+
     switch (code_string) {
       case "UP": {
         const prevLine = this.actionTarget.target.getPrevLine();
@@ -3856,17 +4290,19 @@ export class ChordProEditor extends ChordDrawer {
       }
       case "BACKSPACE":
         if (!this.eraseSelection() && this.cursorPos !== null && this.cursorPos > 0) {
-          this.saveState();
+          this.beginTypingEdit("backspace");
           --this.cursorPos;
           this.setTagName(this.actionTarget.target, name, value.substr(0, this.cursorPos) + value.substr(this.cursorPos + 1));
+          this.endTypingEdit("backspace");
         }
         modify_selection = false;
         this.draw();
         break;
       case "DELETE":
         if (!this.eraseSelection() && this.cursorPos !== null && this.cursorPos < value.length) {
-          this.saveState();
+          this.beginTypingEdit("delete");
           this.setTagName(this.actionTarget.target, name, value.substr(0, this.cursorPos) + value.substr(this.cursorPos + 1));
+          this.endTypingEdit("delete");
         }
         modify_selection = false;
         this.draw();
@@ -3919,6 +4355,80 @@ export class ChordProEditor extends ChordDrawer {
     return true;
   }
 
+  /** Ends a lyric selection with the caret at its start or end. */
+  private collapseLineSelection(toStart: boolean) {
+    const { selectionStart: start, selectionEnd: end } = this;
+    if (!this.chordPro || !(start instanceof ChordProSelection) || !(end instanceof ChordProSelection)) return false;
+    const order = this.comparePositions(start, end);
+    if (!order) return false;
+    const edge = toStart === order < 0 ? start : end;
+    const lines = this.chordPro.lines;
+    const line = lines[Math.min(edge.line, lines.length - 1)];
+    if (!line) return false;
+    this.changeActionTarget(line);
+    // A selection made by Select All ends past the last line.
+    this.cursorPos = edge.line < lines.length ? Math.min(edge.col, line.lyrics.length) : line.lyrics.length;
+    this.selectionStart = this.selectionEnd = null;
+    return true;
+  }
+
+  /** Ends a selection in a chord name or section label with the caret at its start or end. */
+  private collapseTextSelection(toStart: boolean) {
+    const { selectionStart: start, selectionEnd: end } = this;
+    if (typeof start !== "number" || typeof end !== "number" || start === end) return false;
+    this.cursorPos = toStart ? Math.min(start, end) : Math.max(start, end);
+    this.selectionStart = this.selectionEnd = null;
+    return true;
+  }
+
+  /** Whether a placeholder chord can be inserted at the caret (Insert, `[`, context menu). */
+  private canInsertChordAtCaret() {
+    const line = this.actionTarget;
+    return !this.readOnly && line instanceof ChordProLine && this.cursorPos !== null && !line.isComment && !line.isInstrumental;
+  }
+
+  /**
+   * Inserts a selected placeholder chord at the caret; typing over it belongs to
+   * the same undo step. A lyric selection ends: the chord name is edited now.
+   */
+  insertChordAtCaret() {
+    const line = this.actionTarget;
+    if (!this.canInsertChordAtCaret() || !(line instanceof ChordProLine) || this.cursorPos === null) return false;
+    this.saveState();
+    const chord = new ChordProChord(line, this.initialChordValue(line, this.cursorPos), this.cursorPos);
+    line.insertChord(chord);
+    line.genText();
+    this.changeActionTarget(chord);
+    this.freshInsertion = chord;
+    this.cursorPos = 0;
+    this.selectionStart = 0;
+    this.selectionEnd = chord.text.length;
+    this.draw();
+    return true;
+  }
+
+  /**
+   * Transposes the song by a user command (keyboard or context menu). While
+   * editing it is one undo step; a song with nothing to transpose stays as it
+   * is and keeps its history.
+   */
+  transposeSong(step: number) {
+    if (!this.chordPro || !step) return false;
+    if (this.readOnly) {
+      this.transpose(step);
+      return true;
+    }
+    const before = this.createState();
+    this.transpose(step, false);
+    if (this.createState().data === before.data) {
+      this.currentShift -= step;
+      return false;
+    }
+    this.pushUndoState(before);
+    this.draw();
+    return true;
+  }
+
   transpose(shift: number, draw = true) {
     if (this.chordPro && shift) {
       this.currentShift += shift;
@@ -3943,16 +4453,12 @@ export class ChordProEditor extends ChordDrawer {
     const code_string = getKeyCodeString(e);
 
     if (code_string === "SHIFT" || code_string === "CONTROL" || code_string === "ALT") return;
+    // Any key but a typed character or a deletion ends the current typing run.
+    if (code_string.length !== 1 && code_string !== "BACKSPACE" && code_string !== "DELETE") this.typingRun = null;
 
-    if (
-      this.multiChordChangeEnabled &&
-      e.shiftKey &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      !e.altKey &&
-      (code_string === "ADD" || code_string === "SUBTRACT")
-    ) {
-      this.transpose(code_string === "ADD" ? 1 : -1);
+    const transposeStep = this.multiChordChangeEnabled ? transposeShortcutStep(e, code_string) : 0;
+    if (transposeStep && !(this.readOnly && e.altKey)) {
+      this.transposeSong(transposeStep);
       e.preventDefault();
       return true;
     }
@@ -4003,12 +4509,6 @@ export class ChordProEditor extends ChordDrawer {
         case "Y":
           if (!e.shiftKey) this.redo();
           break;
-        case "B":
-          if (this.actionTarget instanceof ChordProLine) {
-            this.saveState();
-            this.draw();
-          } else cont = true;
-          break;
         case "INSERT":
           if (!e.shiftKey) this.copySelected();
           break;
@@ -4020,9 +4520,7 @@ export class ChordProEditor extends ChordDrawer {
           this.draw();
           break;
         case "X":
-          this.copySelected();
-          this.eraseSelection();
-          this.draw();
+          void this.cutSelected();
           break;
         case "M":
           if (e.shiftKey) this.clearAllMarks();
@@ -4057,31 +4555,7 @@ export class ChordProEditor extends ChordDrawer {
   onKeyPressed(e: KeyboardEvent) {
     if (!this.chordPro || this.readOnly) return false;
 
-    let s = e.key || String.fromCharCode(e.charCode);
-    if (s === "\t") s = " ";
-    if (s !== " ") s = s.trim();
-    if (s === "" || s.length !== 1) return;
-
-    let draw = this.eraseSelection();
-    if (!draw) this.saveState();
-
-    if (this.actionTarget instanceof ChordProTagHitBox) {
-      const line_obj = this.actionTarget.target;
-      const name = this.actionTarget.parameter;
-      const value = line_obj.styles.get(name);
-      const cursorPos = this.cursorPos || 0;
-      this.setTagName(line_obj, name, value.substr(0, cursorPos) + s + value.substr(cursorPos));
-      this.cursorPos = cursorPos + 1;
-      draw = true;
-    } else if (this.actionTarget && !(this.actionTarget instanceof ChordProHitBox)) {
-      const cursorPos = this.cursorPos || 0;
-      this.actionTarget.insertString(cursorPos, s);
-      this.cursorPos = cursorPos + 1;
-      if (this.actionTarget instanceof ChordProChord) this.convertChordPrefixToPos(this.actionTarget);
-      draw = true;
-    }
-
-    if (draw) {
+    if (this.typeCharacter(e.key || String.fromCharCode(e.charCode))) {
       this.draw();
       this.requestDomCaretScroll();
       e.preventDefault();
@@ -4120,169 +4594,484 @@ export class ChordProEditor extends ChordDrawer {
   async paste(textOnly = false) {
     if (!this.actionTarget || this.cursorPos == null) return;
 
-    if (this.onPaste) this.onPaste();
-    else {
-      try {
-        const { text, isChordPro, system } = await clipboard.readBestText();
-        const converted = system && system !== this.system.systemCode ? convertChordProNotation(text, system, this.system.systemCode) : undefined;
-        if (!textOnly && converted?.issues.length) {
-          this.onChordNotationPasteError?.(converted.issues[0]);
-          return;
-        }
-        this._paste(converted?.text ?? text, isChordPro, textOnly ? "lyrics" : "metadata");
-      } catch (err) {
-        this.log("clipBoard.readBestText: " + err);
-        try {
-          const legacyClipboard = (window as unknown as { clipboardData?: { getData: (type: string) => string } }).clipboardData;
-          let str = legacyClipboard ? legacyClipboard.getData("Text") : undefined;
-          if (str === undefined && this.clipboardTextArea) {
-            this.clipboardTextArea.select();
-            document.execCommand("paste");
-            str = this.systemPasteContent || this.clipboardTextArea.value;
-          }
-          if (str !== undefined) this._paste(str, false, textOnly ? "lyrics" : "metadata");
-        } catch (e2) {
-          this.log(String(e2));
-        }
+    if (this.onPaste) {
+      this.onPaste();
+      return;
+    }
+    const snapshot = this.editSnapshot();
+    let content: { text: string; isChordPro: boolean; system?: ChordSystem["systemCode"] } | undefined;
+    try {
+      // Plain text is asked for by name: an HTML or ChordPro payload must not decide it.
+      content = textOnly ? { text: await clipboard.readPlainText(), isChordPro: false } : await clipboard.readBestText();
+    } catch (err) {
+      this.log("clipBoard.readBestText: " + err);
+      const text = this.readLegacyClipboard();
+      if (text !== undefined) content = { text, isChordPro: false };
+    }
+    // An empty clipboard pastes nothing, and a caret or text that changed while
+    // the clipboard was read is not where the user asked to paste.
+    if (!content?.text || !this.sameEditSnapshot(snapshot)) return;
+    let { text } = content;
+    if (content.isChordPro && content.system && content.system !== this.system.systemCode) {
+      const converted = convertChordProNotation(text, content.system, this.system.systemCode);
+      if (converted.issues.length) {
+        this.onChordNotationPasteError?.(converted.issues[0]);
+        return;
       }
+      text = converted.text;
+    }
+    this._paste(text, content.isChordPro, textOnly);
+  }
+
+  private readLegacyClipboard() {
+    try {
+      const legacyClipboard = (window as unknown as { clipboardData?: { getData: (type: string) => string } }).clipboardData;
+      let str = legacyClipboard ? legacyClipboard.getData("Text") : undefined;
+      if (str === undefined && this.clipboardTextArea) {
+        // Nothing of an earlier paste may stand in for this one.
+        this.systemPasteContent = "";
+        this.clipboardTextArea.value = "";
+        this.clipboardTextArea.select();
+        document.execCommand("paste");
+        str = this.systemPasteContent || this.clipboardTextArea.value;
+      }
+      return str;
+    } catch (e2) {
+      this.log(String(e2));
+      return undefined;
     }
   }
 
-  private _paste(str: string, isChordPro = false, mode: "lyrics" | "chords" | "directives" | "metadata" = "metadata") {
-    // Normalize line endings
-    str = str.replace(/\r\n/g, "\n");
+  /** The caret, selection and text a deferred clipboard action expects to find. */
+  private editSnapshot(): EditSnapshot {
+    const position = (p: number | ChordProSelection | null) => (p instanceof ChordProSelection ? `${p.line}:${p.col}` : String(p));
+    return {
+      document: this.chordPro,
+      target: this.actionTarget,
+      cursorPos: this.cursorPos,
+      selection: position(this.selectionStart) + "-" + position(this.selectionEnd),
+      text: this.chordPro ? this.chordProCode : "",
+    };
+  }
 
-    if (!this.chordPro) return;
-    if (!this.eraseSelection()) this.saveState();
+  private sameEditSnapshot(snapshot: EditSnapshot) {
+    const now = this.editSnapshot();
+    return (
+      now.document === snapshot.document &&
+      now.target === snapshot.target &&
+      now.cursorPos === snapshot.cursorPos &&
+      now.selection === snapshot.selection &&
+      now.text === snapshot.text
+    );
+  }
 
-    if (this.actionTarget instanceof ChordProLine) {
-      let line_obj = this.actionTarget;
-      const cursorPos = this.cursorPos || 0;
+  /**
+   * Pastes clipboard text at the caret in place of the selection. ChordPro text
+   * keeps its structure: scores, grid rows, comments and whole sections keep
+   * lines of their own, other lines flow into the text around the caret and
+   * join its section. Plain text is lyrics, with `[chord]` markers unless only
+   * the text is wanted.
+   */
+  private _paste(str: string, isChordPro = false, textOnly = false) {
+    str = str.replace(/\r\n?/g, "\n");
+    if (!this.chordPro || !str) return false;
 
-      if (isChordPro) {
-        // Parse pasted content as a full ChordPro document to preserve chords, styles, and metadata
-        let tempChordPro: ChordProDocument | null = null;
-        try {
-          tempChordPro = new ChordProDocument(this.chordPro.system, str);
-        } catch (e) {
-          console.debug("Failed to parse pasted content as ChordPro document, using fallback mode", e);
-        }
-
-        if (tempChordPro) {
-          const pastedLines = tempChordPro.lines;
-
-          // Merge the first pasted line into the current cursor line
-          const firstLine = pastedLines[0];
-          if (firstLine && !(firstLine instanceof ChordProAbc) && !firstLine.isGrid) {
-            if (mode === "lyrics") {
-              line_obj.insertString(cursorPos, firstLine.lyrics);
-            } else {
-              if (mode === "directives") {
-                line_obj.styles = firstLine.styles.clone();
-                line_obj.setCommentDirectiveType(firstLine.getCommentType());
-              }
-              for (const chord of firstLine.chords) {
-                chord.pos += cursorPos;
-                chord.line = line_obj;
-              }
-              line_obj.insertString(cursorPos, firstLine.lyrics);
-              line_obj.chords.push(...firstLine.chords);
-            }
-            this.cursorPos = cursorPos + firstLine.lyrics.length;
-            line_obj.genText();
-          }
-
-          // Insert remaining lines as new document lines after the current one
-          if (pastedLines.length > 1) {
-            const insertIdx = this.chordPro.lines.indexOf(line_obj);
-            if (insertIdx >= 0) {
-              for (let i = 1; i < pastedLines.length; ++i) {
-                const newLine = pastedLines[i].clone();
-                newLine.doc = this.chordPro;
-                if (mode === "lyrics") newLine.chords = [];
-                if (mode !== "directives") {
-                  // The line joins the target's section, so it cannot open a new one.
-                  newLine.styles = line_obj.styles.clone();
-                  newLine.startsSection = undefined;
-                }
-                this.chordPro.lines.splice(insertIdx + i, 0, newLine);
-              }
-              // Move cursor to end of last inserted line
-              const lastLine = this.chordPro.lines[insertIdx + pastedLines.length - 1];
-              if (lastLine instanceof ChordProLine) {
-                this.changeActionTarget(lastLine);
-                this.cursorPos = lastLine.lyrics.length;
-              }
-            }
-          }
-
-          // Copy metadata from pasted document into current
-          if (mode === "metadata") {
-            for (const key of ChordProDocument.metaDataDirectives) {
-              const value = tempChordPro.getMeta(key);
-              if (value) this.chordPro.setMeta(key, value);
-            }
-          }
-        } else {
-          // ChordPro parse failed: fall through to plain-text logic below
-          isChordPro = false;
-        }
+    const target = this.actionTarget;
+    if (target instanceof ChordProChord || target instanceof ChordProTagHitBox) {
+      // A chord name takes a chord with or without its brackets, a label the text.
+      const intoChord = target instanceof ChordProChord;
+      let lines = str.split("\n");
+      try {
+        if (isChordPro) lines = new ChordProDocument(this.chordPro.system, str).lines.map((line) => (intoChord ? line.text : line.lyrics));
+      } catch (e) {
+        console.debug("Failed to parse pasted content as ChordPro document, pasting its text", e);
       }
+      if (intoChord) return this.pasteIntoName(target, lines.find((line) => line.trim()) ?? "");
+      return this.pasteIntoName(target, (isChordPro ? lines : lines.map(stripChordMarkers)).join("\n"));
+    }
+    if (!(target instanceof ChordProLine)) return false;
 
-      if (!isChordPro) {
-        // Plain-text: optionally extract inline [chord] markers unless text-only paste is requested
-        const chords: { text: string; pos: number }[] = [];
-        let plainText = "";
-        let i = 0;
-        while (i < str.length) {
-          if (str[i] === "[") {
-            const closeIdx = str.indexOf("]", i + 1);
-            if (closeIdx >= 0) {
-              const chordText = str.substring(i + 1, closeIdx);
-              if (chordText && mode !== "lyrics") chords.push({ text: chordText, pos: cursorPos + plainText.length });
-              i = closeIdx + 1;
-              continue;
-            }
-          }
-          plainText += str[i];
-          ++i;
-        }
-
-        // Insert plain lyrics text (shifts existing chords accordingly)
-        line_obj.insertString(cursorPos, plainText);
-        this.cursorPos = cursorPos + plainText.length;
-
-        // Insert parsed chords
-        for (const c of chords) {
-          const chord = new ChordProChord(line_obj, c.text, c.pos);
-          line_obj.insertChord(chord);
-        }
-        line_obj.genText();
-
-        // Split at embedded newlines
-        let idx: number;
-        while ((idx = line_obj.lyrics.indexOf("\n")) >= 0) {
-          line_obj.deleteString(idx, 1);
-          --this.cursorPos;
-          const lo = line_obj.splitAt(idx);
-          if (!lo) break;
-          line_obj = lo;
-          this.changeActionTarget(line_obj);
-          this.cursorPos -= idx;
-        }
+    let pasted: ChordProLine[] | null = null;
+    let source: ChordProDocument | null = null;
+    let kinds: CopiedLineKind[] | undefined;
+    if (isChordPro && !textOnly) {
+      try {
+        source = new ChordProDocument(this.chordPro.system, str);
+        pasted = source.lines;
+        // Text this app copied: its whole lines may keep the kind they had.
+        const copied = copiedLineKinds?.text === str ? copiedLineKinds.kinds : undefined;
+        const lines = pasted;
+        if (copied && (lines.length === copied.length || (lines.length === copied.length + 1 && isBlankLine(lines[lines.length - 1]))))
+          kinds = copied;
+      } catch (e) {
+        console.debug("Failed to parse pasted content as ChordPro document, using fallback mode", e);
       }
-    } else if (this.actionTarget instanceof ChordProChord) {
-      str = str.replace(/\[|\]/g, "");
-      const chord = this.actionTarget;
-      str = str.split("\n")[0];
-      const cursorPos = this.cursorPos || 0;
-      chord.insertString(cursorPos, str);
-      this.cursorPos = cursorPos + str.length;
-      this.convertChordPrefixToPos(chord);
+    }
+    if (!pasted) {
+      const doc = this.chordPro;
+      pasted = str.split("\n").map((text) => {
+        const line = new ChordProLine(doc);
+        if (textOnly) line.setLyrics(stripChordMarkers(text));
+        else line.setTextWithChords(text);
+        line.genText();
+        return line;
+      });
     }
 
+    // The erase and the paste are one undo step, recorded only when the song changed.
+    const before = this.createState();
+    this.eraseSelection(true, false);
+    const line = this.actionTarget;
+    if (!(line instanceof ChordProLine)) return false;
+    this.pasteLines(line, Math.min(this.cursorPos ?? 0, line.lyrics.length), pasted, kinds);
+
+    // A whole copied song brings its metadata too.
+    if (source)
+      for (const key of ChordProDocument.metaDataDirectives) {
+        const value = source.getMeta(key);
+        if (value) this.chordPro.setMeta(key, value);
+      }
+    this.completeDocumentMutation();
+    if (this.createState().data !== before.data) this.pushUndoState(before);
     this.draw();
     this.requestDomCaretScroll();
+    return true;
+  }
+
+  /** Pastes into a chord name or a section label: one line of text, without chord markers. */
+  private pasteIntoName(target: ChordProChord | ChordProTagHitBox, text: string) {
+    text = target instanceof ChordProTagHitBox ? text.replace(/\s+/g, " ").trim() : text.split("\n")[0].replace(/\[|\]/g, "").trim();
+    if (!text) return false;
+    if (!this.eraseSelection()) this.saveState();
+    const cursorPos = this.cursorPos || 0;
+    if (target instanceof ChordProTagHitBox) {
+      const value = target.target.styles.get(target.parameter);
+      this.setTagName(target.target, target.parameter, value.substr(0, cursorPos) + text + value.substr(cursorPos));
+      this.cursorPos = cursorPos + text.length;
+    } else {
+      target.insertString(cursorPos, text);
+      this.cursorPos = cursorPos + text.length;
+      this.convertChordPrefixToPos(target);
+    }
+    this.draw();
+    this.requestDomCaretScroll();
+    return true;
+  }
+
+  /**
+   * Inserts pasted lines at a caret like text: the first one continues the text
+   * before the caret, the last one is followed by the text after it. A pasted
+   * unit (see `isPastedUnit`) keeps a line of its own; the other lines take the
+   * shape of the target line (its section, comment or grid row), except whole
+   * copied lines with a line of their own, which keep their kind where it fits
+   * (`kinds`, see `copiedLineKinds`). Chords at the caret go after the pasted
+   * text, unless an erase left them before it (`caretChords`).
+   */
+  private pasteLines(
+    target: ChordProLine,
+    column: number,
+    pasted: ChordProLine[],
+    kinds?: CopiedLineKind[],
+    caretChords = this.takeCaretChords(target, column)
+  ) {
+    const doc = target.doc;
+    if (!pasted.length) return;
+    const lastPiece = pasted[pasted.length - 1];
+    const endsWithBreak = pasted.length > 1 && !isPastedUnit(lastPiece) && isBlankLine(lastPiece);
+
+    // A score takes no text: what is pasted at it goes before it, and a final
+    // line break is the one before the score.
+    if (target instanceof ChordProAbc) {
+      const pieces = endsWithBreak ? pasted.slice(0, -1) : pasted;
+      this.pasteLines(this.lineBeforeScore(target), 0, pieces, kinds?.slice(0, pieces.length), null);
+      if (endsWithBreak) {
+        this.changeActionTarget(target);
+        this.cursorPos = 0;
+      }
+      return;
+    }
+
+    // A line break the erase could not remove is at the caret: the text after
+    // the last pasted line break continues the next line.
+    const next = target.getNextLine();
+    if (caretChords?.keptBreak && pasted.length > 1 && next) {
+      const count = pasted.length - 1;
+      this.pasteLines(target, column, pasted.slice(0, count), kinds?.slice(0, count), { ...caretChords, keptBreak: false });
+      if (endsWithBreak) {
+        this.changeActionTarget(next);
+        this.cursorPos = 0;
+      } else this.pasteLines(next, 0, [lastPiece], kinds?.slice(count), null);
+      return;
+    }
+
+    // One fragment is inserted in place, unless it is a whole copied line that fills an empty line.
+    if (pasted.length === 1 && !isPastedUnit(pasted[0]) && !(kinds?.[0]?.whole && isBlankLine(target))) {
+      addComments(target, pasted[0].comments.toString(), column === 0);
+      this.cursorPos = this.insertFragment(target, column, pasted[0], caretChords?.before ?? []);
+      return;
+    }
+
+    const template = this.lineShapedLike(target);
+    const targetStarts = target.startsSection;
+    const index = target.getLineIndex();
+    const tail = target.splitAt(column);
+    if (!tail) return;
+    // The source comments before the line stay before its text.
+    if (column === 0) {
+      // Replacing an emptied row without taking its line break leaves its
+      // source comments behind. Keep them on the replacement, not a new row.
+      if (pasted.length === 1 && isPastedUnit(pasted[0]) && !tail.lyrics && !tail.chords.length)
+        addComments(pasted[0], target.comments.toString(), true);
+      else tail.comments = target.comments;
+      target.comments = new DifferentialText();
+    }
+    // Chords at the caret that belong to the text before it stay there.
+    for (const chord of caretChords?.before ?? []) {
+      const i = tail.chords.indexOf(chord);
+      if (i < 0) continue;
+      tail.chords.splice(i, 1);
+      chord.line = target;
+      chord.pos = target.lyrics.length;
+      target.chords.push(chord);
+    }
+    target.genText();
+    tail.genText();
+    doc.lines.splice(index, 2);
+
+    const block: ChordProLine[] = [];
+    const units = new Set<ChordProLine>();
+    const joined = new Set<ChordProLine>();
+    // Copied grid rows that continued the grid before them, and those that opened their grid.
+    const continuations = new Set<ChordProLine>();
+    const openers = new Set<ChordProLine>();
+    // Whole copied lines that got a line of their own, with the kind they had.
+    const ownLines = new Map<ChordProLine, CopiedLineKind>();
+    let open: ChordProLine | null = target;
+    // The text before the caret, when a unit follows it directly.
+    let headBeforeUnit = false;
+    pasted.forEach((piece, i) => {
+      const kind = kinds?.[i];
+      if (isPastedUnit(piece)) {
+        if (open) block.push(open);
+        if (open === target) headBeforeUnit = true;
+        open = null;
+        const unit = this.adoptPastedUnit(piece, template, kind, kinds?.[i - 1]);
+        units.add(unit.line);
+        if (unit.joinsSection) joined.add(unit.line);
+        if (unit.joinsSection && piece.isGrid) (kind?.startsSection ? openers : continuations).add(unit.line);
+        if (kind?.whole && piece.isComment) ownLines.set(unit.line, kind);
+        block.push(unit.line);
+        return;
+      }
+      if (!open) open = this.lineShapedLike(template);
+      const endsLine = i < pasted.length - 1 || (!tail.lyrics && !tail.chords.length);
+      if (kind?.whole && endsLine && isBlankLine(open)) {
+        // Shaped before its text goes in: a grid row would turn its chords into text.
+        this.shapeLine(open, kind.sections, kind.startsSection, true);
+        ownLines.set(open, kind);
+      }
+      addComments(open, piece.comments.toString(), false);
+      // Chords already on the line stay before the piece.
+      this.insertFragment(open, open.lyrics.length, piece, open.chords);
+      if (i < pasted.length - 1) {
+        block.push(open);
+        open = null;
+      }
+    });
+    let caret: { line: ChordProLine; column: number } | null = null;
+    let tailHolder: ChordProLine;
+    if (open) {
+      const last: ChordProLine = open;
+      caret = { line: last, column: last.lyrics.length };
+      addComments(last, tail.comments.toString(), false);
+      last.append(tail);
+      last.genText();
+      block.push(last);
+      tailHolder = last;
+    } else {
+      block.push(tail);
+      caret = { line: tail, column: 0 };
+      tailHolder = tail;
+    }
+    doc.lines.splice(index, 0, ...block);
+
+    // Around a unit, the empty remainder of a line split at its edge goes away.
+    const blank = (line: ChordProLine) => !line.lyrics && !line.chords.length && !line.comments.toString();
+    if (units.has(block[block.length - 2]) && blank(tail) && block[block.length - 1] === tail) {
+      doc.removeLines(tail.getLineIndex(), 1);
+      caret = null;
+    }
+    if (headBeforeUnit && blank(target) && !ownLines.has(target)) {
+      // The section the empty line opened is opened by the first line that took
+      // its place, after the copied grid rows that continue the grid before it.
+      const at = target.getLineIndex();
+      target.startsSection = undefined;
+      doc.removeLines(at, 1);
+      if (targetStarts) {
+        let i = at;
+        while (i < doc.lines.length && continuations.has(doc.lines[i]) && sectionKeyOf(doc.lines[i]) === sectionKeyOf(doc.lines[at - 1])) ++i;
+        const opener = doc.lines[i];
+        if (
+          opener &&
+          !opener.startsSection &&
+          opener.styles.has(targetStarts) &&
+          opener.styles.get(targetStarts) === template.styles.get(targetStarts)
+        )
+          opener.startsSection = targetStarts;
+      }
+    }
+
+    // A whole copied line keeps its sections between two different sections or
+    // next to its own (as where it was cut from); inside another section it
+    // joins that one. Lyrics stay lyrics.
+    const templateSections = Array.from(template.styles.keys())
+      .filter((name) => name.startsWith("start_of_") && name !== "start_of_grid")
+      .map((name) => [name, template.styles.get(name)] as [string, string]);
+    for (const [line, kind] of ownLines) {
+      const at = line.getLineIndex();
+      if (at < 0) continue;
+      let after = at + 1;
+      while (after < doc.lines.length && ownLines.has(doc.lines[after])) ++after;
+      const own = sectionKey(kind.sections);
+      const previousKey = sectionKeyOf(doc.lines[at - 1]);
+      const nextKey = sectionKeyOf(doc.lines[after]);
+      // Two explicit sections may have identical names. At column zero
+      // splitAt left the opener on the head, not on the following text.
+      const opensSection = doc.lines[after]?.startsSection || (column === 0 && targetStarts);
+      const fits = opensSection || own === previousKey || own === nextKey || previousKey !== nextKey;
+      this.shapeLine(line, fits ? kind.sections : templateSections, fits ? kind.startsSection : undefined, !units.has(line));
+    }
+    // The text after the caret still opens the section the target line opened,
+    // or the pasted rows of that section that joined it before the text.
+    if (ownLines.has(target) && targetStarts && tailHolder !== target && tailHolder.getLineIndex() >= 0 && tailHolder.styles.has(targetStarts)) {
+      let opener = tailHolder;
+      for (let at = tailHolder.getLineIndex() - 1; at >= 0; --at) {
+        const line = doc.lines[at];
+        if (!joined.has(line) || sectionKeyOf(line) !== sectionKeyOf(tailHolder)) break;
+        opener = line;
+      }
+      opener.startsSection = targetStarts;
+    }
+
+    // A line of the target's section after a pasted section of the same name
+    // opens a section of its own instead of continuing the pasted one.
+    const section = sectionDirectiveOf(template);
+    if (section) {
+      const value = template.styles.get(section);
+      for (let i = index + 1; i <= index + block.length && i < doc.lines.length; ++i) {
+        const previous = doc.lines[i - 1];
+        const line = doc.lines[i];
+        if (units.has(previous) && !joined.has(previous) && !units.has(line) && line.styles.has(section) && line.styles.get(section) === value)
+          line.startsSection = section;
+      }
+    }
+    // A copied grid row that opened its grid opens it again where the grid
+    // continues after it (an erase left the opening to the next row).
+    for (const opener of openers) {
+      let at = opener.getLineIndex();
+      if (at < 0) continue;
+      const key = sectionKeyOf(opener);
+      while (continuations.has(doc.lines[at + 1]) && sectionKeyOf(doc.lines[at + 1]) === key) ++at;
+      const next = doc.lines[at + 1];
+      if (next?.startsSection && sectionKeyOf(next) === key) {
+        opener.startsSection = next.startsSection;
+        next.startsSection = undefined;
+      }
+    }
+    // A section opened by a pasted whole line or grid row is not opened again right after it.
+    for (let i = index + 1; i <= index + block.length && i < doc.lines.length; ++i) {
+      const line = doc.lines[i];
+      if (!line.startsSection) continue;
+      const key = sectionKeyOf(line);
+      const pastedInto = (pasted: ChordProLine) => ownLines.has(pasted) || joined.has(pasted);
+      for (let j = i - 1; j >= index && pastedInto(doc.lines[j]) && sectionKeyOf(doc.lines[j]) === key; --j)
+        if (doc.lines[j].startsSection) {
+          line.startsSection = undefined;
+          break;
+        }
+    }
+
+    if (!caret) {
+      const last = block.filter((line) => line.getLineIndex() >= 0).pop() ?? doc.lines[Math.min(index, doc.lines.length - 1)];
+      caret = { line: last, column: last.lyrics.length };
+    }
+    doc.invalidateCache();
+    for (const line of block) line.invalidateCache();
+    this.changeActionTarget(caret.line);
+    this.cursorPos = caret.column;
+  }
+
+  /** Puts a line in the given sections; as lyrics it also stops being a comment or a grid row. */
+  private shapeLine(line: ChordProLine, sections: [string, string][], startsSection: string | undefined, asLyrics: boolean) {
+    if (asLyrics && line.isComment) {
+      line.styles.delete(line.getCommentDirective());
+      line.setCommentDirectiveType(undefined);
+    }
+    for (const name of Array.from(line.styles.keys())) if (name.startsWith("start_of_")) line.styles.delete(name);
+    for (const [name, value] of sections) line.styles.set(name, value);
+    line.startsSection = startsSection;
+    line.genText();
+    line.invalidateCache();
+  }
+
+  /** A new empty line in the section, comment style or grid of `template`, as Enter makes it. */
+  private lineShapedLike(template: ChordProLine) {
+    const line = new ChordProLine(template.doc);
+    template.styles.forEach((value, name) => line.styles.set(name, value));
+    line.setCommentDirectiveType(template.getCommentType());
+    return line;
+  }
+
+  /**
+   * A pasted unit adopted into the document. A comment without a section of its
+   * own joins the section it is pasted into, so it does not split that section;
+   * a whole copied comment is placed by its kind afterwards (see `pasteLines`).
+   * Rows copied without their whole grid join a neighbouring grid of the same
+   * name, unless they opened a grid after a copied line of the grid before it.
+   */
+  private adoptPastedUnit(piece: ChordProLine, template: ChordProLine, kind?: CopiedLineKind, previous?: CopiedLineKind) {
+    piece.doc = template.doc;
+    let joinsSection = false;
+    if (piece.isComment && kind?.whole) joinsSection = true;
+    else if (piece.isGrid && kind && !kind.wholeSection) {
+      // Rows copied from a grid join the grid they are pasted next to.
+      const boundary = !!kind.startsSection && !!previous && sectionKey(previous.sections) === sectionKey(kind.sections);
+      piece.startsSection = boundary ? kind.startsSection : undefined;
+      joinsSection = true;
+    } else if (piece.isComment && !sectionDirectiveOf(piece)) {
+      template.styles.forEach((value, name) => {
+        if (name.startsWith("start_of_") && name !== "start_of_grid") {
+          piece.styles.set(name, value);
+          joinsSection = true;
+        }
+      });
+      piece.startsSection = undefined;
+    }
+    piece.genText();
+    return { line: piece, joinsSection };
+  }
+
+  /**
+   * Inserts the text and chords of a pasted line into `line` at `column`;
+   * returns the column after it. Chords at the column go after the inserted
+   * text, except those in `before`.
+   */
+  private insertFragment(line: ChordProLine, column: number, piece: ChordProLine, before: ChordProChord[]) {
+    // Comments and grid rows hold their chords as text.
+    if (line.isComment || line.isGrid) {
+      const text = line.isComment ? piece.text : gridTextOf(piece);
+      line.insertString(column, text);
+      return column + text.length;
+    }
+    const length = piece.lyrics.length;
+    line.insertString(column, piece.lyrics);
+    const head = line.chords.filter((chord) => chord.pos < column || (chord.pos === column && before.includes(chord)));
+    const rest = line.chords.filter((chord) => !head.includes(chord));
+    for (const chord of rest) if (chord.pos === column) chord.pos += length;
+    const added = piece.chords.map((chord) => new ChordProChord(line, chord.text, chord.pos + column));
+    line.chords = [...head, ...added, ...rest];
+    line.genText();
+    return column + length;
   }
 
   getSelectedText(mode: "lyrics" | "chords" | "directives" = "directives"): string {
@@ -4293,16 +5082,14 @@ export class ChordProEditor extends ChordDrawer {
           const docText = this.getSelectedChordProTextWithDirectives();
           if (docText) return docText;
         }
-        for (let l = this.selectionStart.line; l <= this.selectionEnd.line && l < this.chordPro.lines.length; ++l) {
+        const lastLine = Math.min(this.selectionEnd.line, this.chordPro.lines.length - 1);
+        for (let l = this.selectionStart.line; l <= lastLine; ++l) {
           const line_obj = this.chordPro.lines[l];
-          if (this.selectionStart.line < l && l < this.selectionEnd.line) {
-            str += mode === "lyrics" ? line_obj.lyrics + "\n" : this.getLineChordProText(line_obj, 0, line_obj.lyrics.length) + "\n";
-            continue;
-          }
           const start = this.selectionStart.line === l ? this.selectionStart.col : 0,
             end = this.selectionEnd.line === l ? this.selectionEnd.col : line_obj.lyrics.length;
           str += mode === "lyrics" ? line_obj.lyrics.substring(start, end) : this.getLineChordProText(line_obj, start, end);
-          if (this.selectionEnd.line !== l) str += "\n";
+          // A selection made by Select All ends past the last line, not after a line break.
+          if (l < lastLine) str += "\n";
         }
       } else if (typeof this.selectionStart === "number" && typeof this.selectionEnd === "number") {
         if (this.actionTarget instanceof ChordProChord) str = this.actionTarget.text.substring(this.selectionStart, this.selectionEnd);
@@ -4313,40 +5100,99 @@ export class ChordProEditor extends ChordDrawer {
     return str;
   }
 
-  /** Returns selected range as ChordPro document text, preserving section/comment directives. */
+  /**
+   * Returns the selected range as ChordPro text. Only what is selected travels:
+   * the chords inside the range (a line's end chords only with its end), a
+   * comment or grid row only when the whole line is selected, a section's
+   * directives only when the whole section is. The text ends with a line break
+   * only when the selection takes the line break with it.
+   */
   private getSelectedChordProTextWithDirectives(): string {
-    if (!this.chordPro || !(this.selectionStart instanceof ChordProSelection) || !(this.selectionEnd instanceof ChordProSelection)) return "";
+    return this.selectedChordPro()?.text ?? "";
+  }
 
-    const lineCount = this.chordPro.lines.length;
-    if (!lineCount) return "";
+  /** The selected ChordPro text (see `getSelectedChordProTextWithDirectives`) and the kind of each copied line. */
+  private selectedChordPro(): { text: string; kinds: CopiedLineKind[] } | null {
+    if (!this.chordPro || !(this.selectionStart instanceof ChordProSelection) || !(this.selectionEnd instanceof ChordProSelection)) return null;
 
-    const startLine = Math.max(0, Math.min(this.selectionStart.line, lineCount - 1));
-    let endLine = Math.max(0, Math.min(this.selectionEnd.line, lineCount - 1));
-    if (this.selectionEnd.col === 0 && this.selectionEnd.line > this.selectionStart.line && this.selectionEnd.line < lineCount) {
-      endLine = Math.max(startLine, endLine - 1);
-    }
+    const { lines } = this.chordPro;
+    const lineCount = lines.length;
+    if (!lineCount) return null;
+
+    const start = this.selectionStart;
+    const end = this.selectionEnd;
+    const startLine = Math.max(0, Math.min(start.line, lineCount - 1));
+    const endsWithBreak = end.col === 0 && end.line > start.line && end.line < lineCount;
+    const endLine = endsWithBreak ? end.line - 1 : Math.max(startLine, Math.min(end.line, lineCount - 1));
+    // Past the end of the song a selection ends at the end of the last line, or after a last score.
+    const pastSong = end.line >= lineCount;
+    const wholeSong = pastSong && start.line === 0 && start.col === 0;
+    const erasedEndLine = pastSong && !(lines[lineCount - 1] instanceof ChordProAbc) ? lineCount - 1 : end.line;
+    const range = (l: number) => {
+      const length = lines[l].lyrics.length;
+      const from = l === start.line ? Math.max(0, Math.min(start.col, length)) : 0;
+      const to = l === end.line ? Math.max(from, Math.min(end.col, length)) : length;
+      return { from, to, length, whole: from === 0 && to === length };
+    };
+    const sectionSelected = (l: number, name: string) => {
+      const value = lines[l].styles.get(name);
+      const inRun = (i: number) => lines[i].styles.has(name) && lines[i].styles.get(name) === value;
+      let first = l;
+      while (first > 0 && lines[first].startsSection !== name && inRun(first - 1)) --first;
+      let last = l;
+      while (last + 1 < lineCount && lines[last + 1].startsSection !== name && inRun(last + 1)) ++last;
+      return first >= startLine && last <= endLine && range(first).whole && range(last).whole;
+    };
 
     const selectedDoc = new ChordProDocument(this.chordPro.system, "");
     selectedDoc.lines = [];
+    const kinds: CopiedLineKind[] = [];
 
     for (let l = startLine; l <= endLine; ++l) {
-      const src = this.chordPro.lines[l];
+      const src = lines[l];
       const clone = src.clone(true);
       clone.doc = selectedDoc;
+      // The source comments before a line go with the start of its text after a
+      // selected line break, or with the whole line, as the erase takes them.
+      if (!(wholeSong || (l > start.line ? l < erasedEndLine || end.col > 0 || pastSong : start.col === 0 && erasedEndLine > l)))
+        clone.comments = new DifferentialText();
+      const section = sectionDirectiveOf(src);
+      const keepSection = !!section && range(l).whole && sectionSelected(l, section);
+      kinds.push({
+        whole: src instanceof ChordProAbc || range(l).whole,
+        sections: Array.from(src.styles.keys())
+          .filter((name) => name.startsWith("start_of_"))
+          .map((name) => [name, src.styles.get(name)] as [string, string]),
+        startsSection: src.startsSection,
+        wholeSection: keepSection,
+      });
 
-      // Keep partial selection behavior for first/last selected line while preserving directives.
       if (!(clone instanceof ChordProAbc)) {
-        const len = clone.lyrics.length;
-        const from = l === this.selectionStart.line ? Math.max(0, Math.min(this.selectionStart.col, len)) : 0;
-        const to = l === this.selectionEnd.line ? Math.max(from, Math.min(this.selectionEnd.col, len)) : len;
-        if (to < len) clone.deleteString(to, len - to);
+        const { from, to, length, whole } = range(l);
+        if (!keepSection) {
+          // A whole grid row stays a grid row; anything less is lyrics.
+          for (const name of Array.from(clone.styles.keys()))
+            if (name.startsWith("start_of_") && (!whole || name !== "start_of_grid")) clone.styles.delete(name);
+          // A grid row still opens its grid after a copied row of the grid before it.
+          if (!(l > startLine && clone.startsSection && clone.styles.has(clone.startsSection))) clone.startsSection = undefined;
+        }
+        // End chords go with the line's end, unless the selection only starts there.
+        clone.chords = clone.chords.filter((chord) => chord.pos >= from && (chord.pos < to || (to === length && (from < length || length === 0))));
+        if (to < length) clone.deleteString(to, length - to);
         if (from > 0) clone.deleteString(0, from);
+        if (clone.isComment && !whole) {
+          // Part of a comment is text, like a comment joined to lyrics.
+          clone.styles.delete(clone.getCommentDirective());
+          clone.setCommentDirectiveType(undefined);
+          clone.setTextWithChords(clone.lyrics);
+        }
+        clone.genText();
       }
 
       selectedDoc.lines.push(clone);
     }
 
-    return selectedDoc.generateDocument();
+    return { text: selectedDoc.generateDocument(true).replace(/\n$/, "") + (endsWithBreak ? "\n" : ""), kinds };
   }
 
   /** Returns ChordPro formatted text for a portion of a line, embedding [chords] at correct positions. */
@@ -4363,42 +5209,61 @@ export class ChordProEditor extends ChordDrawer {
       }
       result += line_obj.lyrics.charAt(i);
     }
-    // Append any remaining chords positioned at or after end (at end-of-selection)
-    while (ci < line_obj.chords.length && line_obj.chords[ci].pos <= end) {
+    // End chords belong to a selection that reaches the line's end.
+    while (end === line_obj.lyrics.length && ci < line_obj.chords.length) {
       result += "[" + line_obj.chords[ci].text + "]";
       ++ci;
     }
     return result;
   }
 
+  /** Copies the selection; true once the clipboard holds it. */
   async copySelected() {
     const chordpro = this.getSelectedText("directives");
-    if (!chordpro) return;
-    const plain = this.getSelectedText("lyrics");
+    if (!chordpro) return false;
+    this.rememberCopiedKinds(chordpro);
+    return this.writeClipboard(this.getSelectedText("lyrics"), chordpro);
+  }
 
-    if (this.onCopy) this.onCopy(plain, chordpro);
-    else {
-      try {
-        await clipboard.writeItems(plain, chordpro, this.system.systemCode);
-      } catch (error) {
-        this.log(String(error));
-      }
-    }
+  /** Cuts the selection: it is removed only after the clipboard took it, and only if it is still the same. */
+  async cutSelected() {
+    if (this.isProtectedBreak()) return false;
+    const snapshot = this.editSnapshot();
+    const chordpro = this.getSelectedText("directives");
+    if (!chordpro) return false;
+    this.rememberCopiedKinds(chordpro);
+    // Where only plain text reaches the clipboard, it holds the ChordPro text: nothing cut is lost.
+    if (!(await this.writeClipboard(this.getSelectedText("lyrics"), chordpro, true)) || !this.sameEditSnapshot(snapshot)) return false;
+    if (!this.eraseSelection(true)) return false;
+    this.draw();
+    this.requestDomCaretScroll();
+    return true;
+  }
+
+  /** Remembers the line kinds of copied ChordPro text, for a paste of the same text. */
+  private rememberCopiedKinds(chordpro: string) {
+    const selected = this.selectedChordPro();
+    copiedLineKinds = selected?.text === chordpro ? { text: chordpro, kinds: selected.kinds } : null;
   }
 
   async copyAll() {
-    const chordpro = this.genDoc();
-    if (!chordpro) return;
+    // Like Select All, the whole song ends without a line break after its last line.
+    const chordpro = this.genDoc().replace(/\n$/, "");
+    if (!chordpro) return false;
     const plain = this.chordPro?.lines.map((l) => l.lyrics).join("\n") || "";
+    return this.writeClipboard(plain, chordpro);
+  }
 
-    if (this.onCopy) this.onCopy(plain, chordpro);
-    else {
-      try {
-        await clipboard.writeItems(plain, chordpro, this.system.systemCode);
-      } catch (error) {
-        this.log(String(error));
-      }
+  private async writeClipboard(plain: string, chordpro: string, keepChordProAsText = false) {
+    try {
+      if (this.onCopy) await this.onCopy(plain, chordpro);
+      else await clipboard.writeItems(plain, chordpro, this.system.systemCode, { keepChordProAsText });
+    } catch (error) {
+      this.log(String(error));
+      return false;
     }
+    this.copyNotification?.(chordpro);
+    return true;
   }
 
   // ---- Context Menu ----
@@ -4530,11 +5395,9 @@ export class ChordProEditor extends ChordDrawer {
         this.localize("Cut"),
         `${ctrlCmd}+X`,
         () => {
-          this.copySelected();
-          this.eraseSelection();
-          this.draw();
+          void this.cutSelected();
         },
-        hasText,
+        hasText && !this.isProtectedBreak(),
         "\u2702"
       );
 
@@ -4583,28 +5446,8 @@ export class ChordProEditor extends ChordDrawer {
 
       addSeparator();
 
-      // Insert chord — only when cursor is on a lyrics line, no selection, and not a comment
-      const canInsertChord =
-        this.actionTarget instanceof ChordProLine && this.cursorPos !== null && !hasLineSelection && !hasText && !this.actionTarget.isComment;
-
-      addItem(
-        this.localize("Insert Chord"),
-        "[",
-        () => {
-          if (this.actionTarget instanceof ChordProLine && this.cursorPos !== null) {
-            const chord = new ChordProChord(this.actionTarget, this.initialChordValue(this.actionTarget, this.cursorPos), this.cursorPos);
-            this.actionTarget.insertChord(chord);
-            this.actionTarget.genText();
-            this.changeActionTarget(chord);
-            this.cursorPos = 0;
-            this.selectionStart = 0;
-            this.selectionEnd = chord.text.length;
-            this.draw();
-          }
-        },
-        canInsertChord,
-        "\u266B"
-      );
+      // The same action as Insert or [ on the keyboard.
+      addItem(this.localize("Insert Chord"), "[", () => this.insertChordAtCaret(), this.canInsertChordAtCaret(), "\u266B");
 
       addSeparator();
 
@@ -4665,7 +5508,7 @@ export class ChordProEditor extends ChordDrawer {
         () => {
           this.toggleCommentType();
         },
-        hasLineSelection && !this.selectedLinesContainChords(),
+        hasLineSelection && !this.selectionBlocksComment(),
         "\u2638"
       );
 
@@ -4683,8 +5526,8 @@ export class ChordProEditor extends ChordDrawer {
 
       // Whole-document transpose. These actions used to live in the full-view
       // toolbar; keep the same relative transpose behaviour and keyboard hints.
-      addItem(this.localize("Transpose Up"), "Shift++", () => this.transpose(1), true, "\u2191");
-      addItem(this.localize("Transpose Down"), "Shift+-", () => this.transpose(-1), true, "\u2193");
+      addItem(this.localize("Transpose Up"), `${altOption}+\u2191`, () => this.transposeSong(1), true, "\u2191");
+      addItem(this.localize("Transpose Down"), `${altOption}+\u2193`, () => this.transposeSong(-1), true, "\u2193");
     } else addItem(this.localize("Copy All"), `${ctrlCmd}+C`, () => this.copyAll(), true, "\u2398");
 
     // Position menu at mouse coordinates, clamping to viewport
@@ -4723,25 +5566,29 @@ export class ChordProEditor extends ChordDrawer {
     return { first, last };
   }
 
-  private selectedLinesContainChords() {
+  /** Selected lines a comment could not hold: chords, a score or a grid row. */
+  private selectionBlocksComment() {
     const range = this.selectedLineRange();
     if (!range || !this.chordPro) return false;
-    for (let i = range.first; i <= range.last; ++i) if (this.chordPro.lines[i].chords.length > 0) return true;
+    for (let i = range.first; i <= range.last; ++i) {
+      const line = this.chordPro.lines[i];
+      if (line.chords.length > 0 || line.isInstrumental) return true;
+    }
     return false;
   }
 
   private reportSelectionState() {
     if (!this.onSelectionChange) return;
-    const commentBlockedByChords = this.selectedLinesContainChords();
-    if (this.lastCommentBlockedByChords === commentBlockedByChords) return;
-    this.lastCommentBlockedByChords = commentBlockedByChords;
-    this.onSelectionChange({ commentBlockedByChords });
+    const commentBlocked = this.selectionBlocksComment();
+    if (this.lastCommentBlocked === commentBlocked) return;
+    this.lastCommentBlocked = commentBlocked;
+    this.onSelectionChange({ commentBlocked });
   }
 
   toggleCommentType() {
     const range = this.selectedLineRange();
     if (this.chordPro && range) {
-      if (this.selectedLinesContainChords()) return;
+      if (this.selectionBlocksComment()) return;
 
       this.saveState();
       for (let i = range.first; i <= range.last; ++i) {
@@ -4790,6 +5637,8 @@ export class ChordProEditor extends ChordDrawer {
     this.selectionStart = null;
     this.selectionEnd = null;
     this.draw();
+    // Accepting the first version of the new score completes this undo step.
+    this.freshInsertion = abc;
     void this.openAbcEditor(abc);
     return true;
   }
@@ -4838,34 +5687,35 @@ export class ChordProEditor extends ChordDrawer {
   }
 
   makeSelectionTitle() {
-    const str = this.getSelectedText("lyrics");
-    if (this.chordPro && str) {
+    const title = this.getSelectedText("lyrics").replace(/\s+/g, " ").trim();
+    if (this.chordPro && title && title !== this.chordPro.getMeta("title")) {
       this.saveState();
-      this.chordPro.setMeta("title", str.replace(/\?r\n/gs, " ").replace(/ +/g, " ").trim());
+      this.chordPro.setMeta("title", title);
       this.draw();
     }
   }
 
   tagSelection(tagName: string, tagValue?: string) {
-    if (this.chordPro && this.selectionStart instanceof ChordProSelection && this.selectionEnd instanceof ChordProSelection) {
-      tagValue = tagValue ?? this.getAutoTagValue(tagName);
-      this.saveState();
-      let lastLine = this.selectionEnd.line;
-      if (!this.selectionEnd.col) --lastLine;
-      for (let i = 0; i < this.chordPro.lines.length; ++i) {
-        const line_obj = this.chordPro.lines[i];
-        if (this.selectionStart.line <= i && i <= lastLine) {
-          if (!tagName || (tagValue !== undefined && tagValue != null)) {
-            if (!tagName || tagName.startsWith("start_of_"))
-              for (const name of Array.from(line_obj.styles.keys())) if (name.startsWith("start_of_")) line_obj.styles.delete(name);
-            if (tagName) line_obj.styles.set(tagName, tagValue);
-          } else line_obj.styles.delete(tagName);
-          line_obj.genText();
-        }
-        line_obj.invalidateCache();
-      }
-      this.draw();
+    // An empty selection tags nothing; one selected character is enough for its line.
+    const range = this.selectedLineRange();
+    if (!this.chordPro || !range) return;
+    // A score keeps its own block: a section around it would turn it into lyrics.
+    const lines = this.chordPro.lines.slice(range.first, range.last + 1).filter((line) => !(line instanceof ChordProAbc));
+    if (!lines.length) return;
+    tagValue = tagValue ?? this.getAutoTagValue(tagName);
+    // Setting the section a selection already has changes nothing and keeps the history.
+    const before = this.createState();
+    for (const line_obj of lines) {
+      if (!tagName || (tagValue !== undefined && tagValue != null)) {
+        if (!tagName || tagName.startsWith("start_of_"))
+          for (const name of Array.from(line_obj.styles.keys())) if (name.startsWith("start_of_")) line_obj.styles.delete(name);
+        if (tagName) line_obj.styles.set(tagName, tagValue);
+      } else line_obj.styles.delete(tagName);
+      line_obj.genText();
     }
+    for (const line_obj of this.chordPro.lines) line_obj.invalidateCache();
+    if (this.createState().data !== before.data) this.pushUndoState(before);
+    this.draw();
   }
 
   HitTestLine(e: MouseEvent) {
@@ -4977,18 +5827,30 @@ export class ChordProEditor extends ChordDrawer {
     box.top = drag.startY + point.y - drag.dragStartY;
 
     const geometry = this.domRenderer?.getGeometryIndex();
-    const hovered = geometry && point.x > geometry.stripWidth ? hitTestOccurrence(geometry, point)?.occurrence.source : null;
+    this.chordDragOverStrip = !!geometry && isInStripZone(geometry, point);
+    const hovered =
+      geometry && !this.chordDragOverStrip && point.x > geometry.stripWidth ? hitTestOccurrence(geometry, point)?.occurrence.source : null;
     const canDrop = !!hovered && !hovered.isInstrumental && !hovered.isComment;
     const currentLine = this.chordDropTarget?.line ?? (box instanceof ChordProChordHitBox ? box.chord.line : hovered);
     // Keep the model and its layout stable so the drop marker tracks the same caret stops throughout the drag.
     this.chordDropTarget = geometry && canDrop && currentLine ? resolveChordDropTarget(geometry, currentLine, { x: box.left, y: box.top }) : null;
-    return canDrop;
+    return this.chordDragOutcome(box);
+  }
+
+  /**
+   * What releasing the dragged chord does now. The drag preview shows exactly
+   * this, and `finishChordDrag` does exactly this.
+   */
+  private chordDragOutcome(box: ChordProChordHitBox | ChordTemplateHitBox): ChordDragOutcome {
+    const existing = box instanceof ChordProChordHitBox;
+    if (this.chordDropTarget) return existing ? "move" : "insert";
+    return existing && this.chordDragOverStrip ? "delete" : "none";
   }
 
   private finishChordDrag(box: ChordProChordHitBox | ChordTemplateHitBox, e: MouseEvent) {
     const chord = box instanceof ChordProChordHitBox ? box.chord : null;
     if (this.dragData instanceof ChordProDragStart) {
-      const canDrop = this.previewChordDrop(box, this.normalizeMousePos(e));
+      const outcome = this.previewChordDrop(box, this.normalizeMousePos(e));
       const target = this.chordDropTarget;
       if (target && (target.line !== chord?.line || target.column !== chord.pos)) {
         this.saveState();
@@ -5007,10 +5869,15 @@ export class ChordProEditor extends ChordDrawer {
         this.cursorPos = target.column;
         return;
       }
-      if (!canDrop && chord) {
+      if (outcome === "delete" && chord) {
         this.saveState();
         chord.line.removeChord(chord);
         chord.line.genText();
+        this.clearActionState();
+        return;
+      }
+      if (outcome === "none") {
+        // Released where no chord can go: a song chord stays where it was.
         this.clearActionState();
         return;
       }
