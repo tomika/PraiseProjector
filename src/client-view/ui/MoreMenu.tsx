@@ -9,6 +9,8 @@
  *   - Clear list       → playlist editor mode (confirm, disabled when empty)
  *   - Save list        → capabilities.canPersistPlaylist (leader/profile target)
  *   - Profiles         → always (settings profiles of the people sharing the device)
+ *   - Song colours     → always (a switch: the song's and the instructions' colours;
+ *                        not a song view option, so not in the zoom panel)
  *   - About            → always
  *
  * The options panel's first row ends with the switch to full view (or About
@@ -20,7 +22,8 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
+import { useClientSongColours, useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
+import { writePersistedSettings } from "../../services/settingsStore";
 import { canUseSessions, clientViewTodoBadge, type ClientViewState, type ClientViewStore } from "../controller/ClientViewStore";
 import { TodoBadge } from "../../shared/TodoBadge";
 import { todoBadgeKind, type TodoBadgeKind } from "../../state/syncStatusStore";
@@ -53,6 +56,8 @@ interface MenuItem {
   dot?: TodoBadgeKind | null;
   /** Extra content over the icon (the active settings profile's badge). */
   overlay?: ReactNode;
+  /** A switch: its state; choosing it keeps the menu open. */
+  checked?: boolean;
   run: () => void;
 }
 
@@ -64,6 +69,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
   const profiles = useSettingsProfiles();
   const profileName = useSettingsProfileName();
   const activeProfile = activeSettingsProfile(profiles);
+  const useSongColours = useClientSongColours();
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Close on an outside click / tap (the legacy menu closes the same way).
@@ -133,6 +139,14 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
       run: () => store.openSettingsProfiles(),
     },
     {
+      id: "song-colours",
+      label: t("UseSongTextColours"),
+      image: "colour-custom.svg",
+      show: true,
+      checked: useSongColours,
+      run: () => writePersistedSettings({ clientViewUseSongColours: !useSongColours }),
+    },
+    {
       id: "home",
       label: t("CvSwitchUi"),
       image: "full-ui.svg",
@@ -151,7 +165,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
 
   const choose = (item: MenuItem) => {
     if (item.disabled) return;
-    setOpen(false);
+    if (item.checked === undefined) setOpen(false);
     item.run();
   };
 
@@ -176,8 +190,9 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
               key={item.id}
               data-tutorial-id={`client-more-${item.id}`}
               type="button"
-              role="menuitem"
-              className="cv-more-item"
+              role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+              aria-checked={item.checked}
+              className={`cv-more-item${item.checked ? " active" : ""}`}
               disabled={item.disabled}
               onClick={() => choose(item)}
               title={item.label}

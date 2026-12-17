@@ -276,9 +276,9 @@ export const clientViewTutorial: TutorialDefinition = {
             ["#btnInstructions", "#mainToolbar"],
             tx(
               "Instrukciószerkesztő",
-              "Vezérlési jogosultság esetén a hosszú nyomás vagy jobb kattintás nyitja meg az instrukciószerkesztőt. Az Előnézet bal szélén húzással színezhetsz sorokat. Az új tartomány a hozzáérő tartományoktól eltérő színt kap. A nagyobb körrel nyithatod meg a palettát. A sor végi szivárványos körrel egyedi színt választhatsz, az elején a × törli a tartományt. A vetített dal mentett instrukciója a közös kijelzőre is átkerül. A dal és az instrukciók színeit a Kliens nézet nagyítási beállításaiban kapcsolhatod be.",
+              "Vezérlési jogosultság esetén a hosszú nyomás vagy jobb kattintás nyitja meg az instrukciószerkesztőt. Az Előnézet bal szélén húzással színezhetsz sorokat. Az új tartomány a hozzáérő tartományoktól eltérő színt kap. A nagyobb körrel nyithatod meg a palettát. A sor végi szivárványos körrel egyedi színt választhatsz, az elején a × törli a tartományt. A vetített dal mentett instrukciója a közös kijelzőre is átkerül. A dal és az instrukciók színeit a More menü szivárványos kapcsolójával kapcsolhatod be. Az instrukciók színei csak a teljes instrukciós megjelenítésben látszanak, mert egy ismételt szakasz minden alkalommal más színű lehet.",
               "Instructions editor",
-              "With control permission, hold or right-click this button to open the instructions editor. Drag along the left edge of Preview to colour lyrics. A new range uses a different colour from the ranges it touches. Tap the larger circle to open the palette. Pick a custom colour with the rainbow circle at the end, or use × at the start to remove the range. Saved instructions for the projected song also update the shared display. Enable song and instruction colours in the client view's zoom options."
+              "With control permission, hold or right-click this button to open the instructions editor. Drag along the left edge of Preview to colour lyrics. A new range uses a different colour from the ranges it touches. Tap the larger circle to open the palette. Pick a custom colour with the rainbow circle at the end, or use × at the start to remove the range. Saved instructions for the projected song also update the shared display. Enable song and instruction colours with the rainbow switch in the More menu. Instruction colours show only when instructions are displayed in full, since a repeated section may have a different colour each time."
             ),
             { helpIcons: ["images/wand.svg", "images/reset.svg", "images/revert.svg", "images/ok.svg", { label: "×" }, "images/colour-custom.svg"] }
           ),
@@ -757,19 +757,12 @@ export const clientViewTutorial: TutorialDefinition = {
                   "[data-tutorial-id='client-zoom-visible']",
                   tx(
                     "Cím és adatok",
-                    "A szivárványos gomb a dalban és az instrukciókban megadott szövegszíneket kapcsolja be vagy ki. A Cím gomb a dal címét jeleníti meg vagy rejti el. A Hangnem, ütem, tempó, capo gomb a dal hangnemét, ütemét, tempóját és capóját egy blokkban, egymás mellett mutatja a cím alatti adatok jobb felső sarkában; kikapcsolva ezek nem látszanak. Az Egyéb meta gomb a dalhoz tartozó többi adatot, például a szerzőt jeleníti meg vagy rejti el. Bekapcsolt állapotában a gomb jobb alsó sarkában lévő kis fogaskerék kinyitja az adatok elrendezésének beállításait; kinyitva a fogaskerék vízszintes vonallá fordul, erre koppintva a beállítások újra összecsukódnak. Az Egyéb meta kikapcsolása a beállításokat is összecsukja. A bekapcsolt gombot kék keret és kitöltés jelzi.",
+                    "A Cím gomb a dal címét jeleníti meg vagy rejti el. A Hangnem, ütem, tempó, capo gomb a dal hangnemét, ütemét, tempóját és capóját egy blokkban, egymás mellett mutatja a cím alatti adatok jobb felső sarkában; kikapcsolva ezek nem látszanak. Az Egyéb meta gomb a dalhoz tartozó többi adatot, például a szerzőt jeleníti meg vagy rejti el. Bekapcsolt állapotában a gomb jobb alsó sarkában lévő kis fogaskerék kinyitja az adatok elrendezésének beállításait; kinyitva a fogaskerék vízszintes vonallá fordul, erre koppintva a beállítások újra összecsukódnak. Az Egyéb meta kikapcsolása a beállításokat is összecsukja. A bekapcsolt gombot kék keret és kitöltés jelzi.",
                     "Title and details",
-                    "The rainbow button turns the text colours set in the song and its instructions on or off. The Title button shows or hides the song title. The Key, time, tempo, capo button shows the song's key, time signature, tempo and capo side by side in one block, in the top right corner of the details under the title; when it is off, they are not shown. Other meta shows or hides the song's other details, such as its author. While it is on, the small gear in its bottom right corner unfolds the details layout options; once they are open, the gear turns into a horizontal line, which folds them away again. Turning Other meta off folds them too. A blue frame and fill mark a button that is on."
+                    "The Title button shows or hides the song title. The Key, time, tempo, capo button shows the song's key, time signature, tempo and capo side by side in one block, in the top right corner of the details under the title; when it is off, they are not shown. Other meta shows or hides the song's other details, such as its author. While it is on, the small gear in its bottom right corner unfolds the details layout options; once they are open, the gear turns into a horizontal line, which folds them away again. Turning Other meta off folds them too. A blue frame and fill mark a button that is on."
                   ),
                   {
-                    helpIcons: [
-                      "images/colour-custom.svg",
-                      { label: "T" },
-                      "images/meta-music.svg",
-                      "images/meta-info.svg",
-                      "images/meta-layout-toggle.svg",
-                      { label: "—" },
-                    ],
+                    helpIcons: [{ label: "T" }, "images/meta-music.svg", "images/meta-info.svg", "images/meta-layout-toggle.svg", { label: "—" }],
                     prepare: openClientZoomPanel,
                   }
                 ),
@@ -1006,6 +999,17 @@ export const clientViewTutorial: TutorialDefinition = {
               helpIcons: ["images/user.svg", "fa fa-desktop", { label: "●" }, { label: "↺" }, "images/profile-sync.svg"],
               prepare: openClientMoreMenu,
             }
+          ),
+          s(
+            "more-song-colours",
+            "[data-tutorial-id='client-more-song-colours']",
+            tx(
+              "A dal és az instrukciók színei",
+              "A szivárványos kapcsoló a dalban és az instrukciókban megadott szövegszíneket kapcsolja be vagy ki; bekapcsolva kék keret és kitöltés jelzi. Ha rákoppintasz, a menü nyitva marad. Az instrukciók színei csak a teljes instrukciós megjelenítésben látszanak, mert egy ismételt szakasz minden alkalommal más színű lehet. A színeket a háttérhez igazítva, jól olvashatóan mutatja.",
+              "Song and instruction colours",
+              "The rainbow switch turns the text colours set in the song and its instructions on or off; a blue frame and fill mark it while it is on. Tapping it leaves the menu open. Instruction colours show only when instructions are displayed in full, since a repeated section may have a different colour each time. The colours are adjusted to the background so they stay readable."
+            ),
+            { helpIcons: ["images/colour-custom.svg"], prepare: openClientMoreMenu }
           ),
           s(
             "more-switch",

@@ -27,8 +27,7 @@
  */
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { useClientSongColours, useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
-import { writePersistedSettings } from "../../services/settingsStore";
+import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { activeSongView, activeZoomFontSize, MAX_SONG_COLUMNS, type SongWrapMode, type ZoomTagMode } from "../controller/ClientViewStore";
 import { icon } from "./assets";
 import { SIZING_MODES, ZoomSizingModeGlyph } from "./zoomSizingModes";
@@ -267,7 +266,6 @@ function observeContentSize(panel: HTMLElement | null, onResize: () => void): ()
 }
 
 export function ZoomPanel({ floating = false }: { readonly floating?: boolean }) {
-  const useSongColours = useClientSongColours();
   const store = useClientViewStore();
   const { t } = useLocalization();
   const { displaySettings: s, songViewContext } = useClientViewState();
@@ -352,13 +350,6 @@ export function ZoomPanel({ floating = false }: { readonly floating?: boolean })
 
       <div className="cv-zp-section cv-zp-body" role="tabpanel">
         <div className="cv-zp-block cv-zp-grid" data-tutorial-id="client-zoom-visible">
-          <ZoomTile
-            caption={t("UseSongTextColours")}
-            on={useSongColours}
-            onClick={() => writePersistedSettings({ clientViewUseSongColours: !useSongColours })}
-          >
-            <img src={icon("colour-custom.svg")} alt="" />
-          </ZoomTile>
           <ZoomTile caption={t("Title")} on={!view.hideTitle} onClick={() => set("hideTitle", !view.hideTitle)}>
             <span className="cv-zp-text">T</span>
           </ZoomTile>
