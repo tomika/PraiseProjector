@@ -268,6 +268,27 @@
   z-index: 1;
 }
 
+/* A narrow panel shrinks the buttons instead of letting a group run into the
+   other column: they share the group's width equally (size containment drops
+   the icon's own width) and the icon follows the button's width. */
+.format-col .btn-group {
+  min-width: 0;
+}
+
+.format-col .btn-group .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: 0.125rem;
+  container-type: inline-size;
+}
+
+.format-col .btn-group .btn > .button-icon,
+.format-col .btn-group .btn > i {
+  width: min(var(--button-icon-size), 100cqi);
+  height: min(var(--button-icon-size), 100cqi);
+  font-size: min(var(--button-icon-size), 100cqi);
+}
+
 /* Keep glow in front when active and adjacent buttons overlap in btn-group. */
 .format-col .btn-group .btn.btn-active {
   z-index: 3;
@@ -276,7 +297,7 @@
 /* Right column: 3-column grid for exact alignment */
 .format-col-right {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   row-gap: 0.5rem;
 }
 
@@ -292,6 +313,7 @@
 .format-col-right .font-color-btn {
   grid-column: 3 / 4;
   position: relative;
+  min-width: 0;
   padding: 0;
   display: flex;
   align-items: center;
