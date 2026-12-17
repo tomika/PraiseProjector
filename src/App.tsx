@@ -49,10 +49,12 @@ import {
   getCurrentDisplay,
   updateCurrentDisplay,
   subscribeCurrentDisplayChange,
+  subscribeEditedSong,
 } from "./state/CurrentSongStore";
 import { setSharedSongFilter, subscribeSharedSongFilter } from "./state/SongFilterStore";
 import { useSettings } from "./hooks/useSettings";
-import { openPrintWindow, storePrintData } from "./services/printHandoff";
+import { openPrintWindow, startPrintSongFeed, storePrintData } from "./services/printHandoff";
+import type { PrintData } from "./services/printData";
 import { useSettingsProfileBindings } from "./hooks/useSettingsProfileBindings";
 import { useSettingsProfilesHost } from "./services/settingsProfileSync/useSettingsProfilesHost";
 import { useSettingsProfilesAccount } from "./services/settingsProfileCloud/useSettingsProfilesAccount";
@@ -2426,29 +2428,53 @@ const AppContent: React.FC = () => {
     createNew();
   }, [canSaveSong, showConfirm, t, settings?.defaultSongLanguage, markPlaylistRowHandled]);
 
-  // Print current song – opens a dedicated print window/tab
-  const handlePrint = useCallback(() => {
-    // Only print if there's content in the editor
-    if (!currentSongText || currentSongText.trim() === "") return;
-
+  // The song in the editor as the print window gets it. Its transposition, capo and
+  // instructions are those of the projected display when it shows this song (the
+  // editor itself holds only the text).
+  const currentSongTextRef = useRef(currentSongText);
+  currentSongTextRef.current = currentSongText;
+  const currentPrintData = useCallback((): PrintData | null => {
+    const text = currentSongTextRef.current;
+    if (!text || text.trim() === "") return null;
     const song = getEditedSong();
-
-    // The song's own transposition, capo and instructions are those of the projected
-    // display when it shows this song (the editor itself holds only the text).
     const display = getCurrentDisplay();
     const shown = !!song?.Id && display.songId === song.Id;
-    // Pass song data via localStorage so the print window can reconstruct it
-    const stored = storePrintData({
-      songText: currentSongText,
+    return {
+      songText: text,
       songTitle: song?.Title ?? "Song",
       chordSystem: song?.System ?? "G",
       ...(song?.Language ? { language: song.Language } : {}),
       transpose: shown ? (display.transpose ?? 0) : 0,
       capo: shown ? Math.max(display.capo ?? 0, 0) : 0,
       ...(shown && display.instructions ? { instructions: display.instructions } : {}),
-    });
-    if (stored) void openPrintWindow();
+    };
+  }, []);
+
+  // An open print window follows the selected song: every change of the song, its
+  // text or its projection is announced to it.
+  const printFeedRef = useRef<ReturnType<typeof startPrintSongFeed> | null>(null);
+  useEffect(() => {
+    const feed = startPrintSongFeed(currentPrintData);
+    printFeedRef.current = feed;
+    const offSong = subscribeEditedSong(() => feed.announce());
+    const offDisplay = subscribeCurrentDisplayChange(() => feed.announce());
+    return () => {
+      offSong();
+      offDisplay();
+      feed.close();
+      printFeedRef.current = null;
+    };
+  }, [currentPrintData]);
+  useEffect(() => {
+    printFeedRef.current?.announce();
   }, [currentSongText]);
+
+  // Print current song – opens a dedicated print window/tab
+  const handlePrint = useCallback(() => {
+    const data = currentPrintData();
+    // Pass song data via localStorage so the print window can reconstruct it
+    if (data && storePrintData(data)) void openPrintWindow();
+  }, [currentPrintData]);
 
   const handleImportClick = () => {
     setImportWizardInitialFiles(null);

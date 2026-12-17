@@ -10,11 +10,10 @@
  */
 import { SONG_META_LAYOUTS, type SongMetaLayout } from "../../common/meta-layout-setting";
 import type { PrintJobOptions } from "../../common/print-job";
-import { NO_SONG_VIEW_SPLIT, resolveSongView, resolveZoomFontSize, type SongViewSplit } from "../../common/song-view-sets";
 
 // The client view's own option types (client-view/controller/ClientViewStore.ts), restated so
 // that this module, which `types.ts` imports for the Electron main process, stays free of the
-// client view. `fromClientViewSettings` keeps the two in step at compile time.
+// client view.
 export type PrintChordBoxKind = "" | "GUITAR" | "PIANO" | "NO_CHORDS";
 export type PrintWrapMode = "NONE" | "WRAP" | "REFLOW";
 export type PrintTagMode = "VISIBLE" | "ABBREV" | "HIDDEN";
@@ -72,25 +71,6 @@ export interface PrintViewOptions {
   tagInline: boolean;
   columnBreak: PrintColumnBreak;
   abcMode: PrintAbcMode;
-}
-
-/** The part of the client view's `DisplaySettings` a print set can take over. */
-export interface ClientViewDisplayInput {
-  chordMode: number;
-  subscript: boolean;
-  bb: boolean;
-  simplified: boolean;
-  noSecChordDup: boolean;
-  autoTone: boolean;
-  chordBoxType: PrintChordBoxKind;
-  plainView: PrintViewOptions & { maxColumns: number; exactColumns: boolean };
-  zoomView: PrintViewOptions & { maxColumns: number; exactColumns: boolean };
-  /** The finer view sets (per sizing mode and/or orientation), see common/song-view-sets.ts. */
-  songViews?: Partial<Record<string, PrintViewOptions & { maxColumns: number; exactColumns: boolean }>>;
-  zoomSizingMode: "FIT_PAGE" | "FIT_WIDTH" | "MANUAL";
-  zoomFontSize: number;
-  /** The manual font size per orientation, see common/song-view-sets.ts. */
-  zoomFontSizes?: Partial<Record<"PORTRAIT" | "LANDSCAPE", number>>;
 }
 
 export interface PrintMargins {
@@ -269,12 +249,7 @@ export function resolvePrintSettings(persisted: Record<string, unknown>): PrintS
   return migrateLegacyPrinting(persisted as LegacyPrintingSettings) ?? DEFAULT_PRINT_SETTINGS;
 }
 
-// ── taking over the client view's settings ──────────────────────────────────
-
-/** The zoom sizing the client view stores in CSS pixels, as print points. */
-export function pxToPt(px: number): number {
-  return (px * 72) / 96;
-}
+// ── units ───────────────────────────────────────────────────────────────────
 
 export function ptToPx(pt: number): number {
   return (pt * 96) / 72;
@@ -282,55 +257,6 @@ export function ptToPx(pt: number): number {
 
 export function mmToPx(mm: number): number {
   return (mm * 96) / 25.4;
-}
-
-export interface TakeOverOptions {
-  /** What the client view does not hold (paper, a sizing it leaves open): defaults to the defaults. */
-  base?: PrintSettings;
-  /** The client view's wand state, when known. */
-  instructions?: PrintInstructionsMode;
-  /** How the client view splits its view sets; the paper's orientation picks between portrait and landscape sets. */
-  split?: SongViewSplit;
-}
-
-/**
- * The client view's current song view settings as print settings: its chord
- * settings and one of its two view sets. The plain set fits the song on the page;
- * the zoom set carries its own sizing (manual font size, fit page, fit width).
- * Where the client view splits its sets, the zoom set is the one of its remembered
- * sizing mode, and the paper's orientation chooses the portrait or landscape set
- * (and manual font size).
- */
-export function fromClientViewSettings(display: ClientViewDisplayInput, set: "plain" | "zoom", options: TakeOverOptions = {}): PrintSettings {
-  const base = options.base ?? DEFAULT_PRINT_SETTINGS;
-  const context = { ...(options.split ?? NO_SONG_VIEW_SPLIT), landscape: base.paper.orientation === "landscape" };
-  const source = resolveSongView(display, set === "zoom" ? display.zoomSizingMode : "OFF", context);
-  const { maxColumns, exactColumns, ...view } = source;
-  const sizing: PrintSettings["sizing"] =
-    set === "plain" || display.zoomSizingMode === "FIT_PAGE"
-      ? { mode: "fitPage", fontSizePt: base.sizing.fontSizePt }
-      : display.zoomSizingMode === "MANUAL"
-        ? { mode: "fixed", fontSizePt: pxToPt(resolveZoomFontSize(display, context)) }
-        : { mode: "fixed", fontSizePt: base.sizing.fontSizePt };
-  return normalizePrintSettings(
-    {
-      chords: {
-        chordMode: display.chordMode,
-        subscript: display.subscript,
-        bb: display.bb,
-        simplified: display.simplified,
-        noSecChordDup: display.noSecChordDup,
-        autoTone: display.autoTone,
-        chordBoxType: display.chordBoxType,
-      },
-      view,
-      columns: { mode: exactColumns ? "fixed" : "auto", count: maxColumns },
-      sizing,
-      instructions: options.instructions ?? base.instructions,
-      paper: base.paper,
-    },
-    base
-  );
 }
 
 // ── what the renderer is told

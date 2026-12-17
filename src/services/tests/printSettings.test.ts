@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_PRINT_SETTINGS,
-  fromClientViewSettings,
   migrateLegacyPrinting,
   normalizePrintSettings,
   pageContentPx,
@@ -11,9 +10,7 @@ import {
   printColumnPlan,
   printJobFromPaper,
   ptToPx,
-  pxToPt,
   resolvePrintSettings,
-  type ClientViewDisplayInput,
 } from "../printSettings.ts";
 import { buildPrintChordFlags, printChordBoxType, printCommentDisplay } from "../printRender.ts";
 import {
@@ -24,49 +21,6 @@ import {
   CHORDFORMAT_INKEY,
 } from "../../../chordpro/render/chord-visual.ts";
 import { PRINT_CHORD_MODES } from "../printSettings.ts";
-
-const clientDisplay = (patch: Partial<ClientViewDisplayInput> = {}): ClientViewDisplayInput => ({
-  chordMode: 1,
-  subscript: true,
-  bb: true,
-  simplified: false,
-  noSecChordDup: true,
-  autoTone: false,
-  chordBoxType: "GUITAR",
-  plainView: {
-    hideTitle: false,
-    hideMeta: true,
-    hideMusicMeta: false,
-    metaLayout: "FLOW",
-    musicBesideTitle: true,
-    hideMetaLabels: false,
-    wrapMode: "WRAP",
-    tagMode: "ABBREV",
-    tagInline: true,
-    maxColumns: 3,
-    exactColumns: true,
-    columnBreak: "LINE",
-    abcMode: "CHORDS",
-  },
-  zoomView: {
-    hideTitle: true,
-    hideMeta: true,
-    hideMusicMeta: true,
-    metaLayout: "GRID",
-    musicBesideTitle: false,
-    hideMetaLabels: true,
-    wrapMode: "REFLOW",
-    tagMode: "HIDDEN",
-    tagInline: false,
-    maxColumns: 2,
-    exactColumns: false,
-    columnBreak: "SECTION",
-    abcMode: "NOTATION",
-  },
-  zoomSizingMode: "MANUAL",
-  zoomFontSize: 24,
-  ...patch,
-});
 
 test("the defaults are valid, A4 portrait with 15 mm margins", () => {
   assert.deepEqual(normalizePrintSettings(DEFAULT_PRINT_SETTINGS), DEFAULT_PRINT_SETTINGS);
@@ -153,40 +107,9 @@ test("a stored printSettings wins over the former keys, which win over the defau
   assert.equal(resolvePrintSettings({ printSettings: own }).instructions, "comments");
 });
 
-test("taking over the plain set fits the page and keeps the paper", () => {
-  const base = normalizePrintSettings({ paper: { size: "A5", orientation: "landscape" }, instructions: "comments" });
-  const taken = fromClientViewSettings(clientDisplay(), "plain", { base });
-  assert.deepEqual(taken.paper, base.paper);
-  assert.equal(taken.instructions, "comments");
-  assert.equal(taken.sizing.mode, "fitPage");
-  assert.deepEqual(taken.columns, { mode: "fixed", count: 3 });
-  assert.equal(taken.view.columnBreak, "LINE");
-  assert.equal(taken.view.tagMode, "ABBREV");
-  assert.equal(taken.view.abcMode, "CHORDS");
-  assert.equal(taken.chords.chordMode, 1);
-  assert.equal(taken.chords.chordBoxType, "GUITAR");
-  assert.equal(taken.chords.bb, true);
-  assert.equal("maxColumns" in taken.view, false);
-  assert.equal("exactColumns" in taken.view, false);
-});
-
-test("taking over the zoom set follows its sizing mode", () => {
-  const manual = fromClientViewSettings(clientDisplay(), "zoom");
-  assert.equal(manual.sizing.mode, "fixed");
-  assert.equal(manual.sizing.fontSizePt, 18);
-  assert.equal(manual.view.wrapMode, "REFLOW");
-  assert.deepEqual(manual.columns, { mode: "auto", count: 2 });
-  assert.equal(fromClientViewSettings(clientDisplay({ zoomSizingMode: "FIT_PAGE" }), "zoom").sizing.mode, "fitPage");
-  const width = fromClientViewSettings(clientDisplay({ zoomSizingMode: "FIT_WIDTH" }), "zoom");
-  assert.deepEqual(width.sizing, DEFAULT_PRINT_SETTINGS.sizing);
-  const passed = fromClientViewSettings(clientDisplay(), "zoom", { instructions: "instructions" });
-  assert.equal(passed.instructions, "instructions");
-});
-
 test("pixel and point conversion is 96 dpi", () => {
   assert.equal(ptToPx(72), 96);
-  assert.equal(pxToPt(96), 72);
-  assert.equal(ptToPx(pxToPt(20)), 20);
+  assert.equal(ptToPx(15), 20);
 });
 
 test("the page geometry follows size, orientation and margins", () => {
@@ -229,33 +152,4 @@ test("comments are hidden only with the instructions off", () => {
   assert.equal(printCommentDisplay("off"), "HIDE");
   assert.equal(printCommentDisplay("comments"), "PREVIEW");
   assert.equal(printCommentDisplay("instructions"), "PREVIEW");
-});
-
-test("with split view sets, taking over picks the sizing mode's set for the paper's orientation", () => {
-  const plain = clientDisplay().plainView;
-  const display = {
-    ...clientDisplay({ zoomSizingMode: "FIT_PAGE" }),
-    songViews: {
-      FIT_PAGE: { ...plain, tagMode: "HIDDEN" as const },
-      "FIT_PAGE:LANDSCAPE": { ...plain, wrapMode: "NONE" as const },
-      "OFF:PORTRAIT": { ...plain, hideTitle: true },
-    },
-  };
-  const landscape = normalizePrintSettings({ paper: { orientation: "landscape" } });
-  const portrait = normalizePrintSettings({ paper: { orientation: "portrait" } });
-  const both = { perMode: true, perOrientation: true, fontPerOrientation: false };
-  assert.equal(fromClientViewSettings(display, "zoom", { base: landscape, split: both }).view.wrapMode, "NONE");
-  assert.equal(fromClientViewSettings(display, "zoom", { base: portrait, split: both }).view.tagMode, "HIDDEN", "falls back to the mode's set");
-  assert.equal(fromClientViewSettings(display, "plain", { base: portrait, split: both }).view.hideTitle, true);
-  assert.equal(fromClientViewSettings(display, "zoom", { base: landscape }).view.wrapMode, "REFLOW", "without a split: the zoom set");
-});
-
-test("taking over a manual zoom split per orientation uses the paper orientation's font size", () => {
-  const display = { ...clientDisplay({ zoomSizingMode: "MANUAL", zoomFontSize: 24 }), zoomFontSizes: { LANDSCAPE: 32 } };
-  const landscape = normalizePrintSettings({ paper: { orientation: "landscape" } });
-  const portrait = normalizePrintSettings({ paper: { orientation: "portrait" } });
-  const split = { perMode: false, perOrientation: false, fontPerOrientation: true };
-  assert.equal(fromClientViewSettings(display, "zoom", { base: landscape, split }).sizing.fontSizePt, 24);
-  assert.equal(fromClientViewSettings(display, "zoom", { base: portrait, split }).sizing.fontSizePt, 18);
-  assert.equal(fromClientViewSettings(display, "zoom", { base: landscape }).sizing.fontSizePt, 18);
 });

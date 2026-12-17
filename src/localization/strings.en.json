@@ -1582,7 +1582,6 @@
   "SongImportPrevious": "Previous",
   "SongImportNext": "Next",
   "SongImportSaveClose": "Save & Close",
-  "PrintUseAsDefault": "Use as default",
   "PrintWindowTitle": "Print Preview",
   "PrintSettings": "Settings",
   "QRCodeSizeSettingLabel": "QR Code Size",
@@ -2188,7 +2187,7 @@
   "PrintGroupSectionLabels": "Section labels",
   "PrintGroupLayout": "Line wrapping and scores",
   "PrintGroupInstructions": "Instructions and comments",
-  "PrintGroupDefaults": "Defaults",
+  "PrintGroupSaving": "Saving the settings",
   "PrintGroupChords": "Chords",
   "PrintPaperSize": "Paper size",
   "PrintOrientation": "Orientation",
@@ -2218,9 +2217,9 @@
   "PrintChordNotation": "Chord notation",
   "PrintAutoTone": "Chords in the song's key",
   "PrintTransposeReadout": "Transposed by {0}, capo {1}: the chords show {2} semitones.",
-  "PrintTakeOver": "Take over from client view",
-  "PrintTakeOverPlain": "Plain view",
-  "PrintTakeOverZoom": "Zoom view",
-  "PrintTakeOverHint": "Copies the client view's chord and song view settings. The paper stays as it is.",
-  "PrintTakeOverMissing": "No client view settings were found on this device."
+  "PrintSaveOnPrint": "Save when printing",
+  "PrintSaveOnPrintOrPdf": "Save when printing or saving as PDF",
+  "PrintSaveNow": "Save now",
+  "PrintSettingsSaved": "Saved",
+  "PrintSavedSettingsHint": "The print window opens with the saved settings next time. With the box ticked, printing saves them as well."
 }

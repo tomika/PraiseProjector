@@ -4,10 +4,9 @@ import { useLocalization, type StringKey } from "../localization/LocalizationCon
 import { useSettings } from "../contexts/SettingsContext";
 import { UnicodeSymbol } from "../../common/symbols";
 import { CHORDSEL_MARKUP } from "../client-view/ui/SongView";
-import { readClientViewPrintSource } from "../client-view/controller/clientViewPrintSource";
 import { localizeChordSelectorLabels } from "../shared/chordSelectorLabels";
 import { SONG_META_LAYOUT_CHOICES } from "../shared/metaLayoutSetting";
-import { readStoredPrintData } from "../services/printHandoff";
+import { followSelectedSong, readStoredPrintData } from "../services/printHandoff";
 import { PRINT_DATA_KEY, printNetShift, type PrintData } from "../services/printData";
 import { createPrintSurface, layoutPrint, type PrintSurface } from "../services/printLayout";
 import {
@@ -17,7 +16,6 @@ import {
   PRINT_MIN_COLUMNS,
   PRINT_MIN_FONT_PT,
   PRINT_PAPER_SIZES,
-  fromClientViewSettings,
   normalizePrintSettings,
   pageContentPx,
   pageCssSize,
@@ -28,8 +26,6 @@ import {
   type PrintSettings,
 } from "../services/printSettings";
 import { readPrintSettings, writePrintSettings } from "../services/printSettingsStore";
-import { readPersistedSettings } from "../services/settingsStore";
-import { readSongViewSplit } from "../../common/song-view-sets";
 import "./PrintWindow.css";
 
 /** The preview scales a fit mode or the zoom buttons choose from, smallest first. */
@@ -70,7 +66,7 @@ const NumberField: React.FC<{
 }> = ({ id, label, value, min, max, step = 1, tutorialId, onCommit }) => {
   const [text, setText] = useState(String(value));
   useEffect(() => {
-    // The stored value changed from outside (take over, reset): show it.
+    // The stored value changed from outside: show it.
     setText(String(value));
   }, [value]);
   return (
@@ -312,7 +308,9 @@ const PrintWindow: React.FC = () => {
 
   const [data, setData] = useState<PrintData | null>(() => readStoredPrintData());
   const [settings, setSettings] = useState<PrintSettings>(() => readPrintSettings());
-  const [useAsDefault, setUseAsDefault] = useState(true);
+  /** The settings as last stored: the window opens with them next time. */
+  const [savedSettings, setSavedSettings] = useState<PrintSettings>(() => readPrintSettings());
+  const [saveOnPrint, setSaveOnPrint] = useState(true);
   // On a phone the panel covers the preview (see the CSS), so the window opens on the preview.
   const [panelOpen, setPanelOpen] = useState(() => !window.matchMedia("(max-width: 599.98px)").matches);
   const [zoomMode, setZoomMode] = useState<ZoomMode>("fitWidth");
@@ -344,29 +342,39 @@ const PrintWindow: React.FC = () => {
   const song = useMemo(() => (data ? new Song(data.songText, data.chordSystem) : null), [data]);
   const songTitle = data?.songTitle || song?.Title || "";
 
-  // An open print window is only brought to the front when another song is
-  // printed (Electron), so it takes over the song stored since: announced by
-  // `storage`, and read again when the window is focused in case that event
-  // was missed. The settings in the panel stay.
+  // The window follows the song selected in the full view (its text, transposition,
+  // capo and instructions included). A song printed again from the full view is
+  // stored as well: announced by `storage`, and read again when the window is
+  // focused in case that event was missed (an Electron window is only brought to
+  // the front). The settings in the panel stay.
   useEffect(() => {
+    const show = (next: PrintData) => setData((current) => (current && JSON.stringify(current) === JSON.stringify(next) ? current : next));
+    // The stored song is the one printed last: taken over only when it changes, so
+    // focusing the window does not bring it back over a song followed since.
+    let lastStored = JSON.stringify(readStoredPrintData());
     const reload = () => {
       const next = readStoredPrintData();
-      if (next) setData((current) => (current && JSON.stringify(current) === JSON.stringify(next) ? current : next));
+      const text = JSON.stringify(next);
+      if (!next || text === lastStored) return;
+      lastStored = text;
+      show(next);
     };
     const onStorage = (event: StorageEvent) => {
       if (event.key === PRINT_DATA_KEY) reload();
     };
     window.addEventListener("storage", onStorage);
     window.addEventListener("focus", reload);
+    const stopFollowing = followSelectedSong(show);
     return () => {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("focus", reload);
+      stopFollowing();
     };
   }, []);
 
-  // Force light mode + set document title
+  // The window follows the app's theme; the sheets are paper, light in every theme
+  // (see PrintWindow.css and the renderer's light mode in printLayout.ts).
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", "light");
     document.title = songTitle ? `${t("PrintWindowTitle")} - ${songTitle}` : t("PrintWindowTitle");
   }, [t, songTitle]);
 
@@ -611,9 +619,15 @@ const PrintWindow: React.FC = () => {
   // The desktop app's print window has a native title bar with the title and its own close button.
   const nativeTitleBar = typeof window.electronAPI?.print?.printSheets === "function";
 
+  const saveSettings = useCallback(() => {
+    writePrintSettings(settings);
+    setSavedSettings(settings);
+  }, [settings]);
+  const unsaved = useMemo(() => JSON.stringify(settings) !== JSON.stringify(savedSettings), [settings, savedSettings]);
+
   const persistIfAsked = useCallback(() => {
-    if (useAsDefault) writePrintSettings(settings);
-  }, [useAsDefault, settings]);
+    if (saveOnPrint) saveSettings();
+  }, [saveOnPrint, saveSettings]);
 
   const handlePrint = useCallback(async () => {
     persistIfAsked();
@@ -643,20 +657,6 @@ const PrintWindow: React.FC = () => {
       setExporting(false);
     }
   }, [job, persistIfAsked, songTitle, t]);
-
-  const takeOver = useCallback(
-    (set: "plain" | "zoom") => {
-      const source = readClientViewPrintSource();
-      if (!source) {
-        setStatus({ text: t("PrintTakeOverMissing"), error: true });
-        return;
-      }
-      setStatus(null);
-      const split = readSongViewSplit(readPersistedSettings());
-      setSettings((current) => fromClientViewSettings(source.display, set, { base: current, instructions: source.instructions, split }));
-    },
-    [t]
-  );
 
   if (!data || !song) {
     return (
@@ -1062,24 +1062,25 @@ const PrintWindow: React.FC = () => {
                 )}
               </Group>
 
-              <Group title={t("PrintGroupDefaults")} tutorialId="print-group-defaults">
-                <div className="print-field-caption">{t("PrintTakeOver")}</div>
-                <div className="print-take-over" data-tutorial-id="print-take-over">
-                  <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => takeOver("plain")}>
-                    {t("PrintTakeOverPlain")}
-                  </button>
-                  <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => takeOver("zoom")}>
-                    {t("PrintTakeOverZoom")}
-                  </button>
-                </div>
-                <div className="print-hint">{t("PrintTakeOverHint")}</div>
+              <Group title={t("PrintGroupSaving")} tutorialId="print-group-defaults">
                 <Check
-                  id="print-use-as-default"
-                  label={t("PrintUseAsDefault")}
-                  checked={useAsDefault}
-                  tutorialId="print-use-as-default"
-                  onChange={setUseAsDefault}
+                  id="print-save-on-print"
+                  label={canSavePdf ? t("PrintSaveOnPrintOrPdf") : t("PrintSaveOnPrint")}
+                  checked={saveOnPrint}
+                  tutorialId="print-save-on-print"
+                  onChange={setSaveOnPrint}
                 />
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary print-save-now"
+                  data-tutorial-id="print-save-now"
+                  disabled={!unsaved}
+                  onClick={saveSettings}
+                >
+                  <i className={`fa ${unsaved ? "fa-save" : "fa-check"}`} aria-hidden="true"></i>
+                  {unsaved ? t("PrintSaveNow") : t("PrintSettingsSaved")}
+                </button>
+                <div className="print-hint">{t("PrintSavedSettingsHint")}</div>
               </Group>
             </aside>
           </GroupFoldContext.Provider>

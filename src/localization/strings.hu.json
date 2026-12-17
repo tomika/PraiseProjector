@@ -1583,7 +1583,6 @@
   "SongImportPrevious": "Előző",
   "SongImportNext": "Következő",
   "SongImportSaveClose": "Mentés és bezárás",
-  "PrintUseAsDefault": "Használat alapértelmezettként",
   "PrintWindowTitle": "Nyomtatási előnézet",
   "PrintSettings": "Beállítások",
   "QRCodeSizeSettingLabel": "QR Code mérete",
@@ -2189,7 +2188,7 @@
   "PrintGroupSectionLabels": "Szakaszcímkék",
   "PrintGroupLayout": "Sortörés és kotta",
   "PrintGroupInstructions": "Instrukciók és megjegyzések",
-  "PrintGroupDefaults": "Alapértékek",
+  "PrintGroupSaving": "Beállítások mentése",
   "PrintGroupChords": "Akkordok",
   "PrintPaperSize": "Papírméret",
   "PrintOrientation": "Tájolás",
@@ -2219,9 +2218,9 @@
   "PrintChordNotation": "Akkordjelölés",
   "PrintAutoTone": "Akkordok a dal hangnemében",
   "PrintTransposeReadout": "Transzponálás: {0}, capo: {1}, az akkordok {2} félhanggal eltolva látszanak.",
-  "PrintTakeOver": "Átvétel a kliens nézetből",
-  "PrintTakeOverPlain": "Normál nézet",
-  "PrintTakeOverZoom": "Nagyítás nézet",
-  "PrintTakeOverHint": "Átmásolja a kliens nézet akkord- és dalnézet-beállításait. A papír beállításai nem változnak.",
-  "PrintTakeOverMissing": "Nem található kliens nézet beállítás ezen az eszközön."
+  "PrintSaveOnPrint": "Mentés nyomtatáskor",
+  "PrintSaveOnPrintOrPdf": "Mentés nyomtatáskor és PDF-be mentéskor",
+  "PrintSaveNow": "Mentés most",
+  "PrintSettingsSaved": "Mentve",
+  "PrintSavedSettingsHint": "Legközelebb a mentett beállításokkal nyílik meg a nyomtatási ablak. Ha bejelölöd, a nyomtatás is menti őket."
 }

@@ -286,11 +286,13 @@
   color: #6c757d;
 }
 
-.print-take-over {
+.print-save-now {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
-  margin-bottom: 4px;
+  width: 100%;
+  margin: 2px 0 4px;
 }
 
 /* ── Preview area ── */
@@ -336,6 +338,7 @@
   padding: var(--margin-top) var(--margin-right) var(--margin-bottom) var(--margin-left);
   background: #ffffff;
   color: #000000;
+  color-scheme: light;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
   transform: scale(var(--print-scale));
   transform-origin: top left;
@@ -371,7 +374,7 @@
 }
 
 /* The renderer may carry an authored dark backdrop from the parent session.
-   Paper is paper-coloured; its text palette is selected by the forced light theme. */
+   Paper is paper-coloured in every theme; the renderer draws it in light mode (printLayout.ts). */
 .print-sheet .chp-dom-root {
   background-color: #ffffff !important;
 }
