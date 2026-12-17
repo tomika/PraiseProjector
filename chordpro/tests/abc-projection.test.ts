@@ -12,6 +12,7 @@ import { ChordProEditor } from "../chordpro_editor";
 import { compareDisplays, getEmptyDisplay } from "../../common/pp-utils";
 import { displayCodec } from "../../common/pp-codecs";
 import { findSectionByLine, getSectionRepeatNonce } from "../../src/components/preview/sectionSelection";
+import { formatTextColourInstruction } from "../text-colour";
 
 before(async () => {
   await loadAbcjs();
@@ -55,6 +56,30 @@ function generator() {
     splitter: { modifyString: (text: string) => text },
   }) as SectionGenerator;
 }
+
+test("projection keeps each lyric colour attached to its source row through page splits and repeats", () => {
+  const song = new Song("{soc:Chorus}\n{textcolour:red}\nFirst\n{textcolour:blue}\nSecond\n{eoc}", "G");
+  const instructions = ["Chorus", formatTextColourInstruction("green"), "Chorus"].join("\n");
+  const pages = generator().updateSectionList(song, { ...SETTINGS, useTextColours: true }, true, instructions);
+  assert.deepEqual(
+    pages.map((page) => [page.text, page.lineColours, page.instructedIndex]),
+    [
+      ["First", ["red"], 0],
+      ["Second", ["blue"], 0],
+      ["First", ["green"], 2],
+      ["Second", ["green"], 2],
+    ]
+  );
+  assert.deepEqual(
+    pages.map((page) => [page.from, page.to]),
+    [
+      [2, 3],
+      [4, 5],
+      [2, 3],
+      [4, 5],
+    ]
+  );
+});
 
 test("ABC lyric pages keep original source coordinates and distinct canonical row ranges on the wire", () => {
   const song = new Song(`{title:Test}\n${SCORE}\n{sov:Ordinary}\nAfter the score\n{eov}`, "S");

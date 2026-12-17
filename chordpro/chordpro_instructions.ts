@@ -6,13 +6,56 @@
 import { ChordProAbc, ChordProDocument, ChordProLine, ChordProSectionInfo } from "./chordpro_base";
 import { isAbcjsLoaded } from "./abcjs-lazy";
 import { parseTransitionInstruction, splitInstructionLines, type TransitionInstruction } from "./transition-instruction";
+import { parseTextColourInstruction, TextColourState, type TextColourDirective } from "./text-colour";
 
 export type InstructionItem = {
   value: string;
+  textColour?: TextColourDirective;
+  lineColours?: readonly (string | undefined)[];
   multiplier?: number;
   transpose?: number;
   info?: ChordProSectionInfo;
 };
+
+export interface InstructionColourRange {
+  /** Zero-based logical lyric rows in the arranged song. The end is exclusive. */
+  readonly from: number;
+  readonly to: number;
+  readonly colour: string;
+}
+
+const colourRangePrefix = "# pp-colour-ranges/1 ";
+const maxColourPasses = 1000;
+
+export function isInstructionColourLine(line: ChordProLine): boolean {
+  return !line.isComment && !line.isInstrumental && line.textColourTarget !== "tab" && !!line.lyrics.trim();
+}
+
+function sameColours(a: readonly (string | undefined)[] = [], b: readonly (string | undefined)[] = []): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function compactColours(colours: (string | undefined)[]): (string | undefined)[] | undefined {
+  while (colours.length && !colours.at(-1)) colours.pop();
+  return colours.length ? colours : undefined;
+}
+
+function readColourRanges(line: string): InstructionColourRange[] | undefined {
+  if (!line.startsWith(colourRangePrefix)) return;
+  try {
+    const data: unknown = JSON.parse(line.slice(colourRangePrefix.length));
+    if (!Array.isArray(data)) return;
+    return data.flatMap((entry) => {
+      if (!Array.isArray(entry) || entry.length !== 3) return [];
+      const [from, to, colour] = entry;
+      if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || from >= to || typeof colour !== "string") return [];
+      if (!/^(?:#[\da-f]{3}|#[\da-f]{6}|[a-z]+)$/i.test(colour)) return [];
+      return [{ from, to, colour }];
+    });
+  } catch {
+    return;
+  }
+}
 
 /** One occurrence of a section that an instruction item shows (see `Instructions.itemOccurrences`). */
 export type SectionOccurrence = {
@@ -52,10 +95,154 @@ export function lazyAbcExpansion(doc: ChordProDocument): () => ChordProDocument 
 export class Instructions {
   constructor(readonly items: InstructionItem[] = []) {}
   transitionVisible?: (item: TransitionInstruction) => boolean;
+  private colourDocument?: ChordProDocument;
+  private rawColours: readonly (string | undefined)[] = [];
+  private pendingColourRanges: readonly InstructionColourRange[] = [];
 
   get hasOnlyTransitionAnnotations(): boolean {
     const nonempty = this.items.filter((item) => item.value.trim());
     return nonempty.length > 0 && nonempty.every((item) => parseTransitionInstruction(item.value));
+  }
+
+  get hasOnlyAnnotations(): boolean {
+    const items = this.items.filter((item) => item.value.trim());
+    return (items.length > 0 || this.hasColourRanges) && items.every((item) => item.textColour || parseTransitionInstruction(item.value));
+  }
+
+  textColours(): readonly (string | undefined)[] {
+    const state = new TextColourState();
+    return this.items.map(({ textColour }) => {
+      if (textColour) state.apply(textColour);
+      return state.colour("text");
+    });
+  }
+
+  static canMerge(a: InstructionItem, b: InstructionItem | undefined): b is InstructionItem & { multiplier: number } {
+    return (
+      a.multiplier != null &&
+      b?.multiplier != null &&
+      Instructions.itemKey(a) === Instructions.itemKey(b) &&
+      (a.transpose ?? 0) === (b.transpose ?? 0) &&
+      sameColours(a.lineColours, b.lineColours)
+    );
+  }
+
+  private colourPasses(doc: ChordProDocument) {
+    return Instructions.itemOccurrences(doc, this.items).flatMap((blocks, index) => {
+      if (!blocks?.length) return [];
+      const item = this.items[index];
+      return Array.from({ length: Math.min(item.multiplier ?? 1, maxColourPasses) }, (_, pass) => ({
+        item,
+        length: blocks[pass % blocks.length].lines.filter(isInstructionColourLine).length,
+      }));
+    });
+  }
+
+  static expandedColourPasses(blocks: readonly SectionOccurrence[], count: number): readonly SectionOccurrence[] {
+    if (!blocks.length) return blocks;
+    return Array.from({ length: Math.min(count, maxColourPasses) }, (_, pass) => ({ ...blocks[pass % blocks.length], multiplier: 1 }));
+  }
+
+  get hasColourRanges(): boolean {
+    return this.pendingColourRanges.length > 0 || this.rawColours.length > 0 || this.items.some((item) => item.lineColours?.length);
+  }
+
+  rawLineColour(index: number): string | undefined {
+    return this.rawColours[index];
+  }
+
+  colourRanges(doc = this.colourDocument): InstructionColourRange[] {
+    if (this.pendingColourRanges.length) return [...this.pendingColourRanges];
+    if (!doc || !this.hasColourRanges) return [];
+    const passes = this.colourPasses(doc);
+    const colours = passes.length
+      ? passes.flatMap(({ item, length }) => Array.from({ length }, (_, row) => item.lineColours?.[row]))
+      : this.rawColours;
+    const ranges: InstructionColourRange[] = [];
+    for (let from = 0; from < colours.length; ) {
+      const colour = colours[from];
+      let to = from + 1;
+      while (to < colours.length && colours[to] === colour) ++to;
+      if (colour) ranges.push({ from, to, colour });
+      from = to;
+    }
+    return ranges;
+  }
+
+  /** Rebinds ranges to the current passes before the editor can reorder them. */
+  private bindColourRanges(doc: ChordProDocument, ranges: readonly InstructionColourRange[], fallbacks?: Map<InstructionItem, string>) {
+    const passes = this.colourPasses(doc);
+    const rawLength = doc.lines.filter(isInstructionColourLine).length;
+    const length = passes.length ? passes.reduce((sum, pass) => sum + pass.length, 0) : rawLength;
+    if (ranges.some((range) => range.to > length)) {
+      this.pendingColourRanges = ranges;
+      return;
+    }
+    this.pendingColourRanges = [];
+    const colours: (string | undefined)[] = Array.from({ length });
+    if (fallbacks) {
+      let offset = 0;
+      for (const { item, length: rows } of passes) {
+        colours.fill(fallbacks.get(item), offset, offset + rows);
+        offset += rows;
+      }
+    }
+    for (const { from, to, colour } of ranges) colours.fill(colour, from, to);
+    if (!passes.length) {
+      this.rawColours = compactColours(colours) ?? [];
+      return;
+    }
+    this.rawColours = [];
+    let offset = 0;
+    const replacements = new Map<InstructionItem, InstructionItem[]>();
+    for (const { item, length: rows } of passes) {
+      const pattern = compactColours(colours.slice(offset, offset + rows));
+      offset += rows;
+      const items = replacements.get(item) ?? [];
+      const last = items.at(-1);
+      if (last && sameColours(last.lineColours, pattern)) last.multiplier!++;
+      else items.push({ ...item, multiplier: 1, lineColours: pattern });
+      replacements.set(item, items);
+    }
+    this.items.splice(
+      0,
+      this.items.length,
+      ...this.items.flatMap((item) => {
+        const group = replacements.get(item);
+        if (!group) return [item];
+        // Preserve the item's identity whenever its first pass survives.
+        group[0].multiplier! += Math.max(0, item.multiplier! - maxColourPasses);
+        Object.assign(item, group[0]);
+        return [item, ...group.slice(1)];
+      })
+    );
+  }
+
+  setColourRanges(doc: ChordProDocument, ranges: readonly InstructionColourRange[]) {
+    this.colourDocument = doc;
+    this.bindColourRanges(doc, ranges);
+    this.normalize();
+  }
+
+  prepareColourEditing(doc: ChordProDocument) {
+    this.colourDocument = doc;
+    if (this.pendingColourRanges.length && (isAbcjsLoaded() || !doc.lines.some((line) => line instanceof ChordProAbc)))
+      this.bindColourRanges(doc, this.pendingColourRanges);
+    if (!this.items.some((item) => item.textColour)) return;
+    const colours = this.textColours();
+    const fallbacks = new Map<InstructionItem, string>();
+    this.items.forEach((item, index) => {
+      const colour = colours[index];
+      if (colour) fallbacks.set(item, colour);
+    });
+    const ranges = this.colourRanges(doc);
+    this.bindColourRanges(doc, ranges, fallbacks);
+    if (!this.items.some((item) => item.multiplier != null) && !ranges.length) {
+      const colour = colours.at(-1);
+      if (colour) this.rawColours = doc.lines.filter(isInstructionColourLine).map(() => colour);
+    }
+    this.items.splice(0, this.items.length, ...this.items.filter((item) => !item.textColour));
+    this.normalize();
   }
 
   private static itemKey(item: InstructionItem) {
@@ -100,7 +287,7 @@ export class Instructions {
    * instruction objects keep their identity for highlighting and DOM reuse. */
   resolveAbcSections(doc: ChordProDocument, abcExpansion = lazyAbcExpansion(doc)) {
     for (const item of this.items) {
-      if (item.multiplier != null || !item.value.trim() || parseTransitionInstruction(item.value)) continue;
+      if (item.multiplier != null || item.textColour || !item.value.trim() || parseTransitionInstruction(item.value)) continue;
       const probe = new ChordProSectionInfo("start_of_chorus:" + item.value.trim());
       const info = Instructions.findSection(doc, probe.instructionName(), abcExpansion);
       if (!info) continue;
@@ -109,12 +296,17 @@ export class Instructions {
       item.multiplier = Math.max(1, probe.multiplier ?? 1);
       item.transpose = clampTranspose(probe.transpose ?? info.transpose);
     }
+    if (this.pendingColourRanges.length && isAbcjsLoaded()) {
+      this.colourDocument = abcExpansion();
+      this.bindColourRanges(this.colourDocument, this.pendingColourRanges);
+    }
   }
 
   /** The instructions editor exposes the parts of a legacy whole-score entry.
    * Repeating the whole score repeats the entire part sequence, preserving the
    * existing performance order instead of repeating each verse in place. */
   expandAbcSections(doc: ChordProDocument) {
+    if (this.hasColourRanges) return;
     const expanded = doc.expandAbc();
     const items: InstructionItem[] = [];
     for (const item of this.items) {
@@ -225,13 +417,14 @@ export class Instructions {
 
   format() {
     this.normalize();
-    return this.items
-      .map((x) => {
-        const base = x.info ? x.info.instructionName() : x.value;
-        const mult = (x.multiplier ?? 0) > 1 ? " " + x.multiplier + "x" : "";
-        return base + mult + formatTransposeSuffix(x.transpose);
-      })
-      .join("\n");
+    const lines = this.items.map((x) => {
+      const base = x.info ? x.info.instructionName() : x.value;
+      const mult = (x.multiplier ?? 0) > 1 ? " " + x.multiplier + "x" : "";
+      return base + mult + formatTransposeSuffix(x.transpose);
+    });
+    const ranges = this.colourRanges();
+    if (ranges.length) lines.push(colourRangePrefix + JSON.stringify(ranges.map(({ from, to, colour }) => [from, to, colour])));
+    return lines.join("\n");
   }
   /**
    * Reads one instruction line — or a comment line, which the song's default
@@ -241,6 +434,8 @@ export class Instructions {
   static parseItem(line: string, doc: ChordProDocument, abcExpansion = lazyAbcExpansion(doc)): InstructionItem {
     const trimmedLine = line.trim();
     const item: InstructionItem = { value: trimmedLine };
+    const textColour = parseTextColourInstruction(trimmedLine);
+    if (textColour) return { ...item, textColour };
     if (!trimmedLine || parseTransitionInstruction(trimmedLine)) return item;
     const probe = new ChordProSectionInfo("start_of_chorus:" + trimmedLine);
     const canonical = probe.instructionName();
@@ -314,8 +509,19 @@ export class Instructions {
 
   parse(data: string, doc: ChordProDocument) {
     this.items.splice(0, this.items.length);
+    this.rawColours = [];
+    this.pendingColourRanges = [];
+    this.colourDocument = doc;
     const abcExpansion = lazyAbcExpansion(doc);
-    for (const line of splitInstructionLines(data)) this.items.push(Instructions.parseItem(line, doc, abcExpansion));
+    for (const line of splitInstructionLines(data)) {
+      const ranges = readColourRanges(line.trim());
+      if (ranges) this.pendingColourRanges = ranges;
+      else this.items.push(Instructions.parseItem(line, doc, abcExpansion));
+    }
+    if (this.pendingColourRanges.length && (isAbcjsLoaded() || !doc.lines.some((line) => line instanceof ChordProAbc))) {
+      this.colourDocument = abcExpansion();
+      this.bindColourRanges(this.colourDocument, this.pendingColourRanges);
+    }
     this.normalize();
   }
   normalize(index?: number) {
@@ -323,10 +529,8 @@ export class Instructions {
     for (let i = 0; i < this.items.length; ++i) {
       const item = this.items[i];
       if (item.multiplier != null) {
-        const myKey = Instructions.itemKey(item);
-        const myTranspose = item.transpose ?? 0;
         let next: InstructionItem | undefined;
-        while ((next = this.items[i + 1])?.multiplier != null && Instructions.itemKey(next) === myKey && (next.transpose ?? 0) === myTranspose) {
+        while (Instructions.canMerge(item, (next = this.items[i + 1]))) {
           item.multiplier += next.multiplier;
           this.items.splice(i + 1, 1);
           if (normalized_index >= i + 1) --normalized_index;

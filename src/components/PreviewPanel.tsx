@@ -1333,6 +1333,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       const actualFontSize = SectionRenderer.calculateActualFontSize(settings?.displayFontSize || 16, renderWidth, renderHeight);
 
       const displaySettings: DisplaySettings = {
+        useTextColours: settings?.projectionUseSongColours,
         fontFamily: settings?.displayFontName || "Arial",
         fontSize: actualFontSize, // Use pixel-based font size for section generation
         bold: settings?.displayFontBold ?? false,
@@ -1350,7 +1351,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         displayMinimumFontSizePercent: settings?.displayMinimumFontSizePercent || 70,
       };
 
-      const instructions = projectInstructions && selectedPlaylistItem?.instructions ? selectedPlaylistItem.instructions : "";
+      const instructions = selectedPlaylistItem?.instructions ?? "";
       projectionSourceRef.current = { songId: projectedSong?.Id || song.Id, text: song.Text };
       const baseSections = generatorRef.current.updateSectionList(song, displaySettings, projectInstructions, instructions);
 
@@ -1612,8 +1613,9 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       function doRender() {
         if (!rendererRef.current) return;
 
-        const render = (renderer: SectionRenderer, text: string) => {
+        const render = (renderer: SectionRenderer, text: string, lineColours?: readonly (string | undefined)[]) => {
           const renderSettings: RenderSettings = {
+            ...(lineColours?.some(Boolean) ? { lineColours: lineColours.map((colour) => colour ?? null) } : {}),
             fontFamily: settings?.displayFontName || "Arial",
             fontSize: settings?.displayFontSize || 16,
             bold: settings?.displayFontBold ?? false,
@@ -1690,7 +1692,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
 
         const section = sections[selectedSectionIndex];
         const sectionText = showText ? section.text : "";
-        render(rendererRef.current, sectionText);
+        render(rendererRef.current, sectionText, section.lineColours);
       }
 
       doRender();

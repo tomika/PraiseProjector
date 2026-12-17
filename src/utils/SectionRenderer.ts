@@ -1,7 +1,9 @@
+import { readableTextColour } from "../../chordpro/text-colour";
 import { TextMeasurer } from "./TextMeasurer";
 import { qrCodeCacheService } from "../services/QRCodeCacheService";
 
 export interface RenderSettings {
+  lineColours?: (string | null)[];
   fontFamily: string;
   fontSize: number;
   bold: boolean;
@@ -69,7 +71,7 @@ export class SectionRenderer {
 
     // Draw text if provided
     if (text && text.trim() !== "") {
-      this.drawText(text, settings);
+      this.drawText(text, settings, bgImage ? "#171717" : undefined);
     }
 
     // add QR code if enabled (for web display section)
@@ -164,7 +166,7 @@ export class SectionRenderer {
   /**
    * Draws text with optimal font size, outline, and shadow (exact port from C# DrawString + GenerateProjectedImage)
    */
-  private drawText(text: string, settings: RenderSettings): void {
+  private drawText(text: string, settings: RenderSettings, colourBackdrop?: string): void {
     // Calculate render rectangle (with margins)
     const renderRect = this.calculateRenderRect(settings);
 
@@ -193,7 +195,7 @@ export class SectionRenderer {
         // Port of: size.Height <= renderRect.Height || --nFontSize < nMinFontSize
         if (textHeight <= renderRect.height || fontSize <= minFontSize) {
           // Render the text and break
-          this.renderTextWithFont(text, settings, renderRect, fontSize);
+          this.renderTextWithFont(text, settings, renderRect, fontSize, colourBackdrop);
           break;
         } else {
           // Decrease font size and continue
@@ -206,7 +208,7 @@ export class SectionRenderer {
 
       // Safety check to prevent infinite loop
       if (fontSize < 6) {
-        this.renderTextWithFont(text, settings, renderRect, 6);
+        this.renderTextWithFont(text, settings, renderRect, 6, colourBackdrop);
         break;
       }
     }
@@ -216,7 +218,7 @@ export class SectionRenderer {
    * Draws multiline text (handles line breaks)
    */
   private drawMultilineText(
-    text: string,
+    lines: readonly { text: string; colour?: string }[],
     x: number,
     y: number,
     maxWidth: number,
@@ -224,9 +226,9 @@ export class SectionRenderer {
     fontSize: number,
     bold: boolean,
     italic: boolean,
-    stroke: boolean = false
+    paint: "fill" | "stroke" | "backdrop",
+    fallback: string
   ): void {
-    const lines = text.split(/\r?\n/);
     const lineHeight = this.textMeasurer.getLineHeight(fontFamily, fontSize, bold, italic);
     const totalHeight = lines.length * lineHeight;
 
@@ -234,13 +236,21 @@ export class SectionRenderer {
     // textBaseline is 'middle', so we position at the middle of each line
     let currentY = y - totalHeight / 2 + lineHeight / 2;
 
-    for (const line of lines) {
-      const trimmedLine = line.trim();
+    for (const { text, colour } of lines) {
+      const trimmedLine = text.trim();
       if (trimmedLine) {
-        if (stroke) {
+        if (paint === "stroke") {
           this.ctx.strokeText(trimmedLine, x, currentY, maxWidth);
-        } else {
+        } else if (paint === "fill") {
+          this.ctx.fillStyle = colour ?? fallback;
           this.ctx.fillText(trimmedLine, x, currentY, maxWidth);
+        } else if (colour) {
+          const align = this.ctx.textAlign;
+          const width = Math.min(maxWidth, this.ctx.measureText(trimmedLine).width);
+          const left = align === "right" ? x - width : align === "center" ? x - width / 2 : x;
+          const padding = fontSize * 0.15;
+          this.ctx.fillStyle = fallback;
+          this.ctx.fillRect(left - padding, currentY - lineHeight / 2, width + 2 * padding, lineHeight);
         }
       }
       // Move to next line - this is where line spacing happens
@@ -252,7 +262,7 @@ export class SectionRenderer {
    * Draws underline for text
    */
   private drawUnderline(
-    text: string,
+    lines: readonly { text: string; colour?: string }[],
     x: number,
     y: number,
     maxWidth: number,
@@ -262,7 +272,6 @@ export class SectionRenderer {
     italic: boolean,
     textColor: string
   ): void {
-    const lines = text.split(/\r?\n/);
     const lineHeight = this.textMeasurer.getLineHeight(fontFamily, fontSize, bold, italic);
     const totalHeight = lines.length * lineHeight;
     let currentY = y - totalHeight / 2 + lineHeight / 2;
@@ -270,9 +279,10 @@ export class SectionRenderer {
     this.ctx.strokeStyle = textColor;
     this.ctx.lineWidth = Math.max(1, fontSize / 20);
 
-    for (const line of lines) {
-      const trimmedLine = line.trim();
+    for (const { text, colour } of lines) {
+      const trimmedLine = text.trim();
       if (trimmedLine) {
+        this.ctx.strokeStyle = colour ?? textColor;
         const metrics = this.textMeasurer.measureText(trimmedLine, fontFamily, fontSize, bold, italic);
         const textWidth = metrics.width;
 
@@ -481,13 +491,22 @@ export class SectionRenderer {
   /**
    * Wraps text to fit within specified width
    */
-  private wrapText(text: string, fontFamily: string, fontSize: number, bold: boolean, italic: boolean, maxWidth: number): string {
+  private wrapText(
+    text: string,
+    fontFamily: string,
+    fontSize: number,
+    bold: boolean,
+    italic: boolean,
+    maxWidth: number,
+    colours: readonly (string | undefined)[]
+  ): { text: string; colour?: string }[] {
     const lines = text.split(/\r?\n/);
-    const wrappedLines: string[] = [];
+    const wrappedLines: { text: string; colour?: string }[] = [];
 
-    for (const line of lines) {
+    for (const [index, line] of lines.entries()) {
+      const colour = colours[index];
       if (line.trim() === "") {
-        wrappedLines.push("");
+        wrappedLines.push({ text: "" });
         continue;
       }
 
@@ -502,17 +521,17 @@ export class SectionRenderer {
         if (metrics.width <= maxWidth || currentLine === "") {
           currentLine = testLine;
         } else {
-          wrappedLines.push(currentLine);
+          wrappedLines.push({ text: currentLine, colour });
           currentLine = word;
         }
       }
 
       if (currentLine !== "") {
-        wrappedLines.push(currentLine);
+        wrappedLines.push({ text: currentLine, colour });
       }
     }
 
-    return wrappedLines.join("\n");
+    return wrappedLines;
   }
 
   /**
@@ -567,7 +586,8 @@ export class SectionRenderer {
     text: string,
     settings: RenderSettings,
     renderRect: { x: number; y: number; width: number; height: number },
-    fontSize: number
+    fontSize: number,
+    colourBackdrop?: string
   ): void {
     // Build font string
     const fontString = this.buildFontString(settings.fontFamily, fontSize, settings.bold, settings.italic);
@@ -581,7 +601,11 @@ export class SectionRenderer {
     const { x, y } = this.calculateTextPosition(settings.alignment, renderRect);
 
     // Wrap text if needed
-    const wrappedText = this.wrapText(text, settings.fontFamily, fontSize, settings.bold, settings.italic, renderRect.width);
+    const colours = settings.lineColours?.map((colour) => readableTextColour(colour ?? undefined, colourBackdrop ?? settings.bgColor)) ?? [];
+    const wrappedText = this.wrapText(text, settings.fontFamily, fontSize, settings.bold, settings.italic, renderRect.width, colours);
+    const paint = (pass: "fill" | "stroke" | "backdrop", fallback: string) =>
+      this.drawMultilineText(wrappedText, x, y, renderRect.width, settings.fontFamily, fontSize, settings.bold, settings.italic, pass, fallback);
+    if (colourBackdrop && colours.some(Boolean)) paint("backdrop", colourBackdrop);
 
     // Draw shadow first (if enabled)
     if (settings.textShadowEnabled) {
@@ -593,8 +617,7 @@ export class SectionRenderer {
       this.ctx.shadowBlur = Math.max(0, settings.textShadowBlur);
       this.ctx.shadowOffsetX = settings.textShadowOffset;
       this.ctx.shadowOffsetY = settings.textShadowOffset;
-      this.ctx.fillStyle = settings.textColor;
-      this.drawMultilineText(wrappedText, x, y, renderRect.width, settings.fontFamily, fontSize, settings.bold, settings.italic);
+      paint("fill", settings.textColor);
       this.ctx.restore();
     }
 
@@ -604,12 +627,11 @@ export class SectionRenderer {
       this.ctx.lineWidth = settings.textBorderWidth;
       this.ctx.lineJoin = "round";
       this.ctx.miterLimit = 2;
-      this.drawMultilineText(wrappedText, x, y, renderRect.width, settings.fontFamily, fontSize, settings.bold, settings.italic, true);
+      paint("stroke", settings.textColor);
     }
 
     // Draw text fill
-    this.ctx.fillStyle = settings.textColor;
-    this.drawMultilineText(wrappedText, x, y, renderRect.width, settings.fontFamily, fontSize, settings.bold, settings.italic);
+    paint("fill", settings.textColor);
 
     // Draw underline if enabled
     if (settings.underline) {

@@ -506,11 +506,11 @@ export const fullViewTutorial: TutorialDefinition = {
             ".playlist-items-container",
             tx(
               "Instrukciószerkesztő",
-              "A Forrás, Szerkesztő és Előnézet panelek összecsukhatók. A szöveg törölhető, visszaállítható és menthető, a változat pedig a vezető profiljában is tárolható.",
+              "A Forrás, Szerkesztő és Előnézet panelek összecsukhatók. A középső panel + gombjával megjegyzést szúrhatsz be. Az Előnézet bal szélén húzással jelölj ki színezendő sorokat. Az új tartomány a hozzáérő tartományoktól eltérő színt kap. A két kis körrel állíthatod a határokat. A nagyobb kör nyitja meg a palettát. A sor végi szivárványos körrel egyedi színt választhatsz, a sor eleji × pedig törli a tartományt. A változat a vezető profiljában is tárolható.",
               "Instructions editor",
-              "Source, Editor and Preview panes can be collapsed. Clear, reset and save the text, optionally storing it in the leader profile."
+              "Source, Editor and Preview panes can be collapsed. Use + in the centre pane to insert a comment. Drag along the left edge of Preview to colour lyrics. A new range uses a different colour from the ranges it touches. Move the two small circles to resize the range. The larger circle opens the palette. Pick a custom colour with the rainbow circle at the end of the row, or use × at the start to remove the range. The instructions can also be stored in the leader profile."
             ),
-            { helpIcons: [IconType.CHECKBOX_EMPTY, IconType.CHECKBOX_CHECKED] }
+            { helpIcons: [IconType.ADD, { label: "×" }, "images/colour-custom.svg", IconType.CHECKBOX_EMPTY, IconType.CHECKBOX_CHECKED] }
           ),
           s(
             "playlist-score-instructions",
@@ -1158,9 +1158,9 @@ export const fullViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='full-preview-instructions']",
             tx(
               "Instrukciók szerinti lista",
-              "Az előadási instrukciókból felépített sorrendet kapcsolja a szakaszlistára.",
+              "Az előadási instrukciókból felépített sorrendet kapcsolja a szakaszlistára. A vetítés beállításaiban külön kapcsolhatod be a dal és az instrukciók színeit. A vetített szöveg árnyalata a háttérhez igazodik.",
               "Instruction-based list",
-              "Use performance instructions to build the order shown in the section list."
+              "Use performance instructions to build the order shown in the section list. Projection settings have a separate switch for song and instruction colours. The projected text colour adapts to the background."
             ),
             { helpIcons: [IconType.INSTRUCTIONS] }
           ),

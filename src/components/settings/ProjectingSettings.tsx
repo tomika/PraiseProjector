@@ -591,6 +591,16 @@ const ProjectingSettings: React.FC<ProjectingSettingsProps> = ({ settings, updat
             </div>
           )}
           <div className="form-group mt-3 shadow-settings-group">
+            <label className="form-check">
+              <input
+                className="form-check-input"
+                type="checkbox"
+                id="projectionUseSongColours"
+                checked={settings.projectionUseSongColours}
+                onChange={(event) => updateSetting("projectionUseSongColours", event.target.checked)}
+              />
+              <span className="form-check-label">{t("UseSongTextColours")}</span>
+            </label>
             <div className="form-check">
               <input
                 className="form-check-input"

@@ -23,6 +23,7 @@ import { createPortal } from "react-dom";
 import {
   useClientPerformancePreferences,
   useClientPerformanceProfile,
+  useClientSongColours,
   useClientViewState,
   useClientViewStore,
 } from "../controller/ClientViewContext";
@@ -552,6 +553,7 @@ function renderSong(
   dark: boolean,
   sizingMode: ZoomSizingMode,
   commentDisplay: CommentDisplayMode,
+  useSongColours: boolean,
   instructions: NeighbourInstructions,
   language: string | undefined,
   system: Display["system"],
@@ -577,7 +579,7 @@ function renderSong(
     boxType,
     autoWrap && sizingMode === "MANUAL"
   );
-  api.setFlowOptions(flowOptions(view), false);
+  api.setFlowOptions({ ...flowOptions(view), useTextColours: useSongColours }, false);
   if (shift !== 0) api.transpose(shift);
   api.darkMode(dark);
   api.applyInstructions(instructions.text ?? "", false, instructions.transitionVisible);
@@ -634,6 +636,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const state = useClientViewState();
   const performanceProfile = useClientPerformanceProfile();
   const performancePreferences = useClientPerformancePreferences();
+  const useSongColours = useClientSongColours();
   const pageTurnEnabled = resolvePerformanceFeature(performancePreferences.clientViewPageTurnMode, performanceProfile.chordProSlow);
   const neighbourPreloadingEnabled = pageTurnEnabled;
   const { showInstructions, showSongComments, highlightOn, highlightControl, highlightOpacity } = state;
@@ -1534,7 +1537,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       boxType,
       autoWrap && sizingMode === "MANUAL"
     );
-    api.setFlowOptions(flowOptions(view), false);
+    api.setFlowOptions({ ...flowOptions(view), useTextColours: useSongColours }, false);
     api.darkMode(dark);
     // Instructions: set the text on the editor here. fitAndZoom picks their render
     // mode (legacy displayChanged → enableInstructionRendering), since in full page
@@ -1634,6 +1637,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     showInstructions,
     showRomanKey,
     commentDisplay,
+    useSongColours,
     sizingMode,
     autoWrap,
     reflow,
@@ -1705,6 +1709,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
           dark,
           sizingMode,
           commentDisplay,
+          useSongColours,
           { text: instructions, shown: showInstructions, transitionVisible: (transition) => store.neighbourTransitionVisible(entry, transition) },
           data.language,
           data.system,
@@ -1740,6 +1745,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     dark,
     sizingMode,
     commentDisplay,
+    useSongColours,
     showInstructions,
     prevInstructions,
     nextInstructions,

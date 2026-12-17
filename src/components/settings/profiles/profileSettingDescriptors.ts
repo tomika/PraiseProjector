@@ -192,6 +192,7 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
   complex("hardwareInput", "control", "ProfileSettingHardwareBindings"),
   // Client view
   complex("clientViewChordTransitions", "client-view", "ProfileSettingChordTransitions"),
+  bool("clientViewUseSongColours", "client-view", "UseSongTextColours"),
   bool("clientViewKeepOptionsOpenInLandscape", "client-view", "SettingsClientViewKeepOptionsOpenInLandscape"),
   bool("clientViewCloseOptionsOnPortrait", "client-view", "SettingsClientViewCloseOptionsOnPortrait"),
   bool("clientViewSongViewPerMode", "client-view", "SettingsClientViewSongViewPerMode"),
@@ -284,6 +285,7 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
   color("textBorderColor", "projection", "ProfileSettingTextBorderColor"),
   { key: "textBorderWidth", group: "projection", label: "ProfileSettingTextBorderWidth", kind: "number", min: 0, max: 50 },
   bool("displayTextShadowEnabled", "projection", "SettingsTextShadowEnabled"),
+  bool("projectionUseSongColours", "projection", "UseSongTextColours"),
   { key: "displayTextShadowOffset", group: "projection", label: "SettingsTextShadowOffset", kind: "number", min: 0, max: 50 },
   { key: "displayTextShadowBlur", group: "projection", label: "SettingsTextShadowBlur", kind: "number", min: 0, max: 50 },
   color("displayTextShadowColor", "projection", "SettingsTextShadowColor"),

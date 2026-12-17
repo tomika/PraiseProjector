@@ -276,11 +276,11 @@ export const clientViewTutorial: TutorialDefinition = {
             ["#btnInstructions", "#mainToolbar"],
             tx(
               "Instrukciószerkesztő",
-              "Vezérlési jogosultság esetén a hosszú nyomás vagy jobb kattintás nyitja meg a Forrás, Szerkesztő és Előnézet paneleket. Mentéskor a változás azonnal megjelenik. A vetített dal instrukciója a közös kijelzőre is átkerül; egy másik, helyben megnyitott dalé helyi marad. Üres szöveg mentésével az instrukció törölhető.",
+              "Vezérlési jogosultság esetén a hosszú nyomás vagy jobb kattintás nyitja meg az instrukciószerkesztőt. Az Előnézet bal szélén húzással színezhetsz sorokat. Az új tartomány a hozzáérő tartományoktól eltérő színt kap. A nagyobb körrel nyithatod meg a palettát. A sor végi szivárványos körrel egyedi színt választhatsz, az elején a × törli a tartományt. A vetített dal mentett instrukciója a közös kijelzőre is átkerül. A dal és az instrukciók színeit a Kliens nézet nagyítási beállításaiban kapcsolhatod be.",
               "Instructions editor",
-              "With control permission, hold or right-click this button to open the Source, Editor and Preview panes. Saved changes appear immediately. Instructions for the projected song also update the shared display; another locally opened song stays local. Saving empty text clears the instructions."
+              "With control permission, hold or right-click this button to open the instructions editor. Drag along the left edge of Preview to colour lyrics. A new range uses a different colour from the ranges it touches. Tap the larger circle to open the palette. Pick a custom colour with the rainbow circle at the end, or use × at the start to remove the range. Saved instructions for the projected song also update the shared display. Enable song and instruction colours in the client view's zoom options."
             ),
-            { helpIcons: ["images/wand.svg", "images/reset.svg", "images/revert.svg", "images/ok.svg"] }
+            { helpIcons: ["images/wand.svg", "images/reset.svg", "images/revert.svg", "images/ok.svg", { label: "×" }, "images/colour-custom.svg"] }
           ),
           s(
             "toolbar-capo",
@@ -757,12 +757,19 @@ export const clientViewTutorial: TutorialDefinition = {
                   "[data-tutorial-id='client-zoom-visible']",
                   tx(
                     "Cím és adatok",
-                    "A Cím gomb a dal címét jeleníti meg vagy rejti el. A Hangnem, ütem, tempó, capo gomb a dal hangnemét, ütemét, tempóját és capóját egy blokkban, egymás mellett mutatja a cím alatti adatok jobb felső sarkában; kikapcsolva ezek nem látszanak. Az Egyéb meta gomb a dalhoz tartozó többi adatot, például a szerzőt jeleníti meg vagy rejti el. Bekapcsolt állapotában a gomb jobb alsó sarkában lévő kis fogaskerék kinyitja az adatok elrendezésének beállításait; kinyitva a fogaskerék vízszintes vonallá fordul, erre koppintva a beállítások újra összecsukódnak. Az Egyéb meta kikapcsolása a beállításokat is összecsukja. A bekapcsolt gombot kék keret és kitöltés jelzi.",
+                    "A szivárványos gomb a dalban és az instrukciókban megadott szövegszíneket kapcsolja be vagy ki. A Cím gomb a dal címét jeleníti meg vagy rejti el. A Hangnem, ütem, tempó, capo gomb a dal hangnemét, ütemét, tempóját és capóját egy blokkban, egymás mellett mutatja a cím alatti adatok jobb felső sarkában; kikapcsolva ezek nem látszanak. Az Egyéb meta gomb a dalhoz tartozó többi adatot, például a szerzőt jeleníti meg vagy rejti el. Bekapcsolt állapotában a gomb jobb alsó sarkában lévő kis fogaskerék kinyitja az adatok elrendezésének beállításait; kinyitva a fogaskerék vízszintes vonallá fordul, erre koppintva a beállítások újra összecsukódnak. Az Egyéb meta kikapcsolása a beállításokat is összecsukja. A bekapcsolt gombot kék keret és kitöltés jelzi.",
                     "Title and details",
-                    "The Title button shows or hides the song title. The Key, time, tempo, capo button shows the song's key, time signature, tempo and capo side by side in one block, in the top right corner of the details under the title; when it is off, they are not shown. Other meta shows or hides the song's other details, such as its author. While it is on, the small gear in its bottom right corner unfolds the details layout options; once they are open, the gear turns into a horizontal line, which folds them away again. Turning Other meta off folds them too. A blue frame and fill mark a button that is on."
+                    "The rainbow button turns the text colours set in the song and its instructions on or off. The Title button shows or hides the song title. The Key, time, tempo, capo button shows the song's key, time signature, tempo and capo side by side in one block, in the top right corner of the details under the title; when it is off, they are not shown. Other meta shows or hides the song's other details, such as its author. While it is on, the small gear in its bottom right corner unfolds the details layout options; once they are open, the gear turns into a horizontal line, which folds them away again. Turning Other meta off folds them too. A blue frame and fill mark a button that is on."
                   ),
                   {
-                    helpIcons: [{ label: "T" }, "images/meta-music.svg", "images/meta-info.svg", "images/meta-layout-toggle.svg", { label: "—" }],
+                    helpIcons: [
+                      "images/colour-custom.svg",
+                      { label: "T" },
+                      "images/meta-music.svg",
+                      "images/meta-info.svg",
+                      "images/meta-layout-toggle.svg",
+                      { label: "—" },
+                    ],
                     prepare: openClientZoomPanel,
                   }
                 ),

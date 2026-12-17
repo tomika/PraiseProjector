@@ -8,6 +8,7 @@
  */
 
 import { useContext, useMemo, useSyncExternalStore } from "react";
+import { readPersistedSettings, watchPersistedBoolean } from "../../services/settingsStore";
 import { hotStableContext } from "../../utils/hotStableContext";
 import type { ReactNode } from "react";
 import { ClientViewStore, type ClientViewState } from "./ClientViewStore";
@@ -16,6 +17,13 @@ import { normalizePerformancePreferences, type PerformancePreferences } from "..
 import { normalizeOptionsGripActiveOpacity, normalizeOptionsGripOpacity, normalizeOptionsPanelOpacity } from "../../shared/optionsPanelOpacity";
 import { normalizeClientViewPitchPicker, type ClientViewPitchPicker } from "../../shared/pitchPickerSetting";
 import { normalizeOptionsStripPlacement, type OptionsStripPlacement } from "../../shared/optionsStripPlacement";
+
+const subscribeSongColours = (listener: () => void) => watchPersistedBoolean("clientViewUseSongColours", listener);
+const getSongColours = () => readPersistedSettings().clientViewUseSongColours === true;
+
+export function useClientSongColours(): boolean {
+  return useSyncExternalStore(subscribeSongColours, getSongColours, getSongColours);
+}
 
 const ClientViewContext = hotStableContext<ClientViewStore | null>(import.meta.hot, "clientViewContext", null);
 

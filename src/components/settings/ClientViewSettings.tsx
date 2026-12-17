@@ -85,6 +85,16 @@ export default function ClientViewSettings({ settings, updateSetting }: Props) {
   );
   return (
     <div className="client-view-settings">
+      <label className="form-check">
+        <input
+          className="form-check-input"
+          type="checkbox"
+          id="clientViewUseSongColours"
+          checked={settings.clientViewUseSongColours}
+          onChange={(event) => updateSetting("clientViewUseSongColours", event.target.checked)}
+        />
+        <span className="form-check-label">{t("UseSongTextColours")}</span>
+      </label>
       <div className="form-group">
         <SettingInfo description={t("SettingsAutomaticViewSwitchDescription")}>
           <label htmlFor="automaticViewSwitch">{t("SettingsAutomaticViewSwitch")}</label>

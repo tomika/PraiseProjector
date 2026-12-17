@@ -69,7 +69,7 @@ export class Song {
     public projectionRepeat?: { index: number; total: number };
     public sourceSignature?: string;
     public abcRange?: AbcRange;
-    public sourceRows?: { from: number; to: number; abcRange?: AbcRange }[];
+    public sourceRows?: { from: number; to: number; abcRange?: AbcRange; textColour?: string }[];
     constructor(
       public text: string,
       public from: number,
@@ -486,8 +486,8 @@ export class Song {
           if (section.type !== currentType && section.type === Song.SectionType.unknown && currentType !== Song.SectionType.unknown)
             section.type = currentType;
           if (section.tag !== currentTag && !section.tag && currentTag) section.tag = currentTag;
+          if (!section.text) section.from = i;
           section.text += lyrics_line + "\r\n";
-          if (section.from === 0) section.from = i;
           section.to = i + 1;
         } else {
           slist.push(new Song.Section(lyrics_line + "\r\n", i, i + 1, block, currentType, currentTag));
@@ -568,7 +568,7 @@ export class Song {
 
     const list = new Instructions();
     list.parse(source, this.doc);
-    if (list.hasOnlyTransitionAnnotations) return this.Sections;
+    if (list.hasOnlyAnnotations) return this.Sections;
     const occurrences = Instructions.itemOccurrences(this.doc, list.items);
     for (let i = 0; i < list.items.length; ++i) {
       const item = list.items[i];
@@ -614,23 +614,26 @@ export class Song {
 
   /** Project the same readonly ABC expansion and instruction indices as clients.
    * Stored lyrics/search sections and the saved ABC text stay source based. */
-  public ProjectionSections(instructions?: string): InstanceType<typeof Song.Section>[] {
-    if (!this.doc.lines.some((line) => line instanceof ChordProAbc))
-      return instructions === undefined ? this.Sections : this.InstructedSections(instructions);
-    const list = instructions?.trim() ? new Instructions() : null;
-    if (list) list.parse(instructions!, this.doc);
+  public ProjectionSections(instructions?: string, useTextColours = false, colourInstructions = instructions): InstanceType<typeof Song.Section>[] {
+    const hasAbc = this.doc.lines.some((line) => line instanceof ChordProAbc);
+    if (!hasAbc && !useTextColours) return instructions === undefined ? this.Sections : this.InstructedSections(instructions);
+    const list = colourInstructions?.trim() ? new Instructions() : null;
+    if (list) list.parse(colourInstructions!, this.doc);
+    const hasColours = useTextColours && (this.doc.textColours().size > 0 || list?.hasColourRanges || !!list?.items.some((item) => item.textColour));
+    if (!hasAbc && !hasColours) return instructions === undefined ? this.Sections : this.InstructedSections(instructions);
     const sequence = projectDisplaySequence({
       document: this.doc,
       readOnly: true,
       abcMode: "CHORDS",
       instructionsMode: instructions === undefined ? "" : "FULL",
       instructions: list,
+      useTextColours: hasColours,
     });
     const sections: InstanceType<typeof Song.Section>[] = [];
     const aggregateRepeats = new Map<number, number>();
     let previousKey: string | undefined;
     let block = 0;
-    for (const { line, instructionIndex, item } of sequence.lines) {
+    for (const { line, instructionIndex, item, textColour } of sequence.lines) {
       if (instructionIndex != null && item?.info?.name === "start_of_abc" && item.multiplier != null && item.multiplier > 1)
         aggregateRepeats.set(instructionIndex, item.multiplier);
       const info = line.getSectionInfo();
@@ -642,7 +645,7 @@ export class Song {
         : `authored:${authoredSection?.block ?? info.key}|${instructionIndex ?? ""}`;
       // Grid/ABC blocks have explicit section boundaries. Comments, blank rows
       // and chord-only rows inside a verse do not split its projected lyrics.
-      if (line.isInstrumental) {
+      if (line.isInstrumental || (!hasAbc && line.textColourTarget === "tab")) {
         previousKey = undefined;
         continue;
       }
@@ -672,7 +675,7 @@ export class Song {
       section.text += line.lyrics.trim() + "\r\n";
       section.from = Math.min(section.from, from);
       section.to = Math.max(section.to, to);
-      section.sourceRows!.push({ from, to, abcRange });
+      section.sourceRows!.push({ from, to, abcRange, ...(textColour ? { textColour } : {}) });
       if (section.abcRange && abcRange) section.abcRange.to = abcRange.to;
       previousKey = key;
     }

@@ -16,6 +16,7 @@ import { subscribeHyphenation } from "../common/hyphenation/syllables";
 import { ChordSelector } from "./chord_selector";
 import { Instrument, playChord } from "./midi";
 import { parseTransitionInstruction } from "./transition-instruction";
+import { bindInstructionsColourRail } from "./instructions-colour-rail";
 import type { AbcWysiwygEditor } from "./abc_editor";
 import type { NoteTimingEvent, SynthOptions, TimingCallbacks, TuneObject, TuneObjectArray } from "abcjs";
 import { abcjs, isAbcjsLoaded, loadAbcjs } from "./abcjs-lazy";
@@ -692,6 +693,7 @@ export type ChordProSelectionState = { commentBlocked: boolean };
 export type { MusicMetaPlacement, MetaLayoutOptions };
 /** Read-only flow options; see `ChordProEditor.setFlowOptions`. */
 export interface ChordProFlowOptions {
+  readonly useTextColours?: boolean;
   readonly inlineTags?: boolean;
   readonly mergeSectionLines?: boolean;
   readonly musicMeta?: MusicMetaPlacement;
@@ -1137,6 +1139,7 @@ export class ChordProEditor extends ChordDrawer {
   private abbrevTag = false;
   /** Read-only flow option: section labels above their rows (see `setFlowOptions`). */
   private inlineTags = false;
+  private useTextColours = false;
   /** Read-only flow option: each section's lines re-wrapped as paragraphs. */
   private mergeSectionLines = false;
   /** Read-only flow option: where key, time and tempo show (see `setFlowOptions`). */
@@ -2106,18 +2109,21 @@ export class ChordProEditor extends ChordDrawer {
    * the instruction panes keep the plain layout.
    */
   setFlowOptions(options: ChordProFlowOptions, draw = true) {
+    const useTextColours = !!options.useTextColours;
     const inlineTags = !!options.inlineTags;
     const mergeSectionLines = !!options.mergeSectionLines;
     const musicMeta = options.musicMeta ?? "stacked";
     const metaLayout = options.metaLayout;
     if (
       this.inlineTags === inlineTags &&
+      this.useTextColours === useTextColours &&
       this.mergeSectionLines === mergeSectionLines &&
       this.musicMeta === musicMeta &&
       sameMetaLayout(this.metaLayout, metaLayout)
     )
       return;
     this.inlineTags = inlineTags;
+    this.useTextColours = useTextColours;
     this.mergeSectionLines = mergeSectionLines;
     this.musicMeta = musicMeta;
     this.metaLayout = metaLayout;
@@ -7209,6 +7215,8 @@ export class ChordProEditor extends ChordDrawer {
       readOnly: true,
       instructionsMode,
       instructions: pane === "preview" ? instructions : null,
+      useTextColours: true,
+      colourEditing: pane === "preview",
       abcMode: "NOTATION",
     });
     return {
@@ -7251,14 +7259,12 @@ export class ChordProEditor extends ChordDrawer {
 
     if (!this.instructions) {
       const default_instructions = this.getInstructions("DEFAULT");
-      this.instructions = new Instructions();
-      this.applyInstructions(default_instructions);
+      if (default_instructions) this.applyInstructions(default_instructions, false);
     }
-    const instructions = this.instructions;
+    const instructions = (this.instructions ??= new Instructions());
     let transitionKey: string | undefined;
 
     const normalizeExistingItemsKeeping = (protectedItem?: InstructionItem) => {
-      const itemKey = (x: InstructionItem) => (x.info ? x.info.instructionName() : x.value);
       if (!protectedItem) {
         instructions.normalize();
         return;
@@ -7266,13 +7272,10 @@ export class ChordProEditor extends ChordDrawer {
       for (let i = 0; i < instructions.items.length; ++i) {
         const current = instructions.items[i];
         if (current.multiplier == null || current === protectedItem) continue;
-        const key = itemKey(current);
-        const transpose = current.transpose ?? 0;
         while (i + 1 < instructions.items.length) {
           const next = instructions.items[i + 1];
-          if (next === protectedItem || next.multiplier == null) break;
-          if (itemKey(next) !== key || (next.transpose ?? 0) !== transpose) break;
-          current.multiplier += next.multiplier ?? 0;
+          if (next === protectedItem || !Instructions.canMerge(current, next)) break;
+          current.multiplier += next.multiplier;
           instructions.items.splice(i + 1, 1);
         }
       }
@@ -7285,17 +7288,30 @@ export class ChordProEditor extends ChordDrawer {
       );
     };
 
-    const addInsertDiv = (eventhandler: (e: MouseEvent) => void) => {
+    const addInsertDiv = (add: () => void) => {
       const insert = createDivElement({ className: "instructions-insert", parent: instructionsEditor });
       const insert_button = createDivElement({ parent: insert });
       insert_button.innerText = "+";
-      insert_button.onclick = eventhandler;
+      insert_button.tabIndex = 0;
+      insert_button.setAttribute("role", "button");
+      insert_button.setAttribute("aria-label", this.localize("Comment"));
+      insert_button.onclick = (event) => {
+        event.stopPropagation();
+        event.preventDefault();
+        add();
+      };
+      insert_button.onkeydown = (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        event.stopPropagation();
+        insert_button.click();
+      };
     };
 
     const createDiv = (item: InstructionItem) => {
       const itemIndex = instructions.items.indexOf(item);
 
-      addInsertDiv((e) => addItem(e, false));
+      addInsertDiv(() => addItem({ value: "" }));
 
       const div = createDivElement({ className: "instructions-line", parent: instructionsEditor });
       div.id = instructionsEditor.id + ".ppi-" + itemIndex;
@@ -7303,7 +7319,7 @@ export class ChordProEditor extends ChordDrawer {
       const content = createDivElement({ className: "instructions-content", parent: div });
       content.id = instructionsEditor.id + ".ppc-" + itemIndex;
       const transition = parseTransitionInstruction(item.value);
-      const editable = item.multiplier == null && !transition;
+      const editable = item.multiplier == null && !transition && !item.textColour;
       content.innerText = transition
         ? shownTransitionLabel(transition, this.system, (transitionKey ??= transitionAnchorKey(document)), this.currentShift)
         : item.value +
@@ -7312,10 +7328,8 @@ export class ChordProEditor extends ChordDrawer {
       content.contentEditable = String(editable);
       content.tabIndex = itemIndex;
 
-      const addItem = (e: MouseEvent, after: boolean, newItem: InstructionItem = { value: "" }) => {
-        e.stopPropagation();
-        e.preventDefault();
-        const index = after ? instructions.insertAfter(newItem, item) : instructions.insertBefore(newItem, item);
+      const addItem = (newItem: InstructionItem) => {
+        const index = instructions.insertBefore(newItem, item);
         this.buildInstructions(instructionsEditor, onChange);
         const nc = instructionsEditor.querySelector(`[id='${instructionsEditor.id}.ppc-${index}']`) as HTMLElement;
         if (nc) nc.focus();
@@ -7483,9 +7497,7 @@ export class ChordProEditor extends ChordDrawer {
     };
 
     for (const item of instructions.items) createDiv(item);
-    addInsertDiv((e) => {
-      e.stopPropagation();
-      e.preventDefault();
+    addInsertDiv(() => {
       instructions.add({ value: "" });
       this.buildInstructions(instructionsEditor, onChange);
       const nc = instructionsEditor.querySelector(`[id='${instructionsEditor.id}.ppc-${instructions.items.length - 1}']`) as HTMLElement;
@@ -7616,6 +7628,21 @@ export class ChordProEditor extends ChordDrawer {
         else {
           previewRenderer = new DomSongRenderer(previewDiv as HTMLDivElement, input);
           bindPaneInteractions(previewDiv, previewRenderer);
+          paneListenerCleanups.push(
+            bindInstructionsColourRail({
+              host: previewDiv,
+              song: previewRenderer.element,
+              ranges: () => this.instructions?.colourRanges(this.getInstructionsDocument() ?? undefined) ?? [],
+              onChange: (ranges) => {
+                const document = this.getInstructionsDocument();
+                if (!document || !this.instructions) return;
+                this.instructions.setColourRanges(document, ranges);
+                this.invalidateDisplaySemantics();
+                this.buildInstructions(instructionsEditor, updatePreview);
+              },
+              label: (name) => this.localize(name, "InstructionsColour"),
+            })
+          );
         }
       }
       onUpdate?.();
@@ -7668,7 +7695,10 @@ export class ChordProEditor extends ChordDrawer {
         if (!this.instructions) this.instructions = new Instructions();
         this.instructions.parse(instructions, this.getInstructionsDocument()!);
         this.instructions.transitionVisible = transitionVisible;
-        if (this.instructionEditorActive) this.instructions.expandAbcSections(this.getInstructionsDocument()!);
+        if (this.instructionEditorActive) {
+          this.instructions.expandAbcSections(this.getInstructionsDocument()!);
+          this.instructions.prepareColourEditing(this.getInstructionsDocument()!);
+        }
       } else this.instructions = undefined;
       // The DOM renderer keys commits by semantic revisions. Dropping only
       // the projected sequence leaves the old notation/order painted when the
@@ -7812,6 +7842,7 @@ export class ChordProEditor extends ChordDrawer {
         readOnly: this.readOnly,
         instructionsMode: this.instructionsRenderMode,
         instructions: this.instructions ?? null,
+        useTextColours: this.useTextColours,
         abcMode: this.abcDisplayMode,
         commentDisplay: this.differentialDisplay ? "SHOW" : this.commentDisplay,
         // Transition comments move with the song's chords (transpose, capo).

@@ -1224,6 +1224,7 @@ export class DomSongRenderer {
       identities: this.identities,
       system: input.system,
       display: input.display,
+      darkBackground: input.isDark,
       directives: input.directives,
       chordFormat: input.chordFormat,
       showTitle: input.showTitle,
@@ -1698,6 +1699,7 @@ export class DomSongRenderer {
 
       const lineNode = this.doc.createElement("div");
       lineNode.className = "chp-dom-line";
+      if (occurrence.instructionColourRow !== undefined) lineNode.dataset.instructionColourRow = String(occurrence.instructionColourRow);
       lineNode.style.marginTop = `${occurrenceLayout.tagSeparation}px`;
       lineNode.style.height = `${occurrenceLayout.height - occurrenceLayout.tagSeparation}px`;
       // An ABC block starts at the song's LEFT MARGIN — level with

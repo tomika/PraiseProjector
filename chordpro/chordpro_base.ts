@@ -9,6 +9,7 @@ import { DifferentialText } from "../common/utils";
 import { parseAbcSource, resolveAbcOptions } from "./abc-options";
 import { abcToChordPro } from "./abc-to-chordpro";
 import { differentialCoordinateToSource, differentialTextUnits } from "./render/differential";
+import { parseTextColourDirective, TextColourState, type TextColourTarget } from "./text-colour";
 
 export type ChordSystemCode = NoteSystemCode;
 
@@ -553,6 +554,11 @@ export class ChordProLine {
 
   get isGrid() {
     return this.styles.has("start_of_grid");
+  }
+
+  get textColourTarget(): TextColourTarget {
+    if (this.styles.has("start_of_tab")) return "tab";
+    return this.styles.has("start_of_chorus") ? "chorus" : "text";
   }
 
   get lyrics() {
@@ -1436,11 +1442,12 @@ export class ChordProDocument {
     "end_of_bridge",
   ];
 
-  private static styleDirectives = ["textfont", "textsize", "textcolour", "chordfont", "chordsize", "chordcolour", "tabfont", "tabsize", "tabcolour"];
+  private static styleDirectives = ["textfont", "textsize", "chordfont", "chordsize", "chordcolour", "tabfont", "tabsize"];
 
   private static outputDirectives = ["new_page", "new_physical_page", "column_break", "grid", "no_grid", "titles", "columns"];
 
   lines: ChordProLine[] = [];
+  private trailingDirectives = "";
   private metaData = new ChordProProperties();
   output = new ChordProProperties();
   private sectionInfoMap: SectionInfoMap | null = null;
@@ -1564,13 +1571,35 @@ export class ChordProDocument {
     };
     const lines = simple ? chp_text.split(/\r?\n/) : chp_text;
     for (let line = 0; line < lines.length; ++line) {
+      if (line === lines.length - 1 && lines[line] === "" && context.comments.toString(true).split("\n").some(ChordProDocument.isPreservedDirective))
+        break;
       const cpl = this.read(lines[line], context);
       if (cpl) {
         cpl.sourceLineNumber = line;
         this.lines.push(cpl);
       }
     }
+    const tail = context.comments.toString(true);
+    if (tail.split("\n").some(ChordProDocument.isPreservedDirective)) this.trailingDirectives = tail;
     for (const line of this.lines) if (line instanceof ChordProAbc) line.updateMeta();
+  }
+
+  private static isPreservedDirective(line: string): boolean {
+    return !!parseTextColourDirective(line) || /^\s*\{\s*transpose(?=\s|:|\})[^}]*\}\s*$/i.test(line);
+  }
+
+  textColours(): ReadonlyMap<ChordProLine, string> {
+    const state = new TextColourState();
+    const colours = new Map<ChordProLine, string>();
+    for (const line of this.lines) {
+      for (const raw of line.comments.toString(true).split("\n")) {
+        const directive = parseTextColourDirective(raw);
+        if (directive) state.apply(directive);
+      }
+      const colour = state.colour(line.textColourTarget);
+      if (colour) colours.set(line, colour);
+    }
+    return colours;
   }
 
   forAllChords(cb: (chord: ChordProChordBase | string, line: ChordProLine) => ChordProChordBase | string | void) {
@@ -1751,7 +1780,19 @@ export class ChordProDocument {
     let comment_directive_type: string | undefined;
     for (let current = true; ; current = false) {
       const actual = simple ? line : line.toString(current);
-      match = rxChordProDirective.exec(actual);
+      if (ChordProDocument.isPreservedDirective(actual)) {
+        if (context.env.has("start_of_tab", current)) {
+          // In TAB, ChordPro treats directive-looking content as literal text.
+          match = null;
+        } else {
+          context.comments.append(new DifferentialText(actual + "\n", current));
+          processed = true;
+          if (simple || !current) break;
+          continue;
+        }
+      } else {
+        match = rxChordProDirective.exec(actual);
+      }
       if (match) {
         let name = match[1];
         const value = match.length > 2 ? match[2] || "" : "";
@@ -1760,6 +1801,8 @@ export class ChordProDocument {
 
         if (name === "start_of_abc") {
           context.pending_abc = new ChordProAbc(this);
+          context.pending_abc.comments = context.comments;
+          context.comments = new DifferentialText();
           context.pending_abc.setLabel(value, current);
           return null;
         }
@@ -1936,7 +1979,7 @@ export class ChordProDocument {
   }
 
   get hasDocument() {
-    return this.lines.length > 0 || !this.metaData.empty;
+    return this.lines.length > 0 || !this.metaData.empty || !!this.trailingDirectives;
   }
 
   generateDocument(includeEmptyComments = false) {
@@ -1986,7 +2029,11 @@ export class ChordProDocument {
       } else if (line_obj instanceof ChordProAbc) text += line_obj.getAbc(true, false) + "\n";
       else {
         // An empty chord marker keeps directive-like lyric text literal on reload.
-        if (rxChordProDirective.test(line_obj.text) || rxSourceComment.test(line_obj.text)) text += "[]";
+        if (
+          (rxChordProDirective.test(line_obj.text) || rxSourceComment.test(line_obj.text)) &&
+          !(line_obj.textColourTarget === "tab" && ChordProDocument.isPreservedDirective(line_obj.text))
+        )
+          text += "[]";
         text += line_obj.text + "\n";
       }
     }
@@ -1996,6 +2043,6 @@ export class ChordProDocument {
       if (name.startsWith("start_of_")) strlist.push("{end_of_" + name.substr(9) + "}\n");
     });
 
-    return text + strlist.sort().join("");
+    return text + strlist.sort().join("") + this.trailingDirectives;
   }
 }

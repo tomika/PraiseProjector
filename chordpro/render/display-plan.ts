@@ -1,4 +1,5 @@
 import { analyzeDocumentKeys, projectedKeyName, type DocumentKeyAnalysis } from "../key-analysis";
+import { readableTextColour } from "../text-colour";
 import { UnicodeSymbol } from "../../common/symbols";
 import type { AbcRange } from "../../common/pp-types";
 import { matchesAbcRange } from "../abc-range";
@@ -14,7 +15,7 @@ import {
   ChordSystem,
   fixChordProText,
 } from "../chordpro_base";
-import { Instructions, lazyAbcExpansion, type InstructionItem } from "../chordpro_instructions";
+import { Instructions, isInstructionColourLine, lazyAbcExpansion, type InstructionItem } from "../chordpro_instructions";
 import {
   localizeTransitionChord,
   parseTransitionInstruction,
@@ -199,6 +200,7 @@ export interface DisplayOccurrence {
   readonly origin: ChordProLine | null;
   /** Canvas-compatible instruction item index, used by highlight/section grouping. */
   readonly instructedSectionIndex?: number;
+  readonly instructionColourRow?: number;
   readonly kind: DisplayLineKind;
   /** Effective key used to format the chords in this occurrence. */
   readonly key?: string;
@@ -459,6 +461,9 @@ export interface ProjectedLine {
   readonly origin: ChordProLine | null;
   readonly item: InstructionItem | null;
   readonly instructionIndex?: number;
+  readonly textColour?: string;
+  readonly instructionColourRow?: number;
+  readonly instructionPass?: number;
   readonly role: DisplayOccurrenceRole;
   /**
    * An authored comment's section reference, previewed in its place
@@ -507,6 +512,8 @@ export interface ProjectDisplaySequenceOptions {
   readonly readOnly: boolean;
   readonly instructionsMode: DisplayInstructionsMode;
   readonly instructions?: Instructions | null;
+  readonly useTextColours?: boolean;
+  readonly colourEditing?: boolean;
   readonly abcMode?: AbcDisplayMode;
   /** Raw readonly order only; SHOW when omitted. */
   readonly commentDisplay?: CommentDisplayMode;
@@ -628,12 +635,16 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
   const labels: string[] = new Array(instructions.items.length);
   const lines: ProjectedLine[] = [];
   const occurrences = Instructions.itemOccurrences(document, instructions.items);
+  const textColours = options.useTextColours ? instructions.textColours() : [];
   let anchorKey: string | undefined;
+  let colourRow = 0;
+  let pass = 0;
 
   for (let i = 0; i < instructions.items.length; ++i) {
     const item = instructions.items[i];
     groups[i] = i;
     labels[i] = (item.value ?? "").trim();
+    if (item.textColour) continue;
     if (item.multiplier == null) {
       const transition = parseTransitionInstruction(item.value);
       if (transition && instructions.transitionVisible?.(transition) === false) continue;
@@ -654,7 +665,9 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
     // already shown at the same transpose collapses to the first-line preview / label
     // comment. An unknown section shows no occurrence and keeps one key of its own.
     const shown = occurrences[i] ?? [];
-    const base = item.value + "@" + (item.transpose ?? 0) + "#";
+    const textColour = textColours[i];
+    const colourPattern = options.useTextColours ? item.lineColours : undefined;
+    const base = JSON.stringify([item.value, item.transpose ?? 0, textColour, colourPattern]);
     const keys = shown.length ? shown.map(({ index }) => base + index) : [base];
     if (keys.every((key) => hiddenSections.has(key))) continue;
     const repeat = keys.every((key) => firstLines.has(key));
@@ -665,18 +678,33 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
     for (const key of keys) if (!groupFirstIndex.has(key)) groupFirstIndex.set(key, i);
 
     if (!repeat || options.instructionsMode === "FULL") {
-      shown.forEach(({ lines: blockLines, multiplier }, part) => {
+      const blocks = options.colourEditing ? Instructions.expandedColourPasses(shown, item.multiplier) : shown;
+      blocks.forEach(({ index, lines: blockLines, multiplier }) => {
         let firstLine: ProjectedLine | null = null;
+        let row = 0;
+        const instructionPass = options.colourEditing ? pass++ : undefined;
         for (const origin of blockLines) {
           if (abcMode === "HIDDEN" && (origin instanceof ChordProAbc || origin.abcSource)) continue;
           const line = projectSectionLine(origin, item, multiplier);
           line.instructedSectionIndex = i;
-          const projected: ProjectedLine = { line, origin, item, instructionIndex: i, role: "section" };
+          const eligible = isInstructionColourLine(origin);
+          const colour = eligible ? (colourPattern?.[row++] ?? textColour) : textColour;
+          const projected: ProjectedLine = {
+            line,
+            origin,
+            item,
+            instructionIndex: i,
+            role: "section",
+            textColour: colour,
+            instructionPass,
+            instructionColourRow: eligible && options.colourEditing ? colourRow++ : undefined,
+          };
           firstLine ??= projected;
           lines.push(projected);
         }
-        if (!firstLine) hiddenSections.add(keys[part]);
-        if (!firstLines.has(keys[part])) firstLines.set(keys[part], firstLine);
+        const key = base + index;
+        if (!firstLine) hiddenSections.add(key);
+        if (!firstLines.has(key)) firstLines.set(key, firstLine);
       });
       if (!shown.length && !firstLines.has(keys[0])) firstLines.set(keys[0], null);
       continue;
@@ -689,7 +717,7 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
         const line = firstLinePreview(first.line, item.multiplier);
         line.sourceLineNumber = -1; // to prevent from highlight via from/to
         line.instructedSectionIndex = i;
-        lines.push({ line, origin: first.origin, item, instructionIndex: i, role: "ellipsis" });
+        lines.push({ line, origin: first.origin, item, instructionIndex: i, role: "ellipsis", textColour: first.textColour });
         continue;
       }
     }
@@ -755,7 +783,51 @@ export function projectDisplaySequence(options: ProjectDisplaySequenceOptions): 
       return name !== parent && names.has(name);
     });
   });
-  const finish = (sequence: DisplaySequence): DisplaySequence => (document === options.document ? sequence : { ...sequence, document });
+  const authoredColours = options.useTextColours ? options.document.textColours() : null;
+  const finish = (sequence: DisplaySequence): DisplaySequence => {
+    const expandedSequence = document === options.document ? sequence : { ...sequence, document };
+    if (!authoredColours && !options.colourEditing) return expandedSequence;
+    const plan = options.instructions;
+    const rawColours = new Map<ChordProLine, string | undefined>();
+    let defaultColour: string | undefined;
+    if (
+      authoredColours &&
+      plan &&
+      (!sequence.instructed || plan.hasOnlyAnnotations) &&
+      (plan.hasColourRanges || plan.items.some((item) => item.textColour))
+    ) {
+      const colours = plan.textColours();
+      const occurrences = Instructions.itemOccurrences(document, plan.items);
+      if (plan.hasOnlyAnnotations) defaultColour = colours.at(-1);
+      for (let i = 0; i < occurrences.length; ++i) {
+        for (const occurrence of occurrences[i] ?? []) {
+          let colourIndex = 0;
+          for (const origin of occurrence.lines) {
+            if (!isInstructionColourLine(origin)) continue;
+            const colour = plan.items[i].lineColours?.[colourIndex++] ?? colours[i];
+            if (!rawColours.has(origin)) rawColours.set(origin, colour);
+          }
+        }
+      }
+    }
+    const raw = !sequence.instructed || plan?.hasOnlyAnnotations;
+    let rawIndex = 0;
+    return {
+      ...expandedSequence,
+      lines: sequence.lines.map((entry) => {
+        const origin = entry.origin;
+        if (!origin || entry.line.isComment || entry.line.isInstrumental) return entry;
+        const row = raw && entry.role === "document" && isInstructionColourLine(origin) ? rawIndex++ : undefined;
+        const authored = authoredColours?.get(origin) ?? (origin.abcSource && authoredColours?.get(origin.abcSource));
+        const rawRangeColour = row !== undefined && authoredColours ? plan?.rawLineColour(row) : undefined;
+        const override =
+          origin.textColourTarget === "tab" ? undefined : (entry.textColour ?? rawRangeColour ?? rawColours.get(origin) ?? defaultColour);
+        const textColour = override ?? authored;
+        const instructionColourRow = options.colourEditing ? (entry.instructionColourRow ?? row) : undefined;
+        return textColour || instructionColourRow !== undefined ? { ...entry, textColour, instructionColourRow } : entry;
+      }),
+    };
+  };
 
   let transitionComments: DisplaySequence | undefined;
   if (options.instructionsMode) {
@@ -771,7 +843,8 @@ export function projectDisplaySequence(options: ProjectDisplaySequenceOptions): 
     }
     if (instructions) {
       const sequence = projectInstructedSequence({ ...options, document }, instructions, abcMode);
-      if (!instructions.hasOnlyTransitionAnnotations) return finish(sequence);
+      if (!instructions.hasOnlyAnnotations && !(options.colourEditing && !instructions.items.some((item) => item.multiplier != null)))
+        return finish(sequence);
       // Adding an annotation to an unsectioned song must keep its raw rows.
       transitionComments = sequence;
     }
@@ -821,6 +894,7 @@ export interface BuildDisplayPlanOptions {
   readonly identities: DisplayIdentityRegistry;
   readonly system: ChordSystem;
   readonly display: ChordProDisplayProperties;
+  readonly darkBackground?: boolean;
   readonly directives: ChordProDirectiveStyles;
   readonly chordFormat: number;
   readonly showTitle: boolean;
@@ -1141,6 +1215,7 @@ export function buildDisplayPlan(options: BuildDisplayPlanOptions): DisplayPlan 
   const identities = options.identities;
   const occurrences: DisplayOccurrence[] = [];
   let previousTagIdentity = "";
+  let previousInstructionPass: number | undefined;
   const noChords = (options.chordFormat & CHORDFORMAT_NOCHORDS) === CHORDFORMAT_NOCHORDS;
   const noSectionDuplicates = (options.chordFormat & CHORDFORMAT_NOSECTIONDUP) === CHORDFORMAT_NOSECTIONDUP;
   const repeatOrdinals = new Map<string, number>();
@@ -1198,6 +1273,8 @@ export function buildDisplayPlan(options: BuildDisplayPlanOptions): DisplayPlan 
     repeatOrdinals.set(repeatKey, repeatOrdinal + 1);
     const id = occurrenceId(logicalLineId, instructionItemId, instructionGroupId, repeatOrdinal, differentialLines);
 
+    if (projected.instructionPass !== previousInstructionPass) previousTagIdentity = "";
+    previousInstructionPass = projected.instructionPass;
     let tag: DisplayTag | null = noChords ? null : tagForLine(line, options, sequence.labels, previousTagIdentity);
     // A reference always shows its label, and its own identity makes the
     // section after it show its label again too.
@@ -1258,7 +1335,15 @@ export function buildDisplayPlan(options: BuildDisplayPlanOptions): DisplayPlan 
       instructedSectionIndex: line.instructedSectionIndex,
       kind,
       key: actualKey || undefined,
-      style: resolveLineStyle(line, options.display, options.directives),
+      style: {
+        ...resolveLineStyle(line, options.display, options.directives),
+        ...(projected.textColour && kind === "lyrics"
+          ? {
+              color:
+                readableTextColour(projected.textColour, options.display.backgroundColor, options.darkBackground) ?? options.display.lyricsTextColor,
+            }
+          : {}),
+      },
       tag,
       text,
       textUnits,
@@ -1269,7 +1354,13 @@ export function buildDisplayPlan(options: BuildDisplayPlanOptions): DisplayPlan 
       chords,
       gridRuns: chordRuns ? buildGridRuns(id, line, options, actualKey) : [],
       suppressChords,
-      instructionsAdapter: instructionsAdapterForLine(line, options.instructionsPane),
+      instructionColourRow: projected.instructionColourRow,
+      instructionsAdapter: (() => {
+        const adapter = instructionsAdapterForLine(line, options.instructionsPane);
+        return adapter && projected.instructionPass !== undefined
+          ? { ...adapter, section: `${adapter.section}:${projected.instructionPass}` }
+          : adapter;
+      })(),
     });
   }
 

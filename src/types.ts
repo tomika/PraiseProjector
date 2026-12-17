@@ -92,6 +92,7 @@ export interface Settings {
   automaticViewSwitch: "none" | "portraitToClient" | "orientation";
   clientViewAutoScanSessions: ClientViewAutoScanMode;
   clientViewChordTransitions: ChordTransitionSettings;
+  clientViewUseSongColours: boolean;
   clientViewSessionsFoundPopup: ClientViewAutoScanMode;
   /** Landscape (side-by-side) layout: the hardware open/close command only applies the
    *  selected song and leaves the options panel open. Off closes it as in portrait
@@ -176,6 +177,7 @@ export interface Settings {
   checkSectionsProjectable: boolean;
   contentBasedSections: boolean; // Use content-based section splitting
   projectInstructions: boolean; // Use instructions from playlist items for section generation
+  projectionUseSongColours: boolean;
   remoteHighlightControlEnabled: boolean; // Allow authorized remote /highlight requests to change the projected section
   remoteHighlightActivityTimeoutSeconds: number; // Hide transient direct /highlight activity after this many seconds
   displayFaultThreshold: number; // Tolerance for text overflow in pixels

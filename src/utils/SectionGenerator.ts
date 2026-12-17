@@ -7,6 +7,7 @@ import type { AbcRange } from "../../common/pp-types";
  */
 export interface SectionItem {
   text: string;
+  lineColours?: readonly (string | undefined)[];
   from: number;
   to: number;
   block: number;
@@ -30,6 +31,7 @@ export interface SectionItem {
  * Display settings for section generation
  */
 export interface DisplaySettings {
+  useTextColours?: boolean;
   fontFamily: string;
   fontSize: number;
   bold: boolean;
@@ -112,7 +114,8 @@ export class SectionGenerator {
     settings: DisplaySettings,
     soff: number,
     type: number,
-    minimalFontSize: number | null
+    minimalFontSize: number | null,
+    lineColours?: readonly (string | undefined)[]
   ): SectionItem[] {
     const items: SectionItem[] = [];
 
@@ -124,28 +127,49 @@ export class SectionGenerator {
       if (tl.length > 0) ls.push(tl);
     }
     const lines = ls;
+    const formatPart = (from: number, to: number, contentBased: boolean) => {
+      const parts: string[] = [];
+      const colours: (string | undefined)[] = [];
+      for (let start = from; start < to; ) {
+        const colour = lineColours?.[start];
+        let end = start + 1;
+        while (end < to && lineColours?.[end] === colour) end++;
+        const text = this.splitter.modifyString(
+          lines.slice(start, end).join("\r\n"),
+          settings.fontFamily,
+          settings.fontSize,
+          settings.renderRectWidth,
+          contentBased,
+          settings.bold,
+          settings.italic,
+          settings.nonSplittingWords
+        );
+        if (!lineColours) return { text, lineColours: undefined };
+        if (text) {
+          const trimmed = text.trim();
+          if (trimmed) {
+            parts.push(trimmed);
+            colours.push(...trimmed.split(/\r?\n/).map(() => colour));
+          }
+        }
+        start = end;
+      }
+      return { text: parts.join("\r\n"), lineColours: colours };
+    };
 
     // Try content-based and simple splitting
     for (let cbs = settings.contentBasedSections ? 0 : 1; cbs < 2; ++cbs) {
       for (let part_count = 1; part_count <= lines.length; ++part_count) {
         const labels = new Map<{ text: string; from: number; to: number }, string | null>();
-        const chunks: { text: string; from: number; to: number }[] = [];
+        const chunks: { text: string; from: number; to: number; lineColours?: readonly (string | undefined)[] }[] = [];
 
         for (let offset = 0, extra = 0; offset < lines.length; ) {
           let part_len = Math.floor(lines.length / part_count);
           const rem = lines.length - part_count * part_len - extra;
 
           let label = lines.slice(offset, offset + Math.min(part_len, lines.length - offset)).join("\r\n");
-          let part = this.splitter.modifyString(
-            label,
-            settings.fontFamily,
-            settings.fontSize,
-            settings.renderRectWidth,
-            cbs === 0,
-            settings.bold,
-            settings.italic,
-            settings.nonSplittingWords
-          );
+          let formatted = formatPart(offset, offset + Math.min(part_len, lines.length - offset), cbs === 0);
+          let part = formatted.text;
 
           const size = this.measurer.measureTextConstrained(
             part,
@@ -162,7 +186,7 @@ export class SectionGenerator {
 
           if (wontFit) {
             if (cbs > 0 && part_len <= 1) {
-              const section = { text: label, from: soff + offset, to: soff + offset + 1 };
+              const section = { text: label, from: soff + offset, to: soff + offset + 1, lineColours: lineColours?.slice(offset, offset + 1) };
               chunks.push(section);
 
               let sectionLabel: string | null;
@@ -193,16 +217,8 @@ export class SectionGenerator {
           // Try to include extra lines - match C# exactly: for (int i = rem; i > 0; --i)
           for (let i = rem; i > 0; --i) {
             const p = lines.slice(offset, offset + Math.min(part_len + i, lines.length - offset)).join("\r\n");
-            const p2 = this.splitter.modifyString(
-              p,
-              settings.fontFamily,
-              settings.fontSize,
-              settings.renderRectWidth,
-              cbs === 0,
-              settings.bold,
-              settings.italic,
-              settings.nonSplittingWords
-            );
+            const candidate = formatPart(offset, offset + Math.min(part_len + i, lines.length - offset), cbs === 0);
+            const p2 = candidate.text;
 
             const pSize = this.measurer.measureTextConstrained(
               p2,
@@ -216,13 +232,14 @@ export class SectionGenerator {
             if (pSize.height <= settings.renderRectHeight) {
               label = p;
               part = p2;
+              formatted = candidate;
               part_len += i;
               extra += i;
               break;
             }
           }
 
-          const section = { text: part, from: soff + offset, to: soff + offset + part_len };
+          const section = { text: part, from: soff + offset, to: soff + offset + part_len, lineColours: formatted.lineColours };
           chunks.push(section);
           labels.set(section, label);
           offset += part_len;
@@ -236,6 +253,7 @@ export class SectionGenerator {
               const labelValue = labels.get(section);
               items.push({
                 text: s,
+                lineColours: section.lineColours,
                 from: section.from,
                 to: section.to,
                 block,
@@ -255,6 +273,7 @@ export class SectionGenerator {
       if (s.length > 0) {
         items.push({
           text: s,
+          lineColours: lineColours?.slice(i, i + 1),
           from: soff + i,
           to: soff + i + 1,
           block,
@@ -281,9 +300,11 @@ export class SectionGenerator {
     // Get sections (normal or instructed). When useInstructions is enabled but
     // no explicit instruction string is supplied, Song.InstructedSections falls
     // back to the song's built-in defaults (authored multipliers on section tags).
-    const sections = song.ProjectionSections(useInstructions ? instructions : undefined);
+    const sections = song.ProjectionSections(useInstructions ? instructions : undefined, settings.useTextColours, instructions);
 
     for (const s of sections) {
+      const colours = s.sourceRows?.map((row) => row.textColour);
+      const lineColours = colours?.some(Boolean) ? colours : undefined;
       const size = this.measurer.measureText(s.text, settings.fontFamily, settings.fontSize, settings.bold, settings.italic);
 
       let split = size.width > settings.renderRectWidth || size.height > settings.renderRectHeight;
@@ -292,7 +313,7 @@ export class SectionGenerator {
       }
 
       if (split) {
-        const generated = this.generateSections(s.text, s.block, settings, s.sourceRows ? 0 : s.from, s.type, minimalFontSize);
+        const generated = this.generateSections(s.text, s.block, settings, s.sourceRows ? 0 : s.from, s.type, minimalFontSize, lineColours);
 
         // Keep split ranges inside the source section range.
         for (const section of generated) {
@@ -332,6 +353,7 @@ export class SectionGenerator {
       } else {
         items.push({
           text: s.text,
+          lineColours,
           from: s.from,
           to: s.to,
           block: s.block,
