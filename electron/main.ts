@@ -1182,6 +1182,15 @@ const createWindow = () => {
     // __dirname is dist/electron, so we need to go up one level to dist/, then into webapp/
     mainWindow.loadFile(path.join(__dirname, `../webapp/index.html`));
   }
+  if (process.env.PP_REMOTE_DEBUGGING_PORT) {
+    // .vscode/launch.json waits for this line before it attaches the renderer debugger:
+    // js-debug pauses a page it attaches to (Page.waitForDebugger), and attaching during
+    // the first navigation can leave that pause in place forever (blank white window).
+    mainWindow.webContents.once("did-finish-load", () => {
+      // Not console.log: the logger keeps that off stdout.
+      process.stdout.write("[Main] Renderer loaded, debugger can attach\n");
+    });
+  }
 
   mainWindow.on("close", (event) => {
     if (!closeNeedsQuestion()) return;
