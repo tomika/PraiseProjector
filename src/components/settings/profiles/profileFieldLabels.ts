@@ -49,6 +49,7 @@ export const PROFILE_FIELD_LABELS: Readonly<Record<string, StringKey>> = {
   exactColumns: "ProfileFieldExactColumns",
   columnBreak: "ProfileFieldColumnBreak",
   abcMode: "ProfileFieldAbcMode",
+  repeatFirstLine: "CvRepeatFirstLine",
   // Print settings
   chords: "Chords",
   view: "ProfileFieldView",

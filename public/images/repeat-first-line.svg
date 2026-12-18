@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A section shown whole, then its repeat shown by its first line only, ending in "..." (PraiseProjector). -->
+<svg width="800px" height="800px" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+  <rect width="48" height="48" fill="none"/>
+  <rect x="3" y="4" width="10" height="7" rx="2"/>
+  <path d="M17,9H44a2,2,0,0,0,0-4H17a2,2,0,0,0,0,4Z"/>
+  <path d="M17,17H44a2,2,0,0,0,0-4H17a2,2,0,0,0,0,4Z"/>
+  <path d="M17,25H36a2,2,0,0,0,0-4H17a2,2,0,0,0,0,4Z"/>
+  <rect x="3" y="33" width="10" height="7" rx="2"/>
+  <path d="M17,38H30a2,2,0,0,0,0-4H17a2,2,0,0,0,0,4Z"/>
+  <circle cx="35" cy="36" r="2"/>
+  <circle cx="40" cy="36" r="2"/>
+  <circle cx="45" cy="36" r="2"/>
+</svg>

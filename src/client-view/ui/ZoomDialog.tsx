@@ -17,7 +17,9 @@
  *   handling (none / wrap long lines / join each section and wrap), section
  *   labels (full / short / none, above the sections or beside them), columns
  *   (the full page only: at most 1–4, may break inside sections), Manual's font
- *   size, and last the ABC notation ↔ lyrics-and-chords switch.
+ *   size, the repeats switch (a repeated section by its first line only; FIT_PAGE
+ *   and FIT_WIDTH, only while the sets are split per sizing mode), and last the
+ *   ABC notation ↔ lyrics-and-chords switch.
  *
  * Every button is an icon tile with a caption; "on" is a blue frame and fill.
  *
@@ -28,7 +30,14 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
-import { activeSongView, activeZoomFontSize, MAX_SONG_COLUMNS, type SongWrapMode, type ZoomTagMode } from "../controller/ClientViewStore";
+import {
+  activeSongView,
+  activeZoomFontSize,
+  MAX_SONG_COLUMNS,
+  repeatsAsFirstLine,
+  type SongWrapMode,
+  type ZoomTagMode,
+} from "../controller/ClientViewStore";
 import { icon } from "./assets";
 import { SIZING_MODES, ZoomSizingModeGlyph } from "./zoomSizingModes";
 import { songViewMode, songViewSlotKey } from "../../../common/song-view-sets";
@@ -277,6 +286,10 @@ export function ZoomPanel({ floating = false }: { readonly floating?: boolean })
   const zoomOn = s.maxText;
   // The plain view always fits the page; zoom does in FIT_PAGE only.
   const fitsPage = !zoomOn || s.zoomSizingMode === "FIT_PAGE";
+  // The repeats switch has a default per sizing mode, so it belongs to a set of
+  // FIT_PAGE or FIT_WIDTH alone: shown only while the sets are split per mode.
+  const repeatSwitch = zoomOn && songViewContext.perMode && (s.zoomSizingMode === "FIT_PAGE" || s.zoomSizingMode === "FIT_WIDTH");
+  const repeatFirstLine = repeatsAsFirstLine(view, s.zoomSizingMode);
   const set = store.setSongViewOption.bind(store);
   // Nothing under the title to arrange.
   const noMeta = view.hideMeta && view.hideMusicMeta;
@@ -506,6 +519,21 @@ export function ZoomPanel({ floating = false }: { readonly floating?: boolean })
               value={zoomFontSize}
               onChange={(event) => store.setManualZoomFontSize(Number(event.target.value))}
             />
+          </div>
+        )}
+
+        {repeatSwitch && (
+          <div className="cv-zp-block">
+            <ZoomTile
+              wide
+              caption={t("CvRepeatFirstLine")}
+              title={t(s.zoomSizingMode === "FIT_PAGE" ? "CvRepeatFirstLineFitPageHint" : "CvRepeatFirstLineHint")}
+              on={repeatFirstLine}
+              tutorialId="client-zoom-repeat-first-line"
+              onClick={() => set("repeatFirstLine", !repeatFirstLine)}
+            >
+              <TileIcon name="repeat-first-line.svg" />
+            </ZoomTile>
           </div>
         )}
 

@@ -145,6 +145,17 @@ export interface SongViewOptions {
   exactColumns: boolean;
   columnBreak: ZoomColumnBreak;
   abcMode: ZoomAbcMode;
+  /** With instructions on, a repeated section shows only its first line (FIT_PAGE:
+   *  only when the whole song does not fit). Absent: the sizing mode's default,
+   *  see {@link repeatsAsFirstLine}; set only in a set of its own sizing mode. */
+  repeatFirstLine?: boolean;
+}
+
+/** Whether a repeated section may show only its first line in this sizing mode:
+ *  the set's own switch, else on for FIT_PAGE only (MANUAL always shows it whole). */
+export function repeatsAsFirstLine(view: Pick<SongViewOptions, "repeatFirstLine">, sizingMode: ZoomSizingMode): boolean {
+  if (sizingMode === "MANUAL") return false;
+  return view.repeatFirstLine ?? sizingMode === "FIT_PAGE";
 }
 
 const defaultPlainView: SongViewOptions = {
@@ -243,6 +254,7 @@ function normalizeSongView(raw: unknown, defaults: SongViewOptions): SongViewOpt
     exactColumns: typeof v.exactColumns === "boolean" ? v.exactColumns : defaults.exactColumns,
     columnBreak: pick<ZoomColumnBreak>(v.columnBreak, ["SECTION", "LINE"], defaults.columnBreak),
     abcMode: pick<ZoomAbcMode>(v.abcMode, ["NOTATION", "CHORDS"], defaults.abcMode),
+    ...(typeof v.repeatFirstLine === "boolean" ? { repeatFirstLine: v.repeatFirstLine } : {}),
   };
 }
 

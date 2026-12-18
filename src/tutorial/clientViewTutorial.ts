@@ -151,9 +151,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "#swipe-handler",
             tx(
               "Nagyítási módok",
-              "A Teljes oldal a teljes dalt a rendelkezésre álló területre illeszti. A Szélesség a szélességet tölti ki, és hosszabb dalnál függőlegesen görgethető marad. A Kézi megadott betűméretet használ. Bekapcsolt instrukcióknál a Szélesség és a Kézi mód minden ismétlődő szakaszt teljes egészében mutat; a Teljes oldal csak az első sorát, kivéve ha a teljes kifejtés ugyanakkora betűmérettel is kifér. A sortörés módját a nagyítási panelen választhatod; rövid dalnál az illesztés nagyobb betűméretet is választhat. Kétujjas koppintás vagy Ctrl+Shift+görgő váltja a módot.",
+              "A Teljes oldal a teljes dalt a rendelkezésre álló területre illeszti. A Szélesség a szélességet tölti ki, és hosszabb dalnál függőlegesen görgethető marad. A Kézi megadott betűméretet használ. Bekapcsolt instrukcióknál a Szélesség és a Kézi mód alapból minden ismétlődő szakaszt teljes egészében mutat; a Teljes oldal csak az első sorát, kivéve ha a teljes kifejtés ugyanakkora betűmérettel is kifér. Ha a beállításokban külön megjelenítési készlet tartozik minden nagyítási módhoz, a Teljes oldal és a Szélesség módban ezt a nagyítási panelen átállíthatod. A sortörés módját a nagyítási panelen választhatod; rövid dalnál az illesztés nagyobb betűméretet is választhat. Kétujjas koppintás vagy Ctrl+Shift+görgő váltja a módot.",
               "Zoom modes",
-              "Fit page fits the entire song into the available area. Fit width fills the width and keeps longer songs vertically scrollable. Manual uses an explicit font size. With instructions on, Fit width and Manual show every repeated section in full; Fit page shows only its first line, unless the full expansion also fits at the same font size. Line wrapping is chosen in the zoom panel; fitting may choose a larger font for short songs. A two-finger tap or Ctrl+Shift+wheel cycles modes."
+              "Fit page fits the entire song into the available area. Fit width fills the width and keeps longer songs vertically scrollable. Manual uses an explicit font size. With instructions on, Fit width and Manual show every repeated section in full by default; Fit page shows only its first line, unless the full expansion also fits at the same font size. With a separate view set for each zoom mode, you can change this for Fit page and Fit width in the zoom panel. Line wrapping is chosen in the zoom panel; fitting may choose a larger font for short songs. A two-finger tap or Ctrl+Shift+wheel cycles modes."
             ),
             { helpIcons: ["images/fitpage.svg", "images/scrollpage.svg", { label: "M" }, "images/wrap.svg", "images/wand.svg"] }
           ),
@@ -827,6 +827,24 @@ export const clientViewTutorial: TutorialDefinition = {
                     unavailable: tl(
                       "Az oszlopok beállítása rejtve van, ha a Zoom be fülön a Szélesség vagy a Kézi mód van kiválasztva. Nagyítás nélkül vagy Teljes oldal módban újra megjelenik.",
                       "The column settings are hidden while Fit width or Manual is selected on the Zoom on tab. They return without zoom or in Fit page mode."
+                    ),
+                  }
+                ),
+                s(
+                  "display-repeat-first-line",
+                  "[data-tutorial-id='client-zoom-repeat-first-line']",
+                  tx(
+                    "Ismétlésnél csak az első sor",
+                    "Bekapcsolt instrukcióknál ez a kapcsoló dönti el, hogy egy megismételt szakasz teljes egészében látszik-e, vagy csak az első sora, „...” végződéssel. Teljes oldal módban bekapcsolva az ismétlés csak akkor rövidül az első sorára, ha a teljes kifejtés nem fér ki ugyanakkora betűmérettel; kikapcsolva mindig teljesen látszik, akkor is, ha így kisebb a betű. Szélesség módban bekapcsolva az ismétlés mindig az első sorára rövidül. Alapból Teljes oldal módban be, Szélesség módban ki van kapcsolva. Az instrukciók színei az első sorra rövidített ismétlésen is látszanak; ha egy ismétlés más színű, mint az előző, teljesen látszik.",
+                    "Repeats by their first line",
+                    "With instructions on, this switch decides whether a repeated section shows in full or only by its first line, ending in “...”. In Fit page mode, while it is on, a repeat is shortened to its first line only when the full expansion does not fit at the same font size; while it is off, repeats always show in full, even where that means a smaller font. In Fit width mode, while it is on, a repeat is always shortened to its first line. By default it is on in Fit page and off in Fit width. Instruction colours show on a shortened repeat too; a repeat with other colours than the previous one shows in full."
+                  ),
+                  {
+                    helpIcons: ["images/repeat-first-line.svg"],
+                    prepare: openClientZoomPanel,
+                    unavailable: tl(
+                      "Ez a kapcsoló csak akkor látszik, ha a Beállítások → Kliens nézet lapon be van kapcsolva a Külön megjelenítési készlet minden nagyítási módhoz, és a Zoom be fülön a Teljes oldal vagy a Szélesség mód van kiválasztva.",
+                      "This switch shows only while Separate view set for each zoom mode is on under Settings → Client view and Fit page or Fit width is selected on the Zoom on tab."
                     ),
                   }
                 ),

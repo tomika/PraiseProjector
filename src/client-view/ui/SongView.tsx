@@ -27,7 +27,7 @@ import {
   useClientViewState,
   useClientViewStore,
 } from "../controller/ClientViewContext";
-import { activeSongView, activeZoomFontSize, isViewingRemoteDisplay } from "../controller/ClientViewStore";
+import { activeSongView, activeZoomFontSize, isViewingRemoteDisplay, repeatsAsFirstLine } from "../controller/ClientViewStore";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { recordChordProRenderDuration } from "../../shared/clientPerformanceProfile";
 import { resolvePerformanceFeature } from "../../shared/performanceSettings";
@@ -93,6 +93,8 @@ interface FitRequest {
   /** FIT_PAGE may split the song into up to `max` columns, broken at `breakAt`; null keeps one column. */
   readonly columns: ColumnLayout | null;
   readonly showInstructions: boolean;
+  /** A repeated section may show only its first line (see `repeatsAsFirstLine`). */
+  readonly repeatFirstLine: boolean;
   /** The hidden page the pane is measured on (see {@link measurePane}). */
   readonly paneProbe: HTMLElement | null;
 }
@@ -427,16 +429,19 @@ async function fitAndZoom(host: HTMLDivElement, api: BoundEditor, request: FitRe
 }
 
 async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, request: FitRequest, generation: number): Promise<boolean> {
-  const { sizingMode, autoWrap, reflow, showInstructions, columns } = request;
+  const { sizingMode, autoWrap, reflow, showInstructions, columns, repeatFirstLine } = request;
   const scrollMode = usesVerticalScroll(sizingMode);
   const manualFontSize = sizingMode === "MANUAL";
   const isCancelled = () => fitGenerations.get(host) !== generation;
   const pane = measurePane(request.paneProbe, host.parentElement);
-  // Instructions show every repeated section in full when the page scrolls. A full
-  // page collapses a repeat to its first line, unless the full expansion fits at the
-  // same font size too: planSongFit tries it once the collapsed layout is known.
-  api.enableInstructionRendering(showInstructions ? (scrollMode ? "FULL" : "FIRST_LINE") : "", false);
-  const collapsedRepeats = showInstructions && !scrollMode && api.hasCollapsedRepeats();
+  // Instructions show every repeated section in full unless the view set lets a
+  // repeat collapse to its first line: then a scrolling page always collapses it, a
+  // full page only when the full expansion does not fit at the same font size:
+  // planSongFit tries it once the collapsed layout is known.
+  const instructionsMode = (expandRepeats: boolean) =>
+    showInstructions ? (repeatFirstLine && (scrollMode || !expandRepeats) ? "FIRST_LINE" : "FULL") : "";
+  api.enableInstructionRendering(instructionsMode(false), false);
+  const collapsedRepeats = showInstructions && repeatFirstLine && !scrollMode && api.hasCollapsedRepeats();
   // MANUAL re-wraps once it turns out to scroll, unless its scrollbar takes no room.
   const trialLayouts =
     (autoWrap && !manualFontSize) || collapsedRepeats || !!columns || (manualFontSize && autoWrap && pane.scrollWidth < pane.width);
@@ -483,7 +488,7 @@ async function fitAndZoomInternal(host: HTMLDivElement, api: BoundEditor, reques
       api.setLineWrapping(state.wrap !== "none", state.wrap === "shrink", false);
       api.setContentFontSize(state.fontSize, false);
       api.setColumns(state.columns ?? 1, columns?.breakAt ?? "section", false);
-      api.enableInstructionRendering(showInstructions ? (state.expandRepeats ? "FULL" : "FIRST_LINE") : "", false);
+      api.enableInstructionRendering(instructionsMode(state.expandRepeats), false);
       // A trial is probed, not committed: the whole plan runs within this task and
       // only the state it settles on reaches the DOM, on the next frame.
       const probe = api.probeFitToPane(scrollMode, paneSize);
@@ -590,6 +595,7 @@ function renderSong(
     reflow: reflows(view),
     columns: columnLayout(view, sizingMode),
     showInstructions: instructions.shown,
+    repeatFirstLine: repeatsAsFirstLine(view, sizingMode),
     paneProbe,
   });
 }
@@ -709,6 +715,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const reflowRef = useRef(false);
   const columnsRef = useRef<ColumnLayout | null>(null);
   const showInstructionsRef = useRef(showInstructions);
+  const repeatFirstLineRef = useRef(true);
   const pinchActiveRef = useRef(false);
   const pinchSuppressPointerRef = useRef(false);
   const pendingTurnFitRef = useRef<PendingTurnFit | null>(null);
@@ -865,6 +872,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const zoomFontSize = activeZoomFontSize(settings, state.songViewContext);
   const autoWrap = wrapsLines(view);
   const reflow = reflows(view);
+  const repeatFirstLine = repeatsAsFirstLine(view, sizingMode);
   const { maxColumns, exactColumns, columnBreak: columnBreakSetting } = view;
   // Memoized on its primitives: the display effect lists it as a dependency.
   const columns = useMemo(
@@ -879,7 +887,8 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     reflowRef.current = reflow;
     columnsRef.current = columns;
     showInstructionsRef.current = showInstructions;
-  }, [autoWrap, reflow, columns, zoomFontSize, showInstructions, sizingMode]);
+    repeatFirstLineRef.current = repeatFirstLine;
+  }, [autoWrap, reflow, columns, zoomFontSize, showInstructions, repeatFirstLine, sizingMode]);
 
   useEffect(() => {
     const el = swipeRef.current;
@@ -1330,6 +1339,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
         reflow: reflowRef.current,
         columns: columnsRef.current,
         showInstructions: showInstructionsRef.current,
+        repeatFirstLine: repeatFirstLineRef.current,
         paneProbe: paneProbeRef.current,
       };
       if (apiRef.current && hostRef.current) {
@@ -1578,6 +1588,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       reflow,
       columns,
       showInstructions,
+      repeatFirstLine,
       paneProbe: paneProbeRef.current,
     });
     currentFitRef.current = settledFit;
@@ -1635,6 +1646,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
     zoomFontSize,
     dark,
     showInstructions,
+    repeatFirstLine,
     showRomanKey,
     commentDisplay,
     useSongColours,
