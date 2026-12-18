@@ -5,7 +5,7 @@ import { ChordProDocument, getChordSystem } from "../chordpro_base";
 import { Instructions } from "../chordpro_instructions";
 import { projectDisplaySequence } from "../render/display-plan";
 import { formatTextColourInstruction, readableTextColour, textColourPalette, textColourToHex } from "../text-colour";
-import { newColourRange, replaceColourRange } from "../instructions-colour-rail";
+import { moveColourRange, newColourRange, placeHandles, replaceColourRange } from "../instructions-colour-rail";
 
 const system = getChordSystem("G");
 
@@ -262,4 +262,57 @@ test("the contrast correction preserves an already readable colour and adapts ye
   assert.equal(darkYellow?.slice(1, 3), darkYellow?.slice(3, 5));
   const channel = Number.parseInt(darkYellow!.slice(1, 3), 16) / 255;
   assert.ok(1.05 / (0.9278 * ((channel + 0.055) / 1.055) ** 2.4 + 0.05) >= 4.5);
+});
+
+test("moving a range keeps its length and stays within the rows", () => {
+  const range = { from: 2, to: 5, colour: "red" };
+  assert.deepEqual(moveColourRange(range, 3, 10), { from: 5, to: 8, colour: "red" });
+  assert.deepEqual(moveColourRange(range, -5, 10), { from: 0, to: 3, colour: "red" });
+  assert.deepEqual(moveColourRange(range, 6, 10), { from: 7, to: 10, colour: "red" });
+});
+
+test("touching ranges pull their handles a little apart and split the grab area", () => {
+  const places = placeHandles(
+    [
+      { kind: "start", edge: 0, bandHeight: 20 },
+      { kind: "end", edge: 20, bandHeight: 20 },
+      { kind: "start", edge: 22, bandHeight: 40 },
+      { kind: "end", edge: 62, bandHeight: 40 },
+    ],
+    10.8,
+    12
+  );
+  assert.deepEqual(
+    places.map(({ at }) => at),
+    [0, 15, 27, 62]
+  );
+  // The end and the start meet halfway between their dots.
+  assert.equal(places[1].down, 6);
+  assert.equal(places[2].up, 6);
+  // Far from any other handle: the full reach.
+  assert.deepEqual(places[3], { at: 62, up: 10.8, down: 10.8 });
+  // A one-row range is never pulled past its middle.
+  assert.deepEqual(
+    placeHandles(
+      [
+        { kind: "end", edge: 10, bandHeight: 4 },
+        { kind: "start", edge: 10, bandHeight: 4 },
+      ],
+      10.8,
+      12
+    ).map(({ at }) => at),
+    [8, 12]
+  );
+});
+
+test("a colour drag's preview copy leaves the instructions alone", () => {
+  const document = new ChordProDocument(system, source);
+  const instructions = new Instructions();
+  instructions.parse("Chorus 2x", document);
+  instructions.setColourRanges(document, [{ from: 0, to: 1, colour: "red" }]);
+  const before = instructions.format();
+  const preview = instructions.withColourRanges(document, [{ from: 2, to: 4, colour: "green" }]);
+  assert.deepEqual(preview.colourRanges(document), [{ from: 2, to: 4, colour: "green" }]);
+  assert.equal(instructions.format(), before);
+  assert.deepEqual(instructions.colourRanges(document), [{ from: 0, to: 1, colour: "red" }]);
 });

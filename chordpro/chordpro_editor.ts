@@ -7620,7 +7620,9 @@ export class ChordProEditor extends ChordDrawer {
         bindPaneInteractions(songDiv, sourceRenderer);
       }
     }
-    const updatePreview = (updated: Instructions) => {
+    // Renders the preview pane; `updatePreview` also reports the change, a colour
+    // drag's preview does not (the list itself changes only when the drag ends).
+    const renderPreview = (updated: Instructions) => {
       currentPreviewInstructions = updated;
       const input = this.createInstructionsRendererInput("preview", updated, ++previewRevision);
       if (previewDiv && input) {
@@ -7640,11 +7642,20 @@ export class ChordProEditor extends ChordDrawer {
                 this.invalidateDisplaySemantics();
                 this.buildInstructions(instructionsEditor, updatePreview);
               },
+              // The text follows the ranges while they are dragged; undefined: back to the list's own.
+              onPreview: (ranges) => {
+                const document = this.getInstructionsDocument();
+                if (!document || !this.instructions) return;
+                renderPreview(ranges ? this.instructions.withColourRanges(document, ranges) : this.instructions);
+              },
               label: (name) => this.localize(name, "InstructionsColour"),
             })
           );
         }
       }
+    };
+    const updatePreview = (updated: Instructions) => {
+      renderPreview(updated);
       onUpdate?.();
     };
     this.buildInstructions(instructionsEditor, updatePreview);

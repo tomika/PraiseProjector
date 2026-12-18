@@ -412,43 +412,50 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 0.48rem;
-  height: 0.48rem;
+  width: 0.72rem;
+  height: 0.72rem;
   transform: translate(-50%, -50%);
   border: 1px solid Canvas;
   border-radius: 50%;
   background: var(--instruction-colour);
 }
 
-.instructions-colour-band .instructions-colour-start {
-  top: 0;
+/* Start and end handles: top and height come from the script, which pulls two
+   handles that would overlap a little into their own ranges and splits their
+   grab areas between them; --handle-dot is the dot's place in the grab area. */
+.instructions-colour-band .instructions-colour-start,
+.instructions-colour-band .instructions-colour-end {
+  transform: translateX(-50%);
 }
 
-.instructions-colour-band .instructions-colour-end {
-  top: 100%;
+.instructions-colour-band .instructions-colour-start::after,
+.instructions-colour-band .instructions-colour-end::after {
+  top: var(--handle-dot);
 }
 
 .instructions-colour-band .instructions-colour-colour {
   top: 50%;
-  height: 1rem;
+  height: 1.45rem;
   z-index: 1;
-  cursor: pointer;
+  cursor: grab;
 }
 
 .instructions-colour-band .instructions-colour-colour::after {
-  width: 0.88rem;
-  height: 0.88rem;
+  width: 1.32rem;
+  height: 1.32rem;
 }
 
+/* A band too short for the three dots above each other: the small ones at the
+   rail's left edge, the colour dot at its right edge (the script decides). */
 .instructions-colour-band-short .instructions-colour-start,
 .instructions-colour-band-short .instructions-colour-end {
-  left: 28%;
-  width: 1.1rem;
+  left: 0.45rem;
+  width: 0.9rem;
 }
 
 .instructions-colour-band-short .instructions-colour-colour {
-  left: 74%;
-  width: 1.1rem;
+  left: 1.28rem;
+  width: 1.4rem;
 }
 
 .instructions-colour-palette {

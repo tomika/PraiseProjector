@@ -218,6 +218,14 @@ export class Instructions {
     );
   }
 
+  /** A copy showing `ranges` instead of these colours; this list is left alone (the preview of a colour drag). */
+  withColourRanges(doc: ChordProDocument, ranges: readonly InstructionColourRange[]): Instructions {
+    const copy = new Instructions(this.items.map((item) => ({ ...item })));
+    copy.transitionVisible = this.transitionVisible;
+    copy.setColourRanges(doc, ranges);
+    return copy;
+  }
+
   setColourRanges(doc: ChordProDocument, ranges: readonly InstructionColourRange[]) {
     this.colourDocument = doc;
     this.bindColourRanges(doc, ranges);

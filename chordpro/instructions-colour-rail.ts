@@ -2,22 +2,90 @@ import type { InstructionColourRange } from "./chordpro_instructions";
 import { readableTextColour, textColourPalette, textColourToHex } from "./text-colour";
 
 type Handle = "start" | "end";
+type Action = Handle | "colour";
+
+/** How far above and below its dot a start or end handle can be grabbed (rem). */
+const HANDLE_REACH_REM = 0.675;
+/** A start or end handle's dot (rem, without its border). */
+const HANDLE_DOT_REM = 0.72;
+/**
+ * A band shorter than this (rem) has no room for the start, colour and end dots
+ * above each other, also with a handle pulled in (see `placeHandles`): its small
+ * dots go to the rail's left edge and the colour dot to its right edge.
+ */
+const SHORT_BAND_REM = 3.4;
+/** A press on the colour dot that moves less than this (px) is a click: it opens the palette. */
+const MOVE_SLOP = 4;
 
 interface RailOptions {
   host: HTMLElement;
   song: HTMLElement;
   ranges: () => readonly InstructionColourRange[];
   onChange: (ranges: readonly InstructionColourRange[]) => void;
+  /** The ranges a drag would leave, shown on the text while it lasts; undefined: the drag ended without them. */
+  onPreview?: (ranges: readonly InstructionColourRange[] | undefined) => void;
   label: (name: string) => string;
 }
 
 interface Drag {
   id: number;
   y: number;
+  startY: number;
   anchor: number;
   range: InstructionColourRange;
   index?: number;
-  handle?: Handle;
+  /** Resize by an edge, move the whole range (the colour dot), or neither: a new range. */
+  handle?: Action;
+  /** The colour dot left its slop: a move, not a click. */
+  moved?: boolean;
+  /** The pressed colour dot, for the palette of a press that stays a click. */
+  button?: HTMLElement;
+  /** The range last shown on the text, if any. */
+  previewed?: InstructionColourRange;
+}
+
+const sameRange = (a: InstructionColourRange | undefined, b: InstructionColourRange | undefined) =>
+  !!a && !!b && a.from === b.from && a.to === b.to && a.colour === b.colour;
+
+/** A range moved by `shift` rows, kept within `rowCount` rows; its length stays. */
+export function moveColourRange(range: InstructionColourRange, shift: number, rowCount: number): InstructionColourRange {
+  const length = range.to - range.from;
+  const from = Math.max(0, Math.min(range.from + shift, rowCount - length));
+  return { ...range, from, to: from + length };
+}
+
+/** A start or end handle to place: its range's edge and how tall its range is. */
+export interface HandleSlot {
+  readonly kind: Handle;
+  readonly edge: number;
+  readonly bandHeight: number;
+}
+
+/**
+ * Where the handles' dots go (`at`) and how far above and below them each can be
+ * grabbed. A dot sits on its range's edge; an end dot and the start dot under it
+ * closer than `spacing` (touching ranges) are pulled apart into their own
+ * ranges, by at most half of their range. Neighbouring grab areas meet halfway
+ * between their dots, so every handle can be grabbed on its own.
+ */
+export function placeHandles(slots: readonly HandleSlot[], reach: number, spacing: number): { at: number; up: number; down: number }[] {
+  const at = slots.map(({ edge }) => edge);
+  const order = slots.map((_, index) => index).sort((a, b) => slots[a].edge - slots[b].edge || (slots[a].kind === "end" ? -1 : 1));
+  for (let position = 1; position < order.length; ++position) {
+    const upper = order[position - 1];
+    const lower = order[position];
+    const gap = slots[lower].edge - slots[upper].edge;
+    if (slots[upper].kind !== "end" || slots[lower].kind !== "start" || gap >= spacing) continue;
+    const pull = (spacing - gap) / 2;
+    at[upper] -= Math.min(pull, slots[upper].bandHeight / 2);
+    at[lower] += Math.min(pull, slots[lower].bandHeight / 2);
+  }
+  return slots.map((_, index) => {
+    const position = order.indexOf(index);
+    const previous = position > 0 ? at[order[position - 1]] : -Infinity;
+    const next = position < order.length - 1 ? at[order[position + 1]] : Infinity;
+    return { at: at[index], up: Math.min(reach, (at[index] - previous) / 2), down: Math.min(reach, (next - at[index]) / 2) };
+  });
 }
 
 /** Replacing a band preserves the parts of neighbouring bands it does not cover. */
@@ -50,7 +118,7 @@ export function newColourRange(ranges: readonly InstructionColourRange[], from: 
   return { from, to, colour };
 }
 
-export function bindInstructionsColourRail({ host, song, ranges, onChange, label }: RailOptions): () => void {
+export function bindInstructionsColourRail({ host, song, ranges, onChange, onPreview, label }: RailOptions): () => void {
   const doc = host.ownerDocument;
   const win = doc.defaultView!;
   const rail = doc.createElement("div");
@@ -101,17 +169,21 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, label
     const bands = drag ? replaceColourRange(ranges(), drag.index, drag.range) : ranges();
     const focused = doc.activeElement instanceof HTMLElement && rail.contains(doc.activeElement) ? doc.activeElement.dataset : undefined;
     rail.replaceChildren();
+    const handles: (HandleSlot & { node: HTMLElement; bandTop: number })[] = [];
+    const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
     bands.forEach((range, index) => {
       const first = visible.find((row) => row.index >= range.from && row.index < range.to);
       const last = visible.findLast((row) => row.index >= range.from && row.index < range.to);
       if (!first || !last) return;
+      const bandTop = first.box.top - top;
+      const bandHeight = last.box.bottom - first.box.top;
       const band = doc.createElement("div");
       band.className = "instructions-colour-band";
-      if (last.box.bottom - first.box.top < 32) band.classList.add("instructions-colour-band-short");
-      band.style.top = `${first.box.top - top}px`;
-      band.style.height = `${last.box.bottom - first.box.top}px`;
+      if (bandHeight < SHORT_BAND_REM * rem) band.classList.add("instructions-colour-band-short");
+      band.style.top = `${bandTop}px`;
+      band.style.height = `${bandHeight}px`;
       band.style.setProperty("--instruction-colour", readableTextColour(range.colour, "#ffffff") ?? range.colour);
-      const button = (action: Handle | "colour") => {
+      const button = (action: Action) => {
         const node = doc.createElement("button");
         node.type = "button";
         node.className = `instructions-colour-${action}`;
@@ -121,11 +193,20 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, label
         node.setAttribute("aria-label", `${name} (${range.from + 1}–${range.to})`);
         node.title = name;
         band.append(node);
+        return node;
       };
       button("colour");
-      if (first.index === range.from) button("start");
-      if (last.index === range.to - 1) button("end");
+      if (first.index === range.from) handles.push({ kind: "start", edge: bandTop, bandHeight, bandTop, node: button("start") });
+      if (last.index === range.to - 1) handles.push({ kind: "end", edge: bandTop + bandHeight, bandHeight, bandTop, node: button("end") });
       rail.append(band);
+    });
+    // Two dots (with their 1px borders) and a little room between them.
+    const places = placeHandles(handles, HANDLE_REACH_REM * rem, HANDLE_DOT_REM * rem + 4);
+    handles.forEach(({ node, bandTop }, index) => {
+      const { at, up, down } = places[index];
+      node.style.top = `${at - bandTop - up}px`;
+      node.style.height = `${up + down}px`;
+      node.style.setProperty("--handle-dot", `${up}px`);
     });
     if (focused && !drag)
       rail.querySelector<HTMLElement>(`[data-range="${focused.range}"][data-action="${focused.action}"]`)?.focus({ preventScroll: true });
@@ -143,13 +224,35 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, label
     return handle === "start" ? { ...range, from: Math.min(row, range.to - 1) } : { ...range, to: Math.max(row + 1, range.from + 1) };
   }
 
+  function rowCount() {
+    return rows().reduce((count, { index }) => Math.max(count, index + 1), 0);
+  }
+
+  /** Colours the text as the dragged range would, once the range differs from what is shown. */
+  function previewDrag() {
+    if (!drag || !onPreview) return;
+    const shown = drag.previewed ?? (drag.index === undefined ? undefined : ranges()[drag.index]);
+    if (sameRange(shown, drag.range)) return;
+    drag.previewed = drag.range;
+    onPreview(replaceColourRange(ranges(), drag.index, drag.range));
+  }
+
   function followPointer() {
     if (!drag) return;
+    if (drag.handle === "colour") {
+      drag.moved ||= Math.abs(drag.y - drag.startY) > MOVE_SLOP;
+      if (!drag.moved) return;
+    }
     const row = rowAt(drag.y);
     if (row === undefined) return;
-    drag.range = drag.handle
-      ? resizeRange(drag.range, drag.handle, row)
-      : newColourRange(ranges(), Math.min(drag.anchor, row), Math.max(drag.anchor, row) + 1);
+    if (drag.handle === "colour") {
+      const original = ranges()[drag.index!];
+      if (original) drag.range = moveColourRange(original, row - drag.anchor, rowCount());
+    } else
+      drag.range = drag.handle
+        ? resizeRange(drag.range, drag.handle, row)
+        : newColourRange(ranges(), Math.min(drag.anchor, row), Math.max(drag.anchor, row) + 1);
+    previewDrag();
     schedulePaint();
   }
 
@@ -169,18 +272,30 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, label
   rail.onpointerdown = (event) => {
     if (drag || event.button !== 0 || !event.isPrimary) return;
     const button = (event.target as HTMLElement).closest("button");
-    const action = button?.dataset.action;
-    if (action === "colour") return;
+    const action = button?.dataset.action as Action | undefined;
     const row = rowAt(event.clientY);
     if (row === undefined) return;
-    const index = action === "start" || action === "end" ? Number(button?.dataset.range) : undefined;
+    const index = action ? Number(button?.dataset.range) : undefined;
     const current = ranges();
     const range = index === undefined ? newColourRange(current, row, row + 1) : current[index];
     if (!range) return;
+    // A press on the open palette's own dot closes it, as a click on it does.
+    const reopens = action !== "colour" || palette.hidden || !sameRange(picked, range);
     closePalette();
     event.preventDefault();
     rail.setPointerCapture(event.pointerId);
-    drag = { id: event.pointerId, y: event.clientY, anchor: row, range, index, handle: action as Handle | undefined };
+    drag = {
+      id: event.pointerId,
+      y: event.clientY,
+      startY: event.clientY,
+      anchor: row,
+      range,
+      index,
+      handle: action,
+      button: action === "colour" && reopens ? button! : undefined,
+    };
+    // A new range colours its first row at once.
+    previewDrag();
     schedulePaint();
     scrollFrame = win.requestAnimationFrame(scrollWhileDragging);
   };
@@ -191,10 +306,16 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, label
   };
   const endDrag = (event: PointerEvent, save: boolean) => {
     if (drag?.id !== event.pointerId) return;
-    const { index, range } = drag;
+    const { index, range, handle, moved, button, previewed } = drag;
     drag = undefined;
     win.cancelAnimationFrame(scrollFrame);
-    if (save) onChange(replaceColourRange(ranges(), index, range));
+    // A saved change re-renders the text itself; anything else takes the preview back.
+    const saves = save && !(handle === "colour" && !moved);
+    if (previewed && !saves) onPreview?.(undefined);
+    // The colour dot pressed without moving opens the palette; a move never does.
+    if (handle === "colour" && !moved) {
+      if (save && button && index !== undefined) openPalette(index, button);
+    } else if (save) onChange(replaceColourRange(ranges(), index, range));
     schedulePaint();
   };
   rail.onpointerup = (event) => {
@@ -210,7 +331,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, label
   const applyPicked = (colour?: string) => {
     if (!picked) return;
     const current = ranges();
-    const index = current.findIndex((value) => value.from === picked!.from && value.to === picked!.to && value.colour === picked!.colour);
+    const index = current.findIndex((value) => sameRange(value, picked));
     if (index >= 0) {
       onChange(replaceColourRange(current, index, colour ? { ...picked, colour } : undefined));
     }
@@ -257,22 +378,39 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, label
     rail.focus({ preventScroll: true });
   };
 
-  rail.onclick = (event) => {
-    const node = (event.target as HTMLElement).closest("button");
-    if (node?.dataset.action !== "colour") return;
-    const range = ranges()[Number(node.dataset.range)];
+  function openPalette(index: number, node: HTMLElement) {
+    const range = ranges()[index];
     if (!range) return;
-    if (!palette.hidden && picked === range) return closePalette();
     picked = range;
     customInput.value = textColourToHex(range.colour) ?? textColourPalette.yellow;
     const top = node.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop;
     palette.style.top = `${top}px`;
     palette.hidden = false;
     choices[0]?.focus({ preventScroll: true });
+  }
+
+  // Pointer presses are handled by the drag above; this is the keyboard's click.
+  rail.onclick = (event) => {
+    const node = (event.target as HTMLElement).closest("button");
+    if (event.detail !== 0 || node?.dataset.action !== "colour") return;
+    const index = Number(node.dataset.range);
+    if (!palette.hidden && sameRange(picked, ranges()[index])) return closePalette();
+    openPalette(index, node);
   };
   rail.onkeydown = (event) => {
     const node = (event.target as HTMLElement).closest("button");
     const action = node?.dataset.action;
+    if (action === "colour" && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      // The arrows move the whole range by a row, as dragging its colour dot does.
+      const index = Number(node?.dataset.range);
+      const range = ranges()[index];
+      if (!range) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const moved = moveColourRange(range, event.key === "ArrowUp" ? -1 : 1, rowCount());
+      if (moved.from !== range.from) onChange(replaceColourRange(ranges(), index, moved));
+      return;
+    }
     if (action !== "start" && action !== "end") {
       if (event.target === rail && event.key === "Enter") {
         const row = rows().find(({ index }) => !ranges().some(({ from, to }) => from <= index && index < to));
