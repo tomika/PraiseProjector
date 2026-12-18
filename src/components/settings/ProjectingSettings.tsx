@@ -2,6 +2,13 @@ import React from "react";
 import { Settings } from "../../types";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { generateQRCodeSVG } from "../../hooks/useSessionUrl";
+import {
+  normalizeTextColourContrast,
+  TEXT_COLOUR_CONTRAST_MAX,
+  TEXT_COLOUR_CONTRAST_MIN,
+  TEXT_COLOUR_CONTRAST_STEP,
+} from "../../../common/text-colour-contrast";
+import { readableTextColour, textColourPalette } from "../../../chordpro/text-colour";
 import "./ProjectingSettings.css";
 import SafeSlider from "../SafeSlider";
 
@@ -32,7 +39,8 @@ interface ProjectingSettingsProps {
 }
 
 const ProjectingSettings: React.FC<ProjectingSettingsProps> = ({ settings, updateSetting }) => {
-  const { t } = useLocalization();
+  const { t, language } = useLocalization();
+  const textColourContrast = normalizeTextColourContrast(settings.textColourContrast);
   const marginPreviewRef = React.useRef<HTMLDivElement | null>(null);
   const marginPreviewInnerRef = React.useRef<HTMLDivElement | null>(null);
   const [draggingMarginHandle, setDraggingMarginHandle] = React.useState<MarginHandle | null>(null);
@@ -591,6 +599,33 @@ const ProjectingSettings: React.FC<ProjectingSettingsProps> = ({ settings, updat
             </div>
           )}
           <div className="form-group mt-3 shadow-settings-group">
+            <div className="form-group mb-3" data-tutorial-id="settings-text-colour-contrast">
+              <label htmlFor="textColourContrast">
+                {t("SettingsTextColourContrast")}: {textColourContrast.toLocaleString(language)}:1
+              </label>
+              <input
+                id="textColourContrast"
+                type="range"
+                className="form-range"
+                min={TEXT_COLOUR_CONTRAST_MIN}
+                max={TEXT_COLOUR_CONTRAST_MAX}
+                step={TEXT_COLOUR_CONTRAST_STEP}
+                value={textColourContrast}
+                onChange={(e) => updateSetting("textColourContrast", normalizeTextColourContrast(e.target.valueAsNumber))}
+              />
+              <div className="text-colour-contrast-preview" aria-hidden="true">
+                {(["#000000", "#ffffff"] as const).map((background) => (
+                  <div key={background} className="text-colour-contrast-strip" style={{ backgroundColor: background }}>
+                    {Object.entries(textColourPalette).map(([name, colour]) => (
+                      <span key={name} style={{ color: readableTextColour(colour, background, background === "#000000", textColourContrast) }}>
+                        Aa
+                      </span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <small className="form-text text-muted">{t("SettingsTextColourContrastDescription")}</small>
+            </div>
             <label className="form-check">
               <input
                 className="form-check-input"
