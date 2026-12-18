@@ -59,6 +59,7 @@ export const PROFILE_FIELD_LABELS: Readonly<Record<string, StringKey>> = {
   sizing: "ProfileFieldSizing",
   fontSizePt: "ProfileFieldFontSizePt",
   instructions: "CvInstructions",
+  useColours: "UseSongTextColours",
   paper: "ProfileFieldPaper",
   size: "ProfileFieldSize",
   orientation: "ProfileFieldOrientation",

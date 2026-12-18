@@ -88,6 +88,8 @@ export interface PrintSettings {
   /** Fit the whole song on one page, or a fixed font size over as many pages as it takes. */
   sizing: { mode: PrintSizingMode; fontSizePt: number };
   instructions: PrintInstructionsMode;
+  /** The song's own text colours and, with the instructions applied, the instructions' colours. */
+  useColours: boolean;
   paper: { size: PrintPaperSize; orientation: PrintOrientation; marginsMm: PrintMargins };
 }
 
@@ -117,6 +119,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   columns: { mode: "auto", count: 1 },
   sizing: { mode: "fixed", fontSizePt: 11 },
   instructions: "off",
+  useColours: false,
   paper: { size: "A4", orientation: "portrait", marginsMm: { top: 15, right: 15, bottom: 15, left: 15 } },
 };
 
@@ -187,6 +190,7 @@ export function normalizePrintSettings(raw: unknown, defaults: PrintSettings = D
       fontSizePt: clampNumber(sizing.fontSizePt, PRINT_MIN_FONT_PT, PRINT_MAX_FONT_PT, defaults.sizing.fontSizePt),
     },
     instructions: pick<PrintInstructionsMode>(r.instructions, PRINT_INSTRUCTIONS_MODES, defaults.instructions),
+    useColours: bool(r.useColours, defaults.useColours),
     paper: {
       size: pick<PrintPaperSize>(paper.size, PRINT_PAPER_SIZES, defaults.paper.size),
       orientation: pick<PrintOrientation>(paper.orientation, PRINT_ORIENTATIONS, defaults.paper.orientation),

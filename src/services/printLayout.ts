@@ -105,6 +105,7 @@ function configureSong(surface: PrintSurface, data: PrintData, settings: PrintSe
       mergeSectionLines: view.wrapMode === "REFLOW",
       musicMeta: view.hideMusicMeta ? "hidden" : "corner",
       metaLayout: metaLayoutOptions(view.metaLayout, view.musicBesideTitle, view.hideMetaLabels),
+      useTextColours: settings.useColours,
     },
     false
   );

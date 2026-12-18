@@ -36,6 +36,7 @@ test("every stored field is validated with a fallback", () => {
     columns: { mode: "many", count: 17 },
     sizing: { mode: "huge", fontSizePt: 500 },
     instructions: "all",
+    useColours: "yes",
     paper: { size: "A0", orientation: "diagonal", marginsMm: { top: -4, left: 999, right: "1", bottom: 20 } },
   });
   assert.equal(bad.chords.chordMode, 0);
@@ -46,6 +47,7 @@ test("every stored field is validated with a fallback", () => {
   assert.deepEqual(bad.columns, { mode: "auto", count: 4 });
   assert.deepEqual(bad.sizing, { mode: "fixed", fontSizePt: 36 });
   assert.equal(bad.instructions, "off");
+  assert.equal(bad.useColours, false);
   assert.equal(bad.paper.size, "A4");
   assert.equal(bad.paper.orientation, "portrait");
   assert.deepEqual(bad.paper.marginsMm, { top: 0, right: 15, bottom: 20, left: 50 });
@@ -58,6 +60,7 @@ test("valid values survive normalization", () => {
     columns: { mode: "fixed", count: 2.4 },
     sizing: { mode: "fitPage", fontSizePt: 9.5 },
     instructions: "instructions",
+    useColours: true,
     paper: { size: "Letter", orientation: "landscape", marginsMm: { top: 10, right: 11, bottom: 12, left: 13 } },
   });
   assert.equal(settings.chords.chordMode, CHORDFORMAT_ROMAN);
@@ -66,6 +69,7 @@ test("valid values survive normalization", () => {
   assert.deepEqual(settings.columns, { mode: "fixed", count: 2 });
   assert.deepEqual(settings.sizing, { mode: "fitPage", fontSizePt: 9.5 });
   assert.equal(settings.instructions, "instructions");
+  assert.equal(settings.useColours, true);
   assert.deepEqual(settings.paper, { size: "Letter", orientation: "landscape", marginsMm: { top: 10, right: 11, bottom: 12, left: 13 } });
 });
 

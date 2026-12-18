@@ -991,6 +991,13 @@ const PrintWindow: React.FC = () => {
                     ))}
                   </select>
                 </Field>
+                <Check
+                  id="print-use-colours"
+                  label={t("UseSongTextColours")}
+                  tutorialId="print-use-colours"
+                  checked={settings.useColours}
+                  onChange={(checked) => update((s) => ({ ...s, useColours: checked }))}
+                />
               </Group>
 
               <Group title={t("PrintGroupChords")} tutorialId="print-group-chords">
