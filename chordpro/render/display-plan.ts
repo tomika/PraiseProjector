@@ -626,12 +626,14 @@ function labelAbcClone(line: ChordProLine) {
 
 /**
  * Whether the instructions' colours (colour switches, colour ranges) show. A
- * repeated section may carry a different colour on every pass, so only FULL,
- * which shows every pass, can tell them apart; the other modes and raw order
+ * repeated section may carry a different colour on every pass: FULL shows every
+ * pass, and FIRST_LINE collapses a repeat only when it has the colours of the
+ * pass it repeats (the colours are part of the repeat's key), so its first-line
+ * row carries them. COMMENT and raw order cannot tell the passes apart: they
  * show the song's own colours only.
  */
 function showsInstructionColours(options: ProjectDisplaySequenceOptions) {
-  return !!options.useTextColours && (options.instructionsMode === "FULL" || !!options.colourEditing);
+  return !!options.useTextColours && (options.instructionsMode === "FULL" || options.instructionsMode === "FIRST_LINE" || !!options.colourEditing);
 }
 
 function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instructions: Instructions, abcMode: AbcDisplayMode): DisplaySequence {

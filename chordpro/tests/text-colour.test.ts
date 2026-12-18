@@ -73,7 +73,7 @@ test("playlist colour changes and restores apply in order to repeated sections",
   );
 });
 
-test("only FULL shows the instructions' colours, other modes keep the song's own", () => {
+test("FULL and FIRST_LINE show the instructions' colours, the other modes keep the song's own", () => {
   const document = new ChordProDocument(system, source);
   const instructions = new Instructions();
   instructions.parse(["Chorus", formatTextColourInstruction("red"), "Chorus"].join("\n"), document);
@@ -82,7 +82,8 @@ test("only FULL shows the instructions' colours, other modes keep the song's own
       .lines.filter((entry) => !entry.line.isComment)
       .map((entry) => entry.textColour);
   assert.deepEqual(colours(""), ["blue", "blue"]);
-  assert.ok(colours("FIRST_LINE").every((colour) => colour === "blue"));
+  // The red pass differs from the first one, so it is not collapsed.
+  assert.deepEqual(colours("FIRST_LINE"), ["blue", "blue", "red", "red"]);
   assert.ok(colours("COMMENT").every((colour) => colour === "blue"));
 
   const ranged = new Instructions();
@@ -93,13 +94,32 @@ test("only FULL shows the instructions' colours, other modes keep the song's own
       (entry) => entry.textColour
     );
   assert.ok(!rangedColours("").includes("red"));
-  assert.ok(!rangedColours("FIRST_LINE").includes("red"));
+  assert.deepEqual(rangedColours("FIRST_LINE"), ["blue", "blue", "blue", "red"]);
   const colourOnly = new Instructions();
   colourOnly.parse(formatTextColourInstruction("red"), document);
   assert.ok(
     !projectDisplaySequence({ document, readOnly: true, instructions: colourOnly, instructionsMode: "", useTextColours: true })
       .lines.map((entry) => entry.textColour)
       .includes("red")
+  );
+});
+
+test("a repeat collapsed to its first line keeps its pass's colour", () => {
+  const document = new ChordProDocument(system, source);
+  const instructions = new Instructions();
+  instructions.parse(["Chorus", formatTextColourInstruction("red"), "Chorus", "softly", "Chorus"].join("\n"), document);
+  const lines = projectDisplaySequence({ document, readOnly: true, instructions, instructionsMode: "FIRST_LINE", useTextColours: true }).lines.filter(
+    (entry) => !entry.line.isComment
+  );
+  assert.deepEqual(
+    lines.map((entry) => [entry.role, entry.textColour]),
+    [
+      ["section", "blue"],
+      ["section", "blue"],
+      ["section", "red"],
+      ["section", "red"],
+      ["ellipsis", "red"],
+    ]
   );
 });
 
