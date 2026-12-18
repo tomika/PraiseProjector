@@ -5,7 +5,7 @@ import { ChordProDocument, getChordSystem } from "../chordpro_base";
 import { Instructions } from "../chordpro_instructions";
 import { projectDisplaySequence } from "../render/display-plan";
 import { formatTextColourInstruction, readableTextColour, textColourPalette, textColourToHex } from "../text-colour";
-import { moveColourRange, newColourRange, placeHandles, replaceColourRange } from "../instructions-colour-rail";
+import { moveColourRange, newColourRange, placeColourDot, placeHandles, replaceColourRange } from "../instructions-colour-rail";
 
 const system = getChordSystem("G");
 
@@ -303,6 +303,15 @@ test("touching ranges pull their handles a little apart and split the grab area"
     ).map(({ at }) => at),
     [8, 12]
   );
+});
+
+test("the colour dot stands centred between the handle dots and shrinks where they leave little room", () => {
+  // Room enough: the full size, in the middle.
+  assert.deepEqual(placeColourDot(10, 60, 7, 21), { centre: 35, size: 21 });
+  // Little room: as large as the room allows.
+  assert.deepEqual(placeColourDot(16, 26, 7, 21), { centre: 21, size: 10 });
+  // Hardly any: never below the minimum, still centred.
+  assert.deepEqual(placeColourDot(18, 20, 7, 21), { centre: 19, size: 7 });
 });
 
 test("a colour drag's preview copy leaves the instructions alone", () => {

@@ -397,10 +397,12 @@
   inset-inline: 0;
 }
 
+/* --band-start-inset / --band-end-inset: how far the script pulled a handle into
+   the band, so the line ends under the dot instead of sticking out past it. */
 .instructions-colour-band::before {
   content: "";
   position: absolute;
-  inset: 0 calc(50% - 2px);
+  inset: var(--band-start-inset, 0) calc(50% - 2px) var(--band-end-inset, 0);
   border-radius: 2px;
   background: var(--instruction-colour);
   pointer-events: none;
@@ -444,6 +446,8 @@
   top: var(--handle-dot);
 }
 
+/* The colour dot: top, height and --colour-dot come from the script, which
+   centres it between the handle dots and shrinks it where they leave little room. */
 .instructions-colour-band .instructions-colour-colour {
   top: 50%;
   height: 1.45rem;
@@ -452,31 +456,8 @@
 }
 
 .instructions-colour-band .instructions-colour-colour::after {
-  width: 1.32rem;
-  height: 1.32rem;
-}
-
-/* A band too short for the three dots above each other: the small ones at the
-   rail's left edge, the colour dot at its right edge (the script decides). */
-.instructions-colour-band-short .instructions-colour-start,
-.instructions-colour-band-short .instructions-colour-end {
-  left: 0.45rem;
-  width: 0.9rem;
-}
-
-.instructions-colour-band-short .instructions-colour-colour {
-  left: 1.28rem;
-  width: 1.4rem;
-}
-
-/* A right rail mirrors this: the colour dot stays on the text's side. */
-.instructions-colour-host-right .instructions-colour-band-short .instructions-colour-start,
-.instructions-colour-host-right .instructions-colour-band-short .instructions-colour-end {
-  left: calc(100% - 0.45rem);
-}
-
-.instructions-colour-host-right .instructions-colour-band-short .instructions-colour-colour {
-  left: calc(100% - 1.28rem);
+  width: var(--colour-dot, 1.32rem);
+  height: var(--colour-dot, 1.32rem);
 }
 
 .instructions-colour-palette {

@@ -9,12 +9,14 @@ type Action = Handle | "colour";
 const HANDLE_REACH_REM = 0.675;
 /** A start or end handle's dot (rem, without its border). */
 const HANDLE_DOT_REM = 0.72;
-/**
- * A band shorter than this (rem) has no room for the start, colour and end dots
- * above each other, also with a handle pulled in (see `placeHandles`): its small
- * dots go to the rail's left edge and the colour dot to its right edge.
- */
-const SHORT_BAND_REM = 3.4;
+/** The colour dot (rem, without its border) where its range has room for it. */
+const COLOUR_DOT_REM = 1.32;
+/** The colour dot is never smaller than this (rem): a short range shrinks it down to here. */
+const COLOUR_DOT_MIN_REM = 0.45;
+/** How far the colour button can be grabbed where its range has room (rem). */
+const COLOUR_GRAB_REM = 1.45;
+/** Room between the colour dot and a handle dot (px). */
+const DOT_GAP = 1;
 /** A press on the colour dot that moves less than this (px) is a click: it opens the palette. */
 const MOVE_SLOP = 4;
 /** On the host when the rail stands at Preview's right edge (`instructionsColourRailSide`). */
@@ -89,6 +91,16 @@ export function placeHandles(slots: readonly HandleSlot[], reach: number, spacin
     const next = position < order.length - 1 ? at[order[position + 1]] : Infinity;
     return { at: at[index], up: Math.min(reach, (at[index] - previous) / 2), down: Math.min(reach, (next - at[index]) / 2) };
   });
+}
+
+/**
+ * The colour dot between its range's handle dots (`upper`: the lowest point of
+ * the start dot, `lower`: the highest point of the end dot, or the band's edges
+ * where a handle is not shown): centred between them and as large as the room
+ * allows, from `min` up to `max`.
+ */
+export function placeColourDot(upper: number, lower: number, min: number, max: number): { centre: number; size: number } {
+  return { centre: (upper + lower) / 2, size: Math.max(min, Math.min(max, lower - upper)) };
 }
 
 /** Replacing a band preserves the parts of neighbouring bands it does not cover. */
@@ -175,7 +187,8 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     const bands = drag ? replaceColourRange(ranges(), drag.index, drag.range) : ranges();
     const focused = doc.activeElement instanceof HTMLElement && rail.contains(doc.activeElement) ? doc.activeElement.dataset : undefined;
     rail.replaceChildren();
-    const handles: (HandleSlot & { node: HTMLElement; bandTop: number })[] = [];
+    const handles: (HandleSlot & { node: HTMLElement; band: HTMLElement; bandTop: number })[] = [];
+    const colourDots: { node: HTMLElement; bandTop: number; bandHeight: number; start?: number; end?: number }[] = [];
     const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
     bands.forEach((range, index) => {
       const first = visible.find((row) => row.index >= range.from && row.index < range.to);
@@ -185,7 +198,6 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
       const bandHeight = last.box.bottom - first.box.top;
       const band = doc.createElement("div");
       band.className = "instructions-colour-band";
-      if (bandHeight < SHORT_BAND_REM * rem) band.classList.add("instructions-colour-band-short");
       band.style.top = `${bandTop}px`;
       band.style.height = `${bandHeight}px`;
       band.style.setProperty("--instruction-colour", readableTextColour(range.colour, "#ffffff") ?? range.colour);
@@ -201,18 +213,39 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
         band.append(node);
         return node;
       };
-      button("colour");
-      if (first.index === range.from) handles.push({ kind: "start", edge: bandTop, bandHeight, bandTop, node: button("start") });
-      if (last.index === range.to - 1) handles.push({ kind: "end", edge: bandTop + bandHeight, bandHeight, bandTop, node: button("end") });
+      const colourDot: (typeof colourDots)[number] = { node: button("colour"), bandTop, bandHeight };
+      if (first.index === range.from) {
+        colourDot.start = handles.length;
+        handles.push({ kind: "start", edge: bandTop, bandHeight, band, bandTop, node: button("start") });
+      }
+      if (last.index === range.to - 1) {
+        colourDot.end = handles.length;
+        handles.push({ kind: "end", edge: bandTop + bandHeight, bandHeight, band, bandTop, node: button("end") });
+      }
+      colourDots.push(colourDot);
       rail.append(band);
     });
     // Two dots (with their 1px borders) and a little room between them.
     const places = placeHandles(handles, HANDLE_REACH_REM * rem, HANDLE_DOT_REM * rem + 4);
-    handles.forEach(({ node, bandTop }, index) => {
+    handles.forEach(({ kind, edge, node, band, bandTop }, index) => {
       const { at, up, down } = places[index];
       node.style.top = `${at - bandTop - up}px`;
       node.style.height = `${up + down}px`;
       node.style.setProperty("--handle-dot", `${up}px`);
+      // A handle pulled into its range shortens the band's line: it ends under the dot.
+      const inset = Math.abs(at - edge);
+      if (inset > 0) band.style.setProperty(kind === "start" ? "--band-start-inset" : "--band-end-inset", `${inset}px`);
+    });
+    // Every dot stands on the line: the colour dot between the handle dots, smaller where they leave little room.
+    const handleRadius = (HANDLE_DOT_REM * rem) / 2 + 1;
+    colourDots.forEach(({ node, bandTop, bandHeight, start, end }) => {
+      const upper = start === undefined ? bandTop : places[start].at + handleRadius + DOT_GAP;
+      const lower = end === undefined ? bandTop + bandHeight : places[end].at - handleRadius - DOT_GAP;
+      // The border (1px on both sides) is part of the room it takes.
+      const { centre, size } = placeColourDot(upper, lower - 2, COLOUR_DOT_MIN_REM * rem, COLOUR_DOT_REM * rem);
+      node.style.top = `${centre + 1 - bandTop}px`;
+      node.style.height = `${Math.max(size + 2, Math.min(COLOUR_GRAB_REM * rem, lower - upper))}px`;
+      node.style.setProperty("--colour-dot", `${size}px`);
     });
     if (focused && !drag)
       rail.querySelector<HTMLElement>(`[data-range="${focused.range}"][data-action="${focused.action}"]`)?.focus({ preventScroll: true });
