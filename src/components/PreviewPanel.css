@@ -331,12 +331,37 @@
 }
 
 .font-color-swatch {
+  position: relative;
   display: block;
   width: 18px;
   height: 18px;
   border-radius: 50%;
   border: 1px solid #ced4da;
   pointer-events: none;
+}
+
+/* The projection uses the song's and the instructions' colours: a rainbow rim. */
+.font-color-btn.song-colours .font-color-swatch {
+  border-color: transparent;
+}
+
+.font-color-btn.song-colours .font-color-swatch::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  /* Same hues as images/colour-custom.svg. */
+  background: conic-gradient(
+    hsl(0, 90%, 55%),
+    hsl(60, 90%, 55%),
+    hsl(120, 90%, 55%),
+    hsl(180, 90%, 55%),
+    hsl(240, 90%, 55%),
+    hsl(300, 90%, 55%),
+    hsl(360, 90%, 55%)
+  );
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
 }
 
 .preview-sections-container {

@@ -12,6 +12,7 @@ import { useMessageBox } from "../contexts/MessageBoxContext";
 import { useUpdate } from "../contexts/UpdateContext";
 import { useLocalization } from "../localization/LocalizationContext";
 import { useTooltips } from "../localization/TooltipContext";
+import { FormatTextColourButton } from "./FormatTextColourButton";
 import { MonitorDisplay } from "../types/electron";
 import ImageSelector from "./preview/ImageSelector";
 import {
@@ -748,7 +749,6 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
     const suppressQrClickRef = useRef(false);
     const suppressNextWrapperClickRef = useRef(false);
     const qrOverlayRef = useRef<HTMLDivElement | null>(null);
-    const fontColorSwatchRef = useRef<HTMLSpanElement | null>(null);
     // Throttle ref for QR-interaction canvas re-renders (max once per 100ms)
     const lastQrRenderRef = useRef(0);
 
@@ -2142,20 +2142,15 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                       </option>
                     ))}
                   </select>
-                  <label className="btn btn-light font-color-btn" title={tt("format_text_color")}>
-                    <input
-                      type="color"
-                      className="font-color-picker-hidden"
-                      value={settings?.textColor || "#FFFFFF"}
-                      onChange={(e) => {
-                        updateSettingWithAutoSave("textColor", e.target.value);
-                        sectionListRef.current?.focus();
-                      }}
-                      title={tt("format_text_color")}
-                      aria-label={tl("format_text_color")}
-                    />
-                    <span className="font-color-swatch" ref={fontColorSwatchRef} />
-                  </label>
+                  <FormatTextColourButton
+                    colour={settings?.textColor || "#FFFFFF"}
+                    onColour={(colour) => {
+                      updateSettingWithAutoSave("textColor", colour);
+                      sectionListRef.current?.focus();
+                    }}
+                    useSongColours={!!settings?.projectionUseSongColours}
+                    onUseSongColours={(use) => updateSettingWithAutoSave("projectionUseSongColours", use)}
+                  />
                   <div className="btn-group align-buttons">
                     <button
                       className={`btn flex-fill ${(settings?.displayFontAlign || "center") === "left" ? "btn-light btn-active" : "btn-light"}`}
@@ -2551,15 +2546,6 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         window.removeEventListener("resize", handleResize);
       };
     }, [qrContextMenu, clampQrContextMenuPosition]);
-
-    useEffect(() => {
-      const swatch = fontColorSwatchRef.current;
-      if (!swatch) {
-        return;
-      }
-
-      swatch.style.backgroundColor = settings?.textColor || "#FFFFFF";
-    }, [settings?.textColor]);
 
     useEffect(() => {
       const sectionList = sectionListRef.current;

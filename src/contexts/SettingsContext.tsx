@@ -205,7 +205,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       checkSectionsProjectable: true,
       contentBasedSections: true, // C# default: true
       projectInstructions: false, // Default to false (don't use instructions by default)
-      projectionUseSongColours: false,
+      projectionUseSongColours: true,
       remoteHighlightControlEnabled: true,
       remoteHighlightActivityTimeoutSeconds: 120,
       displayFaultThreshold: 10, // C# default: 10 pixels tolerance

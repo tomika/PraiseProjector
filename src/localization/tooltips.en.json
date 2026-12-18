@@ -32,7 +32,7 @@
   "format_align_left": "Left align",
   "format_align_center": "Center align",
   "format_align_right": "Right align",
-  "format_text_color": "Select text color",
+  "format_text_color": "Select text color. Long press or right click: turn the song and instruction colours on or off for the projection (a rainbow rim while on)",
   "format_background_color": "Select background color",
   "format_content_based": "Toggle content based text formatting",
 

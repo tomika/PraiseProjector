@@ -1217,13 +1217,14 @@ export const fullViewTutorial: TutorialDefinition = {
             [".format-columns", ".preview-tab-content"],
             tx(
               "Szövegformátum",
-              "Betűtípus, méret, stílus, szín és igazítás állítható. Ezek a megjelenést változtatják, nem a dal szövegét.",
+              "Betűtípus, méret, stílus, szín és igazítás állítható. Ezek a megjelenést változtatják, nem a dal szövegét. A színkorongra kattintva a szöveg színét választhatod ki. Hosszú nyomással vagy jobb kattintással azt kapcsolod be vagy ki, hogy a kivetítés a dalban és az instrukciókban megadott színeket is használja; bekapcsolva, ami az alapállapot, a korong széle szivárványszínű.",
               "Text format",
-              "Set font, size, style, color and alignment. These affect presentation, not the song text."
+              "Set font, size, style, color and alignment. These affect presentation, not the song text. Click the colour disc to choose the text colour. A long press or right click turns on or off whether the projection also uses the colours set in the song and its instructions; while it does, which is the default, the disc has a rainbow rim."
             ),
             {
               helpIcons: [
                 "fa fa-paint-brush",
+                "images/colour-custom.svg",
                 IconType.BOLD,
                 IconType.ITALIC,
                 IconType.UNDERLINE,

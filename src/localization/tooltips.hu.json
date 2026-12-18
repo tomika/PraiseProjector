@@ -32,7 +32,7 @@
   "format_align_left": "Balra igazítás",
   "format_align_center": "Középre igazítás",
   "format_align_right": "Jobbra igazítás",
-  "format_text_color": "Szöveg színének kiválasztása",
+  "format_text_color": "Szöveg színének kiválasztása. Hosszú nyomás vagy jobb kattintás: a dal és az instrukciók színeinek használata a kivetítésen be vagy ki (bekapcsolva szivárványos a korong széle)",
   "format_background_color": "Háttérszín kiválasztása",
   "format_content_based": "A dalszöveghez igazodó tördelés be- vagy kikapcsolása",
 
