@@ -49,6 +49,14 @@ export interface SongLayoutOptions {
    * `[j * pageHeight, (j + 1) * pageHeight)`. Applies to one column too.
    */
   readonly pageHeight?: number;
+  /**
+   * The narrowest line width the lyrics wrap to. A narrower box (one that
+   * leaves no line width beside the tag lane) then still lays the song out,
+   * wider than the box, instead of staying pending: for a pane that must always
+   * show its current song, which a stale picture would misrepresent. Absent: a
+   * box without line width leaves the layout pending, as a fit's trial needs.
+   */
+  readonly minimumMeasure?: number;
 }
 
 /** One body column: the occurrences `[start, end)`, `left` and `top` relative to the body's top left corner. */
@@ -815,7 +823,8 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
     const labelWidth = labelHeight > 0 ? tagWidth : 0;
     const labelFieldsFor = (labelGap: number) => (labelHeight > 0 ? { labelHeight, ...(labelGap > 0 ? { labelGap } : {}) } : {});
     if (occurrence.kind === "lyrics") {
-      const lyricLayout = layoutLyrics(plan, occurrence, measured, options, bodyMeasure - occurrence.style.indent);
+      const measure = bodyMeasure - occurrence.style.indent;
+      const lyricLayout = layoutLyrics(plan, occurrence, measured, options, Math.max(measure, options.minimumMeasure ?? measure));
       pending ||= lyricLayout.pending;
       const labelGap = inlineLabelGap(plan, labelHeight, (lyricLayout.rows[0]?.lyricsY ?? 0) > 0);
       const tagSeparation = separationAbove + labelGap;

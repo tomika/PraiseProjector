@@ -1274,6 +1274,9 @@ export class DomSongRenderer {
       contentWidth: viewportWidth,
       clipMetaToSongWidth: input.clipMetaToSongWidth,
       viewportAlignedTitle: input.viewportAlignedTitle,
+      // An instructions pane too narrow for any line width still shows its
+      // current song, one word per row, rather than keep an outdated picture.
+      ...(input.instructionsPane ? { minimumMeasure: 1 } : {}),
     };
     return { plan, layoutOptions, layout: layoutSong(plan, this.measurer, layoutOptions) };
   }
