@@ -30,6 +30,7 @@ import { PPD_DEFAULT_WATCH_TIMEOUT_SECONDS, normalizePpdWatchTimeoutSeconds } fr
 import { defaultHardwareInputSettings } from "../../common/hardware-input";
 import { hardwareInputForLoadedSettings } from "../hardware-input/hardwareInputSettings";
 import { createDefaultScoreDefaults, normalizeScoreDefaults } from "../../common/score-settings";
+import { DEFAULT_INSTRUCTIONS_COLOUR_RAIL_SIDE, normalizeInstructionsColourRailSide } from "../../common/instructions-colour-rail-side";
 import { normalizeChordTransitionSettings } from "../../common/chord-transition-settings";
 import { DEFAULT_SONG_LANGUAGE, DEFAULT_SONG_LANGUAGE_FILTER, normalizeSongLanguage, normalizeSongLanguageFilter } from "../../common/song-language";
 
@@ -218,6 +219,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       displayShowFontSizeReduction: "BOTH",
       selectedLeader: undefined,
       editorChordSystem: "G",
+      instructionsColourRailSide: DEFAULT_INSTRUCTIONS_COLOUR_RAIL_SIDE,
       displayMonitorId: "",
       previewPanelCollapseMode: "expanded",
       syncDeclineTimeoutMinutes: 15,
@@ -264,6 +266,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const loaded = loadedSettings as Partial<Settings>;
         const merged = { ...defaultSettings, ...loaded };
         merged.editorChordSystem = loaded.editorChordSystem === "S" ? "S" : "G";
+        merged.instructionsColourRailSide = normalizeInstructionsColourRailSide(loaded.instructionsColourRailSide);
         merged.defaultSongLanguage = normalizeSongLanguage(loaded.defaultSongLanguage);
         merged.songLanguageFilter = normalizeSongLanguageFilter(loaded.songLanguageFilter);
         merged.scoreDefaults = normalizeScoreDefaults(loaded.scoreDefaults);

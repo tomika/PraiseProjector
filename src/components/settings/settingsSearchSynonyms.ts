@@ -17,6 +17,10 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
       hu: ["német akkordok", "nemzetközi akkordok", "akkordrendszer"],
       en: ["German chords", "international chords", "chord system"],
     },
+    instructionsColourRailSide: {
+      hu: ["balkezes", "jobbkezes", "színezősáv", "sorok színezése"],
+      en: ["left-handed", "right-handed", "colour bar", "colour lyrics"],
+    },
     SettingsPicturePdfImport: {
       hu: ["képkonvertálás", "kottafelismerés", "hangfelismerés", "dalszöveg felvételből"],
       en: ["picture conversion", "score recognition", "audio transcription", "lyrics from a recording"],

@@ -5,6 +5,7 @@ import { useLocalization, LanguageSetting } from "../../localization/Localizatio
 import { calculateAutoFontSize } from "../../hooks/useResponsiveFontSize";
 import { requestTutorialStart } from "../../tutorial/tutorialEvents";
 import { SONG_META_LAYOUT_CHOICES, type SongMetaLayout } from "../../shared/metaLayoutSetting";
+import { normalizeInstructionsColourRailSide } from "../../../common/instructions-colour-rail-side";
 import "./GeneralSettings.css";
 interface GeneralSettingsProps {
   settings: Settings;
@@ -115,6 +116,19 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ settings, updateSetti
               <option value="G">{t("SettingsChordSystemGerman")}</option>
               <option value="S">{t("SettingsChordSystemStandard")}</option>
             </select>
+          </div>
+          <div className="form-group" data-tutorial-id="settings-instructions-colour-rail-side">
+            <label htmlFor="instructionsColourRailSide">{t("SettingsInstructionsColourRailSide")}</label>
+            <select
+              id="instructionsColourRailSide"
+              className="form-control"
+              value={settings.instructionsColourRailSide}
+              onChange={(e) => updateSetting("instructionsColourRailSide", normalizeInstructionsColourRailSide(e.target.value))}
+            >
+              <option value="left">{t("SettingsInstructionsColourRailLeft")}</option>
+              <option value="right">{t("SettingsInstructionsColourRailRight")}</option>
+            </select>
+            <small className="form-text text-muted">{t("SettingsInstructionsColourRailSideDescription")}</small>
           </div>
           <div className="form-check">
             <input

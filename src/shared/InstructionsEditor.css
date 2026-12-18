@@ -362,6 +362,17 @@
   padding-inline-start: 2rem;
 }
 
+/* Settings → General can put the rail at Preview's right edge. */
+#ies-preview.instructions-colour-host.instructions-colour-host-right {
+  padding-inline-start: 0;
+  padding-inline-end: 2rem;
+}
+
+.instructions-colour-host-right > .instructions-colour-rail {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
 .instructions-colour-rail {
   position: absolute;
   top: 0;
@@ -456,6 +467,16 @@
 .instructions-colour-band-short .instructions-colour-colour {
   left: 1.28rem;
   width: 1.4rem;
+}
+
+/* A right rail mirrors this: the colour dot stays on the text's side. */
+.instructions-colour-host-right .instructions-colour-band-short .instructions-colour-start,
+.instructions-colour-host-right .instructions-colour-band-short .instructions-colour-end {
+  left: calc(100% - 0.45rem);
+}
+
+.instructions-colour-host-right .instructions-colour-band-short .instructions-colour-colour {
+  left: calc(100% - 1.28rem);
 }
 
 .instructions-colour-palette {

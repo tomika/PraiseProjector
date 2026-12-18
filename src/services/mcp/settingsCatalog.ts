@@ -110,6 +110,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
     writable: false,
   },
   choice("editorChordSystem", "general", "SettingsEditorChordSystem", ["G", "S"]),
+  choice("instructionsColourRailSide", "general", "SettingsInstructionsColourRailSide", ["left", "right"]),
   { key: "defaultSongLanguage", page: "import", labelKey: "DefaultSongLanguage", type: "string" },
   int("serverPeekIntervalMinutes", "cloud-sync", "SettingsPeekIntervalMinutes", 1, 1440),
   int("syncDeclineTimeoutMinutes", "cloud-sync", "SettingsSyncDeclineTimeoutMinutes", 0, 1440),

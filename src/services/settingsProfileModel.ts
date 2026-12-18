@@ -70,6 +70,7 @@ export const OPTIONAL_PROFILE_KEYS = [
   "previewFontInSections",
   // Editor
   "editorChordSystem",
+  "instructionsColourRailSide",
   "hideChordsInReadonlyEditor",
   "metaLayoutInReadonlyEditor",
   "musicBesideTitleInReadonlyEditor",

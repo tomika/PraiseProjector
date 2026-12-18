@@ -1,5 +1,6 @@
 import type { InstructionColourRange } from "./chordpro_instructions";
 import { readableTextColour, textColourPalette, textColourToHex } from "./text-colour";
+import { readPersistedInstructionsColourRailSide } from "../common/instructions-colour-rail-side";
 
 type Handle = "start" | "end";
 type Action = Handle | "colour";
@@ -16,6 +17,8 @@ const HANDLE_DOT_REM = 0.72;
 const SHORT_BAND_REM = 3.4;
 /** A press on the colour dot that moves less than this (px) is a click: it opens the palette. */
 const MOVE_SLOP = 4;
+/** On the host when the rail stands at Preview's right edge (`instructionsColourRailSide`). */
+const RIGHT_SIDE_CLASS = "instructions-colour-host-right";
 
 interface RailOptions {
   host: HTMLElement;
@@ -38,8 +41,8 @@ interface Drag {
   handle?: Action;
   /** The colour dot left its slop: a move, not a click. */
   moved?: boolean;
-  /** The pressed colour dot, for the palette of a press that stays a click. */
-  button?: HTMLElement;
+  /** A press on the colour dot that opens the palette if it stays a click (not the open palette's own dot). */
+  opensPalette?: boolean;
   /** The range last shown on the text, if any. */
   previewed?: InstructionColourRange;
 }
@@ -131,6 +134,9 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
   palette.hidden = true;
   host.classList.add("instructions-colour-host");
   host.append(rail, palette);
+  // The rail's edge is a setting (Settings → General); a change applies to an open editor too.
+  let side = readPersistedInstructionsColourRailSide();
+  host.classList.toggle(RIGHT_SIDE_CLASS, side === "right");
 
   let drag: Drag | undefined;
   let picked: InstructionColourRange | undefined;
@@ -210,6 +216,8 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     });
     if (focused && !drag)
       rail.querySelector<HTMLElement>(`[data-range="${focused.range}"][data-action="${focused.action}"]`)?.focus({ preventScroll: true });
+    // The text may have moved under an open palette (re-render, resize): it follows its dot.
+    if (!palette.hidden) placePalette();
   }
 
   const schedulePaint = () => {
@@ -292,7 +300,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
       range,
       index,
       handle: action,
-      button: action === "colour" && reopens ? button! : undefined,
+      opensPalette: action === "colour" && reopens,
     };
     // A new range colours its first row at once.
     previewDrag();
@@ -306,7 +314,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
   };
   const endDrag = (event: PointerEvent, save: boolean) => {
     if (drag?.id !== event.pointerId) return;
-    const { index, range, handle, moved, button, previewed } = drag;
+    const { index, range, handle, moved, opensPalette, previewed } = drag;
     drag = undefined;
     win.cancelAnimationFrame(scrollFrame);
     // A saved change re-renders the text itself; anything else takes the preview back.
@@ -314,7 +322,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     if (previewed && !saves) onPreview?.(undefined);
     // The colour dot pressed without moving opens the palette; a move never does.
     if (handle === "colour" && !moved) {
-      if (save && button && index !== undefined) openPalette(index, button);
+      if (save && opensPalette && index !== undefined) openPalette(index);
     } else if (save) onChange(replaceColourRange(ranges(), index, range));
     schedulePaint();
   };
@@ -378,14 +386,44 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     rail.focus({ preventScroll: true });
   };
 
-  function openPalette(index: number, node: HTMLElement) {
+  /** The colour dot drawn now for a range: every paint replaces the rail's nodes. */
+  const colourDot = (index: number) => rail.querySelector<HTMLElement>(`[data-range="${index}"][data-action="colour"]`);
+
+  /**
+   * Puts the open palette beside its colour dot, on the text's side (right of
+   * a left rail, left of a right one), vertically centred on the dot and kept
+   * within the visible part of the preview. Coordinates are the host's scrolled
+   * content, so the palette scrolls along with its dot.
+   */
+  function placePalette() {
+    const index = picked ? ranges().findIndex((range) => sameRange(range, picked)) : -1;
+    const dot = index < 0 ? null : colourDot(index)?.getBoundingClientRect();
+    if (!dot || (dot.width === 0 && dot.height === 0)) return;
+    const box = host.getBoundingClientRect();
+    const toContentX = (x: number) => x - box.left - host.clientLeft + host.scrollLeft;
+    const gap = 2;
+    if (side === "right") {
+      const right = toContentX(dot.left) - gap;
+      palette.style.maxWidth = `${Math.max(0, right - host.scrollLeft - 4)}px`;
+      palette.style.left = `${right - palette.offsetWidth}px`;
+    } else {
+      const left = toContentX(dot.right) + gap;
+      palette.style.left = `${left}px`;
+      palette.style.maxWidth = `${Math.max(0, host.clientWidth - (left - host.scrollLeft) - 4)}px`;
+    }
+    const height = palette.offsetHeight;
+    const centre = (dot.top + dot.bottom) / 2 - box.top - host.clientTop + host.scrollTop;
+    const lowest = host.scrollTop + host.clientHeight - height;
+    palette.style.top = `${Math.max(host.scrollTop, Math.min(centre - height / 2, lowest))}px`;
+  }
+
+  function openPalette(index: number) {
     const range = ranges()[index];
-    if (!range) return;
+    if (!range || !colourDot(index)) return;
     picked = range;
     customInput.value = textColourToHex(range.colour) ?? textColourPalette.yellow;
-    const top = node.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop;
-    palette.style.top = `${top}px`;
     palette.hidden = false;
+    placePalette();
     choices[0]?.focus({ preventScroll: true });
   }
 
@@ -395,7 +433,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     if (event.detail !== 0 || node?.dataset.action !== "colour") return;
     const index = Number(node.dataset.range);
     if (!palette.hidden && sameRange(picked, ranges()[index])) return closePalette();
-    openPalette(index, node);
+    openPalette(index);
   };
   rail.onkeydown = (event) => {
     const node = (event.target as HTMLElement).closest("button");
@@ -437,6 +475,15 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     if (!rail.contains(target) && !palette.contains(target)) closePalette();
   };
   doc.addEventListener("pointerdown", dismiss);
+  const settingsChanged = () => {
+    const next = readPersistedInstructionsColourRailSide();
+    if (next === side) return;
+    side = next;
+    closePalette();
+    host.classList.toggle(RIGHT_SIDE_CLASS, side === "right");
+    schedulePaint();
+  };
+  win.addEventListener("pp-settings-changed", settingsChanged);
   const observer = new MutationObserver(schedulePaint);
   observer.observe(song, { childList: true, subtree: true });
   const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedulePaint);
@@ -445,12 +492,13 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
   schedulePaint();
   return () => {
     doc.removeEventListener("pointerdown", dismiss);
+    win.removeEventListener("pp-settings-changed", settingsChanged);
     observer.disconnect();
     resize?.disconnect();
     win.cancelAnimationFrame(paintFrame);
     win.cancelAnimationFrame(scrollFrame);
     rail.remove();
     palette.remove();
-    host.classList.remove("instructions-colour-host");
+    host.classList.remove("instructions-colour-host", RIGHT_SIDE_CLASS);
   };
 }

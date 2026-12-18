@@ -5,6 +5,7 @@ import type { ClientViewInputProfile } from "../common/client-view-input";
 import type { HardwareInputSettings } from "../common/hardware-input";
 import type { ScoreDefaults } from "../common/score-settings";
 import type { SongMetaLayout } from "../common/meta-layout-setting";
+import type { InstructionsColourRailSide } from "../common/instructions-colour-rail-side";
 import type { PrintSettings } from "./services/printSettings";
 
 /**
@@ -207,6 +208,8 @@ export interface Settings {
 
   // Chord system for new songs (G = German/Hungarian, S = Standard/English)
   editorChordSystem: "G" | "S";
+  /** The instructions editor's colour rail: on the left (default) or right edge of Preview. */
+  instructionsColourRailSide: InstructionsColourRailSide;
 
   // Projector/Display settings
   displayMonitorId: string; // ID of selected monitor for projection

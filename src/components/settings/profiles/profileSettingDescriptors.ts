@@ -146,6 +146,16 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
       { value: "S", label: "SettingsChordSystemStandard" },
     ],
   },
+  {
+    key: "instructionsColourRailSide",
+    group: "editor",
+    label: "SettingsInstructionsColourRailSide",
+    kind: "select",
+    options: [
+      { value: "left", label: "SettingsInstructionsColourRailLeft" },
+      { value: "right", label: "SettingsInstructionsColourRailRight" },
+    ],
+  },
   bool("hideChordsInReadonlyEditor", "editor", "SettingsHideChordsInEditor"),
   {
     key: "metaLayoutInReadonlyEditor",
