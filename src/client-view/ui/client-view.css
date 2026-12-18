@@ -1157,12 +1157,6 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   background: var(--cv-panel-hover);
 }
 
-/* A switch in the menu (song colours) while it is on: the zoom panel's "on" look. */
-.cv-more-item.active {
-  box-shadow: inset 0 0 0 1px #2f7bff;
-  background: rgba(47, 123, 255, 0.18);
-}
-
 .cv-more-item .cv-opt-icon {
   flex: none;
 }

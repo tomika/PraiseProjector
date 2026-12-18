@@ -13,10 +13,10 @@ import { ChordProAbc, ChordProDocument, getChordSystem } from "../../../chordpro
 import { analyzeDocumentKeys } from "../../../chordpro/key-analysis";
 import { CHORDFORMAT_ROMAN_MASK } from "../../../chordpro/render/chord-visual";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
-import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
+import { useClientSongColours, useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { canUseHighlightLamp, CHORD_MODES, type ChordBoxKind, type DarkMode } from "../controller/ClientViewStore";
 import { HighlightOpacityDialog } from "./HighlightOpacityDialog";
-import { canSwitchToFullView, MoreMenu, switchToFullView } from "./MoreMenu";
+import { canSwitchToFullView, MoreMenu, SONG_COLOURS_ICON, songColoursIconClass, switchToFullView, toggleSongColours } from "./MoreMenu";
 import { TodoBadge } from "../../shared/TodoBadge";
 import { todoBadgeKind } from "../../state/syncStatusStore";
 import { ZoomPanel } from "./ZoomDialog";
@@ -51,6 +51,7 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
   const s = state.displaySettings;
   const { optionsOpen, display } = state;
   const syncBadge = todoBadgeKind(state.syncStatus);
+  const useSongColours = useClientSongColours();
   // The pull-down blind's button rows show this bar too.
   const barShown = optionsOpen || state.optionsStrip;
   const { song, system } = display;
@@ -260,8 +261,8 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
         </label>
 
         {/* The first row ends (in line with the more-menu below it) with the switch
-            to full view, or About where there is none; both leave the more-menu. The
-            panel itself rolls up by its grip. */}
+            to full view, or the song colours switch where there is none; either one
+            leaves the more-menu. The panel itself rolls up by its grip. */}
         {canSwitchToFullView(state, onHome) ? (
           <button
             type="button"
@@ -277,11 +278,12 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
           <button
             type="button"
             className="cv-iconbtn cv-row-end-btn"
-            data-tutorial-id="client-options-about"
-            title={t("CvAbout")}
-            onClick={() => store.openAbout()}
+            data-tutorial-id="client-options-song-colours"
+            title={t("UseSongTextColours")}
+            aria-pressed={useSongColours}
+            onClick={toggleSongColours}
           >
-            <img className="btnImg cv-opt-icon" src={icon("about.svg")} alt={t("CvAbout")} />
+            <img className={songColoursIconClass(useSongColours)} src={icon(SONG_COLOURS_ICON)} alt={t("UseSongTextColours")} />
           </button>
         )}
       </div>

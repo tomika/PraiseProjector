@@ -863,14 +863,14 @@ export const clientViewTutorial: TutorialDefinition = {
           ),
           s(
             "display-close",
-            ["[data-tutorial-id='client-options-full-view']", "[data-tutorial-id='client-options-about']"],
+            ["[data-tutorial-id='client-options-full-view']", "[data-tutorial-id='client-options-song-colours']"],
             tx(
-              "Teljes nézet vagy névjegy",
-              "Az első gombsor végén a teljes nézetre váltó gomb áll. Ahol a teljes nézet nem érhető el, ott a Névjegy (About). Ezek ilyenkor a More menüből kimaradnak. A panelt a fogantyúja felfelé tolásával vagy egy koppintással zárhatod be.",
-              "Full view or About",
-              "The end of the first button row holds the switch to full view. Where full view is not available, it holds About. These then leave the More menu. Close the panel by pushing its grip up or tapping it."
+              "Teljes nézet vagy színek",
+              "Az első gombsor végén a teljes nézetre váltó gomb áll. Ahol a teljes nézet nem érhető el, ott a dal és az instrukciók színeit kapcsoló szivárványos gomb: bekapcsolva színes, kikapcsolva szürke. Az itt álló gomb a More menüből kimarad. A panelt a fogantyúja felfelé tolásával vagy egy koppintással zárhatod be.",
+              "Full view or colours",
+              "The end of the first button row holds the switch to full view. Where full view is not available, it holds the rainbow switch for the song's and the instructions' colours: in colour while on, grey while off. The button shown here leaves the More menu. Close the panel by pushing its grip up or tapping it."
             ),
-            { helpIcons: ["images/full-ui.svg", "images/about.svg"] }
+            { helpIcons: ["images/full-ui.svg", "images/colour-custom.svg"] }
           ),
         ],
       }
@@ -1002,12 +1002,12 @@ export const clientViewTutorial: TutorialDefinition = {
           ),
           s(
             "more-song-colours",
-            "[data-tutorial-id='client-more-song-colours']",
+            ["[data-tutorial-id='client-more-song-colours']", "[data-tutorial-id='client-options-song-colours']"],
             tx(
               "A dal és az instrukciók színei",
-              "A szivárványos kapcsoló a dalban és az instrukciókban megadott szövegszíneket kapcsolja be vagy ki; bekapcsolva kék keret és kitöltés jelzi. Ha rákoppintasz, a menü nyitva marad. Az instrukciók színei csak a teljes instrukciós megjelenítésben látszanak, mert egy ismételt szakasz minden alkalommal más színű lehet. A színeket a háttérhez igazítva, jól olvashatóan mutatja.",
+              "A szivárványos kapcsoló a dalban és az instrukciókban megadott szövegszíneket kapcsolja be vagy ki: bekapcsolva színes, kikapcsolva szürke. Ha a menüben koppintasz rá, a menü nyitva marad; ahol nincs teljes nézet, az első gombsor végén áll. Az instrukciók színei csak akkor látszanak, ha az instrukciók minden ismétlést teljes egészében mutatnak, mert egy ismételt szakasz minden alkalommal más színű lehet. A színeket a háttérhez igazítva, jól olvashatóan mutatja.",
               "Song and instruction colours",
-              "The rainbow switch turns the text colours set in the song and its instructions on or off; a blue frame and fill mark it while it is on. Tapping it leaves the menu open. Instruction colours show only when instructions are displayed in full, since a repeated section may have a different colour each time. The colours are adjusted to the background so they stay readable."
+              "The rainbow switch turns the text colours set in the song and its instructions on or off: in colour while on, grey while off. Tapping it in the menu leaves the menu open; where full view is not available, it sits at the end of the first button row. Instruction colours show only when the instructions show every repeat in full, since a repeated section may have a different colour each time. The colours are adjusted to the background so they stay readable."
             ),
             { helpIcons: ["images/colour-custom.svg"], prepare: openClientMoreMenu }
           ),

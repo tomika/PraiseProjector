@@ -13,8 +13,8 @@
  *                        not a song view option, so not in the zoom panel)
  *   - About            → always
  *
- * The options panel's first row ends with the switch to full view (or About
- * without it); that item then leaves this menu.
+ * The options panel's first row ends with the switch to full view (or the song
+ * colours switch without it); that item then leaves this menu.
  *   - Exit             → state.canExit (native host shells only)
  *
  * Behaviour-only items dispatch a controller action; nothing here touches the
@@ -23,7 +23,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useClientSongColours, useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
-import { writePersistedSettings } from "../../services/settingsStore";
+import { readPersistedSettings, writePersistedSettings } from "../../services/settingsStore";
 import { canUseSessions, clientViewTodoBadge, type ClientViewState, type ClientViewStore } from "../controller/ClientViewStore";
 import { TodoBadge } from "../../shared/TodoBadge";
 import { todoBadgeKind, type TodoBadgeKind } from "../../state/syncStatusStore";
@@ -45,6 +45,17 @@ export function switchToFullView(store: ClientViewStore, onHome?: () => void): v
   } else store.openFullEditor();
 }
 
+export const SONG_COLOURS_ICON = "colour-custom.svg";
+
+/** The song colours switch's icon: in colour while on, greyscale while off. */
+export function songColoursIconClass(on: boolean): string {
+  return `btnImg cv-opt-icon ${on ? "cv-color-icon" : "cv-mono-icon"}`;
+}
+
+export function toggleSongColours(): void {
+  writePersistedSettings({ clientViewUseSongColours: readPersistedSettings().clientViewUseSongColours !== true });
+}
+
 interface MenuItem {
   id: string;
   label: string;
@@ -58,6 +69,8 @@ interface MenuItem {
   overlay?: ReactNode;
   /** A switch: its state; choosing it keeps the menu open. */
   checked?: boolean;
+  /** The icon's classes, when they tell the switch's state. */
+  iconClass?: string;
   run: () => void;
 }
 
@@ -85,7 +98,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
   const caps = state.capabilities;
   // The options panel's first row ends with one of these (the panel rolls up by its grip).
   const fullViewSwitch = canSwitchToFullView(state, onHome);
-  const rowEnd = fullViewSwitch ? "home" : "about";
+  const rowEnd = fullViewSwitch ? "home" : "song-colours";
   const items: MenuItem[] = [
     // Account: the cloud-only affordances (canLogin is false for the host-gated
     // served client and the desktop embed).
@@ -141,10 +154,11 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
     {
       id: "song-colours",
       label: t("UseSongTextColours"),
-      image: "colour-custom.svg",
-      show: true,
+      image: SONG_COLOURS_ICON,
+      show: rowEnd !== "song-colours",
       checked: useSongColours,
-      run: () => writePersistedSettings({ clientViewUseSongColours: !useSongColours }),
+      iconClass: songColoursIconClass(useSongColours),
+      run: toggleSongColours,
     },
     {
       id: "home",
@@ -154,7 +168,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
       dot: todoBadgeKind(state.syncStatus),
       run: () => switchToFullView(store, onHome),
     },
-    { id: "about", label: t("CvAbout"), image: "about.svg", show: rowEnd !== "about", run: () => store.openAbout() },
+    { id: "about", label: t("CvAbout"), image: "about.svg", show: true, run: () => store.openAbout() },
     { id: "exit", label: t("CvExit"), image: "power.svg", show: state.canExit, run: () => void store.exitApp() },
   ];
   const visible = items.filter((item) => item.show);
@@ -192,12 +206,12 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
               type="button"
               role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
               aria-checked={item.checked}
-              className={`cv-more-item${item.checked ? " active" : ""}`}
+              className="cv-more-item"
               disabled={item.disabled}
               onClick={() => choose(item)}
               title={item.label}
             >
-              <img className="btnImg cv-opt-icon" src={icon(item.image)} alt="" />
+              <img className={item.iconClass ?? "btnImg cv-opt-icon"} src={icon(item.image)} alt="" />
               {item.overlay}
               {item.dot && <TodoBadge kind={item.dot} />}
             </button>
