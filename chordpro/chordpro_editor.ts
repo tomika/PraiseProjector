@@ -24,6 +24,7 @@ import { trackAbcPlayback } from "./abc-playback-registry";
 import { abcEventAt, abcScorePoint, abcStartMilliseconds } from "./abc-playback-position";
 import { lineAbcRange, matchesAbcRange } from "./abc-range";
 import { sameAbcRange } from "../common/abc-range";
+import { readPersistedTextColourContrast } from "../common/text-colour-contrast";
 import type { AbcRange, SectionRepeatCount as SharedSectionRepeatCount } from "../common/pp-types";
 import { abcHeaderDefaults, resolveAbcOptions, scoreOptionValues } from "./abc-options";
 import { createDivElement, DifferentialText, DiffTextPreProcessor, VersionedMap, virtualKeyboard } from "../common/utils";
@@ -1224,13 +1225,22 @@ export class ChordProEditor extends ChordDrawer {
   private activeAbcBlock: ChordProAbc | null = null;
   private abcjsLoadPending = false;
   private scoreDefaultsKey = JSON.stringify(scoreOptionValues());
-  private handleScoreDefaultsChanged = () => {
+  private textColourContrast = readPersistedTextColourContrast();
+  /** Saved score defaults or text colour contrast changed: redraw with them. */
+  private handlePersistedSettingsChanged = () => {
     const key = JSON.stringify(scoreOptionValues());
-    if (key === this.scoreDefaultsKey) return;
-    this.scoreDefaultsKey = key;
-    this.midiPlayer?.stop();
-    this.refreshAbcEditorDefaults();
+    const contrast = readPersistedTextColourContrast();
+    const scoreChanged = key !== this.scoreDefaultsKey;
+    if (!scoreChanged && contrast === this.textColourContrast) return;
+    this.textColourContrast = contrast;
+    if (scoreChanged) {
+      this.scoreDefaultsKey = key;
+      this.midiPlayer?.stop();
+      this.refreshAbcEditorDefaults();
+    }
     this.invalidateDisplaySemantics();
+    // The instruction panes keep their own renderers: repaint their colours too.
+    this.instructionsThemeUpdater?.();
     this.draw();
   };
   /** An installed or removed hyphenation module changes where words may split. */
@@ -1277,7 +1287,7 @@ export class ChordProEditor extends ChordDrawer {
   ) {
     super(system, chordSelector, !editable);
     this.onChordNotationPasteError = eventHandlers?.OnChordNotationPasteError;
-    window.addEventListener("pp-settings-changed", this.handleScoreDefaultsChanged);
+    window.addEventListener("pp-settings-changed", this.handlePersistedSettingsChanged);
     this.hyphenationUnsubscribe = subscribeHyphenation(this.handleHyphenationChanged);
     this.songLanguage = options?.language || undefined;
     this.printSurface = !!options?.print;
@@ -1864,7 +1874,7 @@ export class ChordProEditor extends ChordDrawer {
   dispose(options?: { readonly handOverPicture?: boolean }) {
     if (this.disposed) return;
     this.disposed = true;
-    window.removeEventListener("pp-settings-changed", this.handleScoreDefaultsChanged);
+    window.removeEventListener("pp-settings-changed", this.handlePersistedSettingsChanged);
     this.hyphenationUnsubscribe?.();
     this.hyphenationUnsubscribe = null;
     this.instructionsCoordinatorCleanup?.();

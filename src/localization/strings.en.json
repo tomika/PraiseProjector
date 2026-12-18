@@ -651,6 +651,8 @@
   "SettingsInstructionsColourRailLeft": "On the left",
   "SettingsInstructionsColourRailRight": "On the right",
   "SettingsInstructionsColourRailSideDescription": "Drag along this rail to colour the lyrics in the instructions. Off by default: choose a side to show it. Applies to both the full view and the client view.",
+  "SettingsTextColourContrast": "Contrast of text colours",
+  "SettingsTextColourContrastDescription": "Song and instruction colours are made lighter or darker, keeping their hue, until they reach this contrast against the background. Higher values read more easily but come closer to the plain text colour. Applies to projection, the client view, the editor and printing. The strips show the eight offered colours on black and on white.",
   "ChordNotationConversionError": "Check the notation on line {line}: {token}. Fix it before saving or switching views.",
   "ChordNotationPasteError": "The notation in the pasted text could not be converted on line {line}: {token}.",
   "ChordNotationFallback": "The chord on line {line} prevents switching notation in this editor: {token}.",

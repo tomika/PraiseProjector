@@ -6,6 +6,13 @@ import { calculateAutoFontSize } from "../../hooks/useResponsiveFontSize";
 import { requestTutorialStart } from "../../tutorial/tutorialEvents";
 import { SONG_META_LAYOUT_CHOICES, type SongMetaLayout } from "../../shared/metaLayoutSetting";
 import { normalizeInstructionsColourRailSide } from "../../../common/instructions-colour-rail-side";
+import {
+  normalizeTextColourContrast,
+  TEXT_COLOUR_CONTRAST_MAX,
+  TEXT_COLOUR_CONTRAST_MIN,
+  TEXT_COLOUR_CONTRAST_STEP,
+} from "../../../common/text-colour-contrast";
+import { readableTextColour, textColourPalette } from "../../../chordpro/text-colour";
 import "./GeneralSettings.css";
 interface GeneralSettingsProps {
   settings: Settings;
@@ -24,6 +31,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ settings, updateSetti
   const setLanguageSetting = (value: LanguageSetting) =>
     editingOtherProfile ? updateSetting("language", value) : localization.setLanguageSetting(value);
   const isManualFontSize = settings.fontSizeMode === "manual";
+  const textColourContrast = normalizeTextColourContrast(settings.textColourContrast);
   const screenMajorSize = Math.max(window.screen.width || 0, window.screen.height || 0);
   const autoFontSizePreview =
     settings.fontSizeMode === "auto-resolution-dpi"
@@ -130,6 +138,33 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ settings, updateSetti
               <option value="right">{t("SettingsInstructionsColourRailRight")}</option>
             </select>
             <small className="form-text text-muted">{t("SettingsInstructionsColourRailSideDescription")}</small>
+          </div>
+          <div className="form-group" data-tutorial-id="settings-text-colour-contrast">
+            <label htmlFor="textColourContrast">
+              {t("SettingsTextColourContrast")}: {textColourContrast.toLocaleString(localization.language)}:1
+            </label>
+            <input
+              id="textColourContrast"
+              type="range"
+              className="form-range"
+              min={TEXT_COLOUR_CONTRAST_MIN}
+              max={TEXT_COLOUR_CONTRAST_MAX}
+              step={TEXT_COLOUR_CONTRAST_STEP}
+              value={textColourContrast}
+              onChange={(e) => updateSetting("textColourContrast", normalizeTextColourContrast(e.target.valueAsNumber))}
+            />
+            <div className="text-colour-contrast-preview" aria-hidden="true">
+              {(["#000000", "#ffffff"] as const).map((background) => (
+                <div key={background} className="text-colour-contrast-strip" style={{ backgroundColor: background }}>
+                  {Object.entries(textColourPalette).map(([name, colour]) => (
+                    <span key={name} style={{ color: readableTextColour(colour, background, background === "#000000", textColourContrast) }}>
+                      Aa
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <small className="form-text text-muted">{t("SettingsTextColourContrastDescription")}</small>
           </div>
           <div className="form-check">
             <input

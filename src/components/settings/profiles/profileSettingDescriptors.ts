@@ -1,6 +1,7 @@
 import type { StringKey } from "../../../localization/LocalizationContext";
 import { ELIGIBLE_PROFILE_KEYS, type SettingsProfileKey } from "../../../services/settingsProfileModel";
 import { SONG_META_LAYOUT_CHOICES } from "../../../shared/metaLayoutSetting";
+import { TEXT_COLOUR_CONTRAST_MAX, TEXT_COLOUR_CONTRAST_MIN, TEXT_COLOUR_CONTRAST_STEP } from "../../../../common/text-colour-contrast";
 import { OPTIONS_GRIP_OPACITY_MIN, OPTIONS_PANEL_OPACITY_MAX, OPTIONS_PANEL_OPACITY_MIN } from "../../../shared/optionsPanelOpacity";
 
 /**
@@ -156,6 +157,15 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
       { value: "left", label: "SettingsInstructionsColourRailLeft" },
       { value: "right", label: "SettingsInstructionsColourRailRight" },
     ],
+  },
+  {
+    key: "textColourContrast",
+    group: "ui",
+    label: "SettingsTextColourContrast",
+    kind: "number",
+    min: TEXT_COLOUR_CONTRAST_MIN,
+    max: TEXT_COLOUR_CONTRAST_MAX,
+    step: TEXT_COLOUR_CONTRAST_STEP,
   },
   bool("hideChordsInReadonlyEditor", "editor", "SettingsHideChordsInEditor"),
   {

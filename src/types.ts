@@ -210,6 +210,8 @@ export interface Settings {
   editorChordSystem: "G" | "S";
   /** The instructions editor's colour rail: on the left (default) or right edge of Preview. */
   instructionsColourRailSide: InstructionsColourRailSide;
+  /** Contrast ratio (3–12) song and instruction text colours are moved to against their background, in every view. */
+  textColourContrast: number;
 
   // Projector/Display settings
   displayMonitorId: string; // ID of selected monitor for projection

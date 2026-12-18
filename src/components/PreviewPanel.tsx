@@ -1616,6 +1616,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         const render = (renderer: SectionRenderer, text: string, lineColours?: readonly (string | undefined)[]) => {
           const renderSettings: RenderSettings = {
             ...(lineColours?.some(Boolean) ? { lineColours: lineColours.map((colour) => colour ?? null) } : {}),
+            textColourContrast: settings?.textColourContrast,
             fontFamily: settings?.displayFontName || "Arial",
             fontSize: settings?.displayFontSize || 16,
             bold: settings?.displayFontBold ?? false,

@@ -71,6 +71,8 @@ export const OPTIONAL_PROFILE_KEYS = [
   // Editor
   "editorChordSystem",
   "instructionsColourRailSide",
+  // Text colours in every view
+  "textColourContrast",
   "hideChordsInReadonlyEditor",
   "metaLayoutInReadonlyEditor",
   "musicBesideTitleInReadonlyEditor",

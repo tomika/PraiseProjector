@@ -1169,9 +1169,9 @@ export const fullViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='full-preview-instructions']",
             tx(
               "Instrukciók szerinti lista",
-              "Az előadási instrukciókból felépített sorrendet kapcsolja a szakaszlistára. A vetítés beállításaiban külön kapcsolhatod be a dal és az instrukciók színeit. A vetített szöveg árnyalata a háttérhez igazodik.",
+              "Az előadási instrukciókból felépített sorrendet kapcsolja a szakaszlistára. A vetítés beállításaiban külön kapcsolhatod be a dal és az instrukciók színeit. A vetített színes szöveg a háttérhez igazodik: árnyalata megmarad, csak világosabb vagy sötétebb lesz. Hogy mennyire legyen kontrasztos, azt a Beállítások → Általános → Szövegszínek kontrasztja csúszkával állíthatod.",
               "Instruction-based list",
-              "Use performance instructions to build the order shown in the section list. Projection settings have a separate switch for song and instruction colours. The projected text colour adapts to the background."
+              "Use performance instructions to build the order shown in the section list. Projection settings have a separate switch for song and instruction colours. Projected coloured text adapts to the background: it keeps its hue and only becomes lighter or darker. Settings → General → Contrast of text colours sets how strong the contrast is."
             ),
             { helpIcons: [IconType.INSTRUCTIONS] }
           ),

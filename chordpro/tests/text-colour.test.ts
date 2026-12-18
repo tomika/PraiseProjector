@@ -5,6 +5,7 @@ import { ChordProDocument, getChordSystem } from "../chordpro_base";
 import { Instructions } from "../chordpro_instructions";
 import { projectDisplaySequence } from "../render/display-plan";
 import { formatTextColourInstruction, readableTextColour, textColourPalette, textColourToHex } from "../text-colour";
+import { DEFAULT_TEXT_COLOUR_CONTRAST, normalizeTextColourContrast } from "../../common/text-colour-contrast";
 import { moveColourRange, newColourRange, placeColourDot, placeHandles, replaceColourRange } from "../instructions-colour-rail";
 
 const system = getChordSystem("G");
@@ -253,15 +254,67 @@ test("a custom colour can be reopened in the picker after a round trip", () => {
   assert.equal(textColourToHex("#Fa0"), "#ffaa00");
 });
 
-test("the contrast correction preserves an already readable colour and adapts yellow to white", () => {
+const channels = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+const relativeLuminance = (hex: string) => {
+  const [r, g, b] = channels(hex).map((value) => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrastRatio = (a: string, b: string) => {
+  const [x, y] = [relativeLuminance(a) + 0.05, relativeLuminance(b) + 0.05];
+  return Math.max(x, y) / Math.min(x, y);
+};
+/** HSL saturation, 0–1. */
+const saturation = (hex: string) => {
+  const values = channels(hex).map((value) => value / 255);
+  const [max, min] = [Math.max(...values), Math.min(...values)];
+  const lightness = (max + min) / 2;
+  return max === min ? 0 : (max - min) / (1 - Math.abs(2 * lightness - 1));
+};
+
+test("the contrast correction preserves an already readable colour", () => {
   assert.equal(readableTextColour("#ffff00", "#000"), "#ffff00");
   assert.equal(readableTextColour("#ffff00", "rgb(0, 0, 0)"), "#ffff00");
   assert.equal(readableTextColour("#ffff00", "rgba(255, 255, 255, 0)", true), "#ffff00");
-  const darkYellow = readableTextColour("#ffff00", "#fff");
-  assert.match(darkYellow ?? "", /^#[\da-f]{4}00$/);
-  assert.equal(darkYellow?.slice(1, 3), darkYellow?.slice(3, 5));
-  const channel = Number.parseInt(darkYellow!.slice(1, 3), 16) / 255;
-  assert.ok(1.05 / (0.9278 * ((channel + 0.055) / 1.055) ** 2.4 + 0.05) >= 4.5);
+  assert.equal(readableTextColour("#e6b800", "#000", true, 7), "#e6b800");
+});
+
+test("the contrast correction reaches the target with every palette colour on black and white", () => {
+  for (const target of [3, 4.5, 7, 10, 12])
+    for (const colour of Object.values(textColourPalette))
+      for (const background of ["#000000", "#ffffff"]) {
+        const result = readableTextColour(colour, background, background === "#000000", target)!;
+        assert.ok(contrastRatio(result, background) >= target, `${colour} on ${background} at ${target}: ${result}`);
+      }
+});
+
+test("the contrast correction keeps the hue saturated instead of fading it", () => {
+  for (const colour of Object.values(textColourPalette)) {
+    const light = readableTextColour(colour, "#000", true, 7)!;
+    const dark = readableTextColour(colour, "#fff", false, 7)!;
+    assert.ok(saturation(light) >= 0.7 * saturation(colour), `${colour} on black: ${light}`);
+    assert.ok(saturation(dark) >= 0.7 * saturation(colour), `${colour} on white: ${dark}`);
+  }
+  // Yellow darkened for a white background stays yellow (red ≈ green, little blue).
+  const [r, g, b] = channels(readableTextColour("#ffff00", "#fff", false, 4.5)!);
+  assert.ok(Math.abs(r - g) <= 0.15 * r && b < 0.2 * r, `${r},${g},${b}`);
+});
+
+test("an unreachable contrast takes the direction that gets closest", () => {
+  // Mid grey: black reaches about 4.7:1, white less; neither reaches 7.
+  assert.equal(readableTextColour("#3578da", "#777777", false, 7), "#000000");
+});
+
+test("the contrast target defaults to the saved setting and is kept in range", () => {
+  assert.equal(readableTextColour("#3578da", "#000", true), readableTextColour("#3578da", "#000", true, DEFAULT_TEXT_COLOUR_CONTRAST));
+  assert.equal(normalizeTextColourContrast(undefined), DEFAULT_TEXT_COLOUR_CONTRAST);
+  assert.equal(normalizeTextColourContrast("abc"), DEFAULT_TEXT_COLOUR_CONTRAST);
+  assert.equal(normalizeTextColourContrast(1), 3);
+  assert.equal(normalizeTextColourContrast(30), 12);
+  assert.equal(normalizeTextColourContrast(6.8), 7);
+  assert.equal(normalizeTextColourContrast("5.5"), 5.5);
 });
 
 test("moving a range keeps its length and stays within the rows", () => {

@@ -4,6 +4,8 @@ import { qrCodeCacheService } from "../services/QRCodeCacheService";
 
 export interface RenderSettings {
   lineColours?: (string | null)[];
+  /** Contrast the line colours are moved to (`textColourContrast`); omitted = the saved one. */
+  textColourContrast?: number;
   fontFamily: string;
   fontSize: number;
   bold: boolean;
@@ -601,7 +603,10 @@ export class SectionRenderer {
     const { x, y } = this.calculateTextPosition(settings.alignment, renderRect);
 
     // Wrap text if needed
-    const colours = settings.lineColours?.map((colour) => readableTextColour(colour ?? undefined, colourBackdrop ?? settings.bgColor)) ?? [];
+    const colours =
+      settings.lineColours?.map((colour) =>
+        readableTextColour(colour ?? undefined, colourBackdrop ?? settings.bgColor, false, settings.textColourContrast)
+      ) ?? [];
     const wrappedText = this.wrapText(text, settings.fontFamily, fontSize, settings.bold, settings.italic, renderRect.width, colours);
     const paint = (pass: "fill" | "stroke" | "backdrop", fallback: string) =>
       this.drawMultilineText(wrappedText, x, y, renderRect.width, settings.fontFamily, fontSize, settings.bold, settings.italic, pass, fallback);

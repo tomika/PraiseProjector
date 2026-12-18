@@ -1,6 +1,16 @@
 import type { InstructionColourRange } from "./chordpro_instructions";
 import { readableTextColour, textColourPalette, textColourToHex } from "./text-colour";
 import { readPersistedInstructionsColourRailSide } from "../common/instructions-colour-rail-side";
+import { readPersistedTextColourContrast } from "../common/text-colour-contrast";
+
+/** The first opaque background behind `node` (the Preview pane the band's text is on); white when none. */
+function surfaceBackground(win: Window, node: Element | null): string {
+  for (let element = node; element; element = element.parentElement) {
+    const colour = win.getComputedStyle(element).backgroundColor;
+    if (colour && !/^(?:transparent|rgba\([^)]*,\s*0(?:\.0+)?\))$/i.test(colour)) return colour;
+  }
+  return "#ffffff";
+}
 
 type Handle = "start" | "end";
 type Action = Handle | "colour";
@@ -194,6 +204,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     const handles: (HandleSlot & { node: HTMLElement; band: HTMLElement; bandTop: number })[] = [];
     const colourDots: { node: HTMLElement; bandTop: number; bandHeight: number; start?: number; end?: number }[] = [];
     const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
+    const background = surfaceBackground(win, song);
     bands.forEach((range, index) => {
       const first = visible.find((row) => row.index >= range.from && row.index < range.to);
       const last = visible.findLast((row) => row.index >= range.from && row.index < range.to);
@@ -204,7 +215,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
       band.className = "instructions-colour-band";
       band.style.top = `${bandTop}px`;
       band.style.height = `${bandHeight}px`;
-      band.style.setProperty("--instruction-colour", readableTextColour(range.colour, "#ffffff") ?? range.colour);
+      band.style.setProperty("--instruction-colour", readableTextColour(range.colour, background) ?? range.colour);
       const button = (action: Action) => {
         const node = doc.createElement("button");
         node.type = "button";
@@ -512,9 +523,13 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     if (!rail.contains(target) && !palette.contains(target)) closePalette();
   };
   doc.addEventListener("pointerdown", dismiss);
+  let contrast = readPersistedTextColourContrast();
   const settingsChanged = () => {
     const next = readPersistedInstructionsColourRailSide();
-    if (next === side) return;
+    const nextContrast = readPersistedTextColourContrast();
+    if (next === side && nextContrast === contrast) return;
+    contrast = nextContrast;
+    if (next === side) return schedulePaint();
     side = next;
     closePalette();
     applySide();

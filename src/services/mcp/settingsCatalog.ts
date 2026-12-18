@@ -11,6 +11,7 @@ import { PPD_MAX_WATCH_TIMEOUT_SECONDS, PPD_MIN_WATCH_TIMEOUT_SECONDS } from "..
 import { PROFILE_CLIENT_RIGHTS, SETTINGS_PROFILES_SHARE_SOURCES } from "../../../common/settings-profiles-sync";
 import type { Settings } from "../../types";
 import { McpToolError } from "./types";
+import { TEXT_COLOUR_CONTRAST_MAX, TEXT_COLOUR_CONTRAST_MIN } from "../../../common/text-colour-contrast";
 import { SONG_META_LAYOUTS } from "../../shared/metaLayoutSetting";
 import { OPTIONS_GRIP_OPACITY_MIN, OPTIONS_PANEL_OPACITY_MAX, OPTIONS_PANEL_OPACITY_MIN } from "../../shared/optionsPanelOpacity";
 
@@ -111,6 +112,14 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   },
   choice("editorChordSystem", "general", "SettingsEditorChordSystem", ["G", "S"]),
   choice("instructionsColourRailSide", "general", "SettingsInstructionsColourRailSide", ["none", "left", "right"]),
+  {
+    key: "textColourContrast",
+    page: "general",
+    labelKey: "SettingsTextColourContrast",
+    type: "number",
+    min: TEXT_COLOUR_CONTRAST_MIN,
+    max: TEXT_COLOUR_CONTRAST_MAX,
+  },
   { key: "defaultSongLanguage", page: "import", labelKey: "DefaultSongLanguage", type: "string" },
   int("serverPeekIntervalMinutes", "cloud-sync", "SettingsPeekIntervalMinutes", 1, 1440),
   int("syncDeclineTimeoutMinutes", "cloud-sync", "SettingsSyncDeclineTimeoutMinutes", 0, 1440),

@@ -21,6 +21,10 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
       hu: ["balkezes", "jobbkezes", "színezősáv", "sorok színezése", "instrukciók színezése"],
       en: ["left-handed", "right-handed", "colour bar", "colour lyrics", "colour instructions"],
     },
+    textColourContrast: {
+      hu: ["színes szöveg olvashatósága", "szövegszínek", "élénkebb színek", "színkontraszt"],
+      en: ["coloured text readability", "text colours", "brighter colours", "colour contrast"],
+    },
     SettingsPicturePdfImport: {
       hu: ["képkonvertálás", "kottafelismerés", "hangfelismerés", "dalszöveg felvételből"],
       en: ["picture conversion", "score recognition", "audio transcription", "lyrics from a recording"],

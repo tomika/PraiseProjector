@@ -1,3 +1,5 @@
+import { readPersistedTextColourContrast } from "../common/text-colour-contrast";
+
 export type TextColourTarget = "text" | "chorus" | "tab";
 
 export interface TextColourDirective {
@@ -126,10 +128,7 @@ function backgroundRgb(value: string, surface: Rgb): Rgb {
 }
 
 function luminance(rgb: Rgb): number {
-  const [r, g, b] = rgb.map((channel) => {
-    const value = channel / 255;
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-  });
+  const [r, g, b] = rgb.map(toLinear);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
@@ -139,29 +138,93 @@ function contrast(foreground: Rgb, background: Rgb): number {
   return Math.max(a, b) / Math.min(a, b);
 }
 
-/** Move toward black or white by the smallest amount that passes 4.5:1. */
-export function readableTextColour(requested: string | undefined, background: string, dark = false): string | undefined {
+type Lab = readonly [number, number, number];
+
+const toLinear = (channel: number) => {
+  const value = channel / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+};
+const fromLinear = (value: number) => (value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055) * 255;
+
+/** sRGB → OKLab (Björn Ottosson's matrices). */
+function oklab(rgb: Rgb): Lab {
+  const [r, g, b] = rgb.map(toLinear);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+/** OKLab → linear sRGB channels in 0–1 (may fall outside the gamut). */
+function linearRgb([lightness, a, b]: Lab): [number, number, number] {
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+}
+
+const inGamut = (channels: readonly number[]) => channels.every((value) => value >= -1e-6 && value <= 1 + 1e-6);
+
+/**
+ * The colour at OKLab lightness `lightness` with the hue of `lab`, keeping as
+ * much of its chroma as sRGB can show there.
+ */
+function atLightness(lab: Lab, lightness: number): Rgb {
+  const scaled = (k: number): Lab => [lightness, lab[1] * k, lab[2] * k];
+  let k = 1;
+  if (!inGamut(linearRgb(scaled(1)))) {
+    let low = 0;
+    let high = 1;
+    for (let i = 0; i < 14; i++) {
+      const mid = (low + high) / 2;
+      if (inGamut(linearRgb(scaled(mid)))) low = mid;
+      else high = mid;
+    }
+    k = low;
+  }
+  const [r, g, b] = linearRgb(scaled(k)).map((value) => Math.round(Math.min(255, Math.max(0, fromLinear(Math.min(1, Math.max(0, value)))))));
+  return [r, g, b];
+}
+
+/**
+ * The requested colour itself when it reaches `target` contrast against the
+ * background, otherwise the same hue made lighter or darker (in OKLCH, so it
+ * keeps its saturation instead of fading toward grey) by the smallest step that
+ * reaches it. Where neither direction can reach it, the one that gets closest.
+ * `target` defaults to the saved `textColourContrast`.
+ */
+export function readableTextColour(
+  requested: string | undefined,
+  background: string,
+  dark = false,
+  target = readPersistedTextColourContrast()
+): string | undefined {
   const text = requested && parseColour(requested);
   if (!text) return;
   const bg = backgroundRgb(background, dark ? black : white);
-  if (contrast(text, bg) >= 4.5) return requested;
-  const candidates = [black, white].flatMap((end) => {
-    if (contrast(end, bg) < 4.5) return [];
-    let low = 0;
-    let high = 1;
-    const mix = (amount: number): Rgb => [
-      Math.round(text[0] + (end[0] - text[0]) * amount),
-      Math.round(text[1] + (end[1] - text[1]) * amount),
-      Math.round(text[2] + (end[2] - text[2]) * amount),
-    ];
-    for (let i = 0; i < 12; i++) {
+  if (contrast(text, bg) >= target) return requested;
+  const lab = oklab(text);
+  const directions = [0, 1].map((end) => {
+    const extreme = atLightness(lab, end);
+    const best = contrast(extreme, bg);
+    if (best < target) return { change: Infinity, best, colour: extreme };
+    let low = lab[0];
+    let high = end;
+    for (let i = 0; i < 16; i++) {
       const mid = (low + high) / 2;
-      if (contrast(mix(mid), bg) >= 4.5) high = mid;
+      if (contrast(atLightness(lab, mid), bg) >= target) high = mid;
       else low = mid;
     }
-    return [{ amount: high, colour: mix(high) }];
+    return { change: Math.abs(high - lab[0]), best, colour: atLightness(lab, high) };
   });
-  candidates.sort((a, b) => a.amount - b.amount);
-  const result = candidates[0]?.colour;
-  return result && rgbToHex(result);
+  directions.sort((a, b) => a.change - b.change || b.best - a.best);
+  return rgbToHex(directions[0].colour);
 }
