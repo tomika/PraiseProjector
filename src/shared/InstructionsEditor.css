@@ -40,20 +40,57 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
 }
 
+/* Header and footer each stay one row. Laid out in full nothing shrinks, so
+   useCompactRow can see the overflow; .instructions-row-compact then hides the
+   button labels and lets the texts give way with an ellipsis. */
 .instructions-editor-title {
   margin: 0;
   font-size: 1.25rem;
   font-weight: 500;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .instructions-editor-header-actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
   justify-content: flex-end;
   gap: 0.5rem;
+}
+
+.instructions-row-compact .instructions-btn-label {
+  display: none;
+}
+
+.instructions-row-compact .instructions-editor-title {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.instructions-action-btn,
+.instructions-save-btn {
+  white-space: nowrap;
+}
+
+/* Text-sized symbols, not the toolbar's (.btn i takes --button-icon-size). */
+.btn.instructions-action-btn > i,
+.btn.instructions-save-btn > i {
+  width: auto;
+  height: auto;
+  font-size: 1.1em;
+}
+
+.instructions-action-btn > i + .instructions-btn-label,
+.instructions-save-btn > i + .instructions-save-label {
+  margin-inline-start: 0.4em;
 }
 
 .instructions-collapse-btn {
@@ -180,17 +217,53 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
 }
 
 .instructions-footer-left {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 0.5rem;
 }
 
 .instructions-footer-right {
   display: flex;
+  flex-shrink: 0;
   gap: 0.5rem;
+}
+
+.instructions-store-check {
+  white-space: nowrap;
+}
+
+.instructions-row-compact .instructions-footer-left,
+.instructions-row-compact .instructions-store-check {
+  min-width: 0;
+}
+
+.instructions-row-compact .instructions-store-check .form-check-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Phones: less chrome around the panes. */
+@media (max-width: 575.98px) {
+  .instructions-editor-header,
+  .instructions-editor-footer {
+    padding: 0.4rem 0.6rem;
+  }
+
+  .instructions-editor-title {
+    font-size: 1.05rem;
+  }
+
+  .btn.instructions-action-btn,
+  .btn.instructions-save-btn {
+    padding: 0.25rem 0.6rem;
+  }
 }
 
 /* Flat icon button (used by the icon action style) */

@@ -506,11 +506,22 @@ export const fullViewTutorial: TutorialDefinition = {
             ".playlist-items-container",
             tx(
               "Instrukciószerkesztő",
-              "A Forrás, Szerkesztő és Előnézet panelek összecsukhatók. A középső panel + gombjával megjegyzést szúrhatsz be. Az Előnézet szélén lévő sávon húzással jelölj ki színezendő sorokat. A sáv alapból nem látszik; a Beállítások → Általános lapon a bal vagy a jobb oldalra teheted. Az új tartomány a hozzáérő tartományoktól eltérő színt kap. A két kis körrel állíthatod a határokat; ha két tartomány összeér, a köreik kicsit beljebb húzódnak, így külön is megfoghatók. A nagyobb kör koppintásra a palettát nyitja meg; ha megfogod és húzod, az egész tartományt viszed vele, a hossza nem változik. Húzás közben a szöveg színe is folyamatosan követi a tartományt. A sor végi szivárványos körrel egyedi színt választhatsz, a sor eleji × pedig törli a tartományt. A változat a vezető profiljában is tárolható.",
+              "A Forrás, Szerkesztő és Előnézet panelek összecsukhatók. A középső panel + gombjával megjegyzést szúrhatsz be. Az Előnézet szélén lévő sávon húzással jelölj ki színezendő sorokat. A sáv alapból nem látszik; a Beállítások → Általános lapon a bal vagy a jobb oldalra teheted. Az új tartomány a hozzáérő tartományoktól eltérő színt kap. A két kis körrel állíthatod a határokat; ha két tartomány összeér, a köreik kicsit beljebb húzódnak, így külön is megfoghatók. A nagyobb kör koppintásra a palettát nyitja meg; ha megfogod és húzod, az egész tartományt viszed vele, a hossza nem változik. Húzás közben a szöveg színe is folyamatosan követi a tartományt. A sor végi szivárványos körrel egyedi színt választhatsz, a sor eleji × pedig törli a tartományt. A változat a vezető profiljában is tárolható. Az ablak alján a Törlés a dal saját sorrendjéből indít újra, a Visszaállítás a megnyitáskori instrukciókat hozza vissza. Keskeny képernyőn a gombok csak az ikonjukat mutatják.",
               "Instructions editor",
-              "Source, Editor and Preview panes can be collapsed. Use + in the centre pane to insert a comment. Drag along the rail at the edge of Preview to colour lyrics. The rail is hidden by default; Settings → General can show it on the left or right. A new range uses a different colour from the ranges it touches. Move the two small circles to resize the range; where two ranges touch, their circles move slightly inward so each can be grabbed on its own. Tap the larger circle to open the palette, or drag it to move the whole range without changing its length. While you drag, the text colours follow the range. Pick a custom colour with the rainbow circle at the end of the row, or use × at the start to remove the range. The instructions can also be stored in the leader profile."
+              "Source, Editor and Preview panes can be collapsed. Use + in the centre pane to insert a comment. Drag along the rail at the edge of Preview to colour lyrics. The rail is hidden by default; Settings → General can show it on the left or right. A new range uses a different colour from the ranges it touches. Move the two small circles to resize the range; where two ranges touch, their circles move slightly inward so each can be grabbed on its own. Tap the larger circle to open the palette, or drag it to move the whole range without changing its length. While you drag, the text colours follow the range. Pick a custom colour with the rainbow circle at the end of the row, or use × at the start to remove the range. The instructions can also be stored in the leader profile. At the bottom, Clear starts again from the song's own order and Reset brings back the instructions you opened with. On a narrow screen the buttons show only their icons."
             ),
-            { helpIcons: [IconType.ADD, { label: "×" }, "images/colour-custom.svg", IconType.CHECKBOX_EMPTY, IconType.CHECKBOX_CHECKED] }
+            {
+              helpIcons: [
+                IconType.ADD,
+                { label: "×" },
+                "images/colour-custom.svg",
+                IconType.CHECKBOX_EMPTY,
+                IconType.CHECKBOX_CHECKED,
+                "fa fa-eraser",
+                "fa fa-undo",
+                "fa fa-check",
+              ],
+            }
           ),
           s(
             "playlist-score-instructions",

@@ -23,11 +23,14 @@ import { ChordProEditor } from "../../chordpro/chordpro_editor";
 import { routeTouchEventsToMouse } from "../../common/utils";
 import { ensureChordProAssets } from "../utils/loadChordProAssets";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
+import { useCompactRow } from "../hooks/useCompactRow";
 import "./InstructionsEditor.css";
 
 const NARROW_SCREEN_COLLAPSE_RIGHT_PX = 900;
 const EYE_OPEN = "👁";
 const EYE_CLOSED = "🙈";
+/** The text action style's symbols (Font Awesome); without room in the footer, Clear and Reset show only theirs. */
+const TEXT_ACTION_ICONS = { clear: "fa fa-eraser", reset: "fa fa-undo", save: "fa fa-check" } as const;
 
 type ActionConfig =
   | { style: "text"; clearLabel: string; resetLabel: string; saveLabel: string; saveTitle?: string }
@@ -108,6 +111,11 @@ export function InstructionsEditor({
   const mountedRef = useRef(true);
 
   const panesRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const footerRef = useRef<HTMLDivElement>(null);
+  // Header and footer stay one row each: without room, the buttons show only their symbols.
+  const headerCompact = useCompactRow(headerRef);
+  const footerCompact = useCompactRow(footerRef);
   const songRef = useRef<HTMLDivElement>(null);
 
   const editorRef = useRef<ChordProEditor | null>(null);
@@ -237,16 +245,32 @@ export function InstructionsEditor({
         title={a11y}
         aria-label={a11y}
       >
-        {collapse.showText ? `${eye} ${strings.short}` : eye}
+        {collapse.showText ? (
+          <>
+            <span aria-hidden="true">{eye}</span>
+            <span className="instructions-btn-label"> {strings.short}</span>
+          </>
+        ) : (
+          eye
+        )}
       </button>
     );
   };
 
   const renderActionButton = (kind: "clear" | "reset", onClick: () => void) => {
     if (action.style === "text") {
+      const label = kind === "clear" ? action.clearLabel : action.resetLabel;
       return (
-        <button type="button" className="btn btn-outline-secondary instructions-action-btn" onClick={onClick} disabled={actionsDisabled}>
-          {kind === "clear" ? action.clearLabel : action.resetLabel}
+        <button
+          type="button"
+          className="btn btn-outline-secondary instructions-action-btn"
+          onClick={onClick}
+          disabled={actionsDisabled}
+          title={footerCompact ? label : undefined}
+          aria-label={label}
+        >
+          <i className={TEXT_ACTION_ICONS[kind]} aria-hidden="true"></i>
+          <span className="instructions-btn-label">{label}</span>
         </button>
       );
     }
@@ -262,7 +286,7 @@ export function InstructionsEditor({
   return (
     <div className={`instructions-editor-backdrop${cvModifier}`} onClick={close}>
       <div className={`instructions-editor-dialog${cvModifier}${darkClass}`} onClick={(e) => e.stopPropagation()}>
-        <div className="instructions-editor-header">
+        <div className={`instructions-editor-header${headerCompact ? " instructions-row-compact" : ""}`} ref={headerRef}>
           <h5 className="instructions-editor-title">{title}</h5>
           <div className="instructions-editor-header-actions">
             {renderCollapseButton(leftCollapsed, () => setLeftCollapsed((c) => !c), collapse.left)}
@@ -313,7 +337,7 @@ export function InstructionsEditor({
           ) : null}
         </div>
 
-        <div className="instructions-editor-footer">
+        <div className={`instructions-editor-footer${footerCompact ? " instructions-row-compact" : ""}`} ref={footerRef}>
           <div className="instructions-footer-left">
             {renderActionButton("clear", () => rebindInstructions(""))}
             {renderActionButton("reset", () => rebindInstructions(startupInstructionsRef.current))}
@@ -327,7 +351,7 @@ export function InstructionsEditor({
                   onChange={(e) => setStoreChecked(e.target.checked)}
                   disabled={storeInProfile.isInProfile}
                 />
-                <label className="form-check-label" htmlFor="storeInProfile">
+                <label className="form-check-label" htmlFor="storeInProfile" title={footerCompact ? storeInProfile.label : undefined}>
                   {storeInProfile.label}
                 </label>
               </div>
@@ -339,10 +363,13 @@ export function InstructionsEditor({
                 type="button"
                 className="btn btn-primary instructions-save-btn"
                 title={action.saveTitle}
+                aria-label={action.saveLabel}
                 onClick={() => void handleSave()}
                 disabled={actionsDisabled}
               >
-                {action.saveLabel}
+                <i className={TEXT_ACTION_ICONS.save} aria-hidden="true"></i>
+                {/* The primary action keeps its short label longest. */}
+                <span className="instructions-save-label">{action.saveLabel}</span>
               </button>
             ) : (
               <button
