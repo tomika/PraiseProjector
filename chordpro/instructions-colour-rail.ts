@@ -144,11 +144,15 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
   const palette = doc.createElement("div");
   palette.className = "instructions-colour-palette";
   palette.hidden = true;
-  host.classList.add("instructions-colour-host");
   host.append(rail, palette);
-  // The rail's edge is a setting (Settings → General); a change applies to an open editor too.
+  // The rail's edge is a setting (Settings → General, "none" hides it); a change applies to an open editor too.
   let side = readPersistedInstructionsColourRailSide();
-  host.classList.toggle(RIGHT_SIDE_CLASS, side === "right");
+  const applySide = () => {
+    rail.hidden = side === "none";
+    host.classList.toggle("instructions-colour-host", side !== "none");
+    host.classList.toggle(RIGHT_SIDE_CLASS, side === "right");
+  };
+  applySide();
 
   let drag: Drag | undefined;
   let picked: InstructionColourRange | undefined;
@@ -257,7 +261,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     if (!paintFrame)
       paintFrame = win.requestAnimationFrame(() => {
         paintFrame = 0;
-        paint();
+        if (side !== "none") paint();
       });
   };
 
@@ -513,7 +517,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     if (next === side) return;
     side = next;
     closePalette();
-    host.classList.toggle(RIGHT_SIDE_CLASS, side === "right");
+    applySide();
     schedulePaint();
   };
   win.addEventListener("pp-settings-changed", settingsChanged);

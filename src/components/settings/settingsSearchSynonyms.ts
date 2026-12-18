@@ -18,8 +18,8 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
       en: ["German chords", "international chords", "chord system"],
     },
     instructionsColourRailSide: {
-      hu: ["balkezes", "jobbkezes", "színezősáv", "sorok színezése"],
-      en: ["left-handed", "right-handed", "colour bar", "colour lyrics"],
+      hu: ["balkezes", "jobbkezes", "színezősáv", "sorok színezése", "instrukciók színezése"],
+      en: ["left-handed", "right-handed", "colour bar", "colour lyrics", "colour instructions"],
     },
     SettingsPicturePdfImport: {
       hu: ["képkonvertálás", "kottafelismerés", "hangfelismerés", "dalszöveg felvételből"],

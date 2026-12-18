@@ -152,6 +152,7 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
     label: "SettingsInstructionsColourRailSide",
     kind: "select",
     options: [
+      { value: "none", label: "SettingsInstructionsColourRailNone" },
       { value: "left", label: "SettingsInstructionsColourRailLeft" },
       { value: "right", label: "SettingsInstructionsColourRailRight" },
     ],

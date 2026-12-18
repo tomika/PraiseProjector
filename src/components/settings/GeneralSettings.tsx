@@ -125,6 +125,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ settings, updateSetti
               value={settings.instructionsColourRailSide}
               onChange={(e) => updateSetting("instructionsColourRailSide", normalizeInstructionsColourRailSide(e.target.value))}
             >
+              <option value="none">{t("SettingsInstructionsColourRailNone")}</option>
               <option value="left">{t("SettingsInstructionsColourRailLeft")}</option>
               <option value="right">{t("SettingsInstructionsColourRailRight")}</option>
             </select>
