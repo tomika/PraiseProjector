@@ -3630,6 +3630,7 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
 .cv-text-confirm-message {
   font-size: 15px;
   line-height: 1.4;
+  white-space: pre-line;
 }
 
 /* Confirmation dialog (legacy `confirm`) — animated-SVG message + ok/cancel icon

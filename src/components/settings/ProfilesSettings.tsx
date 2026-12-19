@@ -160,10 +160,15 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({
   };
 
   const removeGuests = async (ids: readonly string[]) => {
-    const confirmed = await showConfirmAsync(t("SettingsProfilesRemoveGuests"), t("SettingsProfilesRemoveGuestsConfirm"), {
-      confirmText: t("Delete"),
-      confirmDanger: true,
-    });
+    const names = state.profiles.filter((profile) => ids.includes(profile.id)).map(displayName);
+    const confirmed = await showConfirmAsync(
+      t("SettingsProfilesRemoveGuests"),
+      t("SettingsProfilesRemoveGuestsConfirm").replace("{0}", names.join("\n")),
+      {
+        confirmText: t("Delete"),
+        confirmDanger: true,
+      }
+    );
     if (confirmed) draft.queueGuestCopyRemoval(ids);
   };
 

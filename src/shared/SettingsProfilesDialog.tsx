@@ -129,7 +129,8 @@ export interface SettingsProfilesDialogProps {
   onClose: () => void;
   /** Asks before deleting a profile; resolves true to delete it. */
   confirmDelete: (profile: SettingsProfile, name: string) => Promise<boolean>;
-  confirmRemoveGuests: () => Promise<boolean>;
+  /** Asks before removing local guest copies (their names listed); resolves true to remove them. */
+  confirmRemoveGuests: (names: readonly string[]) => Promise<boolean>;
   /** Opens Settings → Profiles in the full view (every setting of every profile); without it the hint names the page as plain text. */
   onManage?: () => void;
   /** The compact client-view look: this image instead of the list's title, no hint, "+" for a new profile. */
@@ -265,7 +266,8 @@ export function SettingsProfilesDialog({
     if (busy || confirming) return;
     setConfirming(true);
     try {
-      if (await confirmRemoveGuests()) removeGuestProfilesLocally(ids);
+      const names = state.profiles.filter((profile) => ids.includes(profile.id)).map(displayName);
+      if (await confirmRemoveGuests(names)) removeGuestProfilesLocally(ids);
     } finally {
       setConfirming(false);
     }

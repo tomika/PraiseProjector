@@ -2170,7 +2170,7 @@
   "SettingsProfilesShowDisconnectedGuests": "Show guest profiles even when their host is disconnected",
   "SettingsProfileRemoveGuest": "Remove guest profile from this device",
   "SettingsProfilesRemoveGuests": "Delete local guest profiles",
-  "SettingsProfilesRemoveGuestsConfirm": "Delete the selected guest profiles and their local changes from this device? The host keeps its profiles, and this device can download them again when it reconnects.",
+  "SettingsProfilesRemoveGuestsConfirm": "Delete these guest profiles and their local changes from this device? The host keeps its profiles, and this device can download them again when it reconnects.\n\n{0}",
   "SettingsProfilesRemoveGuestsOnSave": "The selected local copies will be deleted when you click OK.",
   "SettingsProfileDeleteFromHostConfirm": "Delete this profile from the host? This also affects the host's other following devices.",
   "SettingsProfileCreateOnHost": "Create it on {0} (every device following it gets it)",

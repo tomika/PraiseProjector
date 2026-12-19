@@ -209,6 +209,7 @@ export interface Settings {
   profileClientRights: ProfileClientRightsEntry[];
   /** Client: mirror and update the settings profiles the followed host shares. */
   syncSettingsProfilesWithHost: boolean;
+  /** Client: list the saved mirrors of hosts not followed now (the active profile always shows). Absent means off. */
   showDisconnectedGuestProfiles: boolean;
   /** Host: which shared profiles reach the clients: the device profiles, the signed-in account's or both. */
   settingsProfilesShareSource: SettingsProfilesShareSource;

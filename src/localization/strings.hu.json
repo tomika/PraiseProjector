@@ -2171,7 +2171,7 @@
   "SettingsProfilesShowDisconnectedGuests": "Vendégprofilok mutatása a gazda követése nélkül is",
   "SettingsProfileRemoveGuest": "Vendégprofil eltávolítása erről az eszközről",
   "SettingsProfilesRemoveGuests": "Helyi vendégprofilok törlése",
-  "SettingsProfilesRemoveGuestsConfirm": "Törlöd a kijelölt vendégprofilok helyi másolatát az itteni módosításokkal együtt? A gazda profiljai megmaradnak, és újracsatlakozáskor újra letölthetők.",
+  "SettingsProfilesRemoveGuestsConfirm": "Törlöd ezeknek a vendégprofiloknak a helyi másolatát az itteni módosításokkal együtt? A gazda profiljai megmaradnak, és újracsatlakozáskor újra letölthetők.\n\n{0}",
   "SettingsProfilesRemoveGuestsOnSave": "A kijelölt helyi másolatok az OK gombbal törlődnek.",
   "SettingsProfileDeleteFromHostConfirm": "Törlöd a profilt a gazdaeszközről? A törlés a gazda többi követő eszközét is érinti.",
   "SettingsProfileCreateOnHost": "Létrehozás itt: {0} (minden őt követő eszköz megkapja)",

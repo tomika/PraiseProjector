@@ -345,8 +345,8 @@ const UserPanel: React.FC<UserPanelProps> = ({
     [showConfirmAsync, t]
   );
   const confirmRemoveGuestProfiles = useCallback(
-    () =>
-      showConfirmAsync(t("SettingsProfilesRemoveGuests"), t("SettingsProfilesRemoveGuestsConfirm"), {
+    (names: readonly string[]) =>
+      showConfirmAsync(t("SettingsProfilesRemoveGuests"), t("SettingsProfilesRemoveGuestsConfirm").replace("{0}", names.join("\n")), {
         confirmText: t("Delete"),
         confirmDanger: true,
       }),

@@ -29,7 +29,12 @@ export function SettingsProfilesDialogCv({ onHome }: { onHome?: () => void }) {
     [store]
   );
   const confirmRemoveGuests = useCallback(
-    () => store.confirmMessage("SettingsProfilesRemoveGuests", "SettingsProfilesRemoveGuestsConfirm", { confirmKey: "Delete", danger: true }),
+    (names: readonly string[]) =>
+      store.confirmMessage("SettingsProfilesRemoveGuests", "SettingsProfilesRemoveGuestsConfirm", {
+        confirmKey: "Delete",
+        danger: true,
+        values: [names.join("\n")],
+      }),
     [store]
   );
   const manage = useCallback(() => {
