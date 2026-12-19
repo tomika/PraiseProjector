@@ -80,8 +80,9 @@ export enum IconType {
   SEARCH_CASE = "search_case",
   SEARCH_WHOLE_WORD = "search_whole_word",
 
-  // Monochrome indicators
+  // Checkbox indicators
   CHECKBOX_CHECKED = "checkbox_checked",
+  CHECKBOX_CHECKED_COLOURED = "checkbox_checked_coloured",
   CHECKBOX_EMPTY = "checkbox_empty",
 
   // Filter / visibility
@@ -92,7 +93,7 @@ interface IconConfig {
   faIcon?: string;
   faContent?: React.ReactNode;
   imagePath?: string;
-  /** String key of the accessible name (`alt`, or `aria-label` of an SVG icon). */
+  /** String key of the accessible name (`alt` or `aria-label`). */
   alt: StringKey;
 }
 
@@ -524,6 +525,20 @@ const iconMap: Record<IconType, IconConfig> = {
     faIcon: "fa fa-check-square-o",
     alt: "IconAltCheckboxChecked",
   },
+  [IconType.CHECKBOX_CHECKED_COLOURED]: {
+    faContent: (
+      <i
+        className="fa fa-check-square-o"
+        role="img"
+        style={{
+          backgroundImage: "var(--instructions-icon-gradient, linear-gradient(115deg, #e56700 33%, #e12a91 33% 66%, #139b51 66%))",
+          backgroundClip: "text",
+          WebkitTextFillColor: "var(--instructions-icon-text-fill, transparent)",
+        }}
+      />
+    ),
+    alt: "IconAltColouredInstructions",
+  },
   [IconType.CHECKBOX_EMPTY]: {
     faIcon: "fa fa-square-o",
     alt: "IconAltCheckboxEmpty",
@@ -554,7 +569,7 @@ export class IconService {
       if (config.faContent) {
         // The title icon is a word, not a glyph: show it in the UI language.
         if (iconType === IconType.TITLE) return translate("Title");
-        // SVG icons get their accessible name in the UI language as well.
+        // Icons with an image role get their accessible name in the UI language as well.
         if (React.isValidElement<{ role?: string }>(config.faContent) && config.faContent.props.role === "img") {
           return React.cloneElement(config.faContent as React.ReactElement<Record<string, unknown>>, { "aria-label": translate(config.alt) });
         }

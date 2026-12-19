@@ -484,11 +484,11 @@ export const fullViewTutorial: TutorialDefinition = {
             ".playlist-items-container",
             tx(
               "Cím és instrukciók",
-              "Ha más címet szeretnél használni erre az alkalomra, kattints duplán a címre. Az előadási instrukciókat a sor jobb szélén szerkesztheted. Kattints oda duplán, érintőképernyőn pedig koppints egyszer. Az itt megadott cím és instrukció ehhez a műsortételhez tartozik.",
+              "Ha más címet szeretnél használni erre az alkalomra, kattints duplán a címre. Az előadási instrukciókat a sor jobb szélén szerkesztheted. Kattints oda duplán, érintőképernyőn pedig koppints egyszer. Az itt megadott cím és instrukció ehhez a műsortételhez tartozik. A pipa jelzi, hogy van mentett instrukció, a többszínű pipa pedig azt, hogy az instrukció színezést is tartalmaz.",
               "Title and instructions",
-              "Each playlist entry can have its own title and performance instructions. Double-click the title to edit it. Open the instructions editor in the rightmost cell with a double-click, or with one tap on a touchscreen. These settings belong to the playlist entry."
+              "Each playlist entry can have its own title and performance instructions. Double-click the title to edit it. Open the instructions editor in the rightmost cell with a double-click, or with one tap on a touchscreen. These settings belong to the playlist entry. A check mark indicates saved instructions. A multicoloured check mark indicates that the instructions include colouring."
             ),
-            { helpIcons: [IconType.CHECKBOX_EMPTY, IconType.CHECKBOX_CHECKED] }
+            { helpIcons: [IconType.CHECKBOX_EMPTY, IconType.CHECKBOX_CHECKED, IconType.CHECKBOX_CHECKED_COLOURED] }
           ),
           s(
             "playlist-context",

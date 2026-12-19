@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Song } from "../../db-common/Song";
 import { ChordProDocument, getChordSystem } from "../chordpro_base";
-import { Instructions } from "../chordpro_instructions";
+import { hasInstructionTextColours, Instructions } from "../chordpro_instructions";
 import { projectDisplaySequence } from "../render/display-plan";
 import { formatTextColourInstruction, readableTextColour, textColourPalette, textColourToHex } from "../text-colour";
 import { DEFAULT_TEXT_COLOUR_CONTRAST, normalizeTextColourContrast } from "../../common/text-colour-contrast";
@@ -46,6 +46,20 @@ test("source directives survive a save next to comments, before TAB and at the e
 });
 
 const source = "{soc:Chorus}\n{textcolour:blue}\nFirst\nSecond\n{eoc}";
+
+test("the playlist indicator detects saved colour switches and ranges", () => {
+  const legacy = [formatTextColourInstruction("red"), "Chorus", formatTextColourInstruction("")].join("\n");
+  const document = new ChordProDocument(system, source);
+  const instructions = new Instructions();
+  instructions.parse("Chorus", document);
+  instructions.setColourRanges(document, [{ from: 0, to: 1, colour: "#3578da" }]);
+
+  assert.equal(hasInstructionTextColours(legacy), true);
+  assert.equal(hasInstructionTextColours(JSON.stringify(legacy).slice(1, -1)), true);
+  assert.equal(hasInstructionTextColours(instructions.format()), true);
+  assert.equal(hasInstructionTextColours(["Chorus", "{textcolour:blue}", formatTextColourInstruction("")].join("\n")), false);
+  assert.equal(hasInstructionTextColours('# pp-colour-ranges/1 [[0,1,"invalid"]]'), false);
+});
 
 test("playlist colour changes and restores apply in order to repeated sections", () => {
   const document = new ChordProDocument(system, source);

@@ -137,6 +137,12 @@
   transition: opacity 0.2s;
 }
 
+@media (forced-colors: active) {
+  .playlist-table .instructions-icon {
+    --instructions-icon-text-fill: currentColor;
+  }
+}
+
 .playlist-row {
   cursor: move;
   border-radius: 0.375rem;
@@ -167,6 +173,10 @@
 .playlist-row.table-active > td {
   background-color: #007bff !important;
   color: white !important;
+}
+
+.playlist-row.table-active .instructions-icon {
+  --instructions-icon-gradient: linear-gradient(115deg, #ffcb32 33%, #ffb0dc 33% 66%, #81f4a8 66%);
 }
 
 .playlist-row.table-active:hover > td {

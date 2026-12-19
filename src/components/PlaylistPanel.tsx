@@ -4,6 +4,7 @@ import { useDrop, useDrag } from "react-dnd";
 import { Song } from "../../db-common/Song";
 import { Playlist } from "../../db-common/Playlist";
 import { PlaylistEntry } from "../../db-common/PlaylistEntry";
+import { hasInstructionTextColours } from "../../chordpro/chordpro_instructions";
 import {
   PlaylistEntry as PlaylistEntryData,
   SongPreference as SongPreferenceData,
@@ -2808,11 +2809,10 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
                     <PlaylistItemRow
                       key={item.songId + "-" + index}
                       index={index}
-                      item={item}
                       title={this.getSongTitle(item)}
                       transpose={this.formatTranspose(item.transpose)}
                       capo={this.formatCapo(item.capo)}
-                      hasInstructions={!!item.instructions}
+                      instructions={item.instructions}
                       isSelected={selectedItems.has(index)}
                       isFocused={index === focusedIndex}
                       isContextTarget={contextMenu?.targetIndex === index && !selectedItems.has(index)}
@@ -2900,11 +2900,10 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
 // Playlist Item Row with drag-drop support
 const PlaylistItemRow: React.FC<{
   index: number;
-  item: PlaylistEntry;
   title: string;
   transpose: string;
   capo: string;
-  hasInstructions: boolean;
+  instructions: string;
   isSelected: boolean;
   isFocused: boolean;
   /** The context menu is open on this (unselected) item. */
@@ -2925,11 +2924,10 @@ const PlaylistItemRow: React.FC<{
   headerRef: React.RefObject<HTMLTableSectionElement>;
 }> = ({
   index,
-  item: _item,
   title,
   transpose,
   capo,
-  hasInstructions,
+  instructions,
   isSelected,
   isFocused,
   isContextTarget,
@@ -2953,6 +2951,12 @@ const PlaylistItemRow: React.FC<{
   useUnsavedChanges(isEditing);
   const [editValue, setEditValue] = React.useState(title);
   const [isInstructionsHovered, setIsInstructionsHovered] = React.useState(false);
+  const instructionsHaveColours = React.useMemo(() => hasInstructionTextColours(instructions), [instructions]);
+  const instructionIcon = instructionsHaveColours
+    ? IconType.CHECKBOX_CHECKED_COLOURED
+    : instructions
+      ? IconType.CHECKBOX_CHECKED
+      : IconType.CHECKBOX_EMPTY;
   const clickTimeoutRef = React.useRef<NodeJS.Timeout | null>(null);
   const confirmingRef = React.useRef(false);
   const longPressTimerRef = React.useRef<number | null>(null);
@@ -3285,9 +3289,9 @@ const PlaylistItemRow: React.FC<{
               onInstructionsClick();
             }}
           >
-            {(hasInstructions || isInstructionsHovered) && (
+            {(instructions || isInstructionsHovered) && (
               <span className="instructions-icon">
-                <Icon type={hasInstructions ? IconType.CHECKBOX_CHECKED : IconType.CHECKBOX_EMPTY} />
+                <Icon type={instructionIcon} />
               </span>
             )}
           </td>

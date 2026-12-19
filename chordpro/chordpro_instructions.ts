@@ -6,7 +6,7 @@
 import { ChordProAbc, ChordProDocument, ChordProLine, ChordProSectionInfo } from "./chordpro_base";
 import { isAbcjsLoaded } from "./abcjs-lazy";
 import { parseTransitionInstruction, splitInstructionLines, type TransitionInstruction } from "./transition-instruction";
-import { parseTextColourInstruction, TextColourState, type TextColourDirective } from "./text-colour";
+import { parseTextColourInstruction, textColourToHex, TextColourState, type TextColourDirective } from "./text-colour";
 
 export type InstructionItem = {
   value: string;
@@ -55,6 +55,19 @@ function readColourRanges(line: string): InstructionColourRange[] | undefined {
   } catch {
     return;
   }
+}
+
+/** Detects saved instruction colours without resolving sections against the song. */
+export function hasInstructionTextColours(text: string): boolean {
+  if (!text) return false;
+  let ranges: InstructionColourRange[] = [];
+  for (const rawLine of splitInstructionLines(text)) {
+    const line = rawLine.trim();
+    ranges = readColourRanges(line) ?? ranges;
+    const argument = parseTextColourInstruction(line)?.argument;
+    if (argument && textColourToHex(argument)) return true;
+  }
+  return ranges.some(({ colour }) => textColourToHex(colour) !== undefined);
 }
 
 /** One occurrence of a section that an instruction item shows (see `Instructions.itemOccurrences`). */
