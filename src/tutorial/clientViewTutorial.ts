@@ -942,9 +942,9 @@ export const clientViewTutorial: TutorialDefinition = {
             ".cv-more-menu",
             tx(
               "A More menü",
-              "A Lista törlése és a Lista mentése alapértelmezés szerint akkor jelenhet meg, amikor a szerkeszthető műsortár látható. A teljes nézet Beállítások → Kliensnézet lapján kapcsold be a Listaműveletek mindig látszódjanak a More menüben lehetőséget, ha a műsortár elrejtésekor is szeretnéd látni az elérhető listaműveleteket.",
+              "Nyisd meg a menüt az elérhető műveletekhez. A gombok attól függnek, hogy a saját műsortáraddal dolgozol, vagy más vetítését követed. A Lista törlése és a Lista mentése alapértelmezés szerint akkor jelenhet meg, amikor a szerkeszthető műsortár látható. A teljes nézet Beállítások → Kliensnézet lapján kapcsold be a Listaműveletek mindig látszódjanak a More menüben lehetőséget, ha a műsortár elrejtésekor is szeretnéd látni az elérhető listaműveleteket. Amíg más vetítését csak nézed, a listaműveletek nem jelennek meg.",
               "More menu",
-              "By default, Clear list and Save list can appear while the editable playlist is visible. To see the available playlist actions when it is hidden too, turn on Always show playlist actions in More under Settings → Client view in full view."
+              "Open the menu to see the actions you can take on this device. The choices depend on whether you’re using your own playlist or following a projection. By default, Clear list and Save list can appear while the editable playlist is visible. To see the available playlist actions when it is hidden too, turn on Always show playlist actions in More under Settings → Client view in full view. While you only watch another projection, the playlist actions do not appear."
             ),
             { helpIcons: ["images/menu.svg"], prepare: openClientMoreMenu }
           ),
