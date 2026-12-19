@@ -33,6 +33,7 @@ import { setStoredPlaylistPublic } from "../services/storedPlaylistVisibility";
 import { isPersonalScheduleDate } from "../../common/personal-playlists";
 import { FileSaveUnsupportedError, saveGeneratedFile } from "../services/fileSave";
 import { readPersistedSettings } from "../services/settingsStore";
+import { useSettings } from "../hooks/useSettings";
 import {
   createPlaylistOrigin,
   STORED_PLAYLIST_CHANGED,
@@ -174,6 +175,7 @@ interface PlaylistPanelProps {
   onPlaylistPreferenceUpdate?: (songIdOrPreference: SongPreferenceEntryData | string) => void;
   settings?: Settings | null; // Settings to check before updating leader profile
   selectedLeader?: Leader | null; // Current leader context
+  updatePlaylistViewSetting: (key: "fullViewPlaylistShowButtons" | "fullViewPlaylistShowKey", value: boolean) => void;
 }
 
 type PlaylistReorderDragItem = {
@@ -2506,6 +2508,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     } = this.state;
 
     const isDisabled = this.props.disabled || false;
+    const showButtons = this.props.settings?.fullViewPlaylistShowButtons !== false;
+    const showKey = this.props.settings?.fullViewPlaylistShowKey === true;
     const hasSelection = selectedItems.size > 0;
     const canMoveUp = hasSelection && this.getFirstSelectedIndex() > 0;
     const canMoveDown = hasSelection && this.getLastSelectedIndex() < currentPlaylist.items.length - 1;
@@ -2544,6 +2548,31 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
         shortcut: showShortcutHints ? "Ctrl+Y / Cmd+Shift+Z" : undefined,
       },
     ];
+
+    const viewItems: ContextMenuItem[] = [
+      { separator: true, label: "", value: "__separator_view" },
+      { label: t("PlaylistShowButtons"), value: "show_buttons", checked: showButtons },
+      { label: t("PlaylistShowKey"), value: "show_key", checked: showKey },
+    ];
+    const loadSaveItems: ContextMenuItem[] = showButtons
+      ? []
+      : [
+          { separator: true, label: "", value: "__separator_load_save" },
+          {
+            label: t("Load"),
+            value: "load_playlist",
+            iconClass: "fa fa-folder-open",
+            disabled: isDisabled,
+            title: this.props.tt(this.props.selectedLeader ? "playlist_load_profile" : "playlist_load"),
+          },
+          {
+            label: t("Save"),
+            value: "save_playlist",
+            iconClass: "fa fa-save",
+            disabled: isDisabled,
+            title: this.props.tt(this.props.selectedLeader ? "playlist_save_profile" : "playlist_save"),
+          },
+        ];
 
     // Share playlist — last item, only when the current playlist content is saved in the leader's profile.
     // A personal list is never shared: the item stays, disabled, and says why.
@@ -2645,6 +2674,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               shortcut: showShortcutHints ? "Ctrl/Cmd+A" : undefined,
             },
             ...undoRedoItems,
+            ...loadSaveItems,
+            ...viewItems,
             ...shareItems,
           ]
         : [
@@ -2656,6 +2687,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               shortcut: showShortcutHints ? "Ctrl/Cmd+A" : undefined,
             },
             ...undoRedoItems,
+            ...loadSaveItems,
+            ...viewItems,
             ...shareItems,
           ];
 
@@ -2663,7 +2696,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
       <PlaylistDropTarget addSongToPlaylist={this.addSongToPlaylist}>
         <div className="playlist-panel-container h-100">
           <div className="playlist-body d-flex h-100">
-            <div className="btn-group-vertical playlist-buttons mr-1">
+            <div className="btn-group-vertical playlist-buttons mr-1" hidden={!showButtons}>
               <button
                 className="btn btn-light"
                 data-tutorial-id="full-playlist-load"
@@ -2798,10 +2831,19 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
               <table className="table table-sm table-hover playlist-table">
                 <thead ref={this.headerRef}>
                   <tr>
+                    {showKey && (
+                      <th
+                        className="playlist-key-column"
+                        aria-label={t("MetaKey")}
+                        title={this.props.settings?.showTooltips === false ? undefined : t("MetaKey")}
+                      >
+                        {t("PlaylistKeyShort")}
+                      </th>
+                    )}
                     <th>{this.props.t("Title")}</th>
-                    <th>{this.props.t("TransposeShort")}</th>
-                    <th>{this.props.t("CapoShort")}</th>
-                    <th>{this.props.t("InstructionsShort")}</th>
+                    <th className="playlist-narrow-column">{this.props.t("TransposeShort")}</th>
+                    <th className="playlist-narrow-column">{this.props.t("CapoShort")}</th>
+                    <th className="playlist-narrow-column">{this.props.t("InstructionsShort")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2810,6 +2852,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
                       key={item.songId + "-" + index}
                       index={index}
                       title={this.getSongTitle(item)}
+                      showKey={showKey}
+                      songKey={showKey ? this.resolveSongForItem(item)?.getKey(item.transpose) : undefined}
                       transpose={this.formatTranspose(item.transpose)}
                       capo={this.formatCapo(item.capo)}
                       instructions={item.instructions}
@@ -2873,6 +2917,18 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
                     case "instructions":
                       this.handleInstructionsClick(contextMenu.targetIndex);
                       break;
+                    case "load_playlist":
+                      void this.handleLoadPlaylist();
+                      break;
+                    case "save_playlist":
+                      void this.handleSavePlaylist();
+                      break;
+                    case "show_buttons":
+                      this.props.updatePlaylistViewSetting("fullViewPlaylistShowButtons", !showButtons);
+                      break;
+                    case "show_key":
+                      this.props.updatePlaylistViewSetting("fullViewPlaylistShowKey", !showKey);
+                      break;
                     case "share_playlist":
                       this.handleSharePlaylist();
                       break;
@@ -2901,6 +2957,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
 const PlaylistItemRow: React.FC<{
   index: number;
   title: string;
+  showKey: boolean;
+  songKey?: ReturnType<Song["getKey"]>;
   transpose: string;
   capo: string;
   instructions: string;
@@ -2925,6 +2983,8 @@ const PlaylistItemRow: React.FC<{
 }> = ({
   index,
   title,
+  showKey,
+  songKey,
   transpose,
   capo,
   instructions,
@@ -3206,6 +3266,11 @@ const PlaylistItemRow: React.FC<{
       }}
       title={tt("playlist")}
     >
+      {showKey && (
+        <td className="playlist-key-column" style={cellStyle}>
+          <span className={songKey?.estimated ? "playlist-key-estimated" : undefined}>{songKey?.name}</span>
+        </td>
+      )}
       {isEditing ? (
         <td colSpan={4} style={cellStyle} className="playlist-edit-cell">
           <div className="playlist-edit-container">
@@ -3244,14 +3309,14 @@ const PlaylistItemRow: React.FC<{
           >
             {title}
           </td>
-          <td className="text-center" style={cellStyle}>
+          <td className="playlist-narrow-column text-center" style={cellStyle}>
             {transpose}
           </td>
-          <td className="text-center" style={cellStyle}>
+          <td className="playlist-narrow-column text-center" style={cellStyle}>
             {capo}
           </td>
           <td
-            className="text-center instructions-cell"
+            className="playlist-narrow-column text-center instructions-cell"
             style={cellStyle}
             onMouseEnter={() => setIsInstructionsHovered(true)}
             onMouseLeave={() => setIsInstructionsHovered(false)}
@@ -3324,12 +3389,23 @@ const PlaylistDropTarget: React.FC<{
 // HOC to inject tooltips into class component with ref forwarding
 const PlaylistPanelWithTooltips = React.forwardRef<
   PlaylistPanelMethods,
-  Omit<PlaylistPanelProps, "tt" | "tl" | "t" | "showConfirm" | "updatePlaylist">
+  Omit<PlaylistPanelProps, "tt" | "tl" | "t" | "showConfirm" | "updatePlaylistViewSetting">
 >((props, ref) => {
   const { tt, tl } = useTooltips();
   const { t } = useLocalization();
   const { showConfirm } = useMessageBox();
-  return <PlaylistPanel {...props} tt={tt} tl={tl} t={t} showConfirm={showConfirm} ref={ref as React.Ref<PlaylistPanel>} />;
+  const { updateSettingWithAutoSave } = useSettings();
+  return (
+    <PlaylistPanel
+      {...props}
+      tt={tt}
+      tl={tl}
+      t={t}
+      showConfirm={showConfirm}
+      updatePlaylistViewSetting={updateSettingWithAutoSave}
+      ref={ref as React.Ref<PlaylistPanel>}
+    />
+  );
 });
 
 PlaylistPanelWithTooltips.displayName = "PlaylistPanelWithTooltips";

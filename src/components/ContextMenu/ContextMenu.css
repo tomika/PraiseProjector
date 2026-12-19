@@ -28,6 +28,11 @@
   white-space: nowrap;
 }
 
+.context-menu-item > input[type="checkbox"] {
+  margin: 0;
+  cursor: inherit;
+}
+
 .context-menu-shortcut {
   margin-left: auto;
   font-size: 0.85em;

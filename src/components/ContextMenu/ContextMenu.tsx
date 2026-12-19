@@ -7,6 +7,7 @@ export interface ContextMenuItem {
   value: string;
   iconClass?: string;
   disabled?: boolean;
+  checked?: boolean;
   /** Explains the item on hover, e.g. why it is disabled. */
   title?: string;
   separator?: boolean;
@@ -63,6 +64,11 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ items, position, maxHe
       {items.map((item, index) =>
         item.separator ? (
           <div key={index} className="context-menu-separator" role="separator" aria-hidden="true" />
+        ) : item.checked !== undefined ? (
+          <label key={index} className={`context-menu-item ${item.disabled ? "disabled" : ""}`} title={item.title}>
+            <input type="checkbox" checked={item.checked} disabled={item.disabled} onChange={() => handleItemClick(item)} />
+            <span className="context-menu-label">{item.label}</span>
+          </label>
         ) : (
           <div
             key={index}

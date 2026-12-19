@@ -148,6 +148,9 @@ export interface Settings {
    *  A value written by a newer build is kept untouched (see hardware-input-migration). */
   hardwareInput?: HardwareInputSettings;
 
+  fullViewPlaylistShowButtons: boolean;
+  fullViewPlaylistShowKey: boolean;
+
   // Renderer-local performance and animation preferences.
   fullViewChordProPageTurnMode: PerformanceFeatureMode;
   clientViewPageTurnMode: PerformanceFeatureMode;

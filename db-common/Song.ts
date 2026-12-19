@@ -6,6 +6,7 @@ import { decode } from "../common/io-utils";
 import * as t from "io-ts";
 import { chordSystemCodec, songDataCodec, uniType } from "../common/pp-codecs";
 import { ChordProAbc, ChordProDocument, getChordSystem, rxAbcEndDirective } from "../chordpro/chordpro_base";
+import { analyzeDocumentKeys, projectedKeyName } from "../chordpro/key-analysis";
 import { projectDisplaySequence } from "../chordpro/render/display-plan";
 import type { AbcRange } from "../common/pp-types";
 import { Instructions, type SectionOccurrence } from "../chordpro/chordpro_instructions";
@@ -143,9 +144,24 @@ export class Song {
 
   // Lazily built ChordPro AST for this song. Invalidated whenever `_text` changes.
   private _doc?: ChordProDocument;
+  private estimatedKey?: string | null;
   private get doc(): ChordProDocument {
-    if (!this._doc) this._doc = new ChordProDocument(getChordSystem(this._system), this._text);
+    if (!this._doc) {
+      this._doc = new ChordProDocument(getChordSystem(this._system), this._text);
+      this.estimatedKey = undefined;
+    }
     return this._doc;
+  }
+
+  public getKey(transpose = 0): { name: string; estimated: boolean } | null {
+    const doc = this.doc;
+    const writtenKey = doc.key;
+    if (writtenKey) {
+      const transposedKey = transpose % 12 ? doc.system.getKey(writtenKey)?.transposedKey(transpose) : undefined;
+      return { name: transposedKey || writtenKey, estimated: false };
+    }
+    if (this.estimatedKey === undefined) this.estimatedKey = analyzeDocumentKeys(doc).key;
+    return this.estimatedKey ? { name: projectedKeyName(doc.system, this.estimatedKey, transpose), estimated: true } : null;
   }
 
   constructor(t: string, s: ChordSystemCode = "G", change?: SongChange, language: string = DEFAULT_SONG_LANGUAGE) {

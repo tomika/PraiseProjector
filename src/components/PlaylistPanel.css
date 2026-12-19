@@ -108,19 +108,18 @@
   z-index: 1;
 }
 
-.playlist-table thead th:nth-child(2),
-.playlist-table tbody td:nth-child(2) {
+.playlist-table .playlist-narrow-column {
   width: 1.875rem;
 }
 
-.playlist-table thead th:nth-child(3),
-.playlist-table tbody td:nth-child(3) {
-  width: 1.875rem;
+.playlist-table .playlist-key-column {
+  width: 0;
+  text-align: left;
+  white-space: nowrap;
 }
 
-.playlist-table thead th:nth-child(4),
-.playlist-table tbody td:nth-child(4) {
-  width: 1.875rem;
+.playlist-key-estimated {
+  opacity: 0.75;
 }
 
 .playlist-table .instructions-cell {
