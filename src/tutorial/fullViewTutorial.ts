@@ -406,12 +406,12 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "playlist-move",
-            "[data-tutorial-id='full-playlist-move-up'], [data-tutorial-id='full-playlist-move-down']",
+            ["[data-tutorial-id='full-playlist-move-up'], [data-tutorial-id='full-playlist-move-down']", ".playlist-items-container"],
             tx(
               "Műsortételek mozgatása",
-              "A kijelölt műsortételek a fel és le nyilakkal egy pozícióval előrébb vagy hátrébb helyezhetők.",
+              "A kijelölt műsortételek a fel és le nyilakkal egy pozícióval előrébb vagy hátrébb helyezhetők. Ha a gombsor rejtve van, a sorokat húzással vagy a helyi menü Mozgatás fel és Mozgatás le parancsával mozgathatod.",
               "Move playlist entries",
-              "Use the up and down arrows to move the selected playlist entries one position earlier or later."
+              "Use the up and down arrows to move the selected playlist entries one position earlier or later. If the toolbar is hidden, drag the entries or choose Move up or Move down from the context menu."
             ),
             {
               helpIcons: [IconType.MOVE_UP, IconType.MOVE_DOWN],
@@ -420,12 +420,12 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "playlist-transpose",
-            "[data-tutorial-id='full-playlist-transpose-up'], [data-tutorial-id='full-playlist-transpose-down']",
+            ["[data-tutorial-id='full-playlist-transpose-up'], [data-tutorial-id='full-playlist-transpose-down']", ".playlist-items-container"],
             tx(
               "Transzponálás",
-              "A nyilakkal félhangonként feljebb vagy lejjebb viheted a kijelölt dalok hangnemét. Ezt hívjuk transzponálásnak. Így például a saját hangodhoz igazíthatod a dalt.",
+              "A nyilakkal félhangonként feljebb vagy lejjebb viheted a kijelölt dalok hangnemét. Ezt hívjuk transzponálásnak. Így például a saját hangodhoz igazíthatod a dalt. Ha a gombsor rejtve van, a transzponálást a helyi menüben állíthatod be.",
               "Transpose",
-              "Use the arrows to raise or lower the key of the selected songs one semitone at a time. This is called transposing. For example, use it to put a song in a comfortable singing range."
+              "Use the arrows to raise or lower the key of the selected songs one semitone at a time. This is called transposing. For example, use it to put a song in a comfortable singing range. If the toolbar is hidden, set the transposition in the context menu."
             ),
             {
               helpIcons: [IconType.TRANSPOSE_UP, IconType.TRANSPOSE_DOWN],
@@ -434,12 +434,12 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "playlist-capo",
-            "[data-tutorial-id='full-playlist-capo-up'], [data-tutorial-id='full-playlist-capo-down']",
+            ["[data-tutorial-id='full-playlist-capo-up'], [data-tutorial-id='full-playlist-capo-down']", ".playlist-items-container"],
             tx(
               "Capo",
-              "A nyilakkal megadhatod, hányadik bundra kerül a gitár húrszorítója (a capo). A program ehhez igazítja az adott műsortételben látható akkordokat.",
+              "A nyilakkal megadhatod, hányadik bundra kerül a gitár húrszorítója (a capo). A program ehhez igazítja az adott műsortételben látható akkordokat. Ha a gombsor rejtve van, a capót a helyi menüben választhatod ki.",
               "Capo",
-              "Use the arrows to set the fret where the guitarist places the capo. The displayed chords for this entry adjust to that position."
+              "Use the arrows to set the fret where the guitarist places the capo. The displayed chords for this entry adjust to that position. If the toolbar is hidden, choose the capo in the context menu."
             ),
             {
               helpIcons: [IconType.CAPO_UP, IconType.CAPO_DOWN],
@@ -448,34 +448,34 @@ export const fullViewTutorial: TutorialDefinition = {
           ),
           s(
             "playlist-remove",
-            "[data-tutorial-id='full-playlist-remove']",
+            ["[data-tutorial-id='full-playlist-remove']", ".playlist-items-container"],
             tx(
               "Eltávolítás",
-              "A kijelölt tételeket az aktuális műsortárból távolítja el; az adatbázis dalait nem törli.",
+              "A kijelölt tételeket az aktuális műsortárból távolítja el; az adatbázis dalait nem törli. Ha a gombsor rejtve van, használd a helyi menü Törlés parancsát vagy a Delete billentyűt.",
               "Remove",
-              "Remove selected entries from the current playlist without deleting database songs."
+              "Remove selected entries from the current playlist without deleting database songs. If the toolbar is hidden, choose Delete from the context menu or press the Delete key."
             ),
             { helpIcons: [IconType.REMOVE] }
           ),
           s(
             "playlist-edit",
-            "[data-tutorial-id='full-playlist-edit']",
+            ["[data-tutorial-id='full-playlist-edit']", ".playlist-items-container"],
             tx(
               "Műsortétel szerkesztése",
-              "Jelölj ki egy sort, majd ezzel a gombbal adj neki saját címet.",
+              "Jelölj ki egy sort, majd ezzel a gombbal adj neki saját címet. Ha a gombsor rejtve van, kattints duplán a címre, vagy válaszd a helyi menü Cím szerkesztése parancsát.",
               "Edit playlist entry",
-              "Select an entry and use this button to give it a title for this performance."
+              "Select an entry and use this button to give it a title for this performance. If the toolbar is hidden, double-click the title or choose Edit title from the context menu."
             ),
             { helpIcons: [IconType.EDIT] }
           ),
           s(
             "playlist-add",
-            "[data-tutorial-id='full-playlist-add']",
+            ["[data-tutorial-id='full-playlist-add']", ".playlist-items-container"],
             tx(
               "Dal hozzáadása",
-              "A dalkönyvtárban kijelölt dalt hozzáadja az aktuális műsortárhoz.",
+              "A dalkönyvtárban kijelölt dalt hozzáadja az aktuális műsortárhoz. Rejtett gombsornál kattints duplán a dalra a dalkönyvtárban, vagy húzd a műsortárba.",
               "Add song",
-              "Add the selected library song to the current playlist."
+              "Add the selected library song to the current playlist. If the toolbar is hidden, double-click the song in the library or drag it into the playlist."
             ),
             { helpIcons: [IconType.ADD] }
           ),
