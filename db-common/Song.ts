@@ -153,13 +153,13 @@ export class Song {
     return this._doc;
   }
 
+  /** The song's key with a playlist entry's transposition: the written one, or the one estimated from the chords. */
   public getKey(transpose = 0): { name: string; estimated: boolean } | null {
     const doc = this.doc;
     const writtenKey = doc.key;
-    if (writtenKey) {
-      const transposedKey = transpose % 12 ? doc.system.getKey(writtenKey)?.transposedKey(transpose) : undefined;
-      return { name: transposedKey || writtenKey, estimated: false };
-    }
+    // A written key the chord system cannot read is shown only where it needs no transposing.
+    if (writtenKey && (doc.system.getKey(writtenKey) || transpose % 12 === 0))
+      return { name: projectedKeyName(doc.system, writtenKey, transpose), estimated: false };
     if (this.estimatedKey === undefined) this.estimatedKey = analyzeDocumentKeys(doc).key;
     return this.estimatedKey ? { name: projectedKeyName(doc.system, this.estimatedKey, transpose), estimated: true } : null;
   }
