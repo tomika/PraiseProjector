@@ -14,6 +14,7 @@ function surfaceBackground(win: Window, node: Element | null): string {
 
 type Handle = "start" | "end";
 type Action = Handle | "colour";
+type Control = Action | "expand";
 
 /** How far above and below its dot a start or end handle can be grabbed (rem). */
 const HANDLE_REACH_REM = 0.675;
@@ -47,6 +48,7 @@ interface Drag {
   y: number;
   startY: number;
   anchor: number;
+  offset?: number;
   range: InstructionColourRange;
   index?: number;
   /** Resize by an edge, move the whole range (the colour dot), or neither: a new range. */
@@ -107,10 +109,11 @@ export function placeHandles(slots: readonly HandleSlot[], reach: number, spacin
  * The colour dot between its range's handle dots (`upper`: the lowest point of
  * the start dot, `lower`: the highest point of the end dot, or the band's edges
  * where a handle is not shown): centred between them and as large as the room
- * allows, from `min` up to `max`.
+ * allows, from `min` up to `max`. Below `min`, there is no room for separate dots.
  */
-export function placeColourDot(upper: number, lower: number, min: number, max: number): { centre: number; size: number } {
-  return { centre: (upper + lower) / 2, size: Math.max(min, Math.min(max, lower - upper)) };
+export function placeColourDot(upper: number, lower: number, min: number, max: number): { centre: number; size: number; fits: boolean } {
+  const room = lower - upper;
+  return { centre: (upper + lower) / 2, size: Math.max(min, Math.min(max, room)), fits: room >= min };
 }
 
 /** Replacing a band preserves the parts of neighbouring bands it does not cover. */
@@ -151,6 +154,11 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
   rail.tabIndex = 0;
   rail.setAttribute("role", "group");
   rail.setAttribute("aria-label", label("Rail"));
+  const bandLayer = doc.createElement("div");
+  const helpers = doc.createElement("div");
+  helpers.className = "instructions-colour-helpers";
+  helpers.hidden = true;
+  rail.append(bandLayer, helpers);
   const palette = doc.createElement("div");
   palette.className = "instructions-colour-palette";
   palette.hidden = true;
@@ -166,6 +174,8 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
 
   let drag: Drag | undefined;
   let picked: InstructionColourRange | undefined;
+  let expanded: { index: number; range: InstructionColourRange; hover: boolean } | undefined;
+  let press: { id: number; index: number; range: InstructionColourRange; x: number; y: number } | undefined;
   let paintFrame = 0;
   let scrollFrame = 0;
   const selector = "[data-instruction-colour-row]";
@@ -194,17 +204,80 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     palette.hidden = true;
   }
 
+  function rangeButton(control: Control, range: InstructionColourRange, index: number) {
+    const node = doc.createElement("button");
+    node.type = "button";
+    node.className = `instructions-colour-${control}`;
+    node.dataset.range = String(index);
+    node.dataset.action = control;
+    const names = { start: "Start", end: "End", colour: "Choose", expand: "Expand" };
+    const name = label(names[control]);
+    node.setAttribute("aria-label", `${name} (${range.from + 1}–${range.to})`);
+    node.title = name;
+    return node;
+  }
+
+  const marker = (index: number) => bandLayer.querySelector<HTMLButtonElement>(`[data-range="${index}"][data-action="expand"]`);
+
+  function closeHelpers() {
+    if (!expanded) return;
+    const button = marker(expanded.index);
+    button?.setAttribute("aria-expanded", "false");
+    if (helpers.contains(doc.activeElement)) (button ?? rail).focus({ preventScroll: true });
+    expanded = undefined;
+    helpers.hidden = true;
+  }
+
+  function placeHelpers() {
+    if (!expanded) return;
+    const { index, range } = expanded;
+    const button = marker(index);
+    if (!button || !sameRange(range, ranges()[index])) return closeHelpers();
+    button.setAttribute("aria-expanded", "true");
+    const { top, height } = button.getBoundingClientRect();
+    const viewportTop = host.getBoundingClientRect().top + host.clientTop;
+    const viewportBottom = viewportTop + host.clientHeight;
+    if (top + height <= viewportTop || top >= viewportBottom) {
+      if (sameRange(picked, range)) closePalette();
+      return closeHelpers();
+    }
+    const helperHeight = helpers.offsetHeight;
+    const y = Math.max(viewportTop, Math.min(top + (height - helperHeight) / 2, viewportBottom - helperHeight));
+    helpers.style.top = `${y - rail.getBoundingClientRect().top}px`;
+    helpers.style.setProperty("--instruction-colour", win.getComputedStyle(button).getPropertyValue("--instruction-colour"));
+  }
+
+  function showHelpers(index: number, hover: boolean) {
+    const range = ranges()[index];
+    if (!range || !marker(index) || sameRange(expanded?.range, range)) return;
+    closePalette();
+    closeHelpers();
+    expanded = { index, range, hover };
+    helpers.replaceChildren(rangeButton("start", range, index), rangeButton("colour", range, index), rangeButton("end", range, index));
+    helpers.hidden = false;
+    placeHelpers();
+  }
+
   function paint() {
     const visible = rows();
     const top = rail.getBoundingClientRect().top;
     rail.style.height = `${Math.max(0, (visible.at(-1)?.box.bottom ?? top) - top)}px`;
     const bands = drag ? replaceColourRange(ranges(), drag.index, drag.range) : ranges();
-    const focused = doc.activeElement instanceof HTMLElement && rail.contains(doc.activeElement) ? doc.activeElement.dataset : undefined;
-    rail.replaceChildren();
-    const handles: (HandleSlot & { node: HTMLElement; band: HTMLElement; bandTop: number })[] = [];
-    const colourDots: { node: HTMLElement; bandTop: number; bandHeight: number; start?: number; end?: number }[] = [];
+    const focused = doc.activeElement instanceof HTMLElement && bandLayer.contains(doc.activeElement) ? doc.activeElement.dataset : undefined;
+    bandLayer.replaceChildren();
+    const handles: HandleSlot[] = [];
+    const colourDots: {
+      band: HTMLElement;
+      bandTop: number;
+      bandHeight: number;
+      range: InstructionColourRange;
+      index: number;
+      start?: number;
+      end?: number;
+    }[] = [];
     const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
     const background = surfaceBackground(win, song);
+    helpers.style.setProperty("--instruction-colour-surface", background);
     bands.forEach((range, index) => {
       const first = visible.find((row) => row.index >= range.from && row.index < range.to);
       const last = visible.findLast((row) => row.index >= range.from && row.index < range.to);
@@ -216,52 +289,53 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
       band.style.top = `${bandTop}px`;
       band.style.height = `${bandHeight}px`;
       band.style.setProperty("--instruction-colour", readableTextColour(range.colour, background) ?? range.colour);
-      const button = (action: Action) => {
-        const node = doc.createElement("button");
-        node.type = "button";
-        node.className = `instructions-colour-${action}`;
-        node.dataset.range = String(index);
-        node.dataset.action = action;
-        const name = label(action === "colour" ? "Choose" : action === "start" ? "Start" : "End");
-        node.setAttribute("aria-label", `${name} (${range.from + 1}–${range.to})`);
-        node.title = name;
-        band.append(node);
-        return node;
-      };
-      const colourDot: (typeof colourDots)[number] = { node: button("colour"), bandTop, bandHeight };
+      const colourDot: (typeof colourDots)[number] = { band, bandTop, bandHeight, range, index };
       if (first.index === range.from) {
         colourDot.start = handles.length;
-        handles.push({ kind: "start", edge: bandTop, bandHeight, band, bandTop, node: button("start") });
+        handles.push({ kind: "start", edge: bandTop, bandHeight });
       }
       if (last.index === range.to - 1) {
         colourDot.end = handles.length;
-        handles.push({ kind: "end", edge: bandTop + bandHeight, bandHeight, band, bandTop, node: button("end") });
+        handles.push({ kind: "end", edge: bandTop + bandHeight, bandHeight });
       }
       colourDots.push(colourDot);
-      rail.append(band);
+      bandLayer.append(band);
     });
     // Two dots (with their 1px borders) and a little room between them.
     const places = placeHandles(handles, HANDLE_REACH_REM * rem, HANDLE_DOT_REM * rem + 4);
-    handles.forEach(({ kind, edge, node, band, bandTop }, index) => {
-      const { at, up, down } = places[index];
-      node.style.top = `${at - bandTop - up}px`;
-      node.style.height = `${up + down}px`;
-      node.style.setProperty("--handle-dot", `${up}px`);
-      // A handle pulled into its range shortens the band's line: it ends under the dot.
-      const inset = Math.abs(at - edge);
-      if (inset > 0) band.style.setProperty(kind === "start" ? "--band-start-inset" : "--band-end-inset", `${inset}px`);
-    });
     // Every dot stands on the line: the colour dot between the handle dots, smaller where they leave little room.
     const handleRadius = (HANDLE_DOT_REM * rem) / 2 + 1;
-    colourDots.forEach(({ node, bandTop, bandHeight, start, end }) => {
+    colourDots.forEach(({ band, bandTop, bandHeight, range, index, start, end }) => {
       const upper = start === undefined ? bandTop : places[start].at + handleRadius + DOT_GAP;
       const lower = end === undefined ? bandTop + bandHeight : places[end].at - handleRadius - DOT_GAP;
       // The border (1px on both sides) is part of the room it takes.
-      const { centre, size } = placeColourDot(upper, lower - 2, COLOUR_DOT_MIN_REM * rem, COLOUR_DOT_REM * rem);
+      const { centre, size, fits } = placeColourDot(upper, lower - 2, COLOUR_DOT_MIN_REM * rem, COLOUR_DOT_REM * rem);
+      if (!fits && start !== undefined && end !== undefined) {
+        const node = rangeButton("expand", range, index);
+        node.setAttribute("aria-expanded", "false");
+        band.append(node);
+        return;
+      }
+      const node = rangeButton("colour", range, index);
       node.style.top = `${centre + 1 - bandTop}px`;
       node.style.height = `${Math.max(size + 2, Math.min(COLOUR_GRAB_REM * rem, lower - upper))}px`;
       node.style.setProperty("--colour-dot", `${size}px`);
+      band.append(node);
+      for (const slot of [start, end]) {
+        if (slot === undefined) continue;
+        const { kind, edge } = handles[slot];
+        const { at, up, down } = places[slot];
+        const handle = rangeButton(kind, range, index);
+        handle.style.top = `${at - bandTop - up}px`;
+        handle.style.height = `${up + down}px`;
+        handle.style.setProperty("--handle-dot", `${up}px`);
+        // A handle pulled into its range shortens the band's line: it ends under the dot.
+        const inset = Math.abs(at - edge);
+        if (inset > 0) band.style.setProperty(kind === "start" ? "--band-start-inset" : "--band-end-inset", `${inset}px`);
+        band.append(handle);
+      }
     });
+    if (!drag) placeHelpers();
     if (focused && !drag)
       rail.querySelector<HTMLElement>(`[data-range="${focused.range}"][data-action="${focused.action}"]`)?.focus({ preventScroll: true });
     // The text may have moved under an open palette (re-render, resize): it follows its dot.
@@ -296,10 +370,13 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
   function followPointer() {
     if (!drag) return;
     if (drag.handle === "colour") {
-      drag.moved ||= Math.abs(drag.y - drag.startY) > MOVE_SLOP;
-      if (!drag.moved) return;
+      if (!drag.moved) {
+        if (Math.abs(drag.y - drag.startY) <= MOVE_SLOP) return;
+        drag.moved = true;
+        rail.dataset.dragging = "active";
+      }
     }
-    const row = rowAt(drag.y);
+    const row = rowAt(drag.y - (drag.offset ?? 0));
     if (row === undefined) return;
     if (drag.handle === "colour") {
       const original = ranges()[drag.index!];
@@ -308,6 +385,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
       drag.range = drag.handle
         ? resizeRange(drag.range, drag.handle, row)
         : newColourRange(ranges(), Math.min(drag.anchor, row), Math.max(drag.anchor, row) + 1);
+    if (expanded && !sameRange(drag.range, expanded.range)) closeHelpers();
     previewDrag();
     schedulePaint();
   }
@@ -317,7 +395,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     const { top, bottom } = host.getBoundingClientRect();
     const edge = 30;
     const delta = drag.y < top + edge ? -8 : drag.y > bottom - edge ? 8 : 0;
-    if (delta) {
+    if (delta && (drag.offset === undefined || drag.y !== drag.startY)) {
       const before = host.scrollTop;
       host.scrollTop += delta;
       if (before !== host.scrollTop) followPointer();
@@ -325,14 +403,60 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     scrollFrame = win.requestAnimationFrame(scrollWhileDragging);
   }
 
+  function hoverHelpers(event: PointerEvent) {
+    if (event.pointerType !== "mouse" || event.buttons || drag || press) return;
+    const target = event.target as HTMLElement;
+    const button = target.closest<HTMLButtonElement>('[data-action="expand"]');
+    if (button) showHelpers(Number(button.dataset.range), true);
+    else if (expanded?.hover && palette.hidden && !helpers.contains(target)) closeHelpers();
+  }
+
+  rail.onpointerover = hoverHelpers;
+  rail.onpointerleave = (event) => {
+    if (event.pointerType === "mouse" && !drag && expanded?.hover && palette.hidden) closeHelpers();
+  };
   rail.onpointerdown = (event) => {
-    if (drag || event.button !== 0 || !event.isPrimary) return;
-    const button = (event.target as HTMLElement).closest("button");
-    const action = button?.dataset.action as Action | undefined;
-    const row = rowAt(event.clientY);
-    if (row === undefined) return;
+    if (drag || press || event.button !== 0 || !event.isPrimary) return;
+    const target = event.target as HTMLElement;
+    const button = target.closest("button");
+    const action = button?.dataset.action as Control | undefined;
     const index = action ? Number(button?.dataset.range) : undefined;
     const current = ranges();
+    if (action === "expand") {
+      event.preventDefault();
+      const range = current[index!];
+      if (!range || sameRange(expanded?.range, range)) return;
+      press = { id: event.pointerId, index: index!, range, x: event.clientX, y: event.clientY };
+      rail.setPointerCapture(event.pointerId);
+      return;
+    }
+
+    let offset: number | undefined;
+    if (helpers.contains(target)) {
+      if (!action || !expanded || !sameRange(expanded.range, current[index!])) return;
+      const { range } = expanded;
+      let anchorY: number;
+      if (action === "colour") {
+        const box = marker(index!)?.getBoundingClientRect();
+        if (!box) return;
+        anchorY = box.top + box.height / 2;
+      } else {
+        const box = rows().find(({ index }) => index === (action === "start" ? range.from : range.to - 1))?.box;
+        if (!box) return;
+        const inset = Math.min(1, box.height / 2);
+        anchorY = action === "start" ? box.top + inset : box.bottom - inset;
+      }
+      // Map the exact grab point back into the original row, even when the helper panel shifted to fit.
+      offset = event.clientY - anchorY;
+    } else closeHelpers();
+
+    if (index === undefined && target.closest(".instructions-colour-band")) {
+      closePalette();
+      return;
+    }
+
+    const row = rowAt(event.clientY - (offset ?? 0));
+    if (row === undefined) return;
     const range = index === undefined ? newColourRange(current, row, row + 1) : current[index];
     if (!range) return;
     // A press on the open palette's own dot closes it, as a click on it does.
@@ -345,18 +469,23 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
       y: event.clientY,
       startY: event.clientY,
       anchor: row,
+      offset,
       range,
       index,
       handle: action,
       opensPalette: action === "colour" && reopens,
     };
+    rail.dataset.dragging = action === "colour" ? "pending" : "active";
     // A new range colours its first row at once.
     previewDrag();
     schedulePaint();
     scrollFrame = win.requestAnimationFrame(scrollWhileDragging);
   };
+  const pressMoved = (event: PointerEvent, origin: { x: number; y: number }) =>
+    Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > MOVE_SLOP;
   rail.onpointermove = (event) => {
-    if (drag?.id !== event.pointerId) return;
+    if (press?.id === event.pointerId && pressMoved(event, press)) press = undefined;
+    if (drag?.id !== event.pointerId) return hoverHelpers(event);
     drag.y = event.clientY;
     followPointer();
   };
@@ -364,25 +493,44 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     if (drag?.id !== event.pointerId) return;
     const { index, range, handle, moved, opensPalette, previewed } = drag;
     drag = undefined;
+    delete rail.dataset.dragging;
     win.cancelAnimationFrame(scrollFrame);
     // A saved change re-renders the text itself; anything else takes the preview back.
-    const saves = save && !(handle === "colour" && !moved);
+    const saves = save && !(handle === "colour" && !moved) && (index === undefined || !sameRange(ranges()[index], range));
     if (previewed && !saves) onPreview?.(undefined);
     // The colour dot pressed without moving opens the palette; a move never does.
     if (handle === "colour" && !moved) {
       if (save && opensPalette && index !== undefined) openPalette(index);
-    } else if (save) onChange(replaceColourRange(ranges(), index, range));
+    } else if (saves) {
+      closeHelpers();
+      onChange(replaceColourRange(ranges(), index, range));
+    }
     schedulePaint();
   };
   rail.onpointerup = (event) => {
+    if (press?.id === event.pointerId) {
+      const { index, range, ...origin } = press;
+      press = undefined;
+      if (
+        !pressMoved(event, origin) &&
+        sameRange(range, ranges()[index]) &&
+        marker(index)?.contains(doc.elementFromPoint(event.clientX, event.clientY))
+      )
+        showHelpers(index, false);
+      return;
+    }
     if (drag?.id === event.pointerId) {
       drag.y = event.clientY;
       followPointer();
     }
     endDrag(event, true);
   };
-  rail.onpointercancel = (event) => endDrag(event, false);
-  rail.onlostpointercapture = (event) => endDrag(event, false);
+  const cancelPointer = (event: PointerEvent) => {
+    if (press?.id === event.pointerId) press = undefined;
+    endDrag(event, false);
+  };
+  rail.onpointercancel = cancelPointer;
+  rail.onlostpointercapture = cancelPointer;
 
   const applyPicked = (colour?: string) => {
     if (!picked) return;
@@ -478,14 +626,29 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
   // Pointer presses are handled by the drag above; this is the keyboard's click.
   rail.onclick = (event) => {
     const node = (event.target as HTMLElement).closest("button");
-    if (event.detail !== 0 || node?.dataset.action !== "colour") return;
+    if (event.detail !== 0 || !node) return;
     const index = Number(node.dataset.range);
+    if (node.dataset.action === "expand") {
+      showHelpers(index, false);
+      if (expanded?.index === index) {
+        expanded.hover = false;
+        helpers.querySelector("button")?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (node.dataset.action !== "colour") return;
     if (!palette.hidden && sameRange(picked, ranges()[index])) return closePalette();
     openPalette(index);
   };
   rail.onkeydown = (event) => {
     const node = (event.target as HTMLElement).closest("button");
     const action = node?.dataset.action;
+    if (event.key === "Escape" && expanded) {
+      event.stopPropagation();
+      closeHelpers();
+      closePalette();
+      return;
+    }
     if (action === "colour" && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
       // The arrows move the whole range by a row, as dragging its colour dot does.
       const index = Number(node?.dataset.range);
@@ -520,9 +683,18 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
 
   const dismiss = (event: PointerEvent) => {
     const target = event.target as Node;
-    if (!rail.contains(target) && !palette.contains(target)) closePalette();
+    if (!rail.contains(target) && !palette.contains(target)) {
+      closePalette();
+      closeHelpers();
+    }
   };
   doc.addEventListener("pointerdown", dismiss);
+  const scrolled = () => {
+    if (!expanded) return;
+    if (!drag) placeHelpers();
+    if (!palette.hidden) placePalette();
+  };
+  host.addEventListener("scroll", scrolled);
   let contrast = readPersistedTextColourContrast();
   const settingsChanged = () => {
     const next = readPersistedInstructionsColourRailSide();
@@ -532,6 +704,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
     if (next === side) return schedulePaint();
     side = next;
     closePalette();
+    closeHelpers();
     applySide();
     schedulePaint();
   };
@@ -544,6 +717,7 @@ export function bindInstructionsColourRail({ host, song, ranges, onChange, onPre
   schedulePaint();
   return () => {
     doc.removeEventListener("pointerdown", dismiss);
+    host.removeEventListener("scroll", scrolled);
     win.removeEventListener("pp-settings-changed", settingsChanged);
     observer.disconnect();
     resize?.disconnect();

@@ -372,13 +372,14 @@ test("touching ranges pull their handles a little apart and split the grab area"
   );
 });
 
-test("the colour dot stands centred between the handle dots and shrinks where they leave little room", () => {
+test("the colour dot shrinks until the handles leave too little room for separate dots", () => {
   // Room enough: the full size, in the middle.
-  assert.deepEqual(placeColourDot(10, 60, 7, 21), { centre: 35, size: 21 });
+  assert.deepEqual(placeColourDot(10, 60, 7, 21), { centre: 35, size: 21, fits: true });
   // Little room: as large as the room allows.
-  assert.deepEqual(placeColourDot(16, 26, 7, 21), { centre: 21, size: 10 });
-  // Hardly any: never below the minimum, still centred.
-  assert.deepEqual(placeColourDot(18, 20, 7, 21), { centre: 19, size: 7 });
+  assert.deepEqual(placeColourDot(16, 26, 7, 21), { centre: 21, size: 10, fits: true });
+  assert.deepEqual(placeColourDot(16, 23, 7, 21), { centre: 19.5, size: 7, fits: true });
+  // The compact marker takes over below the minimum.
+  assert.deepEqual(placeColourDot(18, 20, 7, 21), { centre: 19, size: 7, fits: false });
 });
 
 test("a colour drag's preview copy leaves the instructions alone", () => {

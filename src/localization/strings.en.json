@@ -5,6 +5,7 @@
   "InstructionsColourRail": "Drag to colour a range of lyrics",
   "InstructionsColourStart": "Start of colour range",
   "InstructionsColourEnd": "End of colour range",
+  "InstructionsColourExpand": "Show colour range controls",
   "InstructionsColourRemove": "Remove colour range",
   "InstructionsColourRed": "Red",
   "InstructionsColourOrange": "Orange",
