@@ -861,6 +861,7 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   /* Settings clientViewOptionsGripOpacity / clientViewOptionsGripActiveOpacity:
      only the grip itself fades, its attention dot stays solid. */
   --cv-grip-alpha: var(--cv-grip-idle-opacity, 60%);
+  --cv-grip-bg: color-mix(in srgb, var(--cv-panel-bg) var(--cv-grip-alpha), transparent);
   position: absolute;
   top: 100%;
   /* Over the toolbar's grip slot (OptionsOverlay's --cv-grip-right). */
@@ -873,7 +874,7 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   padding: 0;
   border: none;
   border-radius: 0 0 30px 30px;
-  background: color-mix(in srgb, var(--cv-panel-bg) var(--cv-grip-alpha), transparent);
+  background: var(--cv-grip-bg);
   box-shadow: 0 3px 8px color-mix(in srgb, rgba(0, 0, 0, 0.3) var(--cv-grip-alpha), transparent);
   cursor: grab;
   touch-action: none;
@@ -922,12 +923,29 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   right: var(--cv-grip-open-right, calc(50% - var(--cv-grip-width) / 2));
 }
 
-/* The whole panel reaches the bottom: the grip flips up onto its bottom edge. */
+/* The whole panel reaches the bottom: flip its grip in and lift it above any system gestures. */
 #options.cv-blind.open .cv-blind-grip {
   top: auto;
-  bottom: 0;
+  bottom: var(--cv-bottom-gesture-inset, 0px);
   border-radius: 30px 30px 0 0;
+  isolation: isolate;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Continue the visible grip to the panel edge while keeping its touch target above the gesture area. */
+#options.cv-blind.open .cv-blind-grip::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--cv-bottom-gesture-inset, 0px));
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--cv-grip-bg);
   box-shadow: 0 -3px 8px color-mix(in srgb, rgba(0, 0, 0, 0.3) var(--cv-grip-alpha), transparent);
+  transition:
+    background-color 150ms ease,
+    box-shadow 150ms ease;
 }
 
 .cv-blind-grip:active {

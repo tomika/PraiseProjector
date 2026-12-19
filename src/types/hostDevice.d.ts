@@ -16,6 +16,8 @@ export interface ElectronHostDevice {
   goHome?: () => void | Promise<void>;
   setFullScreen?: (fs?: boolean) => boolean | Promise<boolean>;
   isFullScreen?: () => boolean | Promise<boolean>;
+  /** Android: bottom gesture area overlapping the WebView, in CSS pixels. Changes emit `pp-bottom-gesture-inset-change`. */
+  getBottomGestureInset?: () => number;
   dialog?: (message: string, title: string, positiveLabel: string, negativeLabel: string) => void | Promise<void>;
   storePreference?: (key: string, value: string) => void | Promise<void>;
   retrievePreference?: (key: string) => string | Promise<string>;

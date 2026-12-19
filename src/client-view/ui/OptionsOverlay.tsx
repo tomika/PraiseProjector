@@ -187,6 +187,16 @@ export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const blind = useOptionsBlind(overlayRef, contentRef, onHome);
 
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current;
+    const hostDevice = window.hostDevice;
+    if (!overlay || !hostDevice?.getBottomGestureInset) return;
+    const updateInset = () => overlay.style.setProperty("--cv-bottom-gesture-inset", `${hostDevice.getBottomGestureInset?.() ?? 0}px`);
+    window.addEventListener("pp-bottom-gesture-inset-change", updateInset);
+    updateInset();
+    return () => window.removeEventListener("pp-bottom-gesture-inset-change", updateInset);
+  }, []);
+
   return (
     <>
       <div ref={overlayRef} id="options" className={`overlay${state.optionsOpen ? " open" : ""}${blind.className}`} data-list-mode={state.listMode}>
