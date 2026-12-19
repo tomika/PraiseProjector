@@ -10,7 +10,7 @@ import { isAppModalOpen } from "../../hardware-input/modalGuard";
 import { clientModalOpen, isFollowerView, isViewingRemoteDisplay, type ClientViewState, type ClientViewStore } from "../controller/ClientViewStore";
 import type { DirectClientCommand } from "../controller/hardwareCommandChanges";
 import { preselectionPlan } from "../controller/preselectionCommands";
-import { cycleSettingsProfile, readSettingsProfiles } from "../../services/settingsProfiles";
+import { cycleVisibleSettingsProfile, getVisibleSettingsProfiles } from "../../services/settingsProfileSync/clientSync";
 
 export interface ClientCommandDeps {
   store: ClientViewStore;
@@ -74,7 +74,7 @@ export function decideClientRow(
   }
   if (row.command.action === "settings-profile") {
     if (state.settingsProfilesOpen) return "protected";
-    return readSettingsProfiles().profiles.length > 1 ? "yes" : "no";
+    return getVisibleSettingsProfiles().length > 1 ? "yes" : "no";
   }
   if (row.command.action === "zoom-settings") {
     if (state.highlightOpacityDialogOpen) return "protected";
@@ -104,7 +104,7 @@ export function executeClientRow(deps: ClientCommandDeps, row: HardwareActionRow
     if (row.command.action === "zoom-settings") return store.zoomSettingsCommand(row.command.op);
     // The changed look is the feedback.
     if (row.command.action === "settings-profile") {
-      cycleSettingsProfile(row.command.op === "next" ? 1 : -1);
+      cycleVisibleSettingsProfile(row.command.op === "next" ? 1 : -1);
       return;
     }
     return store.executeDirectInputCommand(row.command as DirectClientCommand, context.isCurrent);

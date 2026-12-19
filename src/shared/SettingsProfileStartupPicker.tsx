@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
-import { useSettingsProfiles } from "../hooks/useSettingsProfiles";
+import { useSettingsProfiles, useVisibleSettingsProfiles } from "../hooks/useSettingsProfiles";
 import { markSettingsProfileStartupAsked, shouldAskSettingsProfileAtStartup, switchSettingsProfile } from "../services/settingsProfiles";
 import { readThemeSetting } from "../services/settingsStore";
 import { SettingsProfileBadge, useSettingsProfileName } from "./SettingsProfilesDialog";
@@ -22,8 +22,9 @@ function prefersDark(): boolean {
 export function SettingsProfileStartupPicker() {
   const { t } = useLocalization();
   const state = useSettingsProfiles();
+  const profiles = useVisibleSettingsProfiles(state);
   const displayName = useSettingsProfileName();
-  const [open, setOpen] = useState(shouldAskSettingsProfileAtStartup);
+  const [open, setOpen] = useState(() => shouldAskSettingsProfileAtStartup(profiles.length));
 
   const choose = (id: string) => {
     markSettingsProfileStartupAsked();
@@ -32,7 +33,7 @@ export function SettingsProfileStartupPicker() {
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || profiles.length < 2) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -42,7 +43,7 @@ export function SettingsProfileStartupPicker() {
     return () => document.removeEventListener("keydown", onKeyDown);
   });
 
-  if (!open) return null;
+  if (!open || profiles.length < 2) return null;
   return (
     <div
       className={`settings-profiles-backdrop settings-profiles-startup${prefersDark() ? " settings-profiles--dark" : ""}`}
@@ -51,7 +52,7 @@ export function SettingsProfileStartupPicker() {
       <div className="settings-profiles-dialog" role="dialog" aria-modal="true" aria-label={t("SettingsProfilesStartupTitle")}>
         <h2 className="settings-profiles-title">{t("SettingsProfilesStartupTitle")}</h2>
         <div className="settings-profiles-tiles">
-          {state.profiles.map((profile) => {
+          {profiles.map((profile) => {
             const name = displayName(profile);
             return (
               <button

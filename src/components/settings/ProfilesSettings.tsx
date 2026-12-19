@@ -5,6 +5,7 @@ import { HardwareDialog } from "./hardware/HardwareDialog";
 import { SettingsProfileAccountIcon, SettingsProfileBadge, SettingsProfileHostIcon } from "../../shared/SettingsProfilesDialog";
 import { FileSaveUnsupportedError, saveGeneratedFile } from "../../services/fileSave";
 import { CLIENT_VIEW_PROFILE_PARTICIPANT, readSettingsProfilesAccount } from "../../services/settingsProfiles";
+import { removableGuestProfiles } from "../../services/settingsProfileSync/clientSync";
 import { SETTINGS_PROFILES_SHARE_SOURCES, type SettingsProfilesShareSource } from "../../../common/settings-profiles-sync";
 import {
   DEFAULT_SETTINGS_PROFILE_ID,
@@ -32,8 +33,11 @@ import "./ProfilesSettings.css";
 
 interface ProfilesSettingsProps {
   draft: SettingsProfilesDraftApi;
+  profiles: readonly SettingsProfile[];
   leaders: readonly { id: string; name: string }[];
   currentUser: string | null;
+  showDisconnectedGuests: boolean;
+  onShowDisconnectedGuestsChange: (show: boolean) => void;
   shareSource: SettingsProfilesShareSource;
   onShareSourceChange: (source: SettingsProfilesShareSource) => void;
 }
@@ -77,14 +81,27 @@ function fileSafeName(name: string): string {
   );
 }
 
-const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, currentUser, shareSource, onShareSourceChange }) => {
+const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({
+  draft,
+  profiles,
+  leaders,
+  currentUser,
+  showDisconnectedGuests,
+  onShowDisconnectedGuestsChange,
+  shareSource,
+  onShareSourceChange,
+}) => {
   const { t } = useLocalization();
   const { showMessage, showConfirmAsync } = useMessageBox();
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [filter, setFilter] = useState("");
   const importRef = useRef<HTMLInputElement>(null);
   const { state } = draft;
-  const profiles = state.profiles;
+  const removableGuestIds = new Set(
+    removableGuestProfiles(state)
+      .map((profile) => profile.id)
+      .filter((id) => !draft.guestCopiesToRemove.has(id))
+  );
 
   const label = (value: ProfileSettingLabel) => (typeof value === "string" ? t(value as StringKey) : value.map((key) => t(key)).join(": "));
   const displayName = (profile: SettingsProfile) => profile.name || t("SettingsProfileDefaultName");
@@ -142,6 +159,14 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
     if (confirmed) draft.remove(profile.id);
   };
 
+  const removeGuests = async (ids: readonly string[]) => {
+    const confirmed = await showConfirmAsync(t("SettingsProfilesRemoveGuests"), t("SettingsProfilesRemoveGuestsConfirm"), {
+      confirmText: t("Delete"),
+      confirmDanger: true,
+    });
+    if (confirmed) draft.queueGuestCopyRemoval(ids);
+  };
+
   const saveExport = async (ids: readonly string[], fileName: string) => {
     const file = draft.exportFile(ids, displayName);
     try {
@@ -155,7 +180,7 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
   const exportOne = (profile: SettingsProfile) => void saveExport([profile.id], `praiseprojector-profile-${fileSafeName(displayName(profile))}.json`);
   const exportAll = () =>
     void saveExport(
-      profiles.map((profile) => profile.id),
+      state.profiles.filter((profile) => !draft.guestCopiesToRemove.has(profile.id)).map((profile) => profile.id),
       `praiseprojector-profiles-${new Date().toISOString().slice(0, 10)}.json`
     );
 
@@ -313,7 +338,7 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
               className="btn btn-link btn-sm p-0 ms-1"
               title={t("ProfileSettingCopyToAll")}
               aria-label={t("ProfileSettingCopyToAll")}
-              onClick={() => draft.copyValueToAll(draft.editingId, descriptor.key)}
+              onClick={() => draft.copyValueToProfiles(draft.editingId, descriptor.key, profiles)}
             >
               <i className="fa fa-clone" aria-hidden="true"></i>
             </button>
@@ -423,6 +448,7 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
       <ul className="profiles-list" data-tutorial-id="settings-profiles-list">
         {profiles.map((profile) => {
           const active = profile.id === draft.activeId;
+          const removableGuest = removableGuestIds.has(profile.id);
           const pending = profile.id === draft.pendingActiveId;
           const editing = profile.id === draft.editingId;
           const leaderName = profile.bindLeaderId ? leaders.find((leader) => leader.id === profile.bindLeaderId)?.name : undefined;
@@ -541,13 +567,13 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
                 >
                   <i className="fa fa-download" aria-hidden="true"></i>
                 </button>
-                {!active && !profile.remote && (
+                {!active && (!profile.remote || removableGuest) && (
                   <button
                     type="button"
                     className="btn btn-sm btn-outline-danger"
-                    title={t("SettingsProfileDelete")}
-                    aria-label={t("SettingsProfileDelete")}
-                    onClick={() => void remove(profile)}
+                    title={t(removableGuest ? "SettingsProfileRemoveGuest" : "SettingsProfileDelete")}
+                    aria-label={t(removableGuest ? "SettingsProfileRemoveGuest" : "SettingsProfileDelete")}
+                    onClick={() => void (removableGuest ? removeGuests([profile.id]) : remove(profile))}
                   >
                     <i className="fa fa-trash" aria-hidden="true"></i>
                   </button>
@@ -570,6 +596,36 @@ const ProfilesSettings: React.FC<ProfilesSettingsProps> = ({ draft, leaders, cur
           {t("SettingsProfilesAskAtStartup")}
         </label>
         <small className="form-text text-muted d-block">{t("SettingsProfilesAskAtStartupDescription")}</small>
+      </div>
+
+      <div className="mb-3" data-tutorial-id="settings-profiles-show-disconnected-guests">
+        <div className="form-check">
+          <input
+            className="form-check-input"
+            type="checkbox"
+            id="settingsProfilesShowDisconnectedGuests"
+            checked={showDisconnectedGuests}
+            onChange={(e) => onShowDisconnectedGuestsChange(e.target.checked)}
+          />
+          <label className="form-check-label" htmlFor="settingsProfilesShowDisconnectedGuests">
+            {t("SettingsProfilesShowDisconnectedGuests")}
+          </label>
+        </div>
+        {removableGuestIds.size > 0 && (
+          <button
+            type="button"
+            className="btn btn-outline-danger btn-sm mt-2"
+            data-tutorial-id="settings-profiles-remove-guests"
+            onClick={() => void removeGuests([...removableGuestIds])}
+          >
+            {t("SettingsProfilesRemoveGuests")} ({removableGuestIds.size})
+          </button>
+        )}
+        {draft.guestCopiesToRemove.size > 0 && (
+          <small className="form-text text-muted d-block" role="status">
+            {t("SettingsProfilesRemoveGuestsOnSave")}
+          </small>
+        )}
       </div>
 
       <div className="mb-3" data-tutorial-id="settings-profiles-share-source">

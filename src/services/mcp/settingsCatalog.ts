@@ -219,6 +219,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   { key: "leaderModeClients", page: "clients", labelKey: "AdminClients", type: "stringList" },
   { key: "allClientsProfileRights", page: "clients", labelKey: "ProfileRightsForAll", type: "stringList", values: PROFILE_CLIENT_RIGHTS },
   bool("syncSettingsProfilesWithHost", "profiles", "SettingsProfilesSyncWithHost"),
+  bool("showDisconnectedGuestProfiles", "profiles", "SettingsProfilesShowDisconnectedGuests"),
   choice("settingsProfilesShareSource", "profiles", "SettingsProfilesShareSource", SETTINGS_PROFILES_SHARE_SOURCES),
 
   bool("iWebEnabled", "webserver", "EnableWebServer"),

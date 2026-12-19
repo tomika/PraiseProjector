@@ -17,13 +17,20 @@ import {
   type SyncedProfileDoc,
 } from "../../../common/settings-profiles-sync";
 import { readPersistedSettings, writePersistedSettings } from "../settingsStore";
-import { profileKeysOf, type SettingsProfile, type SettingsProfileRemote, type SettingsProfilesState } from "../settingsProfileModel";
+import {
+  cycledSettingsProfileId,
+  profileKeysOf,
+  type SettingsProfile,
+  type SettingsProfileRemote,
+  type SettingsProfilesState,
+} from "../settingsProfileModel";
 import {
   SETTINGS_PROFILES_CHANGED_EVENT,
   applySettingsProfileContent,
   mutateSettingsProfiles,
   readSettingsProfileContent,
   readSettingsProfiles,
+  switchSettingsProfile,
 } from "../settingsProfiles";
 
 /**
@@ -129,6 +136,55 @@ function isEnabled(): boolean {
 
 function canSync(current: Connection): boolean {
   return connection === current && isEnabled();
+}
+
+function followedHostId(): string | null | undefined {
+  return parseSettingsProfilesRev(connection?.lastAnnounced)?.hostId ?? connection?.hostId;
+}
+
+/** Hides saved mirrors of other hosts from profile lists. Keep the active profile available offline. */
+export function getVisibleSettingsProfiles(
+  state = readSettingsProfiles(),
+  showDisconnected = readPersistedSettings().showDisconnectedGuestProfiles === true,
+  keepVisible: readonly string[] = []
+): SettingsProfile[] {
+  if (showDisconnected) return state.profiles;
+  const hostId = followedHostId();
+  return state.profiles.filter(
+    (profile) => !profile.remote || profile.remote.hostId === hostId || profile.id === state.activeId || keepVisible.includes(profile.id)
+  );
+}
+
+/** Only inactive copies from disconnected hosts can be removed locally. */
+export function removableGuestProfiles(state = readSettingsProfiles()): (SettingsProfile & { remote: SettingsProfileRemote })[] {
+  const hostId = followedHostId();
+  return state.profiles.filter(
+    (profile): profile is SettingsProfile & { remote: SettingsProfileRemote } =>
+      !!profile.remote && profile.remote.hostId !== hostId && profile.id !== state.activeId
+  );
+}
+
+/** Removes offline copies and their cached documents. The next follow requests the current host documents again. */
+export function removeGuestProfilesLocally(ids: readonly string[]): void {
+  const selected = new Set(ids);
+  const profiles = removableGuestProfiles().filter((profile) => selected.has(profile.id));
+  if (profiles.length === 0) return;
+  const removed = new Set(profiles.map((profile) => profile.id));
+  const store = readStore();
+  for (const profile of profiles) {
+    delete store.hosts[profile.remote.hostId];
+    delete store.mirrors[profile.id];
+  }
+  // Invalidate the revision before removing local copies, so even an unchanged host sends them again.
+  writeStore(store);
+  mutateSettingsProfiles((state) => ({ ...state, profiles: state.profiles.filter((profile) => !removed.has(profile.id)) }));
+}
+
+/** Cycles through the same profiles as the profile picker. */
+export function cycleVisibleSettingsProfile(direction: 1 | -1): boolean {
+  const state = readSettingsProfiles();
+  const id = cycledSettingsProfileId({ ...state, profiles: getVisibleSettingsProfiles(state) }, direction);
+  return id !== null && switchSettingsProfile(id);
 }
 
 /** The local id of a host profile's mirror. */
@@ -303,7 +359,9 @@ async function synchronize(current: Connection, announced: string | undefined): 
   }
   const known = parsed ? store.hosts[parsed.hostId] : current.hostId ? store.hosts[current.hostId] : undefined;
   if (parsed && known && known.rev === parsed.rev) {
+    const hostChanged = current.hostId !== parsed.hostId;
     current.hostId = parsed.hostId;
+    if (hostChanged) dispatch(SETTINGS_PROFILES_SYNC_CHANGED_EVENT, undefined);
   } else {
     const since = parsed && known ? known.rev : 0;
     const response = await current.transport.query(since);
@@ -364,12 +422,16 @@ export interface SettingsProfilesHostConnection {
 /** Starts synchronizing with the followed host. A newer connection replaces the previous one. */
 export function connectSettingsProfilesHost(transport: SettingsProfilesTransport, fallbackName: string): SettingsProfilesHostConnection {
   const current: Connection = { transport, fallbackName, hostId: null, announced: null, lastAnnounced: undefined, joinedNotified: false };
+  const replaced = connection !== null;
   connection = current;
   startWatching();
+  if (replaced) dispatch(SETTINGS_PROFILES_SYNC_CHANGED_EVENT, undefined);
   return {
     announce(rev) {
       if (connection !== current) return;
+      const previousHostId = parseSettingsProfilesRev(current.lastAnnounced)?.hostId;
       current.lastAnnounced = rev;
+      if (previousHostId !== parseSettingsProfilesRev(rev)?.hostId) dispatch(SETTINGS_PROFILES_SYNC_CHANGED_EVENT, undefined);
       if (rev === current.announced) return;
       current.announced = rev;
       void enqueue(() =>
@@ -388,6 +450,7 @@ export function connectSettingsProfilesHost(transport: SettingsProfilesTransport
       if (connection !== current) return;
       connection = null;
       stopWatching();
+      dispatch(SETTINGS_PROFILES_SYNC_CHANGED_EVENT, undefined);
     },
   };
 }

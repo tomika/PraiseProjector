@@ -17,10 +17,19 @@ export function SettingsProfilesDialogCv({ onHome }: { onHome?: () => void }) {
   const close = useCallback(() => store.closeSettingsProfiles(), [store]);
   const confirmDelete = useCallback(
     (profile: SettingsProfile) =>
-      store.confirmMessage("SettingsProfileDelete", profile.account ? "SettingsProfileDeleteFromAccountConfirm" : "SettingsProfileDeleteConfirm", {
-        confirmKey: "Delete",
-        danger: true,
-      }),
+      store.confirmMessage(
+        "SettingsProfileDelete",
+        profile.remote
+          ? "SettingsProfileDeleteFromHostConfirm"
+          : profile.account
+            ? "SettingsProfileDeleteFromAccountConfirm"
+            : "SettingsProfileDeleteConfirm",
+        { confirmKey: "Delete", danger: true }
+      ),
+    [store]
+  );
+  const confirmRemoveGuests = useCallback(
+    () => store.confirmMessage("SettingsProfilesRemoveGuests", "SettingsProfilesRemoveGuestsConfirm", { confirmKey: "Delete", danger: true }),
     [store]
   );
   const manage = useCallback(() => {
@@ -36,6 +45,7 @@ export function SettingsProfilesDialogCv({ onHome }: { onHome?: () => void }) {
       isDark={state.isDark}
       onClose={close}
       confirmDelete={confirmDelete}
+      confirmRemoveGuests={confirmRemoveGuests}
       onManage={onHome ? manage : undefined}
       titleIcon={icon("user.svg")}
       manageIcon={icon("gear.svg")}

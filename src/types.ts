@@ -204,6 +204,7 @@ export interface Settings {
   profileClientRights: ProfileClientRightsEntry[];
   /** Client: mirror and update the settings profiles the followed host shares. */
   syncSettingsProfilesWithHost: boolean;
+  showDisconnectedGuestProfiles: boolean;
   /** Host: which shared profiles reach the clients: the device profiles, the signed-in account's or both. */
   settingsProfilesShareSource: SettingsProfilesShareSource;
   minWebRenderSize: { width: number; height: number };

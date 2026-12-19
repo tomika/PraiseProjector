@@ -35,7 +35,7 @@ import { TodoBadge } from "../../shared/TodoBadge";
 import { todoBadgeKind, type TodoBadgeKind } from "../../state/syncStatusStore";
 import { icon } from "./assets";
 import { useLocalization } from "../../localization/LocalizationContext";
-import { useSettingsProfiles } from "../../hooks/useSettingsProfiles";
+import { useSettingsProfiles, useVisibleSettingsProfiles } from "../../hooks/useSettingsProfiles";
 import { activeSettingsProfile } from "../../services/settingsProfileModel";
 import { SettingsProfileBadge, useSettingsProfileName } from "../../shared/SettingsProfilesDialog";
 
@@ -86,6 +86,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
   const state = useClientViewState();
   const [open, setOpen] = useState(false);
   const profiles = useSettingsProfiles();
+  const visibleProfiles = useVisibleSettingsProfiles(profiles);
   const profileName = useSettingsProfileName();
   const activeProfile = activeSettingsProfile(profiles);
   const useSongColours = useClientSongColours();
@@ -155,7 +156,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
       show: true,
       // The badge only tells people apart once there is more than one profile.
       overlay:
-        profiles.profiles.length > 1 ? (
+        visibleProfiles.length > 1 ? (
           <SettingsProfileBadge profile={activeProfile} name={profileName(activeProfile)} className="cv-more-profile-badge" />
         ) : undefined,
       run: () => store.openSettingsProfiles(),

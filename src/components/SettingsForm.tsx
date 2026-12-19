@@ -27,6 +27,7 @@ import { Leader } from "../../db-common";
 import { v4 as uuidv4 } from "uuid";
 import "./SettingsForm.css";
 import { useSettings } from "../hooks/useSettings";
+import { useVisibleSettingsProfiles } from "../hooks/useSettingsProfiles";
 import { useDatabase } from "../hooks/useDatabase";
 import { useTooltips } from "../localization/TooltipContext";
 import { useLocalization, type LanguageSetting, type StringKey } from "../localization/LocalizationContext";
@@ -192,6 +193,10 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
   const { settings, initialSettings, updateSetting, saveSettings, revertSettings, resetSettingsToDefaults, replaceSettings, getDefaultSettings } =
     useSettings();
   const profilesDraft = useSettingsProfilesDraft(settings, replaceSettings, updateSetting, getDefaultSettings);
+  const visibleProfiles = useVisibleSettingsProfiles(profilesDraft.state, settings?.showDisconnectedGuestProfiles, [
+    profilesDraft.editingId,
+    profilesDraft.pendingActiveId,
+  ]).filter((profile) => !profilesDraft.guestCopiesToRemove.has(profile.id));
   const { leaders, setLeaders, saveLeaders, revertLeaders } = useDatabase();
   const { tt } = useTooltips();
   const { t, languageSetting, setLanguageSetting } = useLocalization();
@@ -520,8 +525,11 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
       profiles: (
         <ProfilesSettings
           draft={profilesDraft}
+          profiles={visibleProfiles}
           leaders={leaders.items.map((leader) => ({ id: leader.id, name: leader.name }))}
           currentUser={username}
+          showDisconnectedGuests={settings.showDisconnectedGuestProfiles}
+          onShowDisconnectedGuestsChange={(show) => updateSetting("showDisconnectedGuestProfiles", show)}
           shareSource={settings.settingsProfilesShareSource}
           onShareSourceChange={(source) => updateSetting("settingsProfilesShareSource", source)}
         />
@@ -581,7 +589,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
       >
         <div className="settings-modal-header" onMouseDown={handleMouseDown}>
           <h5 className="settings-modal-title">{t("Settings")}</h5>
-          {editingProfile && profilesDraft.state.profiles.length > 1 && (
+          {editingProfile && visibleProfiles.length > 1 && (
             <label className="settings-profile-picker" title={t("SettingsProfileEditingHint")}>
               <SettingsProfileBadge profile={editingProfile} name={editingProfile.name || t("SettingsProfileDefaultName")} />
               <span className="visually-hidden">{t("SettingsProfileEditing")}</span>
@@ -592,7 +600,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
                 value={profilesDraft.editingId}
                 onChange={(e) => profilesDraft.setEditing(e.target.value)}
               >
-                {profilesDraft.state.profiles.map((profile) => (
+                {visibleProfiles.map((profile) => (
                   <option key={profile.id} value={profile.id}>
                     {profile.name || t("SettingsProfileDefaultName")}
                     {profile.id === profilesDraft.activeId ? ` (${t("SettingsProfileActive")})` : ""}

@@ -8,8 +8,8 @@
 
 import { useEffect, useState } from "react";
 import { useLocalization } from "../../localization/LocalizationContext";
-import { readSettingsProfiles } from "../../services/settingsProfiles";
 import {
+  getVisibleSettingsProfiles,
   SETTINGS_PROFILES_HOST_JOINED_EVENT,
   SETTINGS_PROFILE_DETACHED_EVENT,
   type SettingsProfileDetachedDetail,
@@ -30,7 +30,7 @@ export function SettingsProfilesSyncNotices() {
 
   useEffect(() => {
     const onJoined = () => {
-      if (readSettingsProfiles().profiles.length < 2 || clientModalOpen(store.getSnapshot())) return;
+      if (getVisibleSettingsProfiles().length < 2 || clientModalOpen(store.getSnapshot())) return;
       store.openSettingsProfiles();
     };
     let seq = 0;

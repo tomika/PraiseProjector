@@ -24,7 +24,7 @@ import {
   type SectionListCommand,
 } from "./preview/sectionControlCommands";
 import { SECTION_CONTROL_COMMANDS, type FullViewCommand, type SectionControlCommand } from "../../common/hardware-input";
-import { cycleSettingsProfile, readSettingsProfiles } from "../services/settingsProfiles";
+import { cycleVisibleSettingsProfile, getVisibleSettingsProfiles } from "../services/settingsProfileSync/clientSync";
 import { isHardwareConsumed, isHardwareHandled } from "../hardware-input/hardwareInputRuntime";
 import { useHardwareTarget } from "../hardware-input/useHardwareTarget";
 import { isAppModalOpen } from "../hardware-input/modalGuard";
@@ -1769,14 +1769,14 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       canHandle: (row) => {
         if (isAppModalOpen()) return "protected";
         const action = (row.command as { action: string }).action;
-        if (action === "settings-profile") return readSettingsProfiles().profiles.length > 1 ? "yes" : "no";
+        if (action === "settings-profile") return getVisibleSettingsProfiles().length > 1 ? "yes" : "no";
         if (!SECTION_CONTROL_COMMANDS.includes(action as SectionControlCommand)) return "no";
         return sections.length > 0 ? "yes" : "no";
       },
       execute: (row) => {
         const command = row.command as FullViewCommand;
         if (command.action === "settings-profile") {
-          cycleSettingsProfile(command.op === "next" ? 1 : -1);
+          cycleVisibleSettingsProfile(command.op === "next" ? 1 : -1);
           return;
         }
         runSectionCommand(command.action);

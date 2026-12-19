@@ -9,7 +9,6 @@ import {
   withProfileSettings,
   type ProfileSettings,
   type SettingsProfile,
-  cycledSettingsProfileId,
   findBoundSettingsProfile,
   newSettingsProfileId,
   type SettingsProfileMetaPatch,
@@ -227,12 +226,6 @@ export function subscribeSettingsProfiles(listener: () => void): () => void {
   };
 }
 
-/** Activates the next (or previous) profile, cycling. Returns false with a single profile. */
-export function cycleSettingsProfile(direction: 1 | -1): boolean {
-  const id = cycledSettingsProfileId(readSettingsProfiles(), direction);
-  return id !== null && switchSettingsProfile(id);
-}
-
 /** Activates the profile bound to a user who just signed in or a leader just selected. */
 export function applySettingsProfileBinding(binding: { user?: string | null; leaderId?: string | null }): boolean {
   const profile = findBoundSettingsProfile(readSettingsProfiles(), binding);
@@ -366,9 +359,9 @@ export function mutateSettingsProfiles(transform: (state: SettingsProfilesState)
 const STARTUP_ASKED_KEY = "pp-settings-profile-startup-asked";
 
 /** True once per app session when the device asks which profile to use. */
-export function shouldAskSettingsProfileAtStartup(): boolean {
+export function shouldAskSettingsProfileAtStartup(visibleProfileCount: number): boolean {
   const state = readSettingsProfiles();
-  if (!state.askAtStartup || state.profiles.length < 2) return false;
+  if (!state.askAtStartup || visibleProfileCount < 2) return false;
   try {
     return typeof window !== "undefined" && window.sessionStorage?.getItem(STARTUP_ASKED_KEY) !== "1";
   } catch {

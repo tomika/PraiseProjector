@@ -24,10 +24,13 @@ import {
   connectSettingsProfilesHost,
   connectedSettingsProfilesHost,
   createProfileOnHost,
+  cycleVisibleSettingsProfile,
   deleteProfileOnHost,
   flushSettingsProfilesSync,
+  getVisibleSettingsProfiles,
   hasLocalProfileChanges,
   mirrorProfileId,
+  removeGuestProfilesLocally,
   resetProfileToHost,
   setSettingsProfilesSyncEnabled,
   type SettingsProfilesHostConnection,
@@ -143,6 +146,85 @@ test("a shared host profile appears on the client as a marked mirror", async () 
   assert.equal(mirror.settings.theme, "light");
   // The client's own default profile stays.
   assert.ok(on(client, () => readSettingsProfiles().profiles.some((profile) => profile.id === "default" && !profile.remote)));
+});
+
+test("guest profiles are only listed for the followed host by default, with the active profile kept offline", async () => {
+  seedHost();
+  await follow();
+  const mirror = on(client, () => readSettingsProfiles().profiles.find((profile) => profile.remote))!;
+  const otherHost = { ...mirror, id: "other-host-profile", remote: { ...mirror.remote!, hostId: "another-host" } };
+  on(client, () => {
+    mutateSettingsProfiles((state) => ({ ...state, profiles: [...state.profiles, otherHost] }));
+    assert.deepEqual(
+      getVisibleSettingsProfiles().map((profile) => profile.id),
+      ["default", mirror.id]
+    );
+    connection?.disconnect();
+    connection = null;
+    assert.deepEqual(
+      getVisibleSettingsProfiles().map((profile) => profile.id),
+      ["default"]
+    );
+    assert.equal(cycleVisibleSettingsProfile(1), false);
+    assert.equal(readSettingsProfiles().profiles.length, 3);
+
+    writePersistedSettings({ showDisconnectedGuestProfiles: true });
+    assert.deepEqual(
+      getVisibleSettingsProfiles().map((profile) => profile.id),
+      ["default", mirror.id, otherHost.id]
+    );
+    assert.equal(cycleVisibleSettingsProfile(1), true);
+    writePersistedSettings({ showDisconnectedGuestProfiles: false });
+    assert.deepEqual(
+      getVisibleSettingsProfiles().map((profile) => profile.id),
+      ["default", mirror.id]
+    );
+    assert.equal(readSettingsProfiles().activeId, mirror.id);
+    switchSettingsProfile("default");
+    assert.deepEqual(
+      getVisibleSettingsProfiles().map((profile) => profile.id),
+      ["default"]
+    );
+  });
+  await follow();
+  assert.deepEqual(
+    on(client, () => getVisibleSettingsProfiles().map((profile) => profile.id)),
+    ["default", mirror.id]
+  );
+});
+
+test("local guest cleanup protects connected and active profiles and repopulates from an unchanged host", async () => {
+  seedHost({ share: "read" });
+  await follow();
+  const mirrorId = on(client, () => getVisibleSettingsProfiles().find((profile) => profile.remote)!.id);
+  on(client, () => {
+    removeGuestProfilesLocally([mirrorId]);
+    assert.equal(readSettingsProfiles().profiles.length, 2);
+    switchSettingsProfile(mirrorId);
+    writePersistedSettings({ theme: "dark" });
+    connection?.disconnect();
+    connection = null;
+    removeGuestProfilesLocally([mirrorId]);
+    assert.equal(readSettingsProfiles().activeId, mirrorId);
+    switchSettingsProfile("default");
+    assert.equal(hasLocalProfileChanges(mirrorId), true);
+    removeGuestProfilesLocally([mirrorId]);
+    assert.deepEqual(
+      readSettingsProfiles().profiles.map((profile) => profile.id),
+      ["default"]
+    );
+    assert.equal(resetProfileToHost(mirrorId), false);
+  });
+  assert.equal(hostProfile("anna")?.settings.theme, "light");
+  await follow();
+  assert.equal(
+    on(client, () => readSettingsProfileContent(mirrorId)?.settings.theme),
+    "light"
+  );
+  assert.equal(
+    on(client, () => hasLocalProfileChanges(mirrorId)),
+    false
+  );
 });
 
 test("a change on the active editable mirror reaches the host as a patch", async () => {

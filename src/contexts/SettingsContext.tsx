@@ -198,6 +198,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       allClientsProfileRights: [],
       profileClientRights: [],
       syncSettingsProfilesWithHost: true,
+      showDisconnectedGuestProfiles: false,
       settingsProfilesShareSource: "both",
       printSettings: DEFAULT_PRINT_SETTINGS,
       minWebRenderSize: { width: 768, height: 576 }, // C# default: 768, 576
@@ -363,8 +364,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // only those keys so an in-progress SettingsForm draft of other fields is kept,
   // and so a later full-view save doesn't clobber a client-view toggle.
   useEffect(() => {
+    let savedGuestVisibility = readPersistedSettings().showDisconnectedGuestProfiles === true;
     const onExternalChange = () => {
       const persisted = readPersistedSettings();
+      const guestVisibility = persisted.showDisconnectedGuestProfiles === true;
+      const guestVisibilityChanged = guestVisibility !== savedGuestVisibility;
+      savedGuestVisibility = guestVisibility;
       const mergeToggles = (prev: Settings | null): Settings | null => {
         if (!prev) return prev;
         let changed = false;
@@ -375,6 +380,11 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             nextSettings[key] = value;
             changed = true;
           }
+        }
+        // Keep the Profiles page's pending checkbox value through unrelated storage writes.
+        if (guestVisibilityChanged && guestVisibility !== prev.showDisconnectedGuestProfiles) {
+          nextSettings.showDisconnectedGuestProfiles = guestVisibility;
+          changed = true;
         }
         // The client view's chord transition dialog writes its minimized mode.
         const minimized = persisted.clientViewChordTransitions?.minimized;

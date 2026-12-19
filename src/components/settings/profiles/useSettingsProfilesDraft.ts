@@ -23,6 +23,7 @@ import {
   type SettingsProfilesState,
 } from "../../../services/settingsProfileModel";
 import { commitSettingsProfilesState, readSettingsProfiles, switchSettingsProfile } from "../../../services/settingsProfiles";
+import { removeGuestProfilesLocally } from "../../../services/settingsProfileSync/clientSync";
 import { readPersistedSettings, writePersistedSettings } from "../../../services/settingsStore";
 
 /**
@@ -47,8 +48,8 @@ export interface SettingsProfilesDraftApi {
   valueOf: (profileId: string, key: SettingsProfileKey) => unknown;
   defaultOf: (key: SettingsProfileKey) => unknown;
   setValue: (profileId: string, key: SettingsProfileKey, value: unknown) => void;
-  /** Copies one profile's value of `key` to every other profile. */
-  copyValueToAll: (fromId: string, key: SettingsProfileKey) => void;
+  /** Copies one profile's value of `key` to the listed profiles. */
+  copyValueToProfiles: (fromId: string, key: SettingsProfileKey, profiles: readonly SettingsProfile[]) => void;
   extrasOf: (profileId: string, participantId: string) => unknown;
   setExtras: (profileId: string, participantId: string, value: unknown) => void;
   setScope: (key: SettingsProfileKey, scope: SettingsKeyScope) => void;
@@ -58,6 +59,8 @@ export interface SettingsProfilesDraftApi {
   duplicate: (id: string, name: string) => string;
   update: (id: string, patch: SettingsProfileMetaPatch) => void;
   remove: (id: string) => void;
+  guestCopiesToRemove: ReadonlySet<string>;
+  queueGuestCopyRemoval: (ids: readonly string[]) => void;
   importProfiles: (profiles: readonly ExportedSettingsProfile[]) => string[];
   exportFile: (ids: readonly string[], displayName: (profile: SettingsProfile) => string) => SettingsProfilesFile;
   setAskAtStartup: (ask: boolean) => void;
@@ -72,12 +75,21 @@ interface DraftState {
   editingId: string;
   pendingActiveId: string;
   extrasTouched: Set<string>;
+  guestCopiesToRemove: Set<string>;
   dirty: boolean;
 }
 
 function initialDraft(): DraftState {
   const state = readSettingsProfiles();
-  return { base: state, state, editingId: state.activeId, pendingActiveId: state.activeId, extrasTouched: new Set(), dirty: false };
+  return {
+    base: state,
+    state,
+    editingId: state.activeId,
+    pendingActiveId: state.activeId,
+    extrasTouched: new Set(),
+    guestCopiesToRemove: new Set(),
+    dirty: false,
+  };
 }
 
 function setProfileSetting(state: SettingsProfilesState, profileId: string, key: SettingsProfileKey, value: unknown): SettingsProfilesState {
@@ -147,14 +159,14 @@ export function useSettingsProfilesDraft(
     [change, updateSetting]
   );
 
-  const copyValueToAll = useCallback(
-    (fromId: string, key: SettingsProfileKey) => {
+  const copyValueToProfiles = useCallback(
+    (fromId: string, key: SettingsProfileKey, profiles: readonly SettingsProfile[]) => {
       const value = valueOf(fromId, key);
       const current = draftRef.current;
       if (fromId !== current.editingId) updateSetting(key, value as Settings[typeof key]);
       change((d) => {
         let state = d.state;
-        for (const profile of state.profiles) {
+        for (const profile of profiles) {
           if (profile.id !== d.editingId && profile.id !== fromId) state = setProfileSetting(state, profile.id, key, value);
         }
         return { ...d, state };
@@ -298,6 +310,19 @@ export function useSettingsProfilesDraft(
     [change, setEditing]
   );
 
+  const queueGuestCopyRemoval = useCallback(
+    (ids: readonly string[]) => {
+      const current = draftRef.current;
+      if (ids.includes(current.editingId)) setEditing(current.state.activeId);
+      change((d) => ({
+        ...d,
+        pendingActiveId: ids.includes(d.pendingActiveId) ? d.state.activeId : d.pendingActiveId,
+        guestCopiesToRemove: new Set([...d.guestCopiesToRemove, ...ids]),
+      }));
+    },
+    [change, setEditing]
+  );
+
   const importProfiles = useCallback(
     (profiles: readonly ExportedSettingsProfile[]) => {
       const ids = profiles.map(() => newSettingsProfileId());
@@ -348,6 +373,7 @@ export function useSettingsProfilesDraft(
       if (!sameValue(persisted.language, activeSettings.language)) patch.language = activeSettings.language;
       if (Object.keys(patch).length > 0) writePersistedSettings(patch);
       if (d.pendingActiveId !== active.id) switchSettingsProfile(d.pendingActiveId);
+      removeGuestProfilesLocally([...d.guestCopiesToRemove]);
     };
     return { activeSettings, finalize };
   }, [compose]);
@@ -363,7 +389,7 @@ export function useSettingsProfilesDraft(
     valueOf,
     defaultOf: (key) => defaults[key],
     setValue,
-    copyValueToAll,
+    copyValueToProfiles,
     extrasOf,
     setExtras,
     setScope,
@@ -373,6 +399,8 @@ export function useSettingsProfilesDraft(
     duplicate,
     update,
     remove,
+    guestCopiesToRemove: draft.guestCopiesToRemove,
+    queueGuestCopyRemoval,
     importProfiles,
     exportFile,
     setAskAtStartup,

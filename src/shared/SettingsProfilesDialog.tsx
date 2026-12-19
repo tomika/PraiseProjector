@@ -23,9 +23,13 @@ import {
 import {
   createProfileOnHost,
   deleteProfileOnHost,
+  getVisibleSettingsProfiles,
+  removableGuestProfiles,
+  removeGuestProfilesLocally,
   resetProfileToHost,
   setSettingsProfilesSyncEnabled,
 } from "../services/settingsProfileSync/clientSync";
+import { writePersistedSettings } from "../services/settingsStore";
 import { useSettingsProfilesSyncInfo } from "../services/settingsProfileSync/useSettingsProfilesSyncInfo";
 import {
   DEFAULT_SETTINGS_PROFILE_ID,
@@ -125,6 +129,7 @@ export interface SettingsProfilesDialogProps {
   onClose: () => void;
   /** Asks before deleting a profile; resolves true to delete it. */
   confirmDelete: (profile: SettingsProfile, name: string) => Promise<boolean>;
+  confirmRemoveGuests: () => Promise<boolean>;
   /** Opens Settings → Profiles in the full view (every setting of every profile); without it the hint names the page as plain text. */
   onManage?: () => void;
   /** The compact client-view look: this image instead of the list's title, no hint, "+" for a new profile. */
@@ -133,7 +138,16 @@ export interface SettingsProfilesDialogProps {
   manageIcon?: string;
 }
 
-export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete, onManage, titleIcon, manageIcon }: SettingsProfilesDialogProps) {
+export function SettingsProfilesDialog({
+  variant,
+  isDark,
+  onClose,
+  confirmDelete,
+  confirmRemoveGuests,
+  onManage,
+  titleIcon,
+  manageIcon,
+}: SettingsProfilesDialogProps) {
   const { t } = useLocalization();
   const state = useSettingsProfiles();
   const displayName = useSettingsProfileName();
@@ -144,6 +158,8 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
   /** The host was unreachable or refused a profile request. */
   const [hostError, setHostError] = useState(false);
   const sync = useSettingsProfilesSyncInfo();
+  const profiles = getVisibleSettingsProfiles(state, sync.showDisconnectedGuests);
+  const removableGuestIds = new Set(removableGuestProfiles(state).map((profile) => profile.id));
   const nameInputRef = useRef<HTMLInputElement>(null);
   /** The profile last switched to with a click: the next click on it closes the window even before the list re-renders (double-click). */
   const pickedIdRef = useRef<string | null>(null);
@@ -245,7 +261,18 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
     }
   };
 
-  const showSyncToggle = !!sync.host || !sync.enabled || state.profiles.some((profile) => profile.remote);
+  const removeGuests = async (ids: readonly string[]) => {
+    if (busy || confirming) return;
+    setConfirming(true);
+    try {
+      if (await confirmRemoveGuests()) removeGuestProfilesLocally(ids);
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  const hasGuestProfiles = state.profiles.some((profile) => profile.remote);
+  const showSyncToggle = !!sync.host || !sync.enabled || hasGuestProfiles;
   const syncLabel = sync.host ? t("SettingsProfilesSyncWithHostNamed").replace("{0}", sync.host.hostName) : t("SettingsProfilesSyncWithHost");
 
   const classes = [
@@ -320,10 +347,11 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
               </p>
             )}
             <ul className="settings-profiles-list" data-tutorial-id="settings-profiles-list">
-              {state.profiles.map((profile) => {
+              {profiles.map((profile) => {
                 const active = profile.id === state.activeId;
                 const name = displayName(profile);
                 const remote = profile.remote;
+                const removableGuest = removableGuestIds.has(profile.id);
                 // Changes kept only here: a read-only profile's local override (editable ones are sent to the host).
                 const overridden = !!remote && !canEditRemoteProfile(remote) && sync.hasLocalChanges(profile.id);
                 return (
@@ -408,14 +436,14 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
                         ✎
                       </button>
                     )}
-                    {!active && state.profiles.length > 1 && canDelete(profile) && (
+                    {!active && state.profiles.length > 1 && (removableGuest || canDelete(profile)) && (
                       <button
                         type="button"
                         className="settings-profiles-icon"
                         data-tutorial-id="settings-profile-delete"
-                        aria-label={t("SettingsProfileDelete")}
-                        title={t("SettingsProfileDelete")}
-                        onClick={() => void remove(profile)}
+                        aria-label={t(removableGuest ? "SettingsProfileRemoveGuest" : "SettingsProfileDelete")}
+                        title={t(removableGuest ? "SettingsProfileRemoveGuest" : "SettingsProfileDelete")}
+                        onClick={() => void (removableGuest ? removeGuests([profile.id]) : remove(profile))}
                       >
                         &times;
                       </button>
@@ -454,6 +482,26 @@ export function SettingsProfilesDialog({ variant, isDark, onClose, confirmDelete
                 <input type="checkbox" checked={sync.enabled} onChange={(event) => setSettingsProfilesSyncEnabled(event.target.checked)} />{" "}
                 {syncLabel}
               </label>
+            )}
+            {hasGuestProfiles && (
+              <label className="settings-profiles-sync" data-tutorial-id="settings-profiles-show-disconnected-guests">
+                <input
+                  type="checkbox"
+                  checked={sync.showDisconnectedGuests}
+                  onChange={(event) => writePersistedSettings({ showDisconnectedGuestProfiles: event.target.checked })}
+                />{" "}
+                {t("SettingsProfilesShowDisconnectedGuests")}
+              </label>
+            )}
+            {removableGuestIds.size > 0 && (
+              <button
+                type="button"
+                className="settings-profiles-button"
+                data-tutorial-id="settings-profiles-remove-guests"
+                onClick={() => void removeGuests([...removableGuestIds])}
+              >
+                {t("SettingsProfilesRemoveGuests")} ({removableGuestIds.size})
+              </button>
             )}
           </>
         )}

@@ -18,7 +18,7 @@ import { useUpdate } from "../contexts/UpdateContext";
 import { requestTutorialContinueWhenUnblocked } from "../tutorial/tutorialEvents";
 import { deriveFullViewPpdFollowUi } from "../services/ppdFollowUi";
 import { useTheme } from "../contexts/ThemeContext";
-import { useSettingsProfiles } from "../hooks/useSettingsProfiles";
+import { useSettingsProfiles, useVisibleSettingsProfiles } from "../hooks/useSettingsProfiles";
 import { SettingsProfileBadge, SettingsProfilesDialog, useSettingsProfileName } from "../shared/SettingsProfilesDialog";
 import type { SettingsProfile } from "../services/settingsProfileModel";
 
@@ -325,6 +325,7 @@ const UserPanel: React.FC<UserPanelProps> = ({
   // keeps the account switch); it carries the active profile's badge.
   const { theme } = useTheme();
   const settingsProfiles = useSettingsProfiles();
+  const visibleProfiles = useVisibleSettingsProfiles(settingsProfiles);
   const settingsProfileName = useSettingsProfileName();
   const [showSettingsProfiles, setShowSettingsProfiles] = useState(false);
   const activeSettingsProfile = settingsProfiles.profiles.find((profile) => profile.id === settingsProfiles.activeId);
@@ -335,12 +336,20 @@ const UserPanel: React.FC<UserPanelProps> = ({
     (profile: SettingsProfile, name: string) =>
       showConfirmAsync(
         t("SettingsProfileDelete"),
-        `${t(profile.account ? "SettingsProfileDeleteFromAccountConfirm" : "SettingsProfileDeleteConfirm")}\n\n${name}`,
+        `${t(profile.remote ? "SettingsProfileDeleteFromHostConfirm" : profile.account ? "SettingsProfileDeleteFromAccountConfirm" : "SettingsProfileDeleteConfirm")}\n\n${name}`,
         {
           confirmText: t("Delete"),
           confirmDanger: true,
         }
       ),
+    [showConfirmAsync, t]
+  );
+  const confirmRemoveGuestProfiles = useCallback(
+    () =>
+      showConfirmAsync(t("SettingsProfilesRemoveGuests"), t("SettingsProfilesRemoveGuestsConfirm"), {
+        confirmText: t("Delete"),
+        confirmDanger: true,
+      }),
     [showConfirmAsync, t]
   );
   // By event, not onSettingsClick: the regular desktop layout gives this panel no
@@ -462,7 +471,7 @@ const UserPanel: React.FC<UserPanelProps> = ({
           onClick={() => setShowSettingsProfiles(true)}
         >
           <Icon type={IconType.USER} />
-          {activeSettingsProfile && settingsProfiles.profiles.length > 1 && (
+          {activeSettingsProfile && visibleProfiles.length > 1 && (
             <SettingsProfileBadge profile={activeSettingsProfile} name={activeSettingsProfileName} className="settings-profiles-button-badge" />
           )}
         </button>
@@ -653,6 +662,7 @@ const UserPanel: React.FC<UserPanelProps> = ({
             isDark={theme === "dark"}
             onClose={closeSettingsProfiles}
             confirmDelete={confirmSettingsProfileDelete}
+            confirmRemoveGuests={confirmRemoveGuestProfiles}
             onManage={manageSettingsProfiles}
           />,
           document.body
