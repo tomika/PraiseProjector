@@ -60,6 +60,7 @@ const PAGE_LABELS: Record<string, string> = {
   preview: "Preview panel → Format tab",
   sessions: "Sessions dialog",
   "song-tree": "Song library → filter beside the search box",
+  playlist: "Playlist panel → context menu",
 };
 
 /** Settings dialog tabs an assistant can ask the app to open. */
@@ -110,6 +111,8 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
     values: ["all", "preferred-only", "show-ignored"],
     writable: false,
   },
+  bool("fullViewPlaylistShowButtons", "playlist", "PlaylistShowButtons"),
+  bool("fullViewPlaylistShowKey", "playlist", "PlaylistShowKey"),
   choice("editorChordSystem", "general", "SettingsEditorChordSystem", ["G", "S"]),
   choice("instructionsColourRailSide", "general", "SettingsInstructionsColourRailSide", ["none", "left", "right"]),
   { key: "defaultSongLanguage", page: "import", labelKey: "DefaultSongLanguage", type: "string" },

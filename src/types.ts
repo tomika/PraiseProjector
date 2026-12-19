@@ -148,7 +148,9 @@ export interface Settings {
    *  A value written by a newer build is kept untouched (see hardware-input-migration). */
   hardwareInput?: HardwareInputSettings;
 
+  /** The full view's playlist shows its toolbar; hidden, Load and Save move to its context menu. Absent means on. */
   fullViewPlaylistShowButtons: boolean;
+  /** The full view's playlist shows a key column (the entry's transposition applied, estimated keys dimmed). Absent means off. */
   fullViewPlaylistShowKey: boolean;
 
   // Renderer-local performance and animation preferences.

@@ -93,6 +93,8 @@ export const OPTIONAL_PROFILE_KEYS = [
   "preferenceFilter",
   "showHeldSongs",
   "leaderTreeView",
+  "fullViewPlaylistShowButtons",
+  "fullViewPlaylistShowKey",
   "searchMaxResults",
   "traditionalSearchCaseSensitive",
   "traditionalSearchWholeWords",
