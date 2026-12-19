@@ -207,6 +207,7 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
   bool("clientViewUseSongColours", "client-view", "UseSongTextColours"),
   bool("clientViewKeepOptionsOpenInLandscape", "client-view", "SettingsClientViewKeepOptionsOpenInLandscape"),
   bool("clientViewCloseOptionsOnPortrait", "client-view", "SettingsClientViewCloseOptionsOnPortrait"),
+  bool("clientViewAlwaysShowPlaylistActions", "client-view", "SettingsClientViewAlwaysShowPlaylistActions"),
   bool("clientViewSongViewPerMode", "client-view", "SettingsClientViewSongViewPerMode"),
   bool("clientViewSongViewPerOrientation", "client-view", "SettingsClientViewSongViewPerOrientation"),
   bool("clientViewZoomFontSizePerOrientation", "client-view", "SettingsClientViewZoomFontSizePerOrientation"),

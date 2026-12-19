@@ -121,6 +121,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   choice("automaticViewSwitch", "client-view", "SettingsAutomaticViewSwitch", ["none", "portraitToClient", "orientation"]),
   bool("clientViewKeepOptionsOpenInLandscape", "client-view", "SettingsClientViewKeepOptionsOpenInLandscape"),
   bool("clientViewCloseOptionsOnPortrait", "client-view", "SettingsClientViewCloseOptionsOnPortrait"),
+  bool("clientViewAlwaysShowPlaylistActions", "client-view", "SettingsClientViewAlwaysShowPlaylistActions"),
   bool("clientViewSongViewPerMode", "client-view", "SettingsClientViewSongViewPerMode"),
   bool("clientViewSongViewPerOrientation", "client-view", "SettingsClientViewSongViewPerOrientation"),
   bool("clientViewZoomFontSizePerOrientation", "client-view", "SettingsClientViewZoomFontSizePerOrientation"),

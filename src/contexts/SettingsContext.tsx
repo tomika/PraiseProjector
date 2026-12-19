@@ -170,6 +170,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       clientViewSessionsFoundPopup: "local",
       clientViewKeepOptionsOpenInLandscape: true,
       clientViewCloseOptionsOnPortrait: true,
+      clientViewAlwaysShowPlaylistActions: false,
       clientViewSongViewPerMode: false,
       clientViewSongViewPerOrientation: false,
       clientViewZoomFontSizePerOrientation: false,

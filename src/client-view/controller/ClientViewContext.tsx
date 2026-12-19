@@ -47,7 +47,7 @@ export function useClientPerformanceProfile(): ClientPerformanceSnapshot {
   return useSyncExternalStore(subscribeClientPerformance, getClientPerformanceSnapshot, getClientPerformanceSnapshot);
 }
 
-function subscribePerformancePreferences(listener: () => void): () => void {
+function subscribePersistedSettings(listener: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
     if (event.key === "pp-settings") listener();
   };
@@ -57,6 +57,12 @@ function subscribePerformancePreferences(listener: () => void): () => void {
     window.removeEventListener("pp-settings-changed", listener);
     window.removeEventListener("storage", onStorage);
   };
+}
+
+const getAlwaysShowPlaylistActions = () => readPersistedSettings().clientViewAlwaysShowPlaylistActions === true;
+
+export function useAlwaysShowPlaylistActions(): boolean {
+  return useSyncExternalStore(subscribePersistedSettings, getAlwaysShowPlaylistActions, getAlwaysShowPlaylistActions);
 }
 
 function getPerformancePreferencesRevision(): string {
@@ -69,7 +75,7 @@ function getPerformancePreferencesRevision(): string {
 
 /** User policies shared by embedded and standalone client views. */
 export function useClientPerformancePreferences(): PerformancePreferences {
-  const revision = useSyncExternalStore(subscribePerformancePreferences, getPerformancePreferencesRevision, getPerformancePreferencesRevision);
+  const revision = useSyncExternalStore(subscribePersistedSettings, getPerformancePreferencesRevision, getPerformancePreferencesRevision);
   return useMemo(() => {
     try {
       return normalizePerformancePreferences(revision ? JSON.parse(revision) : {});
@@ -93,7 +99,7 @@ export interface OptionsPanelPreferences {
 
 /** How the options panel opens, read from `pp-settings` (the standalone client view has no SettingsContext). */
 export function useOptionsPanelPreferences(): OptionsPanelPreferences {
-  const revision = useSyncExternalStore(subscribePerformancePreferences, getPerformancePreferencesRevision, getPerformancePreferencesRevision);
+  const revision = useSyncExternalStore(subscribePersistedSettings, getPerformancePreferencesRevision, getPerformancePreferencesRevision);
   return useMemo(() => {
     let stored: Record<string, unknown> = {};
     try {
@@ -114,7 +120,7 @@ export function useOptionsPanelPreferences(): OptionsPanelPreferences {
 
 /** Wheel or drop-down list for the Transpose and Capo values, read from `pp-settings` like the options panel's preferences. */
 export function useClientViewPitchPicker(): ClientViewPitchPicker {
-  const revision = useSyncExternalStore(subscribePerformancePreferences, getPerformancePreferencesRevision, getPerformancePreferencesRevision);
+  const revision = useSyncExternalStore(subscribePersistedSettings, getPerformancePreferencesRevision, getPerformancePreferencesRevision);
   return useMemo(() => {
     try {
       const parsed: unknown = revision ? JSON.parse(revision) : {};

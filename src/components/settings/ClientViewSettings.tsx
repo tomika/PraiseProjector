@@ -25,12 +25,14 @@ import "./ClientViewSettings.css";
 type CheckboxKey =
   | "clientViewKeepOptionsOpenInLandscape"
   | "clientViewCloseOptionsOnPortrait"
+  | "clientViewAlwaysShowPlaylistActions"
   | "clientViewSongViewPerMode"
   | "clientViewSongViewPerOrientation"
   | "clientViewZoomFontSizePerOrientation";
 type CheckboxLabel =
   | "SettingsClientViewKeepOptionsOpenInLandscape"
   | "SettingsClientViewCloseOptionsOnPortrait"
+  | "SettingsClientViewAlwaysShowPlaylistActions"
   | "SettingsClientViewSongViewPerMode"
   | "SettingsClientViewSongViewPerOrientation"
   | "SettingsClientViewZoomFontSizePerOrientation";
@@ -126,6 +128,7 @@ export default function ClientViewSettings({ settings, updateSetting }: Props) {
       </div>
       {checkbox("clientViewKeepOptionsOpenInLandscape", "SettingsClientViewKeepOptionsOpenInLandscape")}
       {checkbox("clientViewCloseOptionsOnPortrait", "SettingsClientViewCloseOptionsOnPortrait")}
+      {checkbox("clientViewAlwaysShowPlaylistActions", "SettingsClientViewAlwaysShowPlaylistActions")}
       {checkbox("clientViewSongViewPerMode", "SettingsClientViewSongViewPerMode")}
       {checkbox("clientViewSongViewPerOrientation", "SettingsClientViewSongViewPerOrientation")}
       {checkbox("clientViewZoomFontSizePerOrientation", "SettingsClientViewZoomFontSizePerOrientation")}

@@ -535,6 +535,8 @@
   "SettingsClientViewPitchPickerList": "Drop-down list",
   "SettingsClientViewCloseOptionsOnPortrait": "Close the options panel when the view turns from landscape to portrait",
   "SettingsClientViewCloseOptionsOnPortraitDescription": "In landscape layout the options panel sits beside the song. When resizing the window or rotating the device turns the view to portrait layout, this closes the panel so the song fills the screen. When off, the panel stays open and covers the song.",
+  "SettingsClientViewAlwaysShowPlaylistActions": "Always show playlist actions in More",
+  "SettingsClientViewAlwaysShowPlaylistActionsDescription": "When on, Clear list and Save list can appear in the More menu even when the playlist is hidden. By default, the buttons only appear while the editable playlist is visible.",
   "SettingsClientViewSongViewPerMode": "Separate view set for each zoom mode",
   "SettingsClientViewSongViewPerModeDescription": "The view settings of the zoom panel (title, details, wrapping, labels, columns, score) come in two sets by default: one for the view without zoom and one for the zoomed view. When on, each of the three zoom modes (fit page, fit width, manual font size) gets a set of its own. A new set shows the one in effect so far until you change it. When off, the two shared sets apply again; the separate sets are kept and apply again when you turn it back on.",
   "SettingsClientViewSongViewPerOrientation": "Separate view set for portrait and landscape",

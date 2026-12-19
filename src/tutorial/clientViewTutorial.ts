@@ -41,6 +41,11 @@ const playlistList = () => {
   options();
   return ensureClientListMode("playlist");
 };
+const playlistMoreMenu = () => {
+  const cleanup = playlistList();
+  openClientMoreMenu();
+  return cleanup;
+};
 const leaderLists = () => {
   options();
   return ensureClientListMode("leaderlists");
@@ -932,9 +937,9 @@ export const clientViewTutorial: TutorialDefinition = {
             ".cv-more-menu",
             tx(
               "A More menü",
-              "Nyisd meg a menüt az elérhető műveletekhez. A gombok attól függnek, hogy a saját műsortáraddal dolgozol, vagy más vetítését követed.",
+              "A Lista törlése és a Lista mentése alapértelmezés szerint akkor jelenhet meg, amikor a szerkeszthető műsortár látható. A teljes nézet Beállítások → Kliensnézet lapján kapcsold be a Listaműveletek mindig látszódjanak a More menüben lehetőséget, ha a műsortár elrejtésekor is szeretnéd látni az elérhető listaműveleteket.",
               "More menu",
-              "Open the menu to see the actions you can take on this device. The choices depend on whether you’re using your own playlist or following a projection."
+              "By default, Clear list and Save list can appear while the editable playlist is visible. To see the available playlist actions when it is hidden too, turn on Always show playlist actions in More under Settings → Client view in full view."
             ),
             { helpIcons: ["images/menu.svg"], prepare: openClientMoreMenu }
           ),
@@ -943,13 +948,13 @@ export const clientViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='client-more-clear-list']",
             tx(
               "Műsortár kiürítése",
-              "A Clear list gomb megkérdezi, hogy kiveszed-e az összes dalt az aktuális műsortárból. A korábban elmentett műsortárat ezután is betöltheted.",
+              "A Lista törlése gomb megkérdezi, hogy kiveszed-e az összes dalt az aktuális műsortárból. A korábban elmentett műsortárat ezután is betöltheted.",
               "Clear the playlist",
               "After confirmation, remove entries from the working list without changing its saved source."
             ),
             {
               helpIcons: ["images/clear.svg"],
-              prepare: openClientMoreMenu,
+              prepare: playlistMoreMenu,
               unavailable: tl(
                 "Ha egy másik eszköz vetítését követed a helyi hálózaton, a műsortárat csak bekapcsolt vezető módban ürítheted ki, ha erre engedélyt kaptál.",
                 "When you follow another device's projection on the local network, you can clear the playlist only with leader mode on, if you were given permission."
@@ -967,7 +972,7 @@ export const clientViewTutorial: TutorialDefinition = {
             ),
             {
               helpIcons: ["images/save.svg", { label: "🔒" }],
-              prepare: openClientMoreMenu,
+              prepare: playlistMoreMenu,
               unavailable: tl(
                 "A mentéshez a teljes nézetben ki kell választanod egy dicsőítésvezetőt, a felhőben pedig be kell jelentkezned. Ha a kliens nézetet egy másik eszköz szolgálja ki, vagy egy vetítés linkjéről nyitottad meg, nem menthetsz.",
                 "To save, select a worship leader in full view, or sign in when using the cloud app. A client view served by another device, or opened from a projection's link, cannot save."

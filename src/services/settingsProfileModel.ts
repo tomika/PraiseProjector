@@ -42,6 +42,7 @@ export const SETTINGS_PROFILE_KEYS = [
   "clientViewUseSongColours",
   "clientViewKeepOptionsOpenInLandscape",
   "clientViewCloseOptionsOnPortrait",
+  "clientViewAlwaysShowPlaylistActions",
   "clientViewSongViewPerMode",
   "clientViewSongViewPerOrientation",
   "clientViewZoomFontSizePerOrientation",

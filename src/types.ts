@@ -102,6 +102,8 @@ export interface Settings {
   /** The view turning from the landscape (side-by-side) layout to portrait closes an
    *  open options panel, so the song fills the screen. Absent means on. */
   clientViewCloseOptionsOnPortrait: boolean;
+  /** Show playlist actions in More even when the working playlist is hidden. Absent means off. */
+  clientViewAlwaysShowPlaylistActions: boolean;
   /** The client view keeps a song view set per zoom sizing mode instead of one for
    *  every zoom mode (see common/song-view-sets.ts). Absent means off. */
   clientViewSongViewPerMode: boolean;

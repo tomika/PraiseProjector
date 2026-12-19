@@ -6,8 +6,8 @@
  *
  *   - Sync             → always (refresh backend-derived collections / follow)
  *   - Open full editor → capabilities.canOpenFullEditor (browser/desktop only)
- *   - Clear list       → playlist editor mode (confirm, disabled when empty)
- *   - Save list        → capabilities.canPersistPlaylist (leader/profile target)
+ *   - Clear and Save list → working playlist visible or always shown in settings,
+ *                           with the respective playlist capability
  *   - Profiles         → always (settings profiles of the people sharing the device)
  *   - Song colours     → always (a switch: the song's and the instructions' colours;
  *                        not a song view option, so not in the zoom panel)
@@ -22,9 +22,15 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useClientSongColours, useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
+import { useAlwaysShowPlaylistActions, useClientSongColours, useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { readPersistedSettings, writePersistedSettings } from "../../services/settingsStore";
-import { canUseSessions, clientViewTodoBadge, type ClientViewState, type ClientViewStore } from "../controller/ClientViewStore";
+import {
+  canUseSessions,
+  clientViewTodoBadge,
+  isViewingRemoteDisplay,
+  type ClientViewState,
+  type ClientViewStore,
+} from "../controller/ClientViewStore";
 import { TodoBadge } from "../../shared/TodoBadge";
 import { todoBadgeKind, type TodoBadgeKind } from "../../state/syncStatusStore";
 import { icon } from "./assets";
@@ -83,6 +89,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
   const profileName = useSettingsProfileName();
   const activeProfile = activeSettingsProfile(profiles);
   const useSongColours = useClientSongColours();
+  const alwaysShowPlaylistActions = useAlwaysShowPlaylistActions();
   const rootRef = useRef<HTMLDivElement>(null);
 
   // Close on an outside click / tap (the legacy menu closes the same way).
@@ -96,6 +103,8 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
   }, [open]);
 
   const caps = state.capabilities;
+  const workingPlaylistVisible = state.optionsOpen && state.listMode === "playlist" && caps.canEditWorkingPlaylist;
+  const showPlaylistActions = !isViewingRemoteDisplay(state) && (workingPlaylistVisible || alwaysShowPlaylistActions);
   // The options panel's first row ends with one of these (the panel rolls up by its grip).
   const fullViewSwitch = canSwitchToFullView(state, onHome);
   const rowEnd = fullViewSwitch ? "home" : "song-colours";
@@ -117,7 +126,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
       id: "clear-list",
       label: t("CvClearList"),
       image: "clear.svg",
-      show: caps.canEditWorkingPlaylist,
+      show: showPlaylistActions && caps.canEditWorkingPlaylist,
       disabled: state.playlist.length === 0,
       run: () => void store.clearPlaylist(),
     },
@@ -125,7 +134,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
       id: "save",
       label: t("CvSaveList"),
       image: "save.svg",
-      show: caps.canPersistPlaylist,
+      show: showPlaylistActions && caps.canPersistPlaylist,
       disabled: state.playlist.length === 0,
       run: () => void store.openSaveDialog(),
     },
