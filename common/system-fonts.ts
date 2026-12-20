@@ -118,3 +118,52 @@ export function firstFontFamily(list: string): string {
   if (quoted) return quoted[2].replace(/\\(.)/g, "$1");
   return (text.split(",")[0] ?? "").trim().replace(/\s+/g, " ");
 }
+
+/** The parts of a CSS `font` shorthand the style editor changes. */
+export interface CssFontParts {
+  family: string;
+  size: number;
+  bold: boolean;
+  italic: boolean;
+}
+
+/**
+ * Reads a CSS `font` shorthand such as `bold italic 14px "Source Sans 3"` (style and weight
+ * words, a px size, then the families, of which the first counts). Text without a px size is
+ * read word by word: `bold` / `italic` set those, the rest is the family.
+ */
+export function parseCssFont(font: string | undefined, fallback: CssFontParts): CssFontParts {
+  const text = font?.trim();
+  if (!text) return fallback;
+  const shorthand = /^((?:\S+\s+)*?)(\d+(?:\.\d+)?)px(?:\/\S+)?\s+(.+)$/i.exec(text);
+  if (shorthand) {
+    const words = shorthand[1].toLowerCase().split(/\s+/);
+    const size = Math.round(parseFloat(shorthand[2]));
+    return {
+      family: firstFontFamily(shorthand[3]) || fallback.family,
+      size: Number.isFinite(size) ? size : fallback.size,
+      bold: words.includes("bold") || words.some((word) => /^\d{3}$/.test(word) && Number(word) >= 600),
+      italic: words.includes("italic") || words.includes("oblique"),
+    };
+  }
+  const familyWords: string[] = [];
+  let bold = false;
+  let italic = false;
+  for (const word of text.split(/\s+/)) {
+    const lower = word.toLowerCase();
+    if (lower === "bold") bold = true;
+    else if (lower === "italic") italic = true;
+    else familyWords.push(word);
+  }
+  return { family: firstFontFamily(familyWords.join(" ")) || fallback.family, size: fallback.size, bold, italic };
+}
+
+/** A CSS `font` shorthand from its parts: `bold italic 14px "Source Sans 3"`. */
+export function buildCssFont(font: CssFontParts): string {
+  const parts: string[] = [];
+  if (font.bold) parts.push("bold");
+  if (font.italic) parts.push("italic");
+  parts.push(`${Math.max(1, Math.round(font.size || 14))}px`);
+  parts.push(cssFontFamily(font.family || "Arial"));
+  return parts.join(" ");
+}

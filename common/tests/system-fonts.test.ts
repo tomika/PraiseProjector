@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildFontRows, cssFontFamily, filterFontFamilies, firstFontFamily, mergeFontFamilies } from "../system-fonts";
+import { buildCssFont, buildFontRows, cssFontFamily, filterFontFamilies, firstFontFamily, mergeFontFamilies, parseCssFont } from "../system-fonts";
 
 test("merged lists keep the first spelling and sort", () => {
   assert.deepEqual(mergeFontFamilies(["verdana", "Arial"], ["Verdana", " Georgia ", ""]), ["Arial", "Georgia", "verdana"]);
@@ -69,4 +69,21 @@ test("family names are quoted for CSS, generic keywords and lists are not", () =
   assert.equal(firstFontFamily('"Times New Roman", serif'), "Times New Roman");
   assert.equal(firstFontFamily('"Say \\"hi\\""'), 'Say "hi"');
   assert.equal(firstFontFamily("Times  New Roman, serif"), "Times New Roman");
+});
+
+test("a CSS font shorthand is read and written back", () => {
+  const fallback = { family: "Arial", size: 14, bold: false, italic: false };
+  assert.deepEqual(parseCssFont("bold 14px arial", fallback), { family: "arial", size: 14, bold: true, italic: false });
+  assert.deepEqual(parseCssFont('italic 700 18.4px/1.2 "Source Sans 3", sans-serif', fallback), {
+    family: "Source Sans 3",
+    size: 18,
+    bold: true,
+    italic: true,
+  });
+  assert.deepEqual(parseCssFont("Times New Roman bold", fallback), { family: "Times New Roman", size: 14, bold: true, italic: false });
+  assert.deepEqual(parseCssFont(undefined, fallback), fallback);
+  assert.equal(buildCssFont({ family: "Source Sans 3", size: 18, bold: true, italic: true }), 'bold italic 18px "Source Sans 3"');
+  assert.equal(buildCssFont({ family: "serif", size: 0, bold: false, italic: false }), "14px serif");
+  const written = buildCssFont({ family: "Times New Roman", size: 16, bold: false, italic: true });
+  assert.deepEqual(parseCssFont(written, fallback), { family: "Times New Roman", size: 16, bold: false, italic: true });
 });

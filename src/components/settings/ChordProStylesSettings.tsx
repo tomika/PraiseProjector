@@ -29,6 +29,10 @@ import {
 import { Settings } from "../../types";
 import { tagChipStyle, type TagChipPlacement } from "../../../common/chordpro-styles";
 import { useLocalization } from "../../localization/LocalizationContext";
+import { useTooltips } from "../../localization/TooltipContext";
+import { buildCssFont, parseCssFont, type CssFontParts } from "../../../common/system-fonts";
+import { BUNDLED_FONT_FAMILIES, loadFontFamilies } from "../../services/systemFonts";
+import { FontFamilyPicker } from "../preview/FontFamilyPicker";
 import { useMessageBox } from "../../contexts/MessageBoxContext";
 import { useTheme } from "../../contexts/ThemeContext";
 import ChordProEditor from "../ChordProEditor/ChordProEditor";
@@ -45,45 +49,8 @@ interface ChordProStylesSettingsProps {
 type ThemeMode = "light" | "dark";
 type MarginEdge = "left" | "right" | "top" | "bottom";
 
-type FontParts = {
-  family: string;
-  size: number;
-  bold: boolean;
-  italic: boolean;
-};
-
-const FONT_FAMILY_OPTIONS = [
-  "Arial",
-  "Verdana",
-  "Tahoma",
-  "Trebuchet MS",
-  "Times New Roman",
-  "Georgia",
-  "Courier New",
-  "serif",
-  "sans-serif",
-  "monospace",
-];
-
-type FontStyleOption = { family: string; bold: boolean; italic: boolean };
-
-const FONT_STYLE_OPTIONS: FontStyleOption[] = FONT_FAMILY_OPTIONS.flatMap((family) => [
-  { family, bold: false, italic: false },
-  { family, bold: true, italic: false },
-  { family, bold: false, italic: true },
-  { family, bold: true, italic: true },
-]);
-
-function fontStyleOptionKey(opt: { family: string; bold: boolean; italic: boolean }): string {
-  return `${opt.family}${opt.bold ? " Bold" : ""}${opt.italic ? " Italic" : ""}`;
-}
-
-function fontStyleOptionLabel(opt: FontStyleOption): string {
-  const parts = [opt.family];
-  if (opt.bold) parts.push("Bold");
-  if (opt.italic) parts.push("Italic");
-  return parts.join(" ");
-}
+/** The style editor's short font list: the bundled families and the generic ones. */
+const BASIC_STYLE_FONTS: readonly string[] = [...BUNDLED_FONT_FAMILIES, "serif", "sans-serif", "monospace"];
 
 const PREVIEW_SONG = `{title:Style Demo}
 {subtitle:Live style preview}
@@ -212,49 +179,6 @@ const DIRECTIVE_COLOR_TARGETS: ColorTarget[] = DIRECTIVE_ORDER.map((key) => ({
   directiveKey: key,
   label: DIRECTIVE_LABELS[key] ? `${DIRECTIVE_LABELS[key]}Color` : key,
 }));
-
-function parseFontSpec(font: string | undefined, fallback: FontParts): FontParts {
-  if (!font) return fallback;
-
-  const tokens = font.trim().split(/\s+/).filter(Boolean);
-  let bold = false;
-  let italic = false;
-  let size = fallback.size;
-  const familyTokens: string[] = [];
-
-  for (const token of tokens) {
-    const lower = token.toLowerCase();
-    if (lower === "bold") {
-      bold = true;
-      continue;
-    }
-    if (lower === "italic") {
-      italic = true;
-      continue;
-    }
-    if (/^\d+(?:\.\d+)?px$/i.test(token)) {
-      size = Math.round(parseFloat(token));
-      continue;
-    }
-    familyTokens.push(token);
-  }
-
-  return {
-    family: familyTokens.join(" ") || fallback.family,
-    size: Number.isFinite(size) ? size : fallback.size,
-    bold,
-    italic,
-  };
-}
-
-function buildFontSpec(font: FontParts): string {
-  const parts: string[] = [];
-  if (font.bold) parts.push("bold");
-  if (font.italic) parts.push("italic");
-  parts.push(`${Math.max(1, Math.round(font.size || 14))}px`);
-  parts.push((font.family || "Arial").trim());
-  return parts.join(" ");
-}
 
 function normalizeColorToHex(value: string | undefined, fallback = "#000000"): string {
   if (!value) return fallback;
@@ -392,52 +316,50 @@ const PreferenceSliderField: React.FC<{
 };
 
 const FontEditor: React.FC<{
-  font: FontParts;
-  onChange: (font: FontParts) => void;
+  font: CssFontParts;
+  onChange: (font: CssFontParts) => void;
   familyLabel: string;
   sizeLabel: string;
   baseFontSize: number;
 }> = ({ font, onChange, familyLabel, sizeLabel, baseFontSize }) => {
-  const selectedKey = fontStyleOptionKey(font);
-  const match = FONT_STYLE_OPTIONS.find((o) => fontStyleOptionKey(o) === selectedKey);
-  const selected = match ?? { family: font.family, bold: font.bold, italic: font.italic };
+  const { tl } = useTooltips();
   const scale = Math.round((font.size / baseFontSize) * 100);
   return (
     <div className="chordpro-styles-font-card compact">
       <div className="chordpro-styles-grid">
-        <label className="form-label chordpro-styles-field">
+        <div className="form-label chordpro-styles-field">
           <span>{familyLabel}</span>
-          <select
-            className="form-select chordpro-styles-font-select"
-            value={selectedKey}
-            style={{
-              fontFamily: selected.family,
-              fontWeight: selected.bold ? "bold" : "normal",
-              fontStyle: selected.italic ? "italic" : "normal",
-            }}
-            onChange={(e) => {
-              const opt = FONT_STYLE_OPTIONS.find((o) => fontStyleOptionKey(o) === e.target.value);
-              if (opt) onChange({ ...font, family: opt.family, bold: opt.bold, italic: opt.italic });
-            }}
-          >
-            {FONT_STYLE_OPTIONS.map((opt) => {
-              const key = fontStyleOptionKey(opt);
-              return (
-                <option
-                  key={key}
-                  value={key}
-                  style={{
-                    fontFamily: opt.family,
-                    fontWeight: opt.bold ? "bold" : "normal",
-                    fontStyle: opt.italic ? "italic" : "normal",
-                  }}
-                >
-                  {fontStyleOptionLabel(opt)}
-                </option>
-              );
-            })}
-          </select>
-        </label>
+          <div className="chordpro-styles-font-row">
+            <FontFamilyPicker
+              value={font.family}
+              basic={BASIC_STYLE_FONTS}
+              loadAll={loadFontFamilies}
+              onChange={(family) => onChange({ ...font, family })}
+              ariaLabel={familyLabel}
+              previewStyle={{ fontWeight: font.bold ? "bold" : "normal", fontStyle: font.italic ? "italic" : "normal" }}
+            />
+            <button
+              type="button"
+              className={`btn btn-sm btn-outline-secondary chordpro-styles-font-toggle${font.bold ? " active" : ""}`}
+              aria-pressed={font.bold}
+              aria-label={tl("format_bold")}
+              data-font-toggle="bold"
+              onClick={() => onChange({ ...font, bold: !font.bold })}
+            >
+              <i className="fa fa-bold" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm btn-outline-secondary chordpro-styles-font-toggle${font.italic ? " active" : ""}`}
+              aria-pressed={font.italic}
+              aria-label={tl("format_italic")}
+              data-font-toggle="italic"
+              onClick={() => onChange({ ...font, italic: !font.italic })}
+            >
+              <i className="fa fa-italic" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
         <SliderField
           label={sizeLabel}
           value={scale}
@@ -799,10 +721,10 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
     const ratio = uiFontSize / prev;
     const rescaleFont = (fontStr: string | undefined): string | undefined => {
       if (!fontStr) return fontStr;
-      const fallback: FontParts = { family: "Arial", size: 14, bold: false, italic: false };
-      const parsed = parseFontSpec(fontStr, fallback);
+      const fallback: CssFontParts = { family: "Arial", size: 14, bold: false, italic: false };
+      const parsed = parseCssFont(fontStr, fallback);
       parsed.size = Math.max(1, Math.round(parsed.size * ratio));
-      return buildFontSpec(parsed);
+      return buildCssFont(parsed);
     };
     const light = cloneTheme(settings.chordProStyles.light);
     const dark = cloneTheme(settings.chordProStyles.dark);
@@ -906,7 +828,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
     window.addEventListener("pointercancel", handleUp);
   };
 
-  const lyricsFontParts = parseFontSpec(selectedThemeStyles.display.lyricsFont, {
+  const lyricsFontParts = parseCssFont(selectedThemeStyles.display.lyricsFont, {
     family: "Arial",
     size: 14,
     bold: false,
@@ -915,8 +837,8 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
   const lyricsFontSize = lyricsFontParts.size;
   const lyricsLineHeight = selectedThemeStyles.display.lyricsLineHeight;
 
-  const handleDisplayFontChange = (target: FontTargetKey, font: FontParts) => {
-    const previous = parseFontSpec(selectedThemeStyles.display[target], {
+  const handleDisplayFontChange = (target: FontTargetKey, font: CssFontParts) => {
+    const previous = parseCssFont(selectedThemeStyles.display[target], {
       family: "Arial",
       size: 14,
       bold: target === "tagFont",
@@ -925,9 +847,9 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
     const ratio = previous.size > 0 ? font.size / previous.size : 1;
     updateBothThemes((light, dark) => {
       for (const targetTheme of [light, dark]) {
-        const currentLyricsSize = parseFontSpec(targetTheme.display.lyricsFont, previous).size;
-        const currentTagSize = parseFontSpec(targetTheme.display.tagFont, previous).size;
-        targetTheme.display[target] = buildFontSpec(font);
+        const currentLyricsSize = parseCssFont(targetTheme.display.lyricsFont, previous).size;
+        const currentTagSize = parseCssFont(targetTheme.display.tagFont, previous).size;
+        targetTheme.display[target] = buildCssFont(font);
         if ((advancedMode && !linkFontAndLineHeight) || font.size === previous.size) continue;
         if (target === "chordFont") {
           targetTheme.display.chordLineHeight = Math.max(1, Math.round(targetTheme.display.chordLineHeight * ratio));
@@ -946,9 +868,9 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
     });
   };
 
-  const handleDirectiveFontChange = (font: FontParts) => {
+  const handleDirectiveFontChange = (font: CssFontParts) => {
     const previousSize = directiveFont.size;
-    const patch: Partial<ChordProDirectiveStyle> = { font: buildFontSpec(font) };
+    const patch: Partial<ChordProDirectiveStyle> = { font: buildCssFont(font) };
     if ((!advancedMode || linkFontAndLineHeight) && font.size !== previousSize) {
       const currentHeight = selectedDirective.height ?? Math.round(previousSize * 1.2);
       patch.height = currentHeight === 0 ? 0 : Math.max(1, Math.round(currentHeight * (font.size / Math.max(1, previousSize))));
@@ -957,7 +879,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
   };
 
   const lineSpacing = (() => {
-    const chordSize = parseFontSpec(selectedThemeStyles.display.chordFont, lyricsFontParts).size;
+    const chordSize = parseCssFont(selectedThemeStyles.display.chordFont, lyricsFontParts).size;
     const average = (lyricsLineHeight / Math.max(1, lyricsFontSize) + selectedThemeStyles.display.chordLineHeight / Math.max(1, chordSize)) / 2;
     if (Math.abs(average - 1.05) < 0.08) return "compact";
     if (Math.abs(average - 1.2) < 0.1) return "normal";
@@ -969,15 +891,15 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
     const multiplier = value === "compact" ? 1.05 : value === "relaxed" ? 1.5 : 1.2;
     updateBothThemes((light, dark) => {
       for (const targetTheme of [light, dark]) {
-        const targetLyricsSize = parseFontSpec(targetTheme.display.lyricsFont, lyricsFontParts).size;
-        const targetChordSize = parseFontSpec(targetTheme.display.chordFont, lyricsFontParts).size;
+        const targetLyricsSize = parseCssFont(targetTheme.display.lyricsFont, lyricsFontParts).size;
+        const targetChordSize = parseCssFont(targetTheme.display.chordFont, lyricsFontParts).size;
         targetTheme.display.lyricsLineHeight = Math.max(1, Math.round(targetLyricsSize * multiplier));
         targetTheme.display.chordLineHeight = Math.max(1, Math.round(targetChordSize * multiplier));
       }
     });
   };
 
-  const currentFont = parseFontSpec(selectedThemeStyles.display[fontTarget], {
+  const currentFont = parseCssFont(selectedThemeStyles.display[fontTarget], {
     family: "Arial",
     size: 14,
     bold: fontTarget === "tagFont",
@@ -985,9 +907,9 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
   });
 
   const selectedDirective = selectedThemeStyles.directives[selectedDirectiveKey] ?? {};
-  const directiveFont = parseFontSpec(
+  const directiveFont = parseCssFont(
     selectedDirective.font,
-    parseFontSpec(selectedThemeStyles.display.lyricsFont, {
+    parseCssFont(selectedThemeStyles.display.lyricsFont, {
       family: "Arial",
       size: 14,
       bold: false,
@@ -1295,7 +1217,7 @@ const ChordProStylesSettings: React.FC<ChordProStylesSettingsProps> = ({ setting
                   </div>
                   <div className="chordpro-styles-basic-style-list">
                     {FONT_TARGETS.map((target) => {
-                      const font = parseFontSpec(selectedThemeStyles.display[target.key], {
+                      const font = parseCssFont(selectedThemeStyles.display[target.key], {
                         family: "Arial",
                         size: 14,
                         bold: target.key === "tagFont",

@@ -23,6 +23,10 @@ interface FontFamilyPickerProps {
    */
   loadAll: () => Promise<FontFamilyLists>;
   onChange: (family: string) => void;
+  /** Accessible name of the button; "Font" by default. */
+  ariaLabel?: string;
+  /** Weight and style the current font and the list are shown in (the style editor's bold / italic). */
+  previewStyle?: Pick<React.CSSProperties, "fontWeight" | "fontStyle">;
   className?: string;
 }
 
@@ -72,7 +76,7 @@ function placePopup(anchor: HTMLElement, rowCount: number): PopupPlacement {
  * font, the recommended ones first. Typing narrows the list (any order of words, accents ignored);
  * a name the list does not know can be used as typed.
  */
-export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, basic, loadAll, onChange, className }) => {
+export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, basic, loadAll, onChange, ariaLabel, previewStyle, className }) => {
   const { t } = useLocalization();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -358,7 +362,7 @@ export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, basic
             onMouseMove={() => index !== activeIndex && setActiveKey(rowKey(row))}
             onClick={() => choose(row)}
           >
-            <span className="font-picker-name" style={{ fontFamily: fontFamilyStyle(row.family) }}>
+            <span className="font-picker-name" style={{ ...previewStyle, fontFamily: fontFamilyStyle(row.family) }}>
               {row.family}
             </span>
             {selected && <i className="fa fa-check" aria-hidden="true" />}
@@ -417,8 +421,8 @@ export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, basic
         ref={buttonRef}
         type="button"
         className={`form-control form-control-sm font-picker-button ${className ?? ""}`}
-        style={{ fontFamily: fontFamilyStyle(value) }}
-        aria-label={t("Font")}
+        style={{ ...previewStyle, fontFamily: fontFamilyStyle(value) }}
+        aria-label={ariaLabel ?? t("Font")}
         aria-haspopup="listbox"
         aria-expanded={open}
         title={value}
