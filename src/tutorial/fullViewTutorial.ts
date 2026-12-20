@@ -1244,13 +1244,14 @@ export const fullViewTutorial: TutorialDefinition = {
             [".format-columns", ".preview-tab-content"],
             tx(
               "Szövegformátum",
-              "Betűtípus, méret, stílus, szín és igazítás állítható. Ezek a megjelenést változtatják, nem a dal szövegét. A színkorongra kattintva a szöveg színét választhatod ki. Hosszú nyomással vagy jobb kattintással azt kapcsolod be vagy ki, hogy a kivetítés a dalban és az instrukciókban megadott színeket is használja; bekapcsolva, ami az alapállapot, a korong széle szivárványszínű.",
+              "Betűtípus, méret, stílus, szín és igazítás állítható. Ezek a megjelenést változtatják, nem a dal szövegét. A betűtípus mezőre kattintva kereshető lista nyílik: felül az ajánlott betűtípusok (az Arial, a Times New Roman és a Courier New minden eszközön ugyanúgy jelenik meg), alatta a gépre telepített összes többi. Gépeld be a név egy részét a szűréshez; ha a lista nem ismeri a keresett betűtípust, a beírt névvel is használhatod. Böngészőben a lista megnyitásakor a böngésző engedélyt kérhet a telepített betűtípusok olvasására. A kiválasztott betűtípus akkor is a listában marad, ha ezen a gépen nincs telepítve, ilyenkor a rendszer helyettesíti. A betűméretet a mezőre vitt egérgörgővel is állíthatod. A színkorongra kattintva a szöveg színét választhatod ki. Hosszú nyomással vagy jobb kattintással azt kapcsolod be vagy ki, hogy a kivetítés a dalban és az instrukciókban megadott színeket is használja; bekapcsolva, ami az alapállapot, a korong széle szivárványszínű.",
               "Text format",
-              "Set font, size, style, color and alignment. These affect presentation, not the song text. Click the colour disc to choose the text colour. A long press or right click turns on or off whether the projection also uses the colours set in the song and its instructions; while it does, which is the default, the disc has a rainbow rim."
+              "Set font, size, style, color and alignment. These affect presentation, not the song text. Click the font box to open a searchable list: the recommended fonts come first (Arial, Times New Roman and Courier New look the same on every device), then all the others installed on this computer. Type part of a name to filter the list; if the list does not know the font you want, you can use the name as typed. In a browser, opening the list may make the browser ask for permission to read the installed fonts. The chosen font stays in the list even when this computer lacks it, and the system then substitutes another. Turn the mouse wheel over the font size box to change the size. Click the colour disc to choose the text colour. A long press or right click turns on or off whether the projection also uses the colours set in the song and its instructions; while it does, which is the default, the disc has a rainbow rim."
             ),
             {
               helpIcons: [
                 "fa fa-paint-brush",
+                "fa fa-pencil",
                 "images/colour-custom.svg",
                 IconType.BOLD,
                 IconType.ITALIC,

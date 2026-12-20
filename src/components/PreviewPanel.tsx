@@ -40,6 +40,10 @@ import { Display, type AbcRange } from "../../common/pp-types";
 import { findSectionByLine, getSectionRepeatNonce } from "./preview/sectionSelection";
 import { isAbcjsLoaded, loadAbcjs } from "../../chordpro/abcjs-lazy";
 import { getWebServerInterface } from "../services/webServerBridge";
+import { DEFAULT_FONT_FAMILIES, ensureFontLoaded, loadFontFamilies, type FontFamilyLists } from "../services/systemFonts";
+import { FontFamilyPicker } from "./preview/FontFamilyPicker";
+import { createWheelStepper } from "../utils/wheelStepper";
+import { mergeFontFamilies } from "../../common/system-fonts";
 import { getProjectionClientPresenceSnapshot, subscribeProjectionClientPresence } from "../services/projectionClientPresence";
 
 type PreviewTab = "format" | "image" | "message" | "controls";
@@ -865,141 +869,61 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       [clampQrContextMenuPosition]
     );
 
-    const getFontOptionClassName = useCallback((font: string) => {
-      return `preview-panel-font-option-${font.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`;
+    // Fonts for the font picker: the recommended ones at once, every installed one where the platform can list them
+    const [fontLists, setFontLists] = useState<FontFamilyLists>(() => ({
+      recommended: [...DEFAULT_FONT_FAMILIES],
+      all: [...DEFAULT_FONT_FAMILIES],
+    }));
+    const updateFontLists = useCallback((lists: FontFamilyLists) => {
+      const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((family, i) => family === b[i]);
+      setFontLists((previous) => (same(previous.all, lists.all) && same(previous.recommended, lists.recommended) ? previous : lists));
     }, []);
-
-    // Available fonts for the font picker
-    const [availableFonts, setAvailableFonts] = useState<string[]>(["Arial", "Times New Roman", "Verdana", "Georgia", "Courier New"]);
-
-    // Detect available system fonts on mount
     useEffect(() => {
-      const detectFonts = async () => {
-        // Comprehensive list of commonly available fonts across platforms
-        const fontsToCheck = [
-          // Sans-serif fonts
-          "Arial",
-          "Arial Black",
-          "Verdana",
-          "Tahoma",
-          "Trebuchet MS",
-          "Segoe UI",
-          "Calibri",
-          "Helvetica",
-          "Helvetica Neue",
-          "Open Sans",
-          "Roboto",
-          "Ubuntu",
-          "Noto Sans",
-          "Liberation Sans",
-          "DejaVu Sans",
-          "Lucida Sans",
-          "Lucida Grande",
-          "Century Gothic",
-          "Franklin Gothic Medium",
-          "Gill Sans",
-          "Optima",
-          // Serif fonts
-          "Times New Roman",
-          "Georgia",
-          "Palatino Linotype",
-          "Palatino",
-          "Book Antiqua",
-          "Cambria",
-          "Garamond",
-          "Baskerville",
-          "Bodoni MT",
-          "Bookman Old Style",
-          "Century Schoolbook",
-          "Constantia",
-          "Didot",
-          "Liberation Serif",
-          "DejaVu Serif",
-          "Noto Serif",
-          "PT Serif",
-          // Monospace fonts
-          "Courier New",
-          "Consolas",
-          "Monaco",
-          "Lucida Console",
-          "Liberation Mono",
-          "DejaVu Sans Mono",
-          "Source Code Pro",
-          "Fira Mono",
-          "Ubuntu Mono",
-          "Menlo",
-          // Display/decorative fonts
-          "Impact",
-          "Comic Sans MS",
-          "Papyrus",
-          "Copperplate",
-          "Rockwell",
-          "Brush Script MT",
-          // Cursive fonts
-          "Lucida Handwriting",
-          "Segoe Script",
-          "Script MT",
-        ];
+      void loadFontFamilies().then(updateFontLists);
+    }, [updateFontLists]);
 
-        // Use canvas-based font detection
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          return;
-        }
+    // Opening the list is the user gesture that lets a browser ask for access to the installed fonts
+    const refreshFontsOnOpen = useCallback(() => {
+      void loadFontFamilies(true).then(updateFontLists);
+    }, [updateFontLists]);
 
-        const testString = "mmmmmmmmmmlli";
-        const testSize = "72px";
-        const baselineFont = "monospace";
+    // The chosen font stays in the list even when this system lacks it, so the picker never shows another one
+    const currentFontName = settings?.displayFontName || "Arial";
+    const pickerFonts = useMemo(
+      () => ({ recommended: fontLists.recommended, all: mergeFontFamilies(fontLists.all, [currentFontName]) }),
+      [fontLists, currentFontName]
+    );
 
-        // Measure baseline width
-        ctx.font = `${testSize} ${baselineFont}`;
-        const baselineWidth = ctx.measureText(testString).width;
+    // A bundled font is fetched on first use, and text measured before that used the fallback font:
+    // sections and the picture are built again once it has arrived.
+    const [fontsEpoch, setFontsEpoch] = useState(0);
+    const currentFontBold = settings?.displayFontBold ?? false;
+    const currentFontItalic = settings?.displayFontItalic ?? false;
+    useEffect(() => {
+      void ensureFontLoaded(currentFontName, currentFontBold, currentFontItalic).then((fresh) => {
+        if (fresh) setFontsEpoch((epoch) => epoch + 1);
+      });
+    }, [currentFontName, currentFontBold, currentFontItalic]);
 
-        const detectedFonts: string[] = [];
-
-        for (const font of fontsToCheck) {
-          ctx.font = `${testSize} "${font}", ${baselineFont}`;
-          const fontWidth = ctx.measureText(testString).width;
-
-          // If width differs from baseline, the font is available
-          if (fontWidth !== baselineWidth) {
-            detectedFonts.push(font);
-          }
-        }
-
-        // Sort alphabetically and update state
-        detectedFonts.sort((a, b) => a.localeCompare(b));
-        if (detectedFonts.length > 0) {
-          setAvailableFonts(detectedFonts);
-        }
+    // The mouse wheel over the font size box changes the size, one step per notch
+    const stepFontSizeRef = useRef<(direction: number) => void>(() => undefined);
+    stepFontSizeRef.current = (direction: number) => {
+      const size = Math.max(1, Math.min(99, settings?.displayFontSize || 16));
+      const next = Math.max(1, Math.min(99, size + direction));
+      if (next !== size) updateSettingWithAutoSave("displayFontSize", next);
+    };
+    const fontSizeWheelCleanup = useRef<(() => void) | null>(null);
+    const bindFontSizeWheel = useCallback((element: HTMLSelectElement | null) => {
+      fontSizeWheelCleanup.current?.();
+      fontSizeWheelCleanup.current = null;
+      if (!element) return;
+      const step = createWheelStepper((steps) => stepFontSizeRef.current(steps));
+      const onWheel = (event: WheelEvent) => {
+        if (step(event)) event.preventDefault();
       };
-
-      detectFonts();
+      element.addEventListener("wheel", onWheel, { passive: false });
+      fontSizeWheelCleanup.current = () => element.removeEventListener("wheel", onWheel);
     }, []);
-
-    useEffect(() => {
-      const styleElementId = "preview-panel-font-option-styles";
-      let styleElement = document.getElementById(styleElementId) as HTMLStyleElement | null;
-
-      if (!styleElement) {
-        styleElement = document.createElement("style");
-        styleElement.id = styleElementId;
-        document.head.appendChild(styleElement);
-      }
-
-      const escapeCssValue = (value: string) => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-
-      styleElement.textContent = availableFonts
-        .map((font) => {
-          const className = getFontOptionClassName(font);
-          return [
-            `select.preview-panel-font-family-select option.${className} { font-family: "${escapeCssValue(font)}", sans-serif; }`,
-            `select.preview-panel-font-family-select.${className} { font-family: "${escapeCssValue(font)}", sans-serif; }`,
-          ].join("\n");
-        })
-        .join("\n");
-    }, [availableFonts, getFontOptionClassName]);
 
     const sectionRepeatCounts = useMemo(() => buildSectionRepeatCounts(sections), [sections]);
     const repeatProgressRef = useRef<{ sectionIndex: number; repeatIndex: number }>({ sectionIndex: -1, repeatIndex: 1 });
@@ -1417,6 +1341,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       renderHeight,
       selectedSectionIndex,
       abcReady,
+      fontsEpoch,
     ]);
 
     // Highlight section in editor when selection changes (matching C# SectionHighlightInEditor)
@@ -2079,20 +2004,13 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
               <div className="d-flex format-columns">
                 {/* Left column: font family + style buttons */}
                 <div className="d-flex flex-column format-col">
-                  <select
-                    className={`form-control form-control-sm preview-panel-font-family-select ${getFontOptionClassName(
-                      settings?.displayFontName || "Arial"
-                    )}`}
-                    aria-label={t("Font")}
-                    value={settings?.displayFontName || "Arial"}
-                    onChange={(e) => updateSettingWithAutoSave("displayFontName", e.target.value)}
-                  >
-                    {availableFonts.map((font) => (
-                      <option key={font} value={font} className={getFontOptionClassName(font)}>
-                        {font}
-                      </option>
-                    ))}
-                  </select>
+                  <FontFamilyPicker
+                    value={currentFontName}
+                    recommended={pickerFonts.recommended}
+                    all={pickerFonts.all}
+                    onChange={(family) => updateSettingWithAutoSave("displayFontName", family)}
+                    onOpen={refreshFontsOnOpen}
+                  />
                   <div className="btn-group flex-fill">
                     <button
                       className={`btn flex-fill ${settings?.displayFontBold ? "btn-light btn-active" : "btn-light"}`}
@@ -2129,6 +2047,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                 {/* Right column: CSS grid 3 cols for exact alignment */}
                 <div className="format-col format-col-right">
                   <select
+                    ref={bindFontSizeWheel}
                     className="form-control form-control-sm font-size-input"
                     value={Math.max(1, Math.min(99, settings?.displayFontSize || 16))}
                     onChange={(e) => {

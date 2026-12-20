@@ -1,0 +1,74 @@
+/** Pure helper for the list of font families the format panel offers (no Node or DOM imports). */
+
+/** Union of font family lists: case-insensitive duplicates dropped (first spelling wins), sorted. */
+export function mergeFontFamilies(...lists: ReadonlyArray<readonly string[]>): string[] {
+  const seen = new Map<string, string>();
+  for (const list of lists) {
+    for (const raw of list) {
+      const family = typeof raw === "string" ? raw.trim() : "";
+      // A leading dot marks a hidden system face
+      if (!family || family.startsWith(".")) continue;
+      const key = family.toLowerCase();
+      if (!seen.has(key)) seen.set(key, family);
+    }
+  }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+
+/** Lower case, accents removed: "Ő" and "o" match the same search text. */
+function searchKey(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+/**
+ * The families matching a search text: every word of it must occur in the name (accents and
+ * case ignored). Names that start with the text come first, then names with a word that does,
+ * then the rest; each group keeps the order of `families`.
+ */
+export function filterFontFamilies(families: readonly string[], query: string): string[] {
+  const words = searchKey(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [...families];
+  const whole = words.join(" ");
+  const groups: string[][] = [[], [], []];
+  for (const family of families) {
+    const key = searchKey(family);
+    if (!words.every((word) => key.includes(word))) continue;
+    if (key.startsWith(whole)) groups[0].push(family);
+    else if (words.every((word) => key.startsWith(word) || key.includes(` ${word}`))) groups[1].push(family);
+    else groups[2].push(family);
+  }
+  return groups.flat();
+}
+
+export type FontRow =
+  | { kind: "header"; section: "recommended" | "all" }
+  | { kind: "font"; family: string }
+  /** The search text itself, to use a font this list does not know (a name typed by hand). */
+  | { kind: "typed"; family: string }
+  | { kind: "empty" };
+
+/**
+ * Rows of the font list. Without a search text: the recommended fonts, then all the others
+ * under their own headings. With one: the matching fonts in a single list, and, unless a font
+ * carries exactly that name, the typed name as a last row.
+ */
+export function buildFontRows(recommended: readonly string[], all: readonly string[], query: string): FontRow[] {
+  const text = query.trim();
+  if (!text) {
+    const recommendedKeys = new Set(recommended.map((family) => family.toLowerCase()));
+    const others = all.filter((family) => !recommendedKeys.has(family.toLowerCase()));
+    const rows: FontRow[] = [];
+    if (recommended.length > 0)
+      rows.push({ kind: "header", section: "recommended" }, ...recommended.map((family): FontRow => ({ kind: "font", family })));
+    if (others.length > 0) rows.push({ kind: "header", section: "all" }, ...others.map((family): FontRow => ({ kind: "font", family })));
+    return rows;
+  }
+  const matches = filterFontFamilies(mergeFontFamilies(recommended, all), text);
+  const rows: FontRow[] = matches.map((family) => ({ kind: "font", family }));
+  if (rows.length === 0) rows.push({ kind: "empty" });
+  if (!matches.some((family) => family.toLowerCase() === text.toLowerCase())) rows.push({ kind: "typed", family: text });
+  return rows;
+}
