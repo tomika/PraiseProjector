@@ -16,6 +16,12 @@
   position: absolute;
   inset: 0;
   overflow: auto;
+  /* The virtual rows use estimated heights (VIRTUAL_*_ROW_HEIGHT) that differ
+     from the rendered ones. With scroll anchoring on, swapping the rendered
+     window makes Chromium shift scrollTop, which fires a scroll that swaps the
+     window again: an endless render loop that starves everything else (e.g. the
+     lazily loaded Settings dialog stays on its spinner). */
+  overflow-anchor: none;
 }
 
 /* Faint reminder that a filter hides songs. It stays put while the tree
