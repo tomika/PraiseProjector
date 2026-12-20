@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { buildFontRows, type FontRow } from "../../../common/system-fonts";
+import { buildFontRows, mergeFontFamilies, type FontRow } from "../../../common/system-fonts";
+import type { FontFamilyLists } from "../../services/systemFonts";
 import { useLocalization } from "../../localization/LocalizationContext";
 import "./FontFamilyPicker.css";
 
@@ -14,13 +15,14 @@ const MIN_POPUP_WIDTH = 240;
 
 interface FontFamilyPickerProps {
   value: string;
-  /** Bundled and well-known families, shown first. */
-  recommended: readonly string[];
-  /** Every family known (includes the recommended ones). */
-  all: readonly string[];
+  /** The short list every opening starts with (the bundled families); the current font joins it. */
+  basic: readonly string[];
+  /**
+   * Every family, asked for when the user wants them (the last row of the short list), inside that
+   * gesture: a browser may then ask for access to the installed fonts. Never rejects.
+   */
+  loadAll: () => Promise<FontFamilyLists>;
   onChange: (family: string) => void;
-  /** Called while the list opens, inside the user's gesture (a browser may then ask for font access). */
-  onOpen?: () => void;
   className?: string;
 }
 
@@ -40,13 +42,14 @@ export function fontFamilyStyle(family: string): string {
 }
 
 function isSelectable(row: FontRow | undefined): boolean {
-  return row !== undefined && (row.kind === "font" || row.kind === "typed");
+  return row !== undefined && (row.kind === "font" || row.kind === "typed" || (row.kind === "more" && !row.loading));
 }
 
 /** What the highlight is tied to: a font, or the typed name; stays put when the rows around it change. */
 function rowKey(row: FontRow | undefined): string | null {
   if (row?.kind === "font") return `font:${row.family.toLowerCase()}`;
   if (row?.kind === "typed") return "typed";
+  if (row?.kind === "more") return "more";
   return null;
 }
 
@@ -65,10 +68,11 @@ function placePopup(anchor: HTMLElement, rowCount: number): PopupPlacement {
 
 /**
  * Font family chooser with a search box: a button showing the current font in its own face, and a
- * popup listing the recommended fonts first, then every other one. Typing narrows the list (any
- * order of words, accents ignored); a name the list does not know can be used as typed.
+ * popup with a short list (the bundled fonts and the current one) whose last row loads every other
+ * font, the recommended ones first. Typing narrows the list (any order of words, accents ignored);
+ * a name the list does not know can be used as typed.
  */
-export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, recommended, all, onChange, onOpen, className }) => {
+export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, basic, loadAll, onChange, className }) => {
   const { t } = useLocalization();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -76,12 +80,30 @@ export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, recom
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [placement, setPlacement] = useState<PopupPlacement | null>(null);
+  /** Every family, once loaded; shown only after the user asked for it during this opening. */
+  const [full, setFull] = useState<FontFamilyLists | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  /** Counts the openings: a load finishing after the list was closed does not expand the next one. */
+  const openingRef = useRef(0);
+  /** The search text when a load finishes, which may differ from the one it started with. */
+  const queryRef = useRef(query);
+  queryRef.current = query;
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const rows = useMemo(() => buildFontRows(recommended, all, query), [recommended, all, query]);
+  const shortList = useMemo(() => mergeFontFamilies(basic, [value]), [basic, value]);
+  const rowsFor = useCallback(
+    (text: string, lists: FontFamilyLists | null, isLoading: boolean) =>
+      lists
+        ? buildFontRows(lists.recommended, mergeFontFamilies(lists.all, [value]), text)
+        : buildFontRows(shortList, shortList, text, isLoading ? "loading" : "offer"),
+    [shortList, value]
+  );
+  const shownLists = expanded ? full : null;
+  const rows = useMemo(() => rowsFor(query, shownLists, loading), [rowsFor, query, shownLists, loading]);
   const activeIndex = useMemo(() => (activeKey === null ? -1 : rows.findIndex((row) => rowKey(row) === activeKey)), [activeKey, rows]);
 
   const firstSelectable = useCallback((list: readonly FontRow[]) => list.findIndex((row) => isSelectable(row)), []);
@@ -96,15 +118,17 @@ export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, recom
   }, []);
 
   const openList = useCallback(() => {
-    onOpen?.();
+    openingRef.current += 1;
     setQuery("");
-    const initial = buildFontRows(recommended, all, "");
+    setExpanded(false);
+    setLoading(false);
+    const initial = rowsFor("", null, false);
     const selected = currentIndex(initial);
     setActiveKey(rowKey(initial[selected >= 0 ? selected : firstSelectable(initial)]));
     // Start with the current font in the middle of the view
     setScrollTop(selected >= 0 ? Math.max(0, selected * ROW_HEIGHT - MAX_LIST_HEIGHT / 2) : 0);
     setOpen(true);
-  }, [all, currentIndex, firstSelectable, onOpen, recommended]);
+  }, [currentIndex, firstSelectable, rowsFor]);
 
   // Place the popup before it is painted, and again when the window or the list changes size
   useLayoutEffect(() => {
@@ -179,13 +203,35 @@ export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, recom
     [activeIndex, keepVisible, rows]
   );
 
+  // The last row of the short list: load every font (a spinner meanwhile), then show them
+  const showAll = useCallback(() => {
+    if (loading) return;
+    const opening = openingRef.current;
+    setLoading(true);
+    void loadAll().then((lists) => {
+      setFull(lists);
+      if (opening !== openingRef.current) return;
+      setLoading(false);
+      setExpanded(true);
+      // Continue with the first font the short list did not show (with a search: its best match)
+      const text = queryRef.current;
+      const next = rowsFor(text, lists, false);
+      const allHeader = text.trim() ? -1 : next.findIndex((row) => row.kind === "header" && row.section === "all");
+      setActiveKey(rowKey(next[allHeader >= 0 ? allHeader + 1 : firstSelectable(next)]));
+    });
+  }, [firstSelectable, loadAll, loading, rowsFor]);
+
   const choose = useCallback(
     (row: FontRow | undefined) => {
+      if (row?.kind === "more") {
+        showAll();
+        return;
+      }
       if (!row || (row.kind !== "font" && row.kind !== "typed")) return;
       onChange(row.family);
       close(true);
     },
-    [close, onChange]
+    [close, onChange, showAll]
   );
 
   const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -229,7 +275,7 @@ export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, recom
 
   const onQueryChange = (text: string) => {
     setQuery(text);
-    const next = buildFontRows(recommended, all, text);
+    const next = rowsFor(text, shownLists, loading);
     // A search puts its best match first; clearing it goes back to the current font
     setActiveKey(rowKey(next[text.trim() ? firstSelectable(next) : Math.max(currentIndex(next), firstSelectable(next))]));
     setScrollTop(0);
@@ -263,6 +309,26 @@ export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, recom
             {t("FontNoMatch")}
           </div>
         );
+      case "more": {
+        const label = row.loading ? t("FontLoadingAll") : query.trim() ? t("FontSearchAll") : t("FontShowAll");
+        return (
+          <div
+            key="more"
+            id={optionId(index)}
+            role="option"
+            aria-selected={false}
+            aria-disabled={row.loading || undefined}
+            aria-busy={row.loading || undefined}
+            className={`font-picker-option font-picker-more${index === activeIndex ? " active" : ""}${row.loading ? " loading" : ""}`}
+            style={style}
+            onMouseMove={() => !row.loading && index !== activeIndex && setActiveKey(rowKey(row))}
+            onClick={() => choose(row)}
+          >
+            <i className={row.loading ? "fa fa-spinner fa-pulse" : "fa fa-ellipsis-h"} aria-hidden="true" />
+            <span className="font-picker-name">{label}</span>
+          </div>
+        );
+      }
       case "typed":
         return (
           <div

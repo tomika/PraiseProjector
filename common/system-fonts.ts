@@ -48,14 +48,23 @@ export type FontRow =
   | { kind: "font"; family: string }
   /** The search text itself, to use a font this list does not know (a name typed by hand). */
   | { kind: "typed"; family: string }
-  | { kind: "empty" };
+  | { kind: "empty" }
+  /** Loads and shows every font (the short list offers it as its last row); `loading` while that runs. */
+  | { kind: "more"; loading: boolean };
 
 /**
  * Rows of the font list. Without a search text: the recommended fonts, then all the others
  * under their own headings. With one: the matching fonts in a single list, and, unless a font
- * carries exactly that name, the typed name as a last row.
+ * carries exactly that name, the typed name as a last row. `more` makes it the short list: no
+ * headings, and a last row that loads the rest (`all` then holds only what the short list shows).
  */
-export function buildFontRows(recommended: readonly string[], all: readonly string[], query: string): FontRow[] {
+export function buildFontRows(recommended: readonly string[], all: readonly string[], query: string, more?: "offer" | "loading"): FontRow[] {
+  const rows = buildListedRows(recommended, all, query);
+  if (!more) return rows;
+  return [...rows.filter((row) => row.kind !== "header"), { kind: "more", loading: more === "loading" }];
+}
+
+function buildListedRows(recommended: readonly string[], all: readonly string[], query: string): FontRow[] {
   const text = query.trim();
   if (!text) {
     const recommendedKeys = new Set(recommended.map((family) => family.toLowerCase()));

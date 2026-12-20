@@ -40,10 +40,9 @@ import { Display, type AbcRange } from "../../common/pp-types";
 import { findSectionByLine, getSectionRepeatNonce } from "./preview/sectionSelection";
 import { isAbcjsLoaded, loadAbcjs } from "../../chordpro/abcjs-lazy";
 import { getWebServerInterface } from "../services/webServerBridge";
-import { DEFAULT_FONT_FAMILIES, ensureFontLoaded, loadFontFamilies, type FontFamilyLists } from "../services/systemFonts";
+import { BUNDLED_FONT_FAMILIES, ensureFontLoaded, loadFontFamilies } from "../services/systemFonts";
 import { FontFamilyPicker } from "./preview/FontFamilyPicker";
 import { createWheelStepper } from "../utils/wheelStepper";
-import { mergeFontFamilies } from "../../common/system-fonts";
 import { getProjectionClientPresenceSnapshot, subscribeProjectionClientPresence } from "../services/projectionClientPresence";
 
 type PreviewTab = "format" | "image" | "message" | "controls";
@@ -869,30 +868,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       [clampQrContextMenuPosition]
     );
 
-    // Fonts for the font picker: the recommended ones at once, every installed one where the platform can list them
-    const [fontLists, setFontLists] = useState<FontFamilyLists>(() => ({
-      recommended: [...DEFAULT_FONT_FAMILIES],
-      all: [...DEFAULT_FONT_FAMILIES],
-    }));
-    const updateFontLists = useCallback((lists: FontFamilyLists) => {
-      const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((family, i) => family === b[i]);
-      setFontLists((previous) => (same(previous.all, lists.all) && same(previous.recommended, lists.recommended) ? previous : lists));
-    }, []);
-    useEffect(() => {
-      void loadFontFamilies().then(updateFontLists);
-    }, [updateFontLists]);
-
-    // Opening the list is the user gesture that lets a browser ask for access to the installed fonts
-    const refreshFontsOnOpen = useCallback(() => {
-      void loadFontFamilies(true).then(updateFontLists);
-    }, [updateFontLists]);
-
-    // The chosen font stays in the list even when this system lacks it, so the picker never shows another one
     const currentFontName = settings?.displayFontName || "Arial";
-    const pickerFonts = useMemo(
-      () => ({ recommended: fontLists.recommended, all: mergeFontFamilies(fontLists.all, [currentFontName]) }),
-      [fontLists, currentFontName]
-    );
 
     // A bundled font is fetched on first use, and text measured before that used the fallback font:
     // sections and the picture are built again once it has arrived.
@@ -2006,10 +1982,9 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                 <div className="d-flex flex-column format-col">
                   <FontFamilyPicker
                     value={currentFontName}
-                    recommended={pickerFonts.recommended}
-                    all={pickerFonts.all}
+                    basic={BUNDLED_FONT_FAMILIES}
+                    loadAll={loadFontFamilies}
                     onChange={(family) => updateSettingWithAutoSave("displayFontName", family)}
-                    onOpen={refreshFontsOnOpen}
                   />
                   <div className="btn-group flex-fill">
                     <button

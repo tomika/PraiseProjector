@@ -6,9 +6,6 @@ import { mergeFontFamilies } from "../../common/system-fonts";
  */
 export const BUNDLED_FONT_FAMILIES: readonly string[] = ["Arial", "Times New Roman", "Courier New"];
 
-/** Shown until (and unless) a better list arrives. */
-export const DEFAULT_FONT_FAMILIES: readonly string[] = [...BUNDLED_FONT_FAMILIES, "Verdana", "Georgia"];
-
 export interface FontFamilyLists {
   /** Bundled and well-known families that are available here. */
   recommended: string[];
@@ -105,43 +102,50 @@ export function detectCommonFontFamilies(): string[] {
 type LocalFontData = { family: string };
 type QueryLocalFonts = () => Promise<LocalFontData[]>;
 
-/** Installed families from Chromium's Local Font Access API; null until a query succeeded. */
-let installedFamilies: string[] | null = null;
-/** A user-triggered query was already made (a browser's permission prompt is not repeated). */
-let askedOnInteraction = false;
-let pending: Promise<void> | null = null;
-
-async function queryInstalledFamilies(): Promise<void> {
+/** Installed families from Chromium's Local Font Access API; null where it is missing or refused. */
+async function queryInstalledFamilies(): Promise<string[] | null> {
   const query = (window as unknown as { queryLocalFonts?: QueryLocalFonts }).queryLocalFonts;
-  if (typeof query !== "function") return;
+  if (typeof query !== "function") return null;
   try {
-    installedFamilies = (await query.call(window)).map((font) => font.family);
+    return (await query.call(window)).map((font) => font.family);
   } catch {
-    // No permission or no user gesture yet: the well-known list stays
+    // No permission: the well-known list stays
+    return null;
   }
 }
 
+/** Resolves after the next paint, so a loading indicator shows before synchronous work. */
+function afterNextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame !== "function" || document.hidden) setTimeout(resolve, 0);
+    else requestAnimationFrame(() => setTimeout(resolve, 0));
+  });
+}
+
+let fullLists: Promise<FontFamilyLists> | null = null;
+
 /**
- * Font families the format panel offers: the recommended ones (bundled, and the well-known ones that
- * are available, also through a substitute) and, where the platform can list them, every installed
- * family. `interactive` marks a call made while handling a user gesture (opening the font list):
- * only then may a browser show its permission prompt; the desktop app asks without one.
+ * Every font family the format panel can offer: the recommended ones (bundled, and the well-known
+ * ones that are available, also through a substitute) and, where the platform can list them,
+ * every installed family. Slow on a system with many fonts, so the list asks for it only on the
+ * user's request; call it inside that gesture: a browser may then ask for access to the installed
+ * fonts. The answer is kept for the session (a refused or failed listing is asked again next time).
  * Never rejects.
  */
-export async function loadFontFamilies(interactive = false): Promise<FontFamilyLists> {
-  if (typeof window !== "undefined" && installedFamilies === null && !pending) {
-    // Without a gesture only the desktop app may ask; a browser asks when the user opens the list
-    const mayAsk = interactive ? !askedOnInteraction : Boolean(window.electronAPI);
-    if (mayAsk) {
-      if (interactive) askedOnInteraction = true;
-      pending = queryInstalledFamilies().finally(() => {
-        pending = null;
-      });
-    }
-  }
-  await pending;
-  const recommended = mergeFontFamilies(BUNDLED_FONT_FAMILIES, detectCommonFontFamilies());
-  return { recommended, all: mergeFontFamilies(recommended, installedFamilies ?? []) };
+export function loadFontFamilies(): Promise<FontFamilyLists> {
+  if (fullLists) return fullLists;
+  // Started before anything is awaited, while the gesture still counts
+  const installed = typeof window === "undefined" ? Promise.resolve(null) : queryInstalledFamilies();
+  const loading = (async () => {
+    const families = await installed;
+    if (typeof document !== "undefined") await afterNextPaint();
+    const recommended = mergeFontFamilies(BUNDLED_FONT_FAMILIES, detectCommonFontFamilies());
+    // A refused listing may be allowed next time; without the API there is nothing to retry
+    if (families === null && typeof (window as unknown as { queryLocalFonts?: unknown }).queryLocalFonts === "function") fullLists = null;
+    return { recommended, all: mergeFontFamilies(recommended, families ?? []) };
+  })();
+  fullLists = loading;
+  return loading;
 }
 
 const loadedFontFaces = new Set<string>();

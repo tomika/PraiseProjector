@@ -93,9 +93,18 @@
   opacity: 0.75;
 }
 
-.font-picker-typed {
+.font-picker-typed,
+.font-picker-more {
   border-top: 1px solid var(--pp-border-color);
   font-size: 0.9rem;
+}
+
+.font-picker-more {
+  color: var(--pp-text-muted);
+}
+
+.font-picker-more.loading {
+  cursor: progress;
 }
 
 .font-picker-heading {

@@ -47,3 +47,16 @@ test("a search gives one list, plus the typed name unless a font has exactly tha
   assert.deepEqual(buildFontRows(recommended, all, " arial "), [{ kind: "font", family: "Arial" }]);
   assert.deepEqual(buildFontRows(recommended, all, "Comic Neue"), [{ kind: "empty" }, { kind: "typed", family: "Comic Neue" }]);
 });
+
+test("the short list has no headings and ends with the row that loads every font", () => {
+  assert.deepEqual(buildFontRows(["Arial", "Tinos"], ["Arial", "Tinos"], "", "offer"), [
+    { kind: "font", family: "Arial" },
+    { kind: "font", family: "Tinos" },
+    { kind: "more", loading: false },
+  ]);
+  assert.deepEqual(buildFontRows(["Arial"], ["Arial"], "Comic", "loading"), [
+    { kind: "empty" },
+    { kind: "typed", family: "Comic" },
+    { kind: "more", loading: true },
+  ]);
+});
