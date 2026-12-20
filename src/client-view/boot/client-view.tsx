@@ -6,6 +6,7 @@
  */
 
 import "../ui/client-view.css";
+import "../../assets/fonts/bundled-fonts.css";
 import { disableDefaultZoom } from "../../utils/disableDefaultZoom";
 import { mountClientView } from "./mountClientView";
 import { installUiAnimationPreference } from "../../shared/performanceSettings";

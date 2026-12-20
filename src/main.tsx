@@ -13,6 +13,7 @@ import { installConsoleInterceptor, subscribeToLogs } from "../common/logger";
 import "./index.css";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "font-awesome/css/font-awesome.min.css";
+import "./assets/fonts/bundled-fonts.css";
 import "./App.css";
 import { cloudApi } from "../common/cloudApi";
 import { cloudApiBaseUrl } from "./config";

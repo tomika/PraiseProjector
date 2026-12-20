@@ -28,6 +28,12 @@ const sharedAppLibraries: ThirdPartyEntry[] = [
     licenceUrl: "https://github.com/paulrosen/midi-js-soundfonts/blob/master/LICENSE",
   },
   {
+    name: "Arimo, Tinos and Cousine (bundled fonts)",
+    url: "https://fonts.google.com/specimen/Arimo",
+    licence: "SIL Open Font License 1.1",
+    licenceUrl: "https://openfontlicense.org/open-font-license-official-text/",
+  },
+  {
     name: "abcjs",
     url: "https://github.com/paulrosen/abcjs",
     licence: "MIT-based custom license",
