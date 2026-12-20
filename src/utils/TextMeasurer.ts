@@ -1,3 +1,5 @@
+import { cssFontFamily } from "../../common/system-fonts";
+
 /**
  * Utility class for measuring text dimensions using Canvas API
  * Port of C# GDI+ Graphics.MeasureString() functionality
@@ -23,7 +25,8 @@ export class TextMeasurer {
     if (italic) font += "italic ";
     if (bold) font += "bold ";
     font += `${fontSize}px `;
-    font += fontFamily;
+    // Quoted: a canvas ignores a font whose family is not a valid name ("Source Sans 3" unquoted)
+    font += cssFontFamily(fontFamily);
     return font;
   }
 

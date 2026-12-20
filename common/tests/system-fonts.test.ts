@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildFontRows, filterFontFamilies, mergeFontFamilies } from "../system-fonts";
+import { buildFontRows, cssFontFamily, filterFontFamilies, firstFontFamily, mergeFontFamilies } from "../system-fonts";
 
 test("merged lists keep the first spelling and sort", () => {
   assert.deepEqual(mergeFontFamilies(["verdana", "Arial"], ["Verdana", " Georgia ", ""]), ["Arial", "Georgia", "verdana"]);
@@ -59,4 +59,14 @@ test("the short list has no headings and ends with the row that loads every font
     { kind: "typed", family: "Comic" },
     { kind: "more", loading: true },
   ]);
+});
+
+test("family names are quoted for CSS, generic keywords and lists are not", () => {
+  assert.equal(cssFontFamily("Source Sans 3"), '"Source Sans 3"');
+  assert.equal(cssFontFamily(' Say "hi" '), '"Say \\"hi\\""');
+  assert.equal(cssFontFamily("sans-serif"), "sans-serif");
+  assert.equal(cssFontFamily('"Arial", serif'), '"Arial", serif');
+  assert.equal(firstFontFamily('"Times New Roman", serif'), "Times New Roman");
+  assert.equal(firstFontFamily('"Say \\"hi\\""'), 'Say "hi"');
+  assert.equal(firstFontFamily("Times  New Roman, serif"), "Times New Roman");
 });

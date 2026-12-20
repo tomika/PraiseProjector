@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { buildFontRows, mergeFontFamilies, type FontRow } from "../../../common/system-fonts";
+import { buildFontRows, cssFontFamily, mergeFontFamilies, type FontRow } from "../../../common/system-fonts";
 import type { FontFamilyLists } from "../../services/systemFonts";
 import { useLocalization } from "../../localization/LocalizationContext";
 import "./FontFamilyPicker.css";
@@ -38,7 +38,7 @@ interface PopupPlacement {
 
 /** CSS font-family value for one family name, with a generic fallback. */
 export function fontFamilyStyle(family: string): string {
-  return `"${family.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}", sans-serif`;
+  return `${cssFontFamily(family)}, sans-serif`;
 }
 
 function isSelectable(row: FontRow | undefined): boolean {

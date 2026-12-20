@@ -81,3 +81,40 @@ function buildListedRows(recommended: readonly string[], all: readonly string[],
   if (!matches.some((family) => family.toLowerCase() === text.toLowerCase())) rows.push({ kind: "typed", family: text });
   return rows;
 }
+
+/** CSS generic family keywords: never quoted (a quoted "serif" names a font called serif). */
+const GENERIC_FONT_FAMILIES = new Set([
+  "serif",
+  "sans-serif",
+  "monospace",
+  "cursive",
+  "fantasy",
+  "system-ui",
+  "ui-serif",
+  "ui-sans-serif",
+  "ui-monospace",
+  "ui-rounded",
+  "math",
+  "emoji",
+  "fangsong",
+]);
+
+/**
+ * A family name as CSS writes it in `font` / `font-family` (canvas `ctx.font` included): quoted,
+ * since an unquoted name is valid only as identifiers ("Source Sans 3" is not, and an invalid
+ * canvas font is silently ignored). Generic keywords stay bare; text that already is quoted or a
+ * list is passed on unchanged.
+ */
+export function cssFontFamily(family: string): string {
+  const name = family.trim();
+  if (!name || GENERIC_FONT_FAMILIES.has(name.toLowerCase()) || /^["']/.test(name) || name.includes(",")) return name;
+  return `"${name.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+/** The first family of a CSS family list, unquoted: `"Times New Roman", serif` → Times New Roman. */
+export function firstFontFamily(list: string): string {
+  const text = list.trim();
+  const quoted = /^(["'])((?:\\.|(?!\1)[^\\])*)\1/.exec(text);
+  if (quoted) return quoted[2].replace(/\\(.)/g, "$1");
+  return (text.split(",")[0] ?? "").trim().replace(/\s+/g, " ");
+}

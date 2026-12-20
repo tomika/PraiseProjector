@@ -1,5 +1,6 @@
 import { readableTextColour } from "../../chordpro/text-colour";
 import { TextMeasurer } from "./TextMeasurer";
+import { cssFontFamily } from "../../common/system-fonts";
 import { qrCodeCacheService } from "../services/QRCodeCacheService";
 
 export interface RenderSettings {
@@ -403,7 +404,8 @@ export class SectionRenderer {
     let font = "";
     if (italic) font += "italic ";
     if (bold) font += "bold ";
-    font += `${size}px ${family}`;
+    // Quoted: a canvas ignores a font whose family is not a valid name ("Source Sans 3" unquoted)
+    font += `${size}px ${cssFontFamily(family)}`;
     return font;
   }
 

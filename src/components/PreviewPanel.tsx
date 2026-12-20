@@ -43,6 +43,7 @@ import { getWebServerInterface } from "../services/webServerBridge";
 import { BUNDLED_FONT_FAMILIES, ensureFontLoaded, loadFontFamilies } from "../services/systemFonts";
 import { FontFamilyPicker } from "./preview/FontFamilyPicker";
 import { createWheelStepper } from "../utils/wheelStepper";
+import { cssFontFamily } from "../../common/system-fonts";
 import { getProjectionClientPresenceSnapshot, subscribeProjectionClientPresence } from "../services/projectionClientPresence";
 
 type PreviewTab = "format" | "image" | "message" | "controls";
@@ -2448,7 +2449,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         return;
       }
 
-      sectionList.style.setProperty("--section-preview-font-family", settings?.displayFontName || "Arial");
+      sectionList.style.setProperty("--section-preview-font-family", cssFontFamily(settings?.displayFontName || "Arial"));
     }, [settings?.displayFontName]);
 
     return (
