@@ -73,7 +73,7 @@ function placePopup(anchor: HTMLElement, rowCount: number): PopupPlacement {
 /**
  * Font family chooser with a search box: a button showing the current font in its own face, and a
  * popup with a short list (the bundled fonts and the current one) whose last row loads every other
- * font, the recommended ones first. Typing narrows the list (any order of words, accents ignored);
+ * font, the recommended ones first. Typing loads them too and narrows the list (any order of words, accents ignored);
  * a name the list does not know can be used as typed.
  */
 export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, basic, loadAll, onChange, ariaLabel, previewStyle, className }) => {
@@ -284,6 +284,9 @@ export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, basic
     setActiveKey(rowKey(next[text.trim() ? firstSelectable(next) : Math.max(currentIndex(next), firstSelectable(next))]));
     setScrollTop(0);
     if (listRef.current) listRef.current.scrollTop = 0;
+    // Searching only the short list makes little sense: typing loads every font (inside this input
+    // event, so a browser's permission prompt has its gesture) and the search goes on in them
+    if (text.trim() && !shownLists) showAll();
   };
 
   const onButtonKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
