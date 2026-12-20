@@ -525,7 +525,7 @@ export const fullViewTutorial: TutorialDefinition = {
                 IconType.ADD,
                 { label: "▰" },
                 { label: "•●•" },
-                { label: "🖌" },
+                "fa fa-paint-brush",
                 { label: "☝" },
                 { label: "↕" },
                 { label: "×" },

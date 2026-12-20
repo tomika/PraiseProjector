@@ -294,7 +294,7 @@ export const clientViewTutorial: TutorialDefinition = {
                 { label: "▰" },
                 { label: "•●•" },
                 { label: "+" },
-                { label: "🖌" },
+                "fa fa-paint-brush",
                 { label: "☝" },
                 { label: "↕" },
                 { label: "×" },
