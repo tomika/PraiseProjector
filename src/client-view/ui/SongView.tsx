@@ -715,6 +715,9 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   const reflowRef = useRef(false);
   const columnsRef = useRef<ColumnLayout | null>(null);
   const showInstructionsRef = useRef(showInstructions);
+  // api.load() builds a new editor instance at its default opacity: every load
+  // re-applies the chosen one from here (the slider effect only runs on a change).
+  const highlightOpacityRef = useRef(highlightOpacity);
   const repeatFirstLineRef = useRef(true);
   const pinchActiveRef = useRef(false);
   const pinchSuppressPointerRef = useRef(false);
@@ -1505,6 +1508,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       // fitAndZoom() below draws once. Without this the editor briefly paints the
       // untransposed song (a one-frame flash on every song switch).
       api.load(text, false, undefined, undefined, true, { ...CLIENT_VIEW_EDITOR_OPTIONS, language: display.language, system: display.system });
+      api.setHighlightOpacity(highlightOpacityRef.current);
       // A freshly loaded document starts at shift 0.
       appliedTransposeRef.current = 0;
       documentReloaded = true;
@@ -1699,6 +1703,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
       if (!api || !host) return;
       if (!entry) {
         api.load("", false, undefined, undefined, undefined, CLIENT_VIEW_EDITOR_OPTIONS);
+        api.setHighlightOpacity(highlightOpacityRef.current);
         clearFit(host);
         return;
       }
@@ -1727,6 +1732,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
           data.system,
           paneProbeRef.current
         );
+        api.setHighlightOpacity(highlightOpacityRef.current);
       } catch {
         /* a neighbour that fails to load simply won't reveal during a flip */
       }
@@ -1769,6 +1775,7 @@ export const SongView = forwardRef<SongViewHandle, { display: Display; settings:
   // page. Neighbour pages don't show highlights but we sync them so they stay
   // accurate when they become current after a page turn.
   useEffect(() => {
+    highlightOpacityRef.current = highlightOpacity;
     apiRef.current?.setHighlightOpacity(highlightOpacity);
     prevApiRef.current?.setHighlightOpacity(highlightOpacity);
     nextApiRef.current?.setHighlightOpacity(highlightOpacity);
