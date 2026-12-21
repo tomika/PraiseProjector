@@ -68,6 +68,8 @@ import type {
   DisplayApi,
   HostViewApi,
   LeaderIdentity,
+  ListSongVersionApi,
+  SongVersionRow,
   NetworkState,
   OnlineSessionEntry,
   PlaylistApi,
@@ -90,6 +92,7 @@ import { loadPpdSongLocalFirst } from "../../../services/ppdSongFallback";
 import { subscribeProjectionClientPresence } from "../../../services/projectionClientPresence";
 import { dispatchClientViewDisplayUpdate } from "../../../services/clientViewDisplayUpdate";
 import { DirectDisplaySource } from "./DirectDisplaySource";
+import { chooseListVersion, heldListVersion, showsListVersion, subscribeListVersionChoices } from "../../../state/listVersionSongs";
 import { matchesSongLanguage } from "../../../../common/song-language";
 import { resolvePlaylistIndex } from "../../../../common/playlist-position";
 import { readSongLanguageSettings } from "../../../../common/song-language-settings";
@@ -329,6 +332,36 @@ export class DirectClientApi implements ClientApi {
     return { ...display, chordProStyles: this.chordProStyles ?? undefined };
   }
 
+  /** The versions held beside the lists in Database (fetched after a sync and
+   *  when the full view loads a list), and the full view's choice of rows. */
+  private createListSongVersionApi(): ListSongVersionApi {
+    const current = (entry: SongVersionRow) => Database.getInstance().getSongById(entry.songId);
+    const get = (entry: SongVersionRow) => {
+      const version = heldListVersion(entry, current(entry));
+      return version ? { text: version.text, system: version.system as SongData["system"], language: version.language || undefined } : undefined;
+    };
+    return {
+      get,
+      shown: (entry) => showsListVersion(entry, current(entry)),
+      canSwitch: (entry) => !!current(entry) && !!get(entry),
+      setShown: (entry, shown) => {
+        if (current(entry) && get(entry)) chooseListVersion(entry, shown);
+      },
+      refresh: async (leaderId) => {
+        await Database.getInstance().refreshListSongVersions({ leaderId });
+      },
+      subscribe: (callback) => {
+        const db = Database.getInstance();
+        const unsubscribeChoices = subscribeListVersionChoices(() => callback());
+        db.emitter.on("db-updated", callback);
+        return () => {
+          unsubscribeChoices();
+          db.emitter.off("db-updated", callback);
+        };
+      },
+    };
+  }
+
   private createHostViewApi(): HostViewApi {
     return {
       getLoadedSongId: () => getEditedSong()?.Id ?? null,
@@ -489,6 +522,7 @@ export class DirectClientApi implements ClientApi {
         const song = Database.getInstance().getSongById(songId);
         return song ? { text: song.Text, system: song.System, language: song.Language } : undefined;
       },
+      listVersions: this.createListSongVersionApi(),
       subscribeSongList: (callback) => {
         const db = Database.getInstance();
         const handler = () => callback(allEntries());

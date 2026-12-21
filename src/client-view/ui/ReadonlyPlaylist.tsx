@@ -33,7 +33,7 @@ export function ReadonlyPlaylist() {
             return (
               <tr key={`${entry.songId}-${index}`} className={selected ? "selected" : ""} aria-current={selected ? "true" : undefined}>
                 <td className="cv-song-title">
-                  <TitleWithRevisionMark entry={entry}>
+                  <TitleWithRevisionMark entry={entry} listVersions={false}>
                     <span className="cv-song-label">
                       <span className="cv-title">{entry.title}</span>
                     </span>

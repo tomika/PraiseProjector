@@ -154,10 +154,12 @@ const LeftPanel = forwardRef<LeftPanelMethods, LeftPanelProps>(
             const playlist = playlistPanelRef.current?.getCurrentPlaylist();
             const item = playlist?.items[selection.index] ?? null;
             const song = item ? (songs.find((s) => s.Id === item.songId) ?? Database.getInstance().getSongById(item.songId) ?? null) : null;
+            const listVersion = item ? playlistPanelRef.current?.shownListVersion(item) : undefined;
             const event: PlaylistSelectionEvent = {
               index: selection.index,
               item,
               song,
+              ...(listVersion ? { listVersion } : {}),
               source: "programmatic",
               settled: true,
             };
@@ -180,10 +182,12 @@ const LeftPanel = forwardRef<LeftPanelMethods, LeftPanelProps>(
 
           playlistPanelRef.current?.setSelectedIndex(result.index);
           const song = songs.find((s) => s.Id === result.item.songId) ?? Database.getInstance().getSongById(result.item.songId) ?? null;
+          const listVersion = playlistPanelRef.current?.shownListVersion(result.item);
           const event: PlaylistSelectionEvent = {
             index: result.index,
             item: result.item,
             song,
+            ...(listVersion ? { listVersion } : {}),
             source: "programmatic",
             settled: true,
           };

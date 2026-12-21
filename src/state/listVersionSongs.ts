@@ -5,9 +5,13 @@
  * it is not this user's song: it must never be edited or saved. A song counts
  * as one while its id and text are those of the list version it was made of,
  * so every clone (the editor's, the projection's) still counts.
+ *
+ * Which rows show it is one choice for the whole app (the full view's playlist
+ * and the embedded client view alike), kept for the session.
  */
 
 import type { ChordSystemCode } from "../../common/pp-types";
+import { Database } from "../../db-common/Database";
 import type { ListSongVersionText } from "../../db-common/Leader";
 import { Song } from "../../db-common/Song";
 
@@ -30,4 +34,46 @@ export function listVersionSong(version: ListSongVersionText): Song {
 /** Whether the song is a list version made by listVersionSong. */
 export function isListVersionSong(song: Song | null | undefined): boolean {
   return !!song && !!listVersionTexts.get(song.Id)?.includes(song.Text);
+}
+
+/** A playlist row as far as its song's version goes. */
+export interface ListVersionRow {
+  songId: string;
+  rev?: string;
+}
+
+const listVersionKey = (songId: string, rev: string) => `${songId}:${rev}`;
+/** The rows (song + version) chosen to show the list's version. */
+const chosenListVersions = new Set<string>();
+const choiceListeners = new Set<(songId: string, rev: string) => void>();
+
+/** The row's own version of its song, when this device shows another one (or
+ *  none: a song it cannot see) and holds the list's. `current`: the song this
+ *  device has under the row's id. */
+export function heldListVersion(row: ListVersionRow, current: Song | null | undefined): ListSongVersionText | undefined {
+  if (!row.rev || current?.Rev === row.rev) return undefined;
+  return Database.getInstance().findListSongVersion(row.songId, row.rev);
+}
+
+/** The row shows and projects the list's version of its song: when chosen, or
+ *  when this device has no other version of it. */
+export function showsListVersion(row: ListVersionRow, current: Song | null | undefined): boolean {
+  if (!row.rev || !heldListVersion(row, current)) return false;
+  return !current || chosenListVersions.has(listVersionKey(row.songId, row.rev));
+}
+
+/** Chooses the list's version of the row's song, or the current one. */
+export function chooseListVersion(row: ListVersionRow, chosen: boolean): void {
+  if (!row.rev) return;
+  const key = listVersionKey(row.songId, row.rev);
+  if (chosenListVersions.has(key) === chosen) return;
+  if (chosen) chosenListVersions.add(key);
+  else chosenListVersions.delete(key);
+  for (const listener of [...choiceListeners]) listener(row.songId, row.rev);
+}
+
+/** Calls back with the row (song + version) whose choice changed. */
+export function subscribeListVersionChoices(listener: (songId: string, rev: string) => void): () => void {
+  choiceListeners.add(listener);
+  return () => choiceListeners.delete(listener);
 }

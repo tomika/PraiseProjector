@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CloudApiError, cloudApi } from "../../../../../common/cloudApi";
+import type { ListSongVersionsRequest, SongData } from "../../../../../common/pp-types";
+import { songRev } from "../../../../../common/song-rev";
+import { RestListSongVersions } from "../listSongVersions";
+
+const listText = "{title: Song}\n[G]Old words";
+const ownText = "{title: Song}\n[G]New words";
+const row = { songId: "song-1", rev: songRev(listText) };
+
+function answering(context: { mock: { method: typeof test.mock.method } }) {
+  const requests: ListSongVersionsRequest[] = [];
+  context.mock.method(cloudApi, "fetchListSongVersions", async (request: ListSongVersionsRequest) => {
+    requests.push(request);
+    return request.songs.map(({ songId, rev }) => ({ songId, rev, title: "Song", text: listText, system: "G", language: "hu" }));
+  });
+  return requests;
+}
+
+test("a held version shows only beside another version of the song, and the row switches to it and back", async (context) => {
+  const known = new Map<string, SongData>();
+  const versions = new RestListSongVersions((songId) => known.get(songId));
+  const requests = answering(context);
+  let emitted = 0;
+  versions.subscribe(() => emitted++);
+
+  await versions.refresh("leader-1", [row, { songId: "song-2" }]);
+  assert.deepEqual(requests, [{ leaderId: "leader-1", songs: [row] }], "rows without a version are not asked about");
+  assert.equal(emitted, 1);
+  // The song is not loaded yet: nothing tells whether another version is shown.
+  assert.equal(versions.get(row), undefined);
+
+  known.set("song-1", { text: ownText, system: "G" });
+  versions.noteLoaded("song-1", known.get("song-1"));
+  assert.equal(versions.get(row)?.text, listText);
+  assert.equal(versions.shown(row), false);
+  assert.ok(versions.canSwitch(row));
+  versions.setShown(row, true);
+  assert.equal(versions.shown(row), true);
+  versions.setShown(row, false);
+  assert.equal(versions.shown(row), false);
+
+  known.set("song-1", { text: listText, system: "G" });
+  assert.equal(versions.get(row), undefined, "the same version shown needs no list version");
+
+  await versions.refresh("leader-1", [row]);
+  assert.equal(requests.length, 1, "a held version is not asked for again");
+});
+
+test("a song this view cannot see shows the list's version by itself, with no switch", async (context) => {
+  const versions = new RestListSongVersions(() => undefined);
+  answering(context);
+  await versions.refresh("leader-1", [row]);
+  versions.noteLoaded("song-1", { text: "", system: "G" });
+  assert.equal(versions.shown(row), true);
+  assert.equal(versions.canSwitch(row), false);
+  versions.setShown(row, false);
+  assert.equal(versions.shown(row), true);
+});
+
+test("a backend without the route is not asked again; a refused or failed request keeps nothing new", async (context) => {
+  const versions = new RestListSongVersions(() => undefined);
+  let calls = 0;
+  context.mock.method(cloudApi, "fetchListSongVersions", async () => {
+    calls++;
+    throw new CloudApiError("http", "Not Found", { status: 404 });
+  });
+  await versions.refresh("leader-1", [row]);
+  await versions.refresh("leader-1", [row]);
+  assert.equal(calls, 1);
+
+  const other = new RestListSongVersions(() => undefined);
+  context.mock.method(cloudApi, "fetchListSongVersions", async () => {
+    throw new CloudApiError("http", "Forbidden", { status: 403 });
+  });
+  await other.refresh("leader-1", [row]);
+  other.noteLoaded("song-1", undefined);
+  assert.equal(other.shown(row), false);
+});

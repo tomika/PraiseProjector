@@ -360,7 +360,12 @@ export interface NavEntry {
   /** Per-entry display instructions (playlist entries carry these). Carried into
    *  prev/next projection so the optimistic render matches the backend echo. */
   instructions?: string;
+  /** The version of the song the playlist row was made with (PlaylistEntry.rev). */
+  rev?: string;
 }
+
+/** The rows of a list settle before their versions are asked for. */
+const LIST_VERSIONS_REFRESH_DELAY_MS = 400;
 
 const systemPrefersDark = (): boolean => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-color-scheme: dark)").matches;
 const isWidePaneViewport = (): boolean => typeof window !== "undefined" && !shouldUsePagingLayout(window.innerWidth, window.innerHeight);
@@ -625,6 +630,9 @@ export interface ClientViewState {
   /** Whether the adapter's leader mirror is being refreshed. The stored profiles
    *  show meanwhile; an empty list only means "none" once this ends. */
   leaderProfilesRefreshing: boolean;
+  /** Render-only epoch of the list song versions and of the rows chosen to show
+   *  them (SongApi.listVersions). */
+  listVersionsRevision: number;
   /** The leader currently chosen in the leader-playlists picker, or null. */
   selectedLeaderId: string | null;
   /** The dated playlist label chosen in the picker (the date select), or null. */
@@ -862,6 +870,7 @@ function initialState(): ClientViewState {
     leaderProfiles: [],
     leaderProfilesLoading: false,
     leaderProfilesRefreshing: false,
+    listVersionsRevision: 0,
     selectedLeaderId: null,
     selectedPlaylistLabel: null,
     leaderFilterText: "",
@@ -934,6 +943,9 @@ export class ClientViewStore {
    *  OFF until init's restore/seed completes (persistenceReady), so none of the
    *  startup `set()` churn overwrites the snapshot being restored. */
   private persistTimer: ReturnType<typeof setTimeout> | undefined;
+  private listVersionsTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The rows the last list version refresh asked about, per leader. */
+  private listVersionsAsked = "";
   private lastPersistedJson = "";
   private persistenceReady = false;
   /** False until init has applied its startup selection (saved or explicit).
@@ -978,6 +990,15 @@ export class ClientViewStore {
     const previous = this.state;
     this.state = { ...this.state, ...patch };
     if (patch.display) this.trackSongTransition(previous);
+    if (
+      previous.selectedLeaderId !== this.state.selectedLeaderId ||
+      previous.selectedPlaylistLabel !== this.state.selectedPlaylistLabel ||
+      previous.leaderProfiles !== this.state.leaderProfiles ||
+      previous.playlist !== this.state.playlist ||
+      previous.leader !== this.state.leader
+    ) {
+      this.scheduleListVersionsRefresh();
+    }
     const dialog = this.state.transitionDialog;
     if (dialog && (clientModalOpen(this.state) || chordsHidden(this.state) || (dialog.saved && this.state.showInstructions))) {
       this.state = { ...this.state, transitionDialog: null };
@@ -1273,6 +1294,7 @@ export class ClientViewStore {
     this.confirmResolver?.(false);
     this.confirmResolver = null;
     if (this.persistTimer) clearTimeout(this.persistTimer);
+    if (this.listVersionsTimer) clearTimeout(this.listVersionsTimer);
     this.persistNow(); // flush any pending change before tearing down
     this.pendingLocalRestore = null;
     this.disposed = true;
@@ -1572,7 +1594,8 @@ export class ClientViewStore {
         if (this.state.navigationMode === "playlist") void this.selectFirstPlaylistEntryIfNothingDisplayed(playlist);
         else if (playlist.length && this.isProvisionalStartupSong()) void this.replaceProvisionalStartupSong(playlist);
       }),
-      this.api.song.subscribeSongList((songs) => this.set({ songs }))
+      this.api.song.subscribeSongList((songs) => this.set({ songs })),
+      this.api.song.listVersions?.subscribe(() => this.set({ listVersionsRevision: this.state.listVersionsRevision + 1 })) ?? (() => undefined)
     );
 
     // Mirror the host's full-view todo status (Direct embed only; Rest leaves the
@@ -1801,7 +1824,11 @@ export class ClientViewStore {
    *  `archiveRow`: the entry's row of the selected leader list, when it comes from there. */
   private async loadLocalEntry(entry: NavEntry, closeOptions = true, shouldApply: () => boolean = () => true, archiveRow = -1): Promise<boolean> {
     const revision = ++this.songSelectionRevision;
-    const data = await this.api.song.getSongData(entry.songId);
+    const versions = this.api.song.listVersions;
+    const listVersion = versions?.shown(entry) ? versions.get(entry) : undefined;
+    let data = listVersion ?? (await this.api.song.getSongData(entry.songId));
+    // A song this view cannot see: the row's own version, when held.
+    if (!data.text && versions?.shown(entry)) data = versions.get(entry) ?? data;
     if (!this.selectionLands(revision, shouldApply)) return false;
     this.applyLoadedLocalEntry(entry, data, closeOptions, archiveRow);
     return true;
@@ -1836,9 +1863,17 @@ export class ClientViewStore {
   /** The adapter checks the selection right before the display changes, so a slow
    *  projection never lands over a newer selection (see {@link loadLocalEntry}).
    *  `playlistRow`: the entry's working-playlist row (one song may be listed more than once). */
-  private async projectEntry(entry: NavEntry, shouldApply: () => boolean = () => true, publish = true, playlistRow = -1): Promise<boolean> {
+  private async projectEntry(
+    entry: NavEntry,
+    shouldApply: () => boolean = () => true,
+    publish = true,
+    playlistRow = -1,
+    closeOptions = true
+  ): Promise<boolean> {
     const revision = ++this.songSelectionRevision;
     const lands = () => this.selectionLands(revision, shouldApply);
+    const versions = this.api.song.listVersions;
+    const listVersion = versions?.shown(entry) ? versions.get(entry) : undefined;
     await this.api.display.project(
       {
         songId: entry.songId,
@@ -1846,12 +1881,14 @@ export class ClientViewStore {
         transpose: entry.transpose ?? 0,
         capo: entry.capo,
         instructions: entry.instructions,
+        ...(entry.rev ? { rev: entry.rev } : {}),
+        ...(listVersion ? { song: listVersion } : {}),
       },
       { isCurrent: lands, ...(publish ? {} : { publish: false }) }
     );
     // A newer selection owns the options panel by now.
     if (!lands()) return false;
-    this.closePortraitOptions();
+    if (closeOptions) this.closePortraitOptions();
     return true;
   }
 
@@ -2665,6 +2702,61 @@ export class ClientViewStore {
     const data =
       display.songId === entry.songId && display.song ? { text: display.song, system: display.system } : this.api.song.knownSongData?.(entry.songId);
     return data?.text ? playlistEntryRevision(entry, shownSongVersion(data.text, data.system)) : null;
+  }
+
+  /** Whether the row shows the version of its song the list was made with
+   *  ("shown"), or this view holds it and shows another ("held"). */
+  listSongVersionState(entry: PlaylistEntry): "shown" | "held" | null {
+    const versions = this.api.song.listVersions;
+    if (!versions || !entry.rev) return null;
+    if (versions.shown(entry)) return "shown";
+    return versions.get(entry) ? "held" : null;
+  }
+
+  canSwitchListSongVersion(entry: PlaylistEntry): boolean {
+    return !!this.api.song.listVersions?.canSwitch(entry);
+  }
+
+  /** Switches the row between its list version and the current one; a row on
+   *  show shows the other version at once. */
+  async toggleListSongVersion(entry: PlaylistEntry): Promise<void> {
+    const versions = this.api.song.listVersions;
+    if (!versions?.canSwitch(entry)) return;
+    versions.setShown(entry, !versions.shown(entry));
+    const display = this.state.display;
+    if (display.songId !== entry.songId) return;
+    if (this.state.navigationMode === "playlist") {
+      const row = resolvePlaylistIndex(this.state.playlist, display.songId, display.playlistIndex);
+      const shown = this.state.playlist[row];
+      if (shown?.rev === entry.rev) await this.projectEntry(shown, undefined, true, row, false);
+    } else if (this.state.navigationMode === "archive" && this.state.archiveIndex !== null) {
+      const row = this.state.archiveIndex;
+      const shown = this.selectedLeaderEntries()[row];
+      if (shown?.songId === entry.songId && shown.rev === entry.rev) await this.loadLocalEntry(shown, false, undefined, row);
+    }
+  }
+
+  /** The list versions of the leader list in view and of the working list (the
+   *  user's own leader), once the rows settle. */
+  private scheduleListVersionsRefresh(): void {
+    if (!this.api.song.listVersions || this.disposed) return;
+    if (this.listVersionsTimer) clearTimeout(this.listVersionsTimer);
+    this.listVersionsTimer = setTimeout(() => {
+      this.listVersionsTimer = undefined;
+      const versions = this.api.song.listVersions;
+      if (!versions || this.disposed) return;
+      const asks: { leaderId: string; entries: PlaylistEntry[] }[] = [];
+      if (this.state.selectedLeaderId) asks.push({ leaderId: this.state.selectedLeaderId, entries: this.selectedLeaderEntries() });
+      if (this.state.leader?.id) asks.push({ leaderId: this.state.leader.id, entries: this.state.playlist });
+      const key = asks
+        .map(({ leaderId, entries }) => `${leaderId}=${entries.map((entry) => `${entry.songId}:${entry.rev ?? ""}`).join(",")}`)
+        .join(";");
+      if (key === this.listVersionsAsked) return;
+      this.listVersionsAsked = key;
+      for (const { leaderId, entries } of asks) {
+        if (entries.some((entry) => entry.rev)) void versions.refresh(leaderId, entries).catch(() => undefined);
+      }
+    }, LIST_VERSIONS_REFRESH_DELAY_MS);
   }
 
   /** The songs of the currently selected leader + dated playlist (the rows the

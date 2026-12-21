@@ -2497,6 +2497,26 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   margin-left: 0.35em;
 }
 
+/* The mark as a switch between the list's version and the current one: a
+   bigger tap area around the same picture, no button chrome. */
+#list .cv-revision-mark-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  /* Taller only: a long title keeps the mark inside its cell. */
+  margin: -0.3em 0;
+  padding: 0.3em 0;
+  border: 0;
+  border-radius: 0.3em;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+#list .cv-revision-mark-btn:focus-visible {
+  outline: 2px solid currentColor;
+}
+
 #list .cv-song-label {
   display: block;
   min-width: 0;

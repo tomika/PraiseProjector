@@ -12,6 +12,7 @@
  * absent (a plain browser served by the cloud), exactly like the legacy client.
  */
 
+import { RestListSongVersions } from "./listSongVersions";
 import { CloudApiService, cloudApi, isCloudApiErrorKind } from "../../../../common/cloudApi";
 import { getEmptyDisplay } from "../../../../common/pp-utils";
 import type { Display, OnlineSessionEntry, PlaylistEntry, SongData, SongEntry } from "../../../../common/pp-types";
@@ -228,6 +229,8 @@ export class RestCore {
   private readonly ppdSongCache = new Map<string, SongData>();
   /** The songs loaded so far, by id (latest last), for {@link knownSongData}. */
   private readonly knownSongs = new Map<string, SongData>();
+  /** The song versions the playlists were made with (SongApi.listVersions). */
+  readonly listSongVersions = new RestListSongVersions((songId) => this.knownSongs.get(songId));
   /** Local working playlist hidden while this App follows a remote session. */
   private playlistBeforeFollow: PlaylistEntry[] | null = null;
   private capabilities: ClientCapabilities = { ...NO_CAPABILITIES };
@@ -589,6 +592,7 @@ export class RestCore {
       this.knownSongs.set(songId, data);
       if (this.knownSongs.size > 200) this.knownSongs.delete(this.knownSongs.keys().next().value!);
     }
+    this.listSongVersions.noteLoaded(songId, data);
     return data ?? { text: "", system: getEmptyDisplay().system };
   }
 

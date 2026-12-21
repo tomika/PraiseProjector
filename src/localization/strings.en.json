@@ -1050,6 +1050,8 @@
   "PlaylistProjectListVersion": "Project the list's version",
   "PlaylistSongListVersionHeld": "This device has the song's version in the list: compare or project it from the context menu.",
   "PlaylistSongListVersionShown": "You see and project the version of the song it was added to the list with.",
+  "CvListVersionTapForList": "Tap it to see and project the list's version.",
+  "CvListVersionTapForCurrent": "Tap it to return to the current version.",
   "CompareListVersion": "The list's version",
   "CompareCurrentVersion": "Current version",
   "EditorListVersionLocked": "This is the song's version in the list: it cannot be edited or saved. Switch back to the current version in the list's context menu.",

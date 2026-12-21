@@ -1050,6 +1050,8 @@
   "PlaylistProjectListVersion": "A lista változatát vetítsd",
   "PlaylistSongListVersionHeld": "A dal listabeli változata ezen az eszközön megvan: a helyi menüből összehasonlíthatod vagy vetítheted.",
   "PlaylistSongListVersionShown": "A dalnak azt a változatát látod és vetíted, amellyel a listába került.",
+  "CvListVersionTapForList": "Koppints rá: a lista változatát látod és vetíted.",
+  "CvListVersionTapForCurrent": "Koppints rá: visszatérsz a jelenlegi változathoz.",
   "CompareListVersion": "A lista változata",
   "CompareCurrentVersion": "Jelenlegi változat",
   "EditorListVersionLocked": "Ez a dal listabeli változata: nem szerkesztheted és nem mentheted. A lista helyi menüjében visszaválthatsz a jelenlegi változatra.",

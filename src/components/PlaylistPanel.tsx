@@ -24,7 +24,7 @@ import { useLocalization, StringKey } from "../localization/LocalizationContext"
 import { useMessageBox, ConfirmOptions } from "../contexts/MessageBoxContext";
 import { ScheduleDialog } from "./ScheduleDialog";
 import { Leader, type ListSongVersionText } from "../../db-common/Leader";
-import { listVersionSong } from "../state/listVersionSongs";
+import { chooseListVersion, heldListVersion, listVersionSong, showsListVersion, subscribeListVersionChoices } from "../state/listVersionSongs";
 import { Settings } from "../types";
 import { getCurrentDisplay, updateCurrentDisplay } from "../state/CurrentSongStore";
 import { ContextMenu, ContextMenuItem } from "./ContextMenu/ContextMenu";
@@ -139,6 +139,8 @@ export interface PlaylistPanelMethods {
   selectSongById: (songId: string) => { index: number; item: PlaylistEntry } | null;
   setSelectedIndex: (index: number) => void;
   getSelectedIndex: () => number;
+  /** The list's version of the row's song when the row shows it (PlaylistSelectionEvent.listVersion). */
+  shownListVersion: (item: PlaylistEntry) => ListSongVersionText | undefined;
   getPreferencesForSongId: (songId: string) => SongPreferenceData | null;
   updatePlaylist: (playlist: PlaylistEntryData[]) => Promise<void>;
   loadScheduledPlaylist: (leaderId: string, scheduledDate: Date, playlist: Playlist) => Promise<void>;
@@ -222,9 +224,8 @@ interface PlaylistPanelState {
   playlistOrigin: PlaylistOrigin | null; // Exact leader/date/label the working playlist was loaded from or saved to
   /** Render-only epoch: public leaders live in Database rather than component state. */
   publicLeadersRevision: number;
-  /** Rows (`songId:rev`) that show and project the list's version of their song. */
-  projectListVersions: ReadonlySet<string>;
-  /** Render-only epoch of the list song versions held in Database. */
+  /** Render-only epoch of the list song versions held in Database and of the
+   *  rows chosen to show them (state/listVersionSongs). */
   listVersionsRevision: number;
   /** The list's version beside the current one (Compare). */
   listVersionCompare: { list: Song; current: Song | null } | null;
@@ -260,7 +261,6 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
       scheduleDialogMode: null,
       playlistOrigin,
       publicLeadersRevision: 0,
-      projectListVersions: new Set(),
       listVersionsRevision: 0,
       listVersionCompare: null,
       contextMenu: null,
@@ -310,6 +310,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
 
     this.tryRestoreInstructionsEditorAfterRemount();
     this.refreshListVersions();
+    this.unsubscribeListVersionChoices = subscribeListVersionChoices(this.handleListVersionChoice);
   }
 
   componentDidUpdate(prevProps: PlaylistPanelProps, prevState: PlaylistPanelState) {
@@ -350,6 +351,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
 
   componentWillUnmount() {
     this.mounted = false;
+    this.unsubscribeListVersionChoices?.();
     window.removeEventListener(STORED_PLAYLIST_CHANGED, this.handleStoredPlaylistChange);
     window.removeEventListener(STORED_PLAYLIST_SAVED, this.handleStoredPlaylistSaved);
     // React drops setState callbacks when the component unmounts before commit.
@@ -414,6 +416,10 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
 
   getSelectedIndex(): number {
     return this.state.focusedIndex;
+  }
+
+  shownListVersion(item: PlaylistEntry): ListSongVersionText | undefined {
+    return this.projectsListVersion(item) ? this.listVersionOf(item) : undefined;
   }
 
   private loadLegacyScheduleDate(): Date | null {
@@ -1304,7 +1310,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
       index,
       item,
       song: this.resolveSongForItem(item),
-      ...(item && this.projectsListVersion(item) ? { listVersion: this.listVersionOf(item) } : {}),
+      ...(item && this.shownListVersion(item) ? { listVersion: this.shownListVersion(item) } : {}),
       source,
       settled,
     };
@@ -1325,30 +1331,37 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
   /** The row's own version of its song, when this device shows another one (or
    *  none: a song it cannot see) and holds the list's. */
   private listVersionOf(item: PlaylistEntry): ListSongVersionText | undefined {
-    if (!item.rev || this.resolveSongForItem(item)?.Rev === item.rev) return undefined;
-    return Database.getInstance().findListSongVersion(item.songId, item.rev);
+    return heldListVersion(item, this.resolveSongForItem(item));
   }
 
   /** The row shows and projects the list's version of its song: when chosen, or
    *  when this device has no other version of it. */
   private projectsListVersion(item: PlaylistEntry): boolean {
-    if (!this.listVersionOf(item)) return false;
-    return !this.resolveSongForItem(item) || this.state.projectListVersions.has(`${item.songId}:${item.rev}`);
+    return showsListVersion(item, this.resolveSongForItem(item));
   }
 
   /** Switches the row between the list's version of its song and the current one. */
   private toggleProjectListVersion(index: number) {
     const item = this.state.currentPlaylist.items[index];
     if (!item?.rev || !this.listVersionOf(item) || !this.resolveSongForItem(item)) return;
-    const key = `${item.songId}:${item.rev}`;
-    const next = new Set(this.state.projectListVersions);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    this.setState({ projectListVersions: next }, () => {
-      // The selected row shows the other version at once.
-      if (this.state.focusedIndex === index) this.emitPlaylistSelectionChange(item, index, "programmatic", true);
-    });
+    chooseListVersion(item, !this.projectsListVersion(item));
   }
+
+  private unsubscribeListVersionChoices?: () => void;
+
+  /** A row was switched here or in the embedded client view: the selected row
+   *  shows the other version at once. */
+  private readonly handleListVersionChoice = (songId: string, rev: string) => {
+    if (!this.mounted) return;
+    this.setState(
+      (state) => ({ listVersionsRevision: state.listVersionsRevision + 1 }),
+      () => {
+        const index = this.state.focusedIndex;
+        const item = this.state.currentPlaylist.items[index];
+        if (item?.songId === songId && item.rev === rev) this.emitPlaylistSelectionChange(item, index, "programmatic", true);
+      }
+    );
+  };
 
   private openListVersionCompare(index: number) {
     const item = this.state.currentPlaylist.items[index];

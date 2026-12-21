@@ -627,14 +627,18 @@ export const clientViewTutorial: TutorialDefinition = {
           ),
           s(
             "playlist-song-version",
-            ["[data-tutorial-id='cv-playlist-revision-mark']", "#options[data-list-mode='playlist'] #list"],
+            [
+              "[data-tutorial-id='cv-playlist-revision-mark']",
+              "[data-tutorial-id='cv-playlist-list-version-toggle']",
+              "#options[data-list-mode='playlist'] #list",
+            ],
             tx(
               "A dal másik változata",
-              "Az óra a körbefutó nyíllal azt jelzi, hogy a dal szövege eltér attól a változattól, amellyel a műsortárba került: azóta frissült, vagy te a dal egy másik változatát látod. A kis- és nagybetűk meg az írásjelek eltérése nem számít, az akkordoké igen. A sárga háromszög azt jelenti, hogy a tétel instrukciói közül néhány nem talál szakaszt a mostani változatban; a jel súgója felsorolja ezeket. A jelet az aktuális, a követett és a vezetők mentett műsortáraiban is látod, azoknál a dalainál, amelyek szövege ezen az eszközön már megvan. A mostani változatot a teljes nézetben fogadhatod el.",
+              "Az óra a körbefutó nyíllal azt jelzi, hogy a dal szövege eltér attól a változattól, amellyel a műsortárba került: azóta frissült, vagy te a dal egy másik változatát látod. A kis- és nagybetűk meg az írásjelek eltérése nem számít, az akkordoké igen. A sárga háromszög azt jelenti, hogy a tétel instrukciói közül néhány nem talál szakaszt a mostani változatban; a jel súgója felsorolja ezeket. A jelet az aktuális, a követett és a vezetők mentett műsortáraiban is látod, azoknál a dalainál, amelyek szövege ezen az eszközön már megvan. A mostani változatot a teljes nézetben fogadhatod el.\n\nHa a dal listabeli változata megvan, a jel gomb: koppints rá, és a dalnak azt a változatát látod és vetíted, amellyel a listába került; a jel ilyenkor zöld pipára vált, újabb koppintásra visszatérsz a jelenlegi változathoz. Egy dalt, amelynek más változatát nem látod, a sor magától a lista változatával mutat. A változatokat az eszköz a vezetők listáinak megnyitásakor tölti le; csak azt kapod meg, amit a vezető listáihoz való olvasási jogod megenged. A beágyazott nézetben a választás a teljes nézet műsortárával közös. A követett műsortárban a vetítő eszköz dönt.",
               "Another version of the song",
-              "A clock with a circular arrow means the song’s text differs from the version it was added to the playlist with: it has changed since, or you see another version of the song. Differences in letter case and punctuation do not count, those of the chords do. A yellow triangle means some of the entry’s instructions name no section of the version shown now; the mark’s tooltip lists them. The mark appears in the current playlist, in a followed one and in leaders’ saved playlists, for the songs whose text this device already has. Accept the current version in full view."
+              "A clock with a circular arrow means the song’s text differs from the version it was added to the playlist with: it has changed since, or you see another version of the song. Differences in letter case and punctuation do not count, those of the chords do. A yellow triangle means some of the entry’s instructions name no section of the version shown now; the mark’s tooltip lists them. The mark appears in the current playlist, in a followed one and in leaders’ saved playlists, for the songs whose text this device already has. Accept the current version in full view.\n\nWhen this device has the song’s version in the list, the mark is a button: tap it to see and project the version of the song it was added to the list with; the mark turns into a green check, and another tap returns to the current version. A song whose other version you cannot see shows the list’s version by itself. The versions are downloaded when leaders’ lists are opened; you get only what your read access to the leader’s lists allows. In the embedded view the choice is shared with the full view’s playlist. In a followed playlist the projecting device decides."
             ),
-            { helpIcons: ["images/song-other-version.svg", "images/song-other-version-warn.svg"] }
+            { helpIcons: ["images/song-other-version.svg", "images/song-other-version-warn.svg", "images/song-list-version.svg"] }
           ),
           s(
             "playlist-size",

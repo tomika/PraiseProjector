@@ -472,6 +472,7 @@ export function createSongApi(core: RestCore): SongApi {
     },
     getSongData: (songId) => core.loadSongData(songId),
     knownSongData: (songId) => core.knownSongData(songId),
+    listVersions: core.listSongVersions,
     subscribeSongList: (callback) => core.songListEvents.add(callback),
     checkEditable: (songId) => cloudApi.checkEditable(songId),
     suggestSong: async (songId, version, chordPro) => {
@@ -562,7 +563,9 @@ export function createDisplayApi(core: RestCore): DisplayApi {
   return {
     getCurrent: () => core.getDisplay(),
     project: async (request, options) => {
-      const data = await core.loadSongData(request.songId);
+      const loaded = request.song ?? (await core.loadSongData(request.songId));
+      // A song this view cannot see: the row's own version, when held.
+      const data = loaded.text || !request.rev ? loaded : (core.listSongVersions.get({ songId: request.songId, rev: request.rev }) ?? loaded);
       // Superseded while loading: neither the local display nor the push may change.
       if (options?.isCurrent?.() === false) return;
       core.setDisplay({

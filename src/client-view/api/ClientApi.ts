@@ -315,6 +315,36 @@ export function sortSongEntriesByTitle<T extends SongEntry>(songs: T[]): T[] {
   return songs.sort((a, b) => a.title.localeCompare(b.title));
 }
 
+/**
+ * The version of a playlist row's song the row was made with (PlaylistEntry.rev),
+ * held beside the lists, never as a song (POST /list_song_versions: what the
+ * user may read of the leader's lists). A row can show and project it instead
+ * of the version this view has; App·Direct shares the choice with the full
+ * view's playlist.
+ */
+/** A playlist row as far as its song's version goes. */
+export interface SongVersionRow {
+  songId: string;
+  rev?: string;
+}
+
+export interface ListSongVersionApi {
+  /** The row's list version, when this view holds it and shows another version
+   *  of the song, or none (a song it cannot see). */
+  get(entry: SongVersionRow): SongData | undefined;
+  /** The row shows its list version: chosen, or the only one this view has. */
+  shown(entry: SongVersionRow): boolean;
+  /** The row can switch between its list version and the current one. */
+  canSwitch(entry: SongVersionRow): boolean;
+  /** Switches the row to its list version or back. */
+  setShown(entry: SongVersionRow, shown: boolean): void;
+  /** Fetches the versions the rows of a leader's list name; offline, signed
+   *  out or on a backend without them it keeps what it holds. */
+  refresh(leaderId: string, entries: readonly SongVersionRow[]): Promise<void>;
+  /** Emits when a held version or a choice changes. */
+  subscribe(callback: () => void): Unsubscribe;
+}
+
 export interface SongApi {
   /** App mode: filter the local database. Client: server-side search. */
   searchSongs(text: string, options?: SearchOptions): Promise<SongFound[]>;
@@ -327,6 +357,9 @@ export interface SongApi {
    *  database (App·Direct) or the songs loaded so far. Playlist rows compare it
    *  with the version they were made with (PlaylistEntry.rev). */
   knownSongData?(songId: string): SongData | undefined;
+  /** The song versions the playlists were made with, as this view holds them
+   *  (absent where none can be had). */
+  listVersions?: ListSongVersionApi;
   /** Emits whenever the available song list changes (sync, DB switch, …); the
    *  list is sorted by title like {@link listAllSongs}. */
   subscribeSongList(callback: (songs: SongEntry[]) => void): Unsubscribe;
@@ -430,6 +463,11 @@ export interface ProjectRequest {
   transpose?: number;
   capo?: number;
   instructions?: string;
+  /** The version of the song the row was made with (PlaylistEntry.rev). */
+  rev?: string;
+  /** The text to project instead of the song's own: the row's list version
+   *  (ListSongVersionApi). */
+  song?: SongData;
 }
 
 /** How far a working-list or display write reaches. */

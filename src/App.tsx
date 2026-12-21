@@ -80,7 +80,7 @@ import { DisplayUpdateRequest, WindowBounds } from "./types/electron";
 import { Settings } from "./types";
 import { enqueue } from "./utils/asyncQueue";
 import { Database, FormatFoundReason, SongOrder } from "../db-common/Database";
-import { isListVersionSong, listVersionSong } from "./state/listVersionSongs";
+import { heldListVersion, isListVersionSong, listVersionSong, showsListVersion } from "./state/listVersionSongs";
 import type { ImportDecision } from "./components/CompareDialog";
 import { databaseStorage } from "../db-common/DatabaseStorage";
 import { normalizeImportedDatabase, compressDatabaseToZip, DatabaseExportEnvelope } from "./services/DatabaseImportNormalizer";
@@ -1566,7 +1566,11 @@ const AppContent: React.FC = () => {
       } else if (currentDisplay.songId !== data.id || (requestedRow !== undefined && requestedRow !== shownRow)) {
         // Another song, or another row of the same song.
         const _db = Database.getInstance();
-        const song = _db.getSongById(data.id);
+        const own = _db.getSongById(data.id);
+        // A row may show its list's version of the song, also one this device cannot see.
+        const listRow = requestedRow !== undefined ? playlistItems?.[requestedRow] : playlistItems?.find((item) => item.songId === data.id);
+        const listVersion = listRow && showsListVersion(listRow, own) ? heldListVersion(listRow, own) : undefined;
+        const song = listVersion ? listVersionSong(listVersion) : own;
         if (song) {
           setSelectedSectionIndex(-1);
           const selection = leftPanelRef.current?.setPlaylistSelection(
@@ -1626,6 +1630,8 @@ const AppContent: React.FC = () => {
     (loadedSongId: string | null) => {
       const db = Database.getInstance();
       const projectedSongId = getCurrentDisplay().songId || null;
+      // The shown row's list version of its song (state/listVersionSongs), when it shows that.
+      let projectedListVersion: Song | null = null;
 
       if (projectedSongId) {
         // The shown row: one song may be listed more than once.
@@ -1641,7 +1647,8 @@ const AppContent: React.FC = () => {
           setPlaylistSelection(null);
         }
 
-        const projected = db.getSongById(projectedSongId);
+        projectedListVersion = selection?.listVersion ? listVersionSong(selection.listVersion) : null;
+        const projected = projectedListVersion ?? db.getSongById(projectedSongId);
         if (projected) {
           setProjectedSong(projected.clone());
         }
@@ -1652,7 +1659,7 @@ const AppContent: React.FC = () => {
       }
 
       if (loadedSongId) {
-        const loaded = db.getSongById(loadedSongId);
+        const loaded = (loadedSongId === projectedSongId ? projectedListVersion : null) ?? db.getSongById(loadedSongId);
         if (loaded) {
           const cloned = loaded.clone();
           setEditedSong(cloned);
