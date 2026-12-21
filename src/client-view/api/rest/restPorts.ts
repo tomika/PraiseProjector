@@ -93,8 +93,11 @@ function readTokenLogin(token: string): string {
 async function pushDisplay(core: RestCore, display: Display): Promise<void> {
   if (!core.canControlDisplay()) return;
   await publishPendingState(core);
+  // The version of its song the projected row shows: a local host projects it.
+  const listVersion = core.displayListVersion?.songId === display.songId ? core.displayListVersion.value : undefined;
   if (core.isFollowingPpd()) {
     await core.sendPpdDisplayUpdate({
+      ...(listVersion ? { listVersion } : {}),
       command: "display_update",
       id: display.songId,
       playlistIndex: display.playlistIndex ?? -1,
@@ -127,6 +130,8 @@ async function pushDisplay(core: RestCore, display: Display): Promise<void> {
       language: display.language,
       message: display.message,
       instructions: display.instructions,
+      // Its text stays here: a serving host gave this view the version (the cloud takes `song`).
+      ...(listVersion ? { listVersion: { rev: listVersion.rev, shown: listVersion.shown } } : {}),
     },
     leaderId ? { leaderId } : undefined
   );
@@ -568,6 +573,15 @@ export function createDisplayApi(core: RestCore): DisplayApi {
       const data = loaded.text || !request.rev ? loaded : (core.listSongVersions.get({ songId: request.songId, rev: request.rev }) ?? loaded);
       // Superseded while loading: neither the local display nor the push may change.
       if (options?.isCurrent?.() === false) return;
+      const listShown = !!request.rev && (!!request.song || data !== loaded);
+      core.displayListVersion = request.rev
+        ? {
+            songId: request.songId,
+            value: listShown
+              ? { rev: request.rev, shown: true, text: data.text, system: data.system, language: data.language }
+              : { rev: request.rev, shown: false },
+          }
+        : null;
       core.setDisplay({
         ...core.getDisplay(),
         songId: request.songId,

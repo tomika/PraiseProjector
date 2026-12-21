@@ -12,6 +12,7 @@
  * Import from pp-utils.ts when you need utility functions.
  */
 
+import type { DisplayListVersion } from "./display-list-version";
 import * as t from "io-ts";
 import type { CloudProfilesSyncRequest } from "./settings-profiles-cloud";
 import {
@@ -161,6 +162,9 @@ export type DisplayUpdateRequest = {
   playlist?: PlaylistEntry[];
   /** The playlist row to show (see Display.playlistIndex); -1 = none. */
   playlistIndex?: number;
+  /** Which version of its song the row shows (common/display-list-version.ts);
+   *  absent: the host's own choice. */
+  listVersion?: DisplayListVersion;
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════

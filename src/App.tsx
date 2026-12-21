@@ -80,7 +80,16 @@ import { DisplayUpdateRequest, WindowBounds } from "./types/electron";
 import { Settings } from "./types";
 import { enqueue } from "./utils/asyncQueue";
 import { Database, FormatFoundReason, SongOrder } from "../db-common/Database";
-import { heldListVersion, isListVersionSong, listVersionSong, showsListVersion } from "./state/listVersionSongs";
+import {
+  answerListSongVersions,
+  applyRemoteListVersion,
+  heldListVersion,
+  isListVersionSong,
+  listVersionSong,
+  showsListVersion,
+} from "./state/listVersionSongs";
+import { fetchHostListSongVersions } from "./services/ppdListSongVersions";
+import { parseDisplayListVersion } from "../common/display-list-version";
 import type { ImportDecision } from "./components/CompareDialog";
 import { databaseStorage } from "../db-common/DatabaseStorage";
 import { normalizeImportedDatabase, compressDatabaseToZip, DatabaseExportEnvelope } from "./services/DatabaseImportNormalizer";
@@ -496,7 +505,8 @@ const AppContent: React.FC = () => {
             (songId) => {
               const song = Database.getInstance().getSongById(songId);
               return song ? { text: song.Text, system: song.System, language: song.Language } : undefined;
-            }
+            },
+            (request) => answerListSongVersions(request, leftPanelRef.current?.getCurrentPlaylist().items ?? [])
           );
         } else {
           await stopHostDevicePpdHosting();
@@ -605,6 +615,10 @@ const AppContent: React.FC = () => {
   const ppdFollowUi = deriveFullViewPpdFollowUi(isWatching, ppdWatchAccess?.leaderModeAvailable === true, ppdLeaderMode);
   const ppdLeaderModeAvailable = ppdFollowUi.leaderModeAvailable;
   const ppdLeaderModeActive = ppdFollowUi.leaderModeActive;
+  // A PPD leader asks the host for the versions its list's rows were made with.
+  useEffect(() => {
+    if (ppdLeaderModeActive && watchedPlaylist?.items.length) void fetchHostListSongVersions(watchedPlaylist.items);
+  }, [ppdLeaderModeActive, watchedPlaylist]);
   const previewPanelRef = useRef<PreviewPanelMethods>(null);
   const syncDeclinedAtRef = useRef<number | null>(null);
   const leftPanelRef = useRef<LeftPanelMethods>(null);
@@ -907,6 +921,7 @@ const AppContent: React.FC = () => {
       // the normal display stream then confirms it with the host's canonical song.
       if (ppdLeaderModeActive && selection.item && selection.settled) {
         const item = selection.item;
+        const listVersion = selection.listVersion;
         void sendHostDevicePpdDisplayUpdate({
           command: "display_update",
           id: item.songId,
@@ -916,6 +931,20 @@ const AppContent: React.FC = () => {
           transpose: item.transpose,
           capo: item.capo,
           instructions: item.instructions,
+          // The version of its song the row shows here, with its text for a host holding none.
+          ...(item.rev
+            ? {
+                listVersion: listVersion
+                  ? {
+                      rev: item.rev,
+                      shown: true,
+                      text: listVersion.text,
+                      system: listVersion.system === "S" ? "S" : "G",
+                      language: listVersion.language,
+                    }
+                  : { rev: item.rev, shown: false },
+              }
+            : {}),
         }).catch((error) => console.warn("[PPD] Failed to project full-view playlist selection:", error));
       }
 
@@ -1531,6 +1560,12 @@ const AppContent: React.FC = () => {
         ? data.playlistIndex
         : undefined;
     const rowHint = requestedRow ?? (data.id === currentDisplay.songId ? currentDisplay.playlistIndex : undefined);
+    // A leading client's choice of the row's song version (list version or the current one).
+    const remoteListVersion = parseDisplayListVersion(data.listVersion);
+    if (remoteListVersion && data.command === "display_update" && !data.playlist) {
+      const row = playlistItems?.[resolvePlaylistIndex(playlistItems, data.id, rowHint)];
+      applyRemoteListVersion(row, remoteListVersion, db.getSongById(data.id));
+    }
     if (data.command === "song_update") {
       if (data.playlistInstructionsOnly) {
         const panel = leftPanelRef.current;
@@ -1760,6 +1795,12 @@ const AppContent: React.FC = () => {
             data,
             headers: { "Content-Type": "application/json" },
           };
+        } else if (apiRequest.method === "POST" && apiRequest.path === "/list_song_versions") {
+          // The webserver lets only the clients that may lead ask.
+          const answer = answerListSongVersions(apiRequest.body, leftPanelRef.current?.getCurrentPlaylist().items ?? []);
+          response = answer
+            ? { status: 200, data: answer, headers: { "Content-Type": "application/json" } }
+            : { status: 400, data: { error: "Invalid request" }, headers: { "Content-Type": "application/json" } };
         } else if (apiRequest.method === "POST" && apiRequest.path === "/store_list") {
           type StoreListBody = {
             label?: string;

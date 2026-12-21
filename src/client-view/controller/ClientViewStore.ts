@@ -995,7 +995,8 @@ export class ClientViewStore {
       previous.selectedPlaylistLabel !== this.state.selectedPlaylistLabel ||
       previous.leaderProfiles !== this.state.leaderProfiles ||
       previous.playlist !== this.state.playlist ||
-      previous.leader !== this.state.leader
+      previous.leader !== this.state.leader ||
+      previous.capabilities !== this.state.capabilities
     ) {
       this.scheduleListVersionsRefresh();
     }
@@ -2745,16 +2746,21 @@ export class ClientViewStore {
       this.listVersionsTimer = undefined;
       const versions = this.api.song.listVersions;
       if (!versions || this.disposed) return;
-      const asks: { leaderId: string; entries: PlaylistEntry[] }[] = [];
+      const asks: { leaderId: string; entries: PlaylistEntry[]; workingList?: boolean }[] = [];
       if (this.state.selectedLeaderId) asks.push({ leaderId: this.state.selectedLeaderId, entries: this.selectedLeaderEntries() });
-      if (this.state.leader?.id) asks.push({ leaderId: this.state.leader.id, entries: this.state.playlist });
+      // The working list: a followed host's while following one (the adapter asks that host).
+      asks.push({ leaderId: this.state.leader?.id ?? "", entries: this.state.playlist, workingList: true });
+      const { canControlDisplay, leaderModeAvailable } = this.state.capabilities;
       const key = asks
         .map(({ leaderId, entries }) => `${leaderId}=${entries.map((entry) => `${entry.songId}:${entry.rev ?? ""}`).join(",")}`)
         .join(";");
-      if (key === this.listVersionsAsked) return;
-      this.listVersionsAsked = key;
-      for (const { leaderId, entries } of asks) {
-        if (entries.some((entry) => entry.rev)) void versions.refresh(leaderId, entries).catch(() => undefined);
+      // A right granted later (leading a followed host) asks again.
+      const askedKey = `${canControlDisplay}/${leaderModeAvailable}|${key}`;
+      if (askedKey === this.listVersionsAsked) return;
+      this.listVersionsAsked = askedKey;
+      for (const { leaderId, entries, workingList } of asks) {
+        if (entries.some((entry) => entry.rev))
+          void versions.refresh(leaderId, entries, workingList ? { workingList } : undefined).catch(() => undefined);
       }
     }, LIST_VERSIONS_REFRESH_DELAY_MS);
   }

@@ -92,7 +92,14 @@ import { loadPpdSongLocalFirst } from "../../../services/ppdSongFallback";
 import { subscribeProjectionClientPresence } from "../../../services/projectionClientPresence";
 import { dispatchClientViewDisplayUpdate } from "../../../services/clientViewDisplayUpdate";
 import { DirectDisplaySource } from "./DirectDisplaySource";
-import { chooseListVersion, heldListVersion, showsListVersion, subscribeListVersionChoices } from "../../../state/listVersionSongs";
+import {
+  answerListSongVersions,
+  chooseListVersion,
+  heldListVersion,
+  showsListVersion,
+  subscribeListVersionChoices,
+} from "../../../state/listVersionSongs";
+import { fetchHostListSongVersions } from "../../../services/ppdListSongVersions";
 import { matchesSongLanguage } from "../../../../common/song-language";
 import { resolvePlaylistIndex } from "../../../../common/playlist-position";
 import { readSongLanguageSettings } from "../../../../common/song-language-settings";
@@ -347,8 +354,10 @@ export class DirectClientApi implements ClientApi {
       setShown: (entry, shown) => {
         if (current(entry) && get(entry)) chooseListVersion(entry, shown);
       },
-      refresh: async (leaderId) => {
-        await Database.getInstance().refreshListSongVersions({ leaderId });
+      refresh: async (leaderId, entries, options) => {
+        // The followed host's list: from the host, for the session.
+        if (options?.workingList && this.isFollowingPpd()) await fetchHostListSongVersions(entries);
+        if (leaderId) await Database.getInstance().refreshListSongVersions({ leaderId });
       },
       subscribe: (callback) => {
         const db = Database.getInstance();
@@ -391,8 +400,15 @@ export class DirectClientApi implements ClientApi {
           capo: request.capo,
           instructions: request.instructions,
         } as const;
-        if (this.isFollowingPpd()) await sendHostDevicePpdDisplayUpdate(update);
-        else dispatch(update, options?.isCurrent);
+        if (this.isFollowingPpd()) {
+          // The version of its song the row shows here, with its text for a host holding none.
+          const listVersion = request.rev
+            ? request.song
+              ? { rev: request.rev, shown: true, text: request.song.text, system: request.song.system, language: request.song.language }
+              : { rev: request.rev, shown: false }
+            : undefined;
+          await sendHostDevicePpdDisplayUpdate(listVersion ? { ...update, listVersion } : update);
+        } else dispatch(update, options?.isCurrent);
       },
       highlight: async (from, to, section, abcRange) => {
         if (this.isFollowingPpd()) {
@@ -728,7 +744,8 @@ export class DirectClientApi implements ClientApi {
           (songId) => {
             const song = Database.getInstance().getSongById(songId);
             return song ? { text: song.Text, system: song.System, language: song.Language } : undefined;
-          }
+          },
+          (request) => answerListSongVersions(request, getCurrentDisplay().playlist ?? [])
         );
         if (started) this.setNetworkState({ status: "leading", transport: "ppd" });
       },

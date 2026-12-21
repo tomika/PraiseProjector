@@ -339,8 +339,10 @@ export interface ListSongVersionApi {
   /** Switches the row to its list version or back. */
   setShown(entry: SongVersionRow, shown: boolean): void;
   /** Fetches the versions the rows of a leader's list name; offline, signed
-   *  out or on a backend without them it keeps what it holds. */
-  refresh(leaderId: string, entries: readonly SongVersionRow[]): Promise<void>;
+   *  out or on a backend without them it keeps what it holds. `workingList`:
+   *  the rows are the working list, a followed host's while following one (asked
+   *  from that host, held for the session); `leaderId` may then be empty. */
+  refresh(leaderId: string, entries: readonly SongVersionRow[], options?: { workingList?: boolean }): Promise<void>;
   /** Emits when a held version or a choice changes. */
   subscribe(callback: () => void): Unsubscribe;
 }

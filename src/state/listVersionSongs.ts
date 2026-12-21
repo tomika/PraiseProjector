@@ -8,9 +8,16 @@
  *
  * Which rows show it is one choice for the whole app (the full view's playlist
  * and the embedded client view alike), kept for the session.
+ *
+ * Next to the versions Database holds beside the lists (the cloud's, kept for
+ * offline use), a session holds the ones a followed host or a leading client
+ * sent (local webserver, PPD): those are always at hand there, so they are
+ * never stored.
  */
 
-import type { ChordSystemCode } from "../../common/pp-types";
+import type { DisplayListVersion } from "../../common/display-list-version";
+import { listSongVersionsRequestCodec } from "../../common/pp-codecs";
+import type { ChordSystemCode, ListSongVersion } from "../../common/pp-types";
 import { Database } from "../../db-common/Database";
 import type { ListSongVersionText } from "../../db-common/Leader";
 import { Song } from "../../db-common/Song";
@@ -52,7 +59,80 @@ const choiceListeners = new Set<(songId: string, rev: string) => void>();
  *  device has under the row's id. */
 export function heldListVersion(row: ListVersionRow, current: Song | null | undefined): ListSongVersionText | undefined {
   if (!row.rev || current?.Rev === row.rev) return undefined;
-  return Database.getInstance().findListSongVersion(row.songId, row.rev);
+  return findHeldListVersion(row.songId, row.rev);
+}
+
+/** The versions received for this session only (see the module comment). */
+const sessionListVersions = new Map<string, ListSongVersionText>();
+const MAX_SESSION_VERSIONS = 500;
+
+/** A list version this device holds: beside the lists, or for this session. */
+export function findHeldListVersion(songId: string, rev: string): ListSongVersionText | undefined {
+  if (!rev) return undefined;
+  return Database.getInstance().findListSongVersion(songId, rev) ?? sessionListVersions.get(listVersionKey(songId, rev));
+}
+
+/** Holds a version a followed host or a leading client sent, for this session. */
+export function rememberListVersion(version: ListSongVersionText): void {
+  if (!version.rev || !version.text) return;
+  const key = listVersionKey(version.songId, version.rev);
+  const known = sessionListVersions.get(key);
+  if (known?.text === version.text) return;
+  sessionListVersions.delete(key);
+  sessionListVersions.set(key, { ...version });
+  while (sessionListVersions.size > MAX_SESSION_VERSIONS) sessionListVersions.delete(sessionListVersions.keys().next().value!);
+  for (const listener of [...choiceListeners]) listener(version.songId, version.rev);
+}
+
+/** Applies the version a leading client chose for a projected row (a remote
+ *  display update): its choice, and its text when this device holds none. */
+export function applyRemoteListVersion(
+  row: ListVersionRow | undefined,
+  choice: DisplayListVersion | undefined,
+  current: Song | null | undefined
+): void {
+  if (!row || !choice || row.rev !== choice.rev) return;
+  if (choice.shown && choice.text && current?.Rev !== choice.rev && !findHeldListVersion(row.songId, choice.rev)) {
+    rememberListVersion({
+      songId: row.songId,
+      rev: choice.rev,
+      title: "",
+      text: choice.text,
+      system: choice.system ?? "G",
+      language: choice.language ?? "",
+    });
+  }
+  chooseListVersion(row, choice.shown);
+}
+
+/** The most versions one request may ask for (as the cloud). */
+const MAX_REQUESTED_VERSIONS = 300;
+
+/**
+ * Answers POST /list_song_versions for this device's clients (local webserver,
+ * PPD): the request and answer of the cloud's route. Asked by the clients that
+ * may lead only, it gives the versions this device holds of the rows of the
+ * leader's lists (`leaderId`, also a leader it mirrors) or of `workingList`, the
+ * list projected here; this device's own song where it is the version asked for.
+ * Null when the request is invalid.
+ */
+export function answerListSongVersions(body: unknown, workingList: readonly ListVersionRow[]): ListSongVersion[] | null {
+  if (!listSongVersionsRequestCodec.is(body) || body.songs.length > MAX_REQUESTED_VERSIONS) return null;
+  const db = Database.getInstance();
+  const named = new Set<string>();
+  for (const { songId, rev } of db.findAnyLeader(body.leaderId)?.listedSongVersions() ?? []) named.add(listVersionKey(songId, rev));
+  for (const { songId, rev } of workingList) if (rev) named.add(listVersionKey(songId, rev));
+  const answer: ListSongVersion[] = [];
+  for (const { songId, rev, have } of body.songs) {
+    if (!rev || !named.has(listVersionKey(songId, rev))) continue;
+    const own = db.getSongById(songId);
+    const version =
+      findHeldListVersion(songId, rev) ??
+      (own?.Rev === rev ? { songId, rev, title: own.Title, text: own.Text, system: own.System, language: own.Language ?? "" } : undefined);
+    if (!version) continue;
+    answer.push(have ? { songId, rev, have: true } : { ...version });
+  }
+  return answer;
 }
 
 /** The row shows and projects the list's version of its song: when chosen, or

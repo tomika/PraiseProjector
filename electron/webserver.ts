@@ -962,6 +962,9 @@ export class WebServer {
       console.debug(`[WebServer (${req.socket.remoteAddress}:${req.socket.remotePort})] Generic POST to /${path}`, req.body);
 
       switch (path) {
+        // The versions of list songs: for the clients that may lead, as the cloud
+        // gives them to the leader's profile readers (answered by the renderer).
+        case "list_song_versions":
         case "store_list":
           this.setCommonHeaders(res);
           if (!(await this.authorizeControlRequest(req, res))) break;

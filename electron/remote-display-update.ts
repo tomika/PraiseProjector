@@ -2,6 +2,7 @@ import { parseAbcRange } from "../common/abc-range";
 import { parsePlaylistIndex } from "../common/playlist-position";
 import type { Display, DisplayUpdateRequest } from "../common/pp-types";
 import { deserializePlaylist } from "../common/pp-utils";
+import { parseDisplayListVersion } from "../common/display-list-version";
 
 function parseOptionalInt(raw: unknown): number | undefined {
   if (raw === undefined || raw === null || raw === "") return undefined;
@@ -46,5 +47,6 @@ export function parseRemoteDisplayUpdate(command: DisplayUpdateRequest["command"
     playlist: deserializePlaylist(params.playlist),
     // Sent with a row picked from the playlist; -1 = none, absent = not said.
     playlistIndex: params.playlistIndex == null || params.playlistIndex === "" ? undefined : (parsePlaylistIndex(params.playlistIndex) ?? -1),
+    listVersion: parseDisplayListVersion(params.listVersion),
   };
 }

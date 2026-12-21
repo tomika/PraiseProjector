@@ -33,6 +33,9 @@ export const PPD_CONTROL_CAPABILITIES = [
   "highlight.control",
   /** Settings profile sharing: `command: "settings_profiles"` with a `profiles` payload (see settings-profiles-sync.ts). */
   "settings-profiles.sync",
+  /** The versions of list songs a leader asks for: `command: "list_song_versions"` with a
+   *  `versions` payload, the request and answer of POST /list_song_versions. */
+  "list-song-versions.fetch",
 ] as const;
 
 export type PpdControlCapability = (typeof PPD_CONTROL_CAPABILITIES)[number];
@@ -77,11 +80,13 @@ export type PpdWireMessage = {
   granted?: boolean;
   status?: PpdControlStatus;
   error?: string;
-  command?: "display_update" | "song_update" | "highlight" | "settings_profiles";
+  command?: "display_update" | "song_update" | "highlight" | "settings_profiles" | "list_song_versions";
   update?: PpdRemoteDisplayUpdate;
   highlight?: PpdHighlightUpdate;
   /** Settings profile request (command) or answer (result); validated by settings-profiles-sync.ts. */
   profiles?: unknown;
+  /** List song versions request (command) or answer (result), as POST /list_song_versions. */
+  versions?: unknown;
   /** Viewer → host (view/ack): the host settings profile active on the viewer ("" = none of the host's). */
   settingsProfile?: string;
 };
@@ -109,6 +114,8 @@ export type PpdControlHostCallbacks = {
   getSongData(peer: PpdPeer, songId: string): SongData | undefined | Promise<SongData | undefined>;
   /** Serves a settings profile request; null when the payload is invalid. */
   handleSettingsProfiles?(peer: PpdPeer, request: unknown): unknown | Promise<unknown>;
+  /** Answers a leader's list song versions request; null when the payload is invalid. */
+  handleListSongVersions?(peer: PpdPeer, request: unknown): unknown | Promise<unknown>;
   onHighlightControllerChanged?(deviceId: string): void;
 };
 
@@ -332,6 +339,14 @@ export class PpdControlHost {
       return { ...this.result(message.requestId!, "ok"), profiles };
     }
     const grant = this.refreshLeaderGrant(peer);
+    if (message.command === "list_song_versions") {
+      // The texts of a leader's lists: for the peers that may lead only.
+      if (!grant.leaderToken || message.token !== grant.leaderToken) return this.result(message.requestId!, "denied");
+      if (!this.callbacks.handleListSongVersions) return this.result(message.requestId!, "unsupported", "Unsupported command");
+      const versions = await this.callbacks.handleListSongVersions(peer, message.versions);
+      if (versions == null) return this.result(message.requestId!, "invalid", "Invalid list song versions payload");
+      return { ...this.result(message.requestId!, "ok"), versions };
+    }
     if (message.command === "highlight") {
       if (!isHighlightUpdate(message.highlight)) return this.result(message.requestId!, "invalid", "Invalid highlight payload");
       const peerKey = this.key(peer);

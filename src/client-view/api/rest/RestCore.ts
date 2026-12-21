@@ -13,6 +13,7 @@
  */
 
 import { RestListSongVersions } from "./listSongVersions";
+import type { DisplayListVersion } from "../../../../common/display-list-version";
 import { CloudApiService, cloudApi, isCloudApiErrorKind } from "../../../../common/cloudApi";
 import { getEmptyDisplay } from "../../../../common/pp-utils";
 import type { Display, OnlineSessionEntry, PlaylistEntry, SongData, SongEntry } from "../../../../common/pp-types";
@@ -28,6 +29,8 @@ import {
   stopHostDeviceWatching,
   stopHostDevicePpdHosting,
   sendHostDevicePpdDisplayUpdate,
+  isHostDevicePpdListSongVersionsAvailable,
+  requestHostDevicePpdListSongVersions,
   sendHostDevicePpdHighlight,
   requestHostDevicePpdHighlightPermission,
   requestHostDevicePpdSongData,
@@ -230,7 +233,14 @@ export class RestCore {
   /** The songs loaded so far, by id (latest last), for {@link knownSongData}. */
   private readonly knownSongs = new Map<string, SongData>();
   /** The song versions the playlists were made with (SongApi.listVersions). */
-  readonly listSongVersions = new RestListSongVersions((songId) => this.knownSongs.get(songId));
+  readonly listSongVersions = new RestListSongVersions({
+    known: (songId) => this.knownSongs.get(songId),
+    servedByHost: () => !!this.config.servedByHost,
+    ppdHost: () => (this.isFollowingPpd() && isHostDevicePpdListSongVersionsAvailable() ? requestHostDevicePpdListSongVersions : null),
+  });
+  /** Which version of its song the projected row shows (sent with the display to a
+   *  local host, which projects it), for the song projected last. */
+  displayListVersion: { songId: string; value: DisplayListVersion } | null = null;
   /** Local working playlist hidden while this App follows a remote session. */
   private playlistBeforeFollow: PlaylistEntry[] | null = null;
   private capabilities: ClientCapabilities = { ...NO_CAPABILITIES };

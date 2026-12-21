@@ -1,17 +1,30 @@
 /**
- * The REST adapter's list song versions (ListSongVersionApi): fetched from the
- * cloud (POST /list_song_versions) and held for the session. A backend that
- * does not serve them (the LAN webserver, an older cloud) answers 404 and is
- * not asked again; signed out or offline nothing is held.
+ * The REST adapter's list song versions (ListSongVersionApi): fetched with
+ * POST /list_song_versions from the backend (the cloud, or the local webserver
+ * serving this view, which answers its leaders only) or, for a followed PPD
+ * host's list, the same request over the control plane; held for the session.
+ * A backend that does not serve them (an older one) answers 404 and is not asked
+ * again; signed out, offline or not leading nothing is held.
  */
 
 import { CloudApiError, cloudApi } from "../../../../common/cloudApi";
-import type { SongData } from "../../../../common/pp-types";
+import type { ListSongVersion, ListSongVersionsRequest, SongData } from "../../../../common/pp-types";
 import { songRev } from "../../../../common/song-rev";
 import type { ListSongVersionApi, SongVersionRow, Unsubscribe } from "../ClientApi";
 
 /** Versions asked for in one request (the server takes 300). */
 const BATCH = 200;
+/** Versions asked for in one PPD control request (each answer is one message). */
+const PPD_BATCH = 8;
+
+export interface RestListSongVersionsSources {
+  /** The text of the song this view has, if any (the songs loaded so far). */
+  known(songId: string): SongData | undefined;
+  /** This view is served by a local host's webserver (it answers without a leader). */
+  servedByHost(): boolean;
+  /** The followed PPD host's answer, when this view follows one and may lead. */
+  ppdHost(): ((request: ListSongVersionsRequest) => Promise<ListSongVersion[]>) | null;
+}
 
 const keyOf = (songId: string, rev: string) => `${songId}:${rev}`;
 
@@ -23,8 +36,11 @@ export class RestListSongVersions implements ListSongVersionApi {
   private readonly listeners = new Set<() => void>();
   private unsupported = false;
 
-  /** `known`: the text of the song this view has, if any (the songs loaded so far). */
-  constructor(private readonly known: (songId: string) => SongData | undefined) {}
+  constructor(private readonly sources: RestListSongVersionsSources) {}
+
+  private known(songId: string): SongData | undefined {
+    return this.sources.known(songId);
+  }
 
   /** The song's text as a load found it: none means this view cannot see it. */
   noteLoaded(songId: string, data: SongData | undefined): void {
@@ -63,17 +79,21 @@ export class RestListSongVersions implements ListSongVersionApi {
     this.emit();
   }
 
-  async refresh(leaderId: string, entries: readonly SongVersionRow[]): Promise<void> {
-    if (this.unsupported || !leaderId) return;
+  async refresh(leaderId: string, entries: readonly SongVersionRow[], options?: { workingList?: boolean }): Promise<void> {
+    // A followed PPD host's list: from that host.
+    const ppdHost = options?.workingList ? this.sources.ppdHost() : null;
+    if (!ppdHost && (this.unsupported || (!leaderId && !this.sources.servedByHost()))) return;
     const wanted = new Map<string, { songId: string; rev: string }>();
     for (const { songId, rev } of entries) {
       if (rev && !this.held.has(keyOf(songId, rev))) wanted.set(keyOf(songId, rev), { songId, rev });
     }
     const songs = [...wanted.values()];
     let changed = false;
-    for (let start = 0; start < songs.length; start += BATCH) {
+    const batch = ppdHost ? PPD_BATCH : BATCH;
+    for (let start = 0; start < songs.length; start += batch) {
       try {
-        const answer = await cloudApi.fetchListSongVersions({ leaderId, songs: songs.slice(start, start + BATCH) });
+        const request = { leaderId, songs: songs.slice(start, start + batch) };
+        const answer = ppdHost ? await ppdHost(request) : await cloudApi.fetchListSongVersions(request);
         for (const version of answer) {
           if (!("text" in version)) continue;
           this.held.set(keyOf(version.songId, version.rev), {
@@ -84,7 +104,7 @@ export class RestListSongVersions implements ListSongVersionApi {
           changed = true;
         }
       } catch (error) {
-        if (error instanceof CloudApiError && error.status === 404) this.unsupported = true;
+        if (!ppdHost && error instanceof CloudApiError && error.status === 404) this.unsupported = true;
         break;
       }
     }

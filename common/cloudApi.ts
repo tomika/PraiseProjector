@@ -37,6 +37,7 @@ import {
   pendingSongsResponseCodec,
   listSongVersionsResponseCodec,
 } from "./pp-codecs";
+import type { DisplayListVersion } from "./display-list-version";
 import type { NetDisplayData, SongHistoryEntry } from "./pp-types";
 import type { ChordProStylesSettings } from "./chordpro-styles";
 import {
@@ -1089,6 +1090,8 @@ export class CloudApiService {
       language?: string;
       message?: string;
       instructions?: string;
+      /** Which version of its song the row shows (a local host projects it). */
+      listVersion?: DisplayListVersion;
     },
     options?: Partial<DisplaySessionTarget> & {
       force?: boolean;
@@ -1138,6 +1141,9 @@ export class CloudApiService {
     }
     if (data.instructions || (complete && data.instructions !== undefined)) {
       values.instructions = data.instructions;
+    }
+    if (data.listVersion) {
+      values.listVersion = JSON.stringify(data.listVersion);
     }
 
     // Compare with last sent to avoid duplicate uploads (matching C# CompareNameValueCollections)
@@ -1306,7 +1312,8 @@ export class CloudApiService {
    *  not be held. Throws a CloudApiError: status 403 when the user may not read
    *  the leader's lists (any more), 404 from a server without the route. */
   async fetchListSongVersions(request: ListSongVersionsRequest): Promise<ListSongVersion[]> {
-    const result = await this.apiCall<unknown>("/list_song_versions", request);
+    // A local webserver answers its leaders only (the intent carries the leader token).
+    const result = await this.apiCall<unknown>("/list_song_versions", request, { headers: { "X-PP-Intent": "control-update" } });
     return this.parseResponse(listSongVersionsResponseCodec, result);
   }
 

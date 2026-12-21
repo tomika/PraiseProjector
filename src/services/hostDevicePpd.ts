@@ -1,5 +1,6 @@
 import { P2PSessionInfo } from "../types/electron.d";
-import { Display, type SongData } from "../../common/pp-types";
+import { Display, type ListSongVersion, type ListSongVersionsRequest, type SongData } from "../../common/pp-types";
+import { listSongVersionsResponseCodec } from "../../common/pp-codecs";
 import {
   PPD_CONTROL_CAPABILITIES,
   PPD_HOST_WATCH_TIMEOUT_SECONDS,
@@ -380,6 +381,8 @@ const sendPpd = async (message: PpdMessage, host: string, portSpec: string) => {
 let hosting = false;
 let hostDisplayProvider: (() => Display) | null = null;
 let hostSongProvider: ((songId: string) => SongData | undefined | Promise<SongData | undefined>) | null = null;
+/** Answers a leader's POST /list_song_versions request (null: invalid). */
+let hostListSongVersionsProvider: ((request: unknown) => ListSongVersion[] | null) | null = null;
 let hostTimer: ReturnType<typeof setInterval> | null = null;
 let hostName = "";
 // Refreshed by scan/view requests. Current viewers repeat view every 5 seconds, so
@@ -440,6 +443,7 @@ const getControlHost = (): PpdControlHost => {
       window.dispatchEvent(new CustomEvent<PpdHighlightUpdate>(PPD_HIGHLIGHT_CHANGED_EVENT, { detail: highlight }));
     },
     getSongData: (_peer, songId) => hostSongProvider?.(songId),
+    handleListSongVersions: (_peer, request) => (hostListSongVersionsProvider ? hostListSongVersionsProvider(request) : []),
     handleSettingsProfiles: (peer, payload) => {
       const request = parsePpdProfilesRequest(payload);
       return request ? handlePpdSettingsProfilesRequest({ kind: "ppd", peer }, request) : null;
@@ -1232,6 +1236,7 @@ export const shutdownHostDevicePpd = (): Promise<void> => {
     controlHost?.clear();
     hostDisplayProvider = null;
     hostSongProvider = null;
+    hostListSongVersionsProvider = null;
     hostAdvertisedWebServerUrl = undefined;
     hostWatchers.clear();
     clearHostedPpdClients();
@@ -1595,6 +1600,23 @@ export const requestHostDevicePpdSongData = async (songId: string): Promise<Song
   return result.songData;
 };
 
+/** Whether the followed PPD host gives this leader the versions of its list songs. */
+export const isHostDevicePpdListSongVersionsAvailable = (): boolean =>
+  !!watchedSession &&
+  watchedAccess?.version === PPD_PROTOCOL_VERSION &&
+  !!watchedAccess.controlToken &&
+  watchedAccess.capabilities.includes("list-song-versions.fetch");
+
+/** The followed host's answer to POST /list_song_versions, asked over the control plane. */
+export const requestHostDevicePpdListSongVersions = async (request: ListSongVersionsRequest): Promise<ListSongVersion[]> => {
+  if (!isHostDevicePpdListSongVersionsAvailable()) throw new Error("PPD list song versions are not available");
+  const result = requireOkResult(
+    await sendWatchedControlRequest({ op: "command", command: "list_song_versions", versions: request, token: watchedAccess!.controlToken }, 5000)
+  );
+  if (!listSongVersionsResponseCodec.is(result.versions)) throw new Error("Invalid PPD list song versions response");
+  return result.versions;
+};
+
 /** Whether the followed PPD host serves settings profile requests over the control plane. */
 export const isHostDevicePpdSettingsProfilesAvailable = (): boolean =>
   !!watchedSession && watchedAccess?.version === PPD_PROTOCOL_VERSION && watchedAccess.capabilities.includes("settings-profiles.sync");
@@ -1671,7 +1693,8 @@ export const isHostDevicePpdHosting = (): boolean => hosting;
  */
 export const startHostDevicePpdHosting = async (
   getDisplay: () => Display,
-  getSongData?: (songId: string) => SongData | undefined | Promise<SongData | undefined>
+  getSongData?: (songId: string) => SongData | undefined | Promise<SongData | undefined>,
+  answerListSongVersions?: (request: unknown) => ListSongVersion[] | null
 ): Promise<boolean> => {
   if (!isHostDevicePpdAvailable()) return false;
   await initHostDevicePpd();
@@ -1680,6 +1703,7 @@ export const startHostDevicePpdHosting = async (
   hostName = (await getSelfDeviceName()) || selfDevice;
   hostDisplayProvider = getDisplay;
   hostSongProvider = getSongData ?? null;
+  hostListSongVersionsProvider = answerListSongVersions ?? null;
   ppdControlHosting = true;
   getControlHost().clear();
   clearHostedPpdClients();
@@ -1714,6 +1738,7 @@ export const stopHostDevicePpdHosting = async (): Promise<void> => {
   controlHost?.clear();
   hostDisplayProvider = null;
   hostSongProvider = null;
+  hostListSongVersionsProvider = null;
   hostAdvertisedWebServerUrl = undefined;
   hostWatchers.clear();
   clearHostedPpdClients();
