@@ -1,4 +1,4 @@
-import React, { useContext, useState, useEffect, useRef, useCallback, useMemo } from "react";
+import React, { useContext, useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from "react";
 import { hotStableContext } from "../utils/hotStableContext";
 
 // Import language files
@@ -60,6 +60,44 @@ function detectSystemLanguage(): Language {
 }
 
 /**
+ * The system language shared by every provider. A browser may report its own
+ * language first and the user's list once its profile has loaded, sometimes
+ * without a `languagechange` event: every provider mount (the client view's
+ * when it opens), focus and visibility change re-read it, and a change
+ * re-renders every provider, so the full view and the client view never show
+ * two languages.
+ */
+let systemLanguage: Language = typeof navigator === "undefined" ? "en" : detectSystemLanguage();
+const systemLanguageListeners = new Set<() => void>();
+
+function refreshSystemLanguage(): void {
+  const next = detectSystemLanguage();
+  if (next === systemLanguage) return;
+  systemLanguage = next;
+  for (const listener of [...systemLanguageListeners]) listener();
+}
+
+function subscribeSystemLanguage(listener: () => void): () => void {
+  systemLanguageListeners.add(listener);
+  if (systemLanguageListeners.size === 1) {
+    window.addEventListener("languagechange", refreshSystemLanguage);
+    window.addEventListener("focus", refreshSystemLanguage);
+    document.addEventListener("visibilitychange", refreshSystemLanguage);
+  }
+  refreshSystemLanguage();
+  return () => {
+    systemLanguageListeners.delete(listener);
+    if (systemLanguageListeners.size === 0) {
+      window.removeEventListener("languagechange", refreshSystemLanguage);
+      window.removeEventListener("focus", refreshSystemLanguage);
+      document.removeEventListener("visibilitychange", refreshSystemLanguage);
+    }
+  };
+}
+
+const getSystemLanguage = (): Language => systemLanguage;
+
+/**
  * Non-React string lookup for plain modules (services, client-view API ports) that run
  * outside the provider. Same resolution as the hook's `t`, but it reads the persisted
  * language setting instead of context state.
@@ -89,8 +127,11 @@ export const LocalizationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   // Track whether string tables have already been sent to main process.
   const locStringsSent = useRef(false);
 
+  // "auto" follows the shared system language (see subscribeSystemLanguage).
+  const currentSystemLanguage = useSyncExternalStore(subscribeSystemLanguage, getSystemLanguage, getSystemLanguage);
+
   // Derive the actual language from user setting.
-  const language: Language = languageSetting === "auto" ? detectSystemLanguage() : languageSetting;
+  const language: Language = languageSetting === "auto" ? currentSystemLanguage : languageSetting;
 
   // Listen for settings changes from other sources (e.g., SettingsForm, other windows)
   useEffect(() => {
