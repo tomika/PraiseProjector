@@ -33,6 +33,8 @@ interface EditorPanelProps {
   activeTab?: EditorPanelTab;
   onActiveTabChange?: (tab: EditorPanelTab) => void;
   onOpenChordSystemSettings?: () => void;
+  /** Why the song cannot be edited (a list's version of it); undefined when it can. */
+  editLocked?: string;
 }
 
 interface EditorPanelState {
@@ -151,6 +153,7 @@ class EditorPanel extends React.Component<EditorPanelProps, EditorPanelState> {
           activeTab={activeTab}
           onActiveTabChange={onActiveTabChange}
           onOpenChordSystemSettings={this.props.onOpenChordSystemSettings}
+          editLocked={this.props.editLocked}
           pageTurnMode={settings?.fullViewChordProPageTurnMode ?? "auto"}
           readingMetaLayout
         />

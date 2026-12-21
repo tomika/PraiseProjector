@@ -495,11 +495,19 @@ export const fullViewTutorial: TutorialDefinition = {
             ["[data-tutorial-id='playlist-revision-mark']", ".playlist-items-container"],
             tx(
               "A dal másik változata",
-              "Ha egy cím mellett óra jelenik meg körbefutó nyíllal, a dal szövege eltér attól a változattól, amellyel a műsortárba került: azóta frissült, vagy te a dal egy másik változatát látod. A sárga figyelmeztető háromszög azt jelzi, hogy a tétel instrukciói közül néhány nem talál szakaszt a mostani változatban; a jel súgója felsorolja ezeket. Ha rendben van, válaszd a helyi menü Jelenlegi változat elfogadása parancsát: a jel eltűnik, és a műsortár ettől kezdve ehhez a változathoz méri a dalt. A változást a következő mentéssel tárolod.",
+              "Ha egy cím mellett óra jelenik meg körbefutó nyíllal, a dal szövege eltér attól a változattól, amellyel a műsortárba került: azóta frissült, vagy te a dal egy másik változatát látod. A sárga figyelmeztető háromszög azt jelzi, hogy a tétel instrukciói közül néhány nem talál szakaszt a mostani változatban; a jel súgója felsorolja ezeket. Ha rendben van, válaszd a helyi menü Jelenlegi változat elfogadása parancsát: a jel eltűnik, és a műsortár ettől kezdve ehhez a változathoz méri a dalt. A változást a következő mentéssel tárolod.\n\nHa a dal listabeli változata megvan az eszközön, a helyi menüből össze is hasonlíthatod a jelenlegivel, és A lista változatát vetítsd kapcsolóval azt láthatod, vetítheted és vezérelheted a szerkesztőből is; ilyenkor a jel zöld pipára vált, a szerkesztés és a mentés pedig nem érhető el. Az eszköz szinkronizáláskor a mai és a későbbi listák, valamint a személyes listák dalváltozatait tölti le, így ezek internet nélkül is megvannak; egy régebbi listáét a betöltésekor. Csak azt kapod meg, amit a vezető listáihoz való olvasási jogod megenged: a vezető profiljának olvasója vagy szerkesztője, a vezető csoportjának vagy egy fölötte lévő csoportnak az adminja kapja meg, és egy másik ág privát csoportjának tartalmát akkor sem. A törölt vagy a szerzője által eldobott változatot senki sem kapja meg.",
               "Another version of the song",
-              "A clock with a circular arrow beside a title means the song’s text differs from the version it was added to the playlist with: it has changed since, or you see another version of the song. A yellow warning triangle means some of the entry’s instructions name no section of the version shown now; the mark’s tooltip lists them. When all is well, choose Accept the current version from the context menu: the mark goes, and the playlist compares the song with this version from then on. Save the playlist to keep the change."
+              "A clock with a circular arrow beside a title means the song’s text differs from the version it was added to the playlist with: it has changed since, or you see another version of the song. A yellow warning triangle means some of the entry’s instructions name no section of the version shown now; the mark’s tooltip lists them. When all is well, choose Accept the current version from the context menu: the mark goes, and the playlist compares the song with this version from then on. Save the playlist to keep the change.\n\nWhen this device has the song’s version in the list, the context menu can also compare it with the current one, and Project the list’s version lets you see, project and control it from the editor too; the mark turns into a green check, and editing and saving are not available meanwhile. Synchronizing downloads the song versions of today’s and later lists and of the personal lists, so they are there without internet too; an older list’s come when it is loaded. You get only what your read access to the leader’s lists allows: a reader or editor of the leader’s profile and an admin of the leader’s group or of a group above it get them, and even they not the content of another branch’s private group. A deleted version, or one its author discarded, nobody gets."
             ),
-            { helpIcons: ["images/song-other-version.svg", "images/song-other-version-warn.svg", "fa fa-check"] }
+            {
+              helpIcons: [
+                "images/song-other-version.svg",
+                "images/song-other-version-warn.svg",
+                "fa fa-check",
+                "fa fa-columns",
+                "images/song-list-version.svg",
+              ],
+            }
           ),
           s(
             "playlist-context",

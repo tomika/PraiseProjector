@@ -525,9 +525,10 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
         }
       }
       await processDBResponse(response, uploadedSongs, uploadedLeaders, settingsProfileItems(settingsProfilesSummary));
-      // Refresh the read-only public-leader mirror alongside the synced DB;
+      // Refresh the read-only public-leader mirror alongside the synced DB, then
+      // the song versions the coming lists were made with (kept for offline use);
       // non-blocking, failure must not affect the sync result.
-      void database.updatePublicLeaders();
+      void database.updatePublicLeaders().then(() => database.refreshListSongVersions({ from: listSongVersionsFrom() }));
       return true;
     } catch (error: unknown) {
       // A cancelled run must stay silent: no error box, no state change, no
@@ -1927,4 +1928,12 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
   );
 };
 
+/** The lists whose song versions a synchronization fetches: from yesterday on
+ *  (and the personal lists); an older list's are fetched when it is loaded. */
+function listSongVersionsFrom(): Date {
+  const from = new Date();
+  from.setHours(0, 0, 0, 0);
+  from.setDate(from.getDate() - 1);
+  return from;
+}
 export default DBSyncDialog;

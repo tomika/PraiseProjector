@@ -65,7 +65,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ items, position, maxHe
         item.separator ? (
           <div key={index} className="context-menu-separator" role="separator" aria-hidden="true" />
         ) : item.checked !== undefined ? (
-          <label key={index} className={`context-menu-item ${item.disabled ? "disabled" : ""}`} title={item.title}>
+          <label key={index} className={`context-menu-item ${item.disabled ? "disabled" : ""}`} title={item.title} data-menu-value={item.value}>
             <input type="checkbox" checked={item.checked} disabled={item.disabled} onChange={() => handleItemClick(item)} />
             <span className="context-menu-label">{item.label}</span>
           </label>
@@ -74,6 +74,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({ items, position, maxHe
             key={index}
             className={`context-menu-item ${item.disabled ? "disabled" : ""}`}
             title={item.title}
+            data-menu-value={item.value}
             onClick={() => handleItemClick(item)}
           >
             {item.customContent ? (

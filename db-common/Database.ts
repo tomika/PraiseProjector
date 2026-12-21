@@ -2,16 +2,16 @@ import { cloneJson } from "./cloneJson";
 import { Song, songStoreCodec } from "./Song";
 import { Playlist } from "./Playlist";
 import { SongPreference } from "./SongPreference";
-import { Leader } from "./Leader";
+import { Leader, type ListSongVersionText } from "./Leader";
 import { Leaders } from "./Leaders";
 import { SongWords } from "./SongWords";
 import { StringExtensions } from "./StringExtensions";
 import { TypesenseClient } from "../common/typesense-client";
 import { PlaylistEntry } from "./PlaylistEntry";
-import { cloudApi } from "../common/cloudApi";
+import { CloudApiError, cloudApi } from "../common/cloudApi";
 import { formatLocalDateLabel, parseScheduleDate } from "../common/date-only";
 import { personalLabel, hasPersonalLabel, isPersonalScheduleDate, withoutPersonalPlaylists } from "../common/personal-playlists";
-import { LeaderDBProfile, SongDBEntryWithData, SongFoundType } from "../common/pp-types";
+import { LeaderDBProfile, ListSongVersion, SongDBEntryWithData, SongFoundType } from "../common/pp-types";
 import { leaderDBProfileCodec, leadersResponseCodec, uniType } from "../common/pp-codecs";
 import { decode, parseAndDecode } from "../common/io-utils";
 import * as t from "io-ts";
@@ -386,6 +386,8 @@ export class DatabaseSwitchSupersededError extends Error {
   }
 }
 
+/** List song versions asked for in one request (the server takes 300). */
+const LIST_SONG_VERSIONS_BATCH = 200;
 class Database {
   public static readonly importExportCodec = uniType(
     {
@@ -2441,6 +2443,85 @@ class Database {
     return this.leaders.find(leaderId);
   }
 
+  /** A held list song version (Leader.getListSongVersion) of any leader: the
+   *  same fingerprint is the same text, whichever list holds it. */
+  public findListSongVersion(songId: string, rev: string): ListSongVersionText | undefined {
+    if (!rev) return undefined;
+    for (const leader of [...this.leaders.items, ...this.publicLeaders.items]) {
+      const version = leader.getListSongVersion(songId, rev);
+      if (version) return version;
+    }
+    return undefined;
+  }
+
+  /** The synchronized or mirrored leader of this id (own leaders first). */
+  public findAnyLeader(leaderId: string): Leader | undefined {
+    return this.leaders.find(leaderId) ?? this.publicLeaders.find(leaderId);
+  }
+
+  /**
+   * Fetches the song versions the leaders' lists were made with (PlaylistEntry.rev)
+   * that this device shows in another version or not at all, and confirms the
+   * ones it holds (POST /list_song_versions); the cloud leaves out what this
+   * user may not read (any more), and those are dropped. The versions are held
+   * beside the lists (Leader.getListSongVersion), never as songs.
+   * `leaderId` / `date` narrow it to one leader / one list; `from` to the lists
+   * dated from then on (personal lists always). Answers whether anything
+   * changed; offline or on an older server nothing does.
+   */
+  public async refreshListSongVersions(options: { leaderId?: string; date?: Date; from?: Date; signal?: AbortSignal } = {}): Promise<boolean> {
+    const leaders = [...this.leaders.items, ...this.getPublicLeaders()].filter((leader) => !options.leaderId || leader.id === options.leaderId);
+    let changed = false;
+    for (const leader of leaders) {
+      if (options.signal?.aborted) break;
+      const wanted = leader.listedSongVersions().filter(({ songId, rev, date }) => {
+        if (options.date && date.getTime() !== options.date.getTime()) return false;
+        if (options.from && date < options.from && !isPersonalScheduleDate(date)) return false;
+        // The version this device shows anyway needs no copy.
+        if (this.getSongById(songId)?.Rev === rev) {
+          if (leader.removeListSongVersion(songId, rev)) changed = true;
+          return false;
+        }
+        return true;
+      });
+      if (!wanted.length) continue;
+      const request = wanted.map(({ songId, rev }) => ({ songId, rev, ...(leader.getListSongVersion(songId, rev) ? { have: true } : {}) }));
+      for (let start = 0; start < request.length; start += LIST_SONG_VERSIONS_BATCH) {
+        const batch = request.slice(start, start + LIST_SONG_VERSIONS_BATCH);
+        let answer: ListSongVersion[];
+        try {
+          answer = await cloudApi.fetchListSongVersions({ leaderId: leader.id, songs: batch });
+        } catch (error) {
+          if (error instanceof CloudApiError && error.status === 403) {
+            // The lists of this leader may not be read (any more): nothing of them stays.
+            for (const { songId, rev } of leader.heldListSongVersions()) leader.removeListSongVersion(songId, rev);
+            changed = true;
+            break;
+          }
+          // Offline, signed out or an older server: keep what is held.
+          console.debug("Database", "List song versions not refreshed", error);
+          return this.finishListSongVersionRefresh(changed);
+        }
+        const answered = new Set(answer.map(({ songId, rev }) => `${songId}:${rev}`));
+        for (const version of answer) {
+          if ("text" in version) {
+            leader.setListSongVersion(version);
+            changed = true;
+          }
+        }
+        for (const { songId, rev, have } of batch) {
+          if (have && !answered.has(`${songId}:${rev}`) && leader.removeListSongVersion(songId, rev)) changed = true;
+        }
+      }
+    }
+    return this.finishListSongVersionRefresh(changed);
+  }
+
+  private finishListSongVersionRefresh(changed: boolean): boolean {
+    if (changed) this.forceSave();
+    return changed;
+  }
+
   /** Other leaders' read-only profiles (from GET /leaders). Leaders that have
    *  since become own/synced are filtered out at read time. */
   public getPublicLeaders(): Leader[] {
@@ -2477,6 +2558,11 @@ class Database {
         // Other people's personal lists are never listed, even when an older
         // backend still sends them.
         next.items = profiles.filter((p) => !ownIds.has(p.leaderId)).map((p) => Leader.fromJSON(withoutPersonalPlaylists(p)));
+        // The list song versions this device holds are not part of a listing.
+        for (const leader of next.items) {
+          const previous = this.publicLeaders.find(leader.id);
+          if (previous) leader.keepListSongVersionsOf(previous);
+        }
         this.publicLeaders = next;
         this.applyCloudPublicFlags(profiles, sequence);
         this.forceSave();

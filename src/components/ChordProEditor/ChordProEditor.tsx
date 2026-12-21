@@ -123,6 +123,9 @@ interface ChordProEditorProps {
   hasUnsavedChanges?: boolean;
   initialEditMode?: boolean; // Start in edit mode
   editMode?: boolean; // Controlled edit mode used by the full-view editor
+  /** Why the song cannot be edited (a list's version of it): the edit button is
+   *  disabled and tells it. Undefined when it can be edited. */
+  editLocked?: string;
   activeTab?: ChordProEditorTab;
   onActiveTabChange?: (tab: ChordProEditorTab) => void;
   compareBase?: string; // For diff view - pass the base song text to compare against
@@ -1332,7 +1335,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
   };
 
   public async enterEditMode() {
-    if (this.isEditable) return;
+    if (this.isEditable || this.props.editLocked) return;
 
     console.debug("Editor", "enterEditMode called:", {
       hasOnBeforeEnterEditMode: !!this.props.onBeforeEnterEditMode,
@@ -1745,7 +1748,8 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
     const t = this.props.t || ((key: string) => key);
     const isCompareMode = !!compareBase;
     const hideTabs = isCompareMode || previewOnly;
-    const editButtonTitle = t(this.isEditable ? "ExitEditMode" : "Edit");
+    const editLocked = !this.isEditable ? this.props.editLocked : undefined;
+    const editButtonTitle = editLocked ?? t(this.isEditable ? "ExitEditMode" : "Edit");
     const editButtonClass = this.isEditable ? "btn btn-light btn-active" : "btn btn-light";
     const hasContent = !!song;
     const notice = notationIssue ?? notationFallback;
@@ -1759,7 +1763,7 @@ class ChordProEditor extends React.Component<ChordProEditorProps, ChordProEditor
               type="button"
               className={`${editButtonClass} edit-toggle-button`}
               title={editButtonTitle}
-              disabled={!hasContent && !this.isEditable}
+              disabled={(!hasContent && !this.isEditable) || !!editLocked}
               onClick={this.handleEditToggle}
             >
               <Icon type={IconType.EDIT} />

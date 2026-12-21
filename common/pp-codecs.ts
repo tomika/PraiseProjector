@@ -185,6 +185,22 @@ export const playlistEntryCodec = uniType(
 
 export const playlistEntryListCodec = t.array(playlistEntryCodec);
 
+/** POST /list_song_versions: the versions of a leader's list songs (`rev`) the
+ *  device wants; `have`: it holds the text and asks only whether it may keep it. */
+export const listSongVersionsRequestCodec = t.type({
+  leaderId: t.string,
+  songs: t.array(uniType({ songId: t.string, rev: t.string }, { have: t.boolean })),
+});
+
+/** One answered version: its text, or only `have` when the device holds it.
+ *  A requested version left out of the answer may not be held (any more). */
+export const listSongVersionCodec = t.union([
+  t.type({ songId: t.string, rev: t.string, title: t.string, text: t.string, system: t.string, language: t.string }),
+  t.type({ songId: t.string, rev: t.string, have: t.literal(true) }),
+]);
+
+export const listSongVersionsResponseCodec = t.array(listSongVersionCodec);
+
 /**
  * Wire codec for PlayList.  `scheduled` is a string over the wire; call
  * `verifyPlaylist()` after decoding to convert it to a `Date`.

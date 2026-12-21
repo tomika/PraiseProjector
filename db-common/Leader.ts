@@ -11,11 +11,17 @@ interface Database {
 }
 
 import { Song } from "./Song";
-import { leaderDBProfileCodec } from "../common/pp-codecs";
-import { LeaderDBProfile, LeaderGroupRef, LeaderVisibility, PlayList, PreferenceType } from "../common/pp-types";
+import { leaderDBProfileCodec, listSongVersionCodec } from "../common/pp-codecs";
+import { LeaderDBProfile, LeaderGroupRef, LeaderVisibility, ListSongVersion, PlayList, PreferenceType } from "../common/pp-types";
 import { decode } from "../common/io-utils";
 import { isPersonalScheduleDate } from "../common/personal-playlists";
 import { parseScheduleDate } from "../common/date-only";
+
+/** A song version a leader's list was made with, as the cloud served it to this
+ *  device (POST /list_song_versions). */
+export type ListSongVersionText = Extract<ListSongVersion, { text: string }>;
+
+const listSongVersionKey = (songId: string, rev: string) => `${songId}:${rev}`;
 
 export interface UpdatePreferenceOptions {
   title?: string;
@@ -44,6 +50,11 @@ export class Leader {
   /** Such a leader's groups from the root down (cloud `groupPath`), for the
    *  pickers' group-tree view. Stored locally, never uploaded. */
   groupPath?: LeaderGroupRef[];
+  /** The song versions this leader's lists were made with (PlaylistEntry.rev)
+   *  that this device sees in another version or not at all, keyed
+   *  `songId:rev`. Held beside the lists for viewing and projecting, never as
+   *  songs; stored locally, never uploaded, and only while a list names them. */
+  private readonly listSongVersions = new Map<string, ListSongVersionText>();
 
   constructor(id: string, name: string, version: number = 0) {
     this._id = id;
@@ -71,7 +82,60 @@ export class Leader {
     const copy = this.cloneWithId(this._id);
     copy.visibility = this.visibility;
     copy.groupPath = this.groupPath?.map((group) => ({ ...group }));
+    for (const [key, version] of this.listSongVersions) copy.listSongVersions.set(key, { ...version });
     return copy;
+  }
+
+  /** The held version a list entry was made with, if this device has it. */
+  getListSongVersion(songId: string, rev: string): ListSongVersionText | undefined {
+    return rev ? this.listSongVersions.get(listSongVersionKey(songId, rev)) : undefined;
+  }
+
+  setListSongVersion(version: ListSongVersionText): void {
+    this.listSongVersions.set(listSongVersionKey(version.songId, version.rev), { ...version });
+  }
+
+  removeListSongVersion(songId: string, rev: string): boolean {
+    return this.listSongVersions.delete(listSongVersionKey(songId, rev));
+  }
+
+  /** The held versions, as `{songId, rev}`. */
+  heldListSongVersions(): { songId: string; rev: string }[] {
+    return [...this.listSongVersions.values()].map(({ songId, rev }) => ({ songId, rev }));
+  }
+
+  /** The versions the lists name (`songId:rev` once each), with the date of the
+   *  list naming each one last. */
+  listedSongVersions(): { songId: string; rev: string; date: Date }[] {
+    const listed = new Map<string, { songId: string; rev: string; date: Date }>();
+    for (const [date, playlist] of this.schedule) {
+      for (const entry of playlist.items) {
+        if (!entry.rev) continue;
+        const key = listSongVersionKey(entry.songId, entry.rev);
+        const known = listed.get(key);
+        if (!known || known.date < date) listed.set(key, { songId: entry.songId, rev: entry.rev, date });
+      }
+    }
+    return [...listed.values()];
+  }
+
+  /** Takes over the versions `previous` held (the same leader, replaced by a
+   *  newer profile or listing); those no list names any more are dropped. */
+  keepListSongVersionsOf(previous: Leader): void {
+    for (const [key, version] of previous.listSongVersions) if (!this.listSongVersions.has(key)) this.listSongVersions.set(key, { ...version });
+    this.pruneListSongVersions();
+  }
+
+  /** Drops the held versions no list names any more. */
+  pruneListSongVersions(): boolean {
+    const listed = new Set(this.listedSongVersions().map(({ songId, rev }) => listSongVersionKey(songId, rev)));
+    let changed = false;
+    for (const key of [...this.listSongVersions.keys()]) {
+      if (listed.has(key)) continue;
+      this.listSongVersions.delete(key);
+      changed = true;
+    }
+    return changed;
   }
 
   /** The cloud listing tags of a mirrored leader (`visibility`, `groupPath`), to
@@ -119,6 +183,7 @@ export class Leader {
     };
     merge(this.retainedPreferences, previous.retainedPreferences);
     merge(this.retainedPlaylists, previous.retainedPlaylists);
+    this.keepListSongVersionsOf(previous);
   }
 
   forAllSongPreference(cb: (songId: string, pref: SongPreference) => boolean): void {
@@ -343,6 +408,10 @@ export class Leader {
     if (data.groupPath?.length) leader.groupPath = data.groupPath;
     if (Array.isArray(raw.retainedPreferences)) leader.retainedPreferences.push(...cloneJson(raw.retainedPreferences));
     if (Array.isArray(raw.retainedPlaylists)) leader.retainedPlaylists.push(...cloneJson(raw.retainedPlaylists));
+    const held = (input as { listSongVersions?: unknown }).listSongVersions;
+    if (Array.isArray(held)) {
+      for (const version of held) if (listSongVersionCodec.is(version) && "text" in version) leader.setListSongVersion(version);
+    }
 
     // Like every earlier version the last of duplicate preferences or same-date
     // playlists is used and undated playlists are not; the others are retained.
@@ -382,13 +451,22 @@ export class Leader {
 
   /** The profile as stored locally: toJSON plus the retained entries, which are
    * never uploaded (toJSON is also the sync format). */
-  toStorageJSON(): LeaderDBProfile & { retainedPreferences?: unknown[]; retainedPlaylists?: unknown[] } {
+  toStorageJSON(): LeaderDBProfile & { retainedPreferences?: unknown[]; retainedPlaylists?: unknown[]; listSongVersions?: ListSongVersionText[] } {
     return {
       ...this.toJSON(),
       ...this.listingTags(),
       ...(this.retainedPreferences.length ? { retainedPreferences: cloneJson(this.retainedPreferences) } : {}),
       ...(this.retainedPlaylists.length ? { retainedPlaylists: cloneJson(this.retainedPlaylists) } : {}),
+      ...this.storedListSongVersions(),
     };
+  }
+
+  /** The held versions a list still names: a removed list's go with it. */
+  private storedListSongVersions(): { listSongVersions?: ListSongVersionText[] } {
+    if (!this.listSongVersions.size) return {};
+    const listed = new Set(this.listedSongVersions().map(({ songId, rev }) => listSongVersionKey(songId, rev)));
+    const kept = [...this.listSongVersions.entries()].filter(([key]) => listed.has(key)).map(([, version]) => ({ ...version }));
+    return kept.length ? { listSongVersions: kept } : {};
   }
 
   // Convert to sync format for uploading to server - matching C# Leader.ToProfile()

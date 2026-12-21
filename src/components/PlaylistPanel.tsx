@@ -23,7 +23,8 @@ import { useTooltips, TooltipKey } from "../localization/TooltipContext";
 import { useLocalization, StringKey } from "../localization/LocalizationContext";
 import { useMessageBox, ConfirmOptions } from "../contexts/MessageBoxContext";
 import { ScheduleDialog } from "./ScheduleDialog";
-import { Leader } from "../../db-common/Leader";
+import { Leader, type ListSongVersionText } from "../../db-common/Leader";
+import { listVersionSong } from "../state/listVersionSongs";
 import { Settings } from "../types";
 import { getCurrentDisplay, updateCurrentDisplay } from "../state/CurrentSongStore";
 import { ContextMenu, ContextMenuItem } from "./ContextMenu/ContextMenu";
@@ -153,10 +154,15 @@ export interface PlaylistPanelMethods {
   loadPlaylistFromFile: () => Promise<PlaylistFileResult>;
 }
 
+const CompareDialog = React.lazy(() => import("./CompareDialog"));
+
 export interface PlaylistSelectionEvent {
   index: number;
   item: PlaylistEntry | null;
   song: Song | null;
+  /** The row's own version of the song (PlaylistEntry.rev), when it is to be
+   *  shown and projected instead of the version in the database. */
+  listVersion?: ListSongVersionText;
   source: "keyboard" | "mouse" | "programmatic";
   settled: boolean;
 }
@@ -216,6 +222,12 @@ interface PlaylistPanelState {
   playlistOrigin: PlaylistOrigin | null; // Exact leader/date/label the working playlist was loaded from or saved to
   /** Render-only epoch: public leaders live in Database rather than component state. */
   publicLeadersRevision: number;
+  /** Rows (`songId:rev`) that show and project the list's version of their song. */
+  projectListVersions: ReadonlySet<string>;
+  /** Render-only epoch of the list song versions held in Database. */
+  listVersionsRevision: number;
+  /** The list's version beside the current one (Compare). */
+  listVersionCompare: { list: Song; current: Song | null } | null;
   contextMenu: { position: { x: number; y: number }; targetIndex: number; showShortcutHints: boolean } | null;
 }
 
@@ -248,6 +260,9 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
       scheduleDialogMode: null,
       playlistOrigin,
       publicLeadersRevision: 0,
+      projectListVersions: new Set(),
+      listVersionsRevision: 0,
+      listVersionCompare: null,
       contextMenu: null,
     };
 
@@ -294,9 +309,14 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     window.addEventListener(STORED_PLAYLIST_SAVED, this.handleStoredPlaylistSaved);
 
     this.tryRestoreInstructionsEditorAfterRemount();
+    this.refreshListVersions();
   }
 
   componentDidUpdate(prevProps: PlaylistPanelProps, prevState: PlaylistPanelState) {
+    const origin = this.state.playlistOrigin;
+    const prevOrigin = prevState.playlistOrigin;
+    if (origin?.leaderId !== prevOrigin?.leaderId || origin?.scheduledAt !== prevOrigin?.scheduledAt) this.refreshListVersions();
+
     // Trigger color update when songs change (e.g., database updated)
     if (prevProps.songs !== this.props.songs) {
       this.updatePlaylistItemStates();
@@ -1284,9 +1304,57 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
       index,
       item,
       song: this.resolveSongForItem(item),
+      ...(item && this.projectsListVersion(item) ? { listVersion: this.listVersionOf(item) } : {}),
       source,
       settled,
     };
+  }
+
+  /** Fetches the song versions the loaded list was made with (Leader.getListSongVersion). */
+  private refreshListVersions() {
+    const origin = this.state.playlistOrigin;
+    if (!origin?.leaderId) return;
+    void Database.getInstance()
+      .refreshListSongVersions({ leaderId: origin.leaderId, date: new Date(origin.scheduledAt) })
+      .then((changed) => {
+        if (changed && this.mounted) this.setState((state) => ({ listVersionsRevision: state.listVersionsRevision + 1 }));
+      })
+      .catch((error) => console.warn("Playlist", "List song versions not refreshed", error));
+  }
+
+  /** The row's own version of its song, when this device shows another one (or
+   *  none: a song it cannot see) and holds the list's. */
+  private listVersionOf(item: PlaylistEntry): ListSongVersionText | undefined {
+    if (!item.rev || this.resolveSongForItem(item)?.Rev === item.rev) return undefined;
+    return Database.getInstance().findListSongVersion(item.songId, item.rev);
+  }
+
+  /** The row shows and projects the list's version of its song: when chosen, or
+   *  when this device has no other version of it. */
+  private projectsListVersion(item: PlaylistEntry): boolean {
+    if (!this.listVersionOf(item)) return false;
+    return !this.resolveSongForItem(item) || this.state.projectListVersions.has(`${item.songId}:${item.rev}`);
+  }
+
+  /** Switches the row between the list's version of its song and the current one. */
+  private toggleProjectListVersion(index: number) {
+    const item = this.state.currentPlaylist.items[index];
+    if (!item?.rev || !this.listVersionOf(item) || !this.resolveSongForItem(item)) return;
+    const key = `${item.songId}:${item.rev}`;
+    const next = new Set(this.state.projectListVersions);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    this.setState({ projectListVersions: next }, () => {
+      // The selected row shows the other version at once.
+      if (this.state.focusedIndex === index) this.emitPlaylistSelectionChange(item, index, "programmatic", true);
+    });
+  }
+
+  private openListVersionCompare(index: number) {
+    const item = this.state.currentPlaylist.items[index];
+    const version = item && this.listVersionOf(item);
+    if (!item || !version) return;
+    this.setState({ listVersionCompare: { list: listVersionSong(version), current: this.resolveSongForItem(item) } });
   }
 
   private scheduleKeyboardArrowNavigation(direction: number, shiftKey: boolean) {
@@ -2686,6 +2754,12 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
             ...(menuIndices.some((index) => !!currentPlaylist.items[index] && !!this.itemRevision(currentPlaylist.items[index]))
               ? [{ label: t("PlaylistAcceptCurrentVersion"), value: "accept_current_version", disabled: isDisabled, iconClass: "fa fa-check" }]
               : []),
+            ...(contextTargetItem && this.listVersionOf(contextTargetItem) && this.resolveSongForItem(contextTargetItem)
+              ? [
+                  { label: t("PlaylistCompareListVersion"), value: "compare_list_version", iconClass: "fa fa-columns" },
+                  { label: t("PlaylistProjectListVersion"), value: "project_list_version", checked: this.projectsListVersion(contextTargetItem) },
+                ]
+              : []),
             {
               label: menuOnSelection ? t("DeleteSelected") : t("Delete"),
               value: "remove",
@@ -2886,6 +2960,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
                       capo={this.formatCapo(item.capo)}
                       instructions={item.instructions}
                       revision={this.itemRevision(item)}
+                      listVersion={this.projectsListVersion(item) ? "shown" : this.listVersionOf(item) ? "held" : undefined}
                       isSelected={selectedItems.has(index)}
                       isFocused={index === focusedIndex}
                       isContextTarget={contextMenu?.targetIndex === index && !selectedItems.has(index)}
@@ -2949,6 +3024,12 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
                     case "accept_current_version":
                       this.acceptCurrentVersions(menuIndices);
                       break;
+                    case "compare_list_version":
+                      this.openListVersionCompare(contextMenu.targetIndex);
+                      break;
+                    case "project_list_version":
+                      this.toggleProjectListVersion(contextMenu.targetIndex);
+                      break;
                     case "load_playlist":
                       void this.handleLoadPlaylist();
                       break;
@@ -2979,6 +3060,22 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
             />
           )}
           {showScheduleDialog && scheduleDialogMode && this.renderScheduleDialog(scheduleDialogMode)}
+          {this.state.listVersionCompare && (
+            <React.Suspense fallback={null}>
+              <CompareDialog
+                mode="ComparePairs"
+                comparePairs={[
+                  {
+                    left: this.state.listVersionCompare.list,
+                    right: this.state.listVersionCompare.current ?? this.state.listVersionCompare.list,
+                  },
+                ]}
+                leftLabel={t("CompareListVersion")}
+                rightLabel={this.state.listVersionCompare.current ? t("CompareCurrentVersion") : t("CompareListVersion")}
+                onClose={() => this.setState({ listVersionCompare: null })}
+              />
+            </React.Suspense>
+          )}
         </div>
       </PlaylistDropTarget>
     );
@@ -2996,6 +3093,8 @@ const PlaylistItemRow: React.FC<{
   instructions: string;
   /** The song shown is another version than the item was made with. */
   revision: PlaylistEntryRevision | null;
+  /** The list's version of the song: held on this device, or shown and projected. */
+  listVersion?: "held" | "shown";
   isSelected: boolean;
   isFocused: boolean;
   /** The context menu is open on this (unselected) item. */
@@ -3023,6 +3122,7 @@ const PlaylistItemRow: React.FC<{
   capo,
   instructions,
   revision,
+  listVersion,
   isSelected,
   isFocused,
   isContextTarget,
@@ -3343,7 +3443,7 @@ const PlaylistItemRow: React.FC<{
             }}
           >
             {title}
-            {revision && <PlaylistRevisionMark revision={revision} />}
+            {(revision || listVersion === "shown") && <PlaylistRevisionMark revision={revision ?? { unresolved: [] }} listVersion={listVersion} />}
           </td>
           <td className="playlist-narrow-column text-center" style={cellStyle}>
             {transpose}
@@ -3405,10 +3505,23 @@ const PlaylistItemRow: React.FC<{
 
 /** Marks an item whose song is shown in another version than the item was made with;
  *  a warning when some of its instructions name no section of the shown version. */
-const PlaylistRevisionMark: React.FC<{ revision: PlaylistEntryRevision }> = ({ revision }) => {
+const PlaylistRevisionMark: React.FC<{ revision: PlaylistEntryRevision; listVersion?: "held" | "shown" }> = ({ revision, listVersion }) => {
   const { t } = useLocalization();
+  if (listVersion === "shown") {
+    const text = t("PlaylistSongListVersionShown");
+    return (
+      <img
+        className="playlist-revision-mark playlist-revision-mark-list"
+        src={getAssetPath("images/song-list-version.svg")}
+        data-tutorial-id="playlist-revision-mark"
+        alt={text}
+        title={text}
+      />
+    );
+  }
   const warn = revision.unresolved.length > 0;
-  const text = warn ? t("PlaylistSongOtherVersionInstructions").replace("{lines}", revision.unresolved.join(", ")) : t("PlaylistSongOtherVersion");
+  const base = warn ? t("PlaylistSongOtherVersionInstructions").replace("{lines}", revision.unresolved.join(", ")) : t("PlaylistSongOtherVersion");
+  const text = listVersion === "held" ? `${base}\n${t("PlaylistSongListVersionHeld")}` : base;
   return (
     <img
       className="playlist-revision-mark"

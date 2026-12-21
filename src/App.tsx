@@ -80,6 +80,7 @@ import { DisplayUpdateRequest, WindowBounds } from "./types/electron";
 import { Settings } from "./types";
 import { enqueue } from "./utils/asyncQueue";
 import { Database, FormatFoundReason, SongOrder } from "../db-common/Database";
+import { isListVersionSong, listVersionSong } from "./state/listVersionSongs";
 import type { ImportDecision } from "./components/CompareDialog";
 import { databaseStorage } from "../db-common/DatabaseStorage";
 import { normalizeImportedDatabase, compressDatabaseToZip, DatabaseExportEnvelope } from "./services/DatabaseImportNormalizer";
@@ -558,6 +559,7 @@ const AppContent: React.FC = () => {
   const [playlistSelection, setPlaylistSelection] = useState<PlaylistSelectionEvent | null>(null);
   const selectedPlaylistItem = playlistSelection?.item ?? null;
   const selectedPlaylistIndex = playlistSelection?.index ?? -1;
+  const selectedListVersion = playlistSelection?.listVersion;
   const playlistSelectionSourceRef = useRef<PlaylistSelectionEvent["source"]>("programmatic");
   const keyboardSelectionTimerRef = useRef<number | null>(null);
   const latestKeyboardSelectionRef = useRef<PlaylistSelectionEvent | null>(null);
@@ -1300,6 +1302,8 @@ const AppContent: React.FC = () => {
   const checkCanSaveSong = useCallback((): boolean => {
     const song = getEditedSong();
     if (!song) return false;
+    // A list's version of the song is never this user's to save.
+    if (isListVersionSong(song)) return false;
     const db = Database.getInstance();
     const dbSong = db.getSongById(song.Id);
     // If song is not in database (new song), check if it has been modified from the initial prompt
@@ -1315,7 +1319,9 @@ const AppContent: React.FC = () => {
   // Memoized version for UI (toolbar button state)
   const _triggerRecalc = currentSongText;
   const [invalidChordDraft, setInvalidChordDraft] = useState(false);
-  const canSaveSong = !!editedSong && (invalidChordDraft || checkCanSaveSong());
+  // The list's version of a playlist row's song (state/listVersionSongs): shown and projected, never edited or saved.
+  const editedIsListVersion = isListVersionSong(editedSong);
+  const canSaveSong = !!editedSong && !editedIsListVersion && (invalidChordDraft || checkCanSaveSong());
 
   // Android replaces this document when the user opens a shared song or playlist link
   // from another app, and beforeunload only persists UI state — an unsaved song edit
@@ -1337,8 +1343,8 @@ const AppContent: React.FC = () => {
     [canSaveSong, isEditing, showConfirmAsync, t]
   );
 
-  // Load button: enabled when a song is loaded
-  const canLoadSong = !!editedSong;
+  // Load button: enabled when a song is loaded, not a list's version of it (it would replace it with the database's)
+  const canLoadSong = !!editedSong && !editedIsListVersion;
 
   // Handle line selection from editor (matching C# Editor_LineSel)
   const handleLineSelect = (lineNumber: number) => {
@@ -2061,8 +2067,9 @@ const AppContent: React.FC = () => {
       const handled = editorPlaylistRowRef.current;
       const editorSong = getEditedSong();
       const sameRow = !!handled && (handled.item === row.item || (handled.index === row.index && handled.item.songId === row.item.songId));
-      // A row dealt with already: a rerun (e.g. leaving edit mode) keeps the editor's song.
-      if (sameRow && editorSong) return;
+      // A row dealt with already: a rerun (e.g. leaving edit mode) keeps the editor's song,
+      // unless the row switched between the list's version of its song and the current one.
+      if (sameRow && editorSong && isListVersionSong(editorSong) === isListVersionSong(rowSong ?? row.song)) return;
       // A followed session's song is not in the database, yet it holds no edits of the user.
       const followedSong = !!watchedDisplayRef.current && editorSong?.Id === watchedDisplayRef.current.songId;
       const changed = !!editorSong && !followedSong && (invalidChordDraftRef.current || checkCanSaveSong());
@@ -2135,7 +2142,8 @@ const AppContent: React.FC = () => {
           return;
         }
         console.debug("App", `Database has ${db.getSongs().length} songs`);
-        const song = db.getSongById(targetSongId) ?? ppdRemoteSongs.get(targetSongId);
+        // The row's own version of the song (PlaylistEntry.rev), when it is to be shown.
+        const song = selectedListVersion ? listVersionSong(selectedListVersion) : (db.getSongById(targetSongId) ?? ppdRemoteSongs.get(targetSongId));
         console.debug("App", `Loading song from playlist selection: songId=${targetSongId}, found=${song?.Title || "NOT FOUND"}`);
         if (song) {
           const clonedSong = song.clone();
@@ -2165,7 +2173,7 @@ const AppContent: React.FC = () => {
       latestPlaylistRowRef.current = null;
       editorPlaylistRowRef.current = null;
     }
-  }, [selectedPlaylistItem, selectedPlaylistIndex, isEditing, isAuthLoading, ppdRemoteSongs]);
+  }, [selectedPlaylistItem, selectedPlaylistIndex, selectedListVersion, isEditing, isAuthLoading, ppdRemoteSongs]);
 
   // Handle song tree selection - sets editedSong (with confirmation if editing)
   const handleSongSelected = async (song: Song | null) => {
@@ -2218,6 +2226,8 @@ const AppContent: React.FC = () => {
 
   // Called before entering edit mode - check if sync is needed (matching C# Editor_EnterEditMode)
   const handleBeforeEnterEditMode = useCallback(async (): Promise<boolean> => {
+    // A list's version of the song is shown and projected, never edited.
+    if (isListVersionSong(getEditedSong())) return false;
     if (remoteChangeCount <= 0 || isGuest) {
       return true;
     }
@@ -2274,7 +2284,7 @@ const AppContent: React.FC = () => {
   );
 
   const handleReloadSong = useCallback(() => {
-    if (!editedSong) return;
+    if (!editedSong || isListVersionSong(editedSong)) return;
 
     const db = Database.getInstance();
     const dbSong = db.getSongById(editedSong.Id);
@@ -2306,6 +2316,7 @@ const AppContent: React.FC = () => {
   }, [editedSong, canSaveSong, showConfirm, t]);
 
   const handleSaveSong = useCallback(() => {
+    if (isListVersionSong(getEditedSong())) return;
     if (!editedSong || invalidChordDraft) return;
 
     // Require a title before saving
@@ -3629,6 +3640,7 @@ const AppContent: React.FC = () => {
                         settings={settings}
                         setProjectedSongText={updateCurrentSongText}
                         onBeforeEnterEditMode={handleBeforeEnterEditMode}
+                        editLocked={editedIsListVersion ? t("EditorListVersionLocked") : undefined}
                         onAfterLeaveEditMode={handleAfterLeaveEditMode}
                         originalText={getOriginalSongText()}
                         onSwipePrev={handleSwipePrev}
@@ -3745,6 +3757,7 @@ const AppContent: React.FC = () => {
                       settings={settings}
                       setProjectedSongText={updateCurrentSongText}
                       onBeforeEnterEditMode={handleBeforeEnterEditMode}
+                      editLocked={editedIsListVersion ? t("EditorListVersionLocked") : undefined}
                       onAfterLeaveEditMode={handleAfterLeaveEditMode}
                       originalText={getOriginalSongText()}
                       onSwipePrev={handleSwipePrev}

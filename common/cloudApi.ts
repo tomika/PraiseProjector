@@ -19,6 +19,8 @@ import {
   DeviceDataResponse,
   SuggestResponse,
   SongPreferenceEntry,
+  ListSongVersion,
+  ListSongVersionsRequest,
 } from "./pp-types";
 import {
   displayCodec,
@@ -33,6 +35,7 @@ import {
   netDisplayDataCodec,
   displayStylesQueryResponseCodec,
   pendingSongsResponseCodec,
+  listSongVersionsResponseCodec,
 } from "./pp-codecs";
 import type { NetDisplayData, SongHistoryEntry } from "./pp-types";
 import type { ChordProStylesSettings } from "./chordpro-styles";
@@ -1296,6 +1299,15 @@ export class CloudApiService {
       headers: { "X-PP-Intent": "control-update" },
     });
     return result ?? "";
+  }
+
+  /** The versions of a leader's list songs the device asks for (PlaylistEntry.rev),
+   *  held beside the lists, never as songs. A version left out of the answer may
+   *  not be held. Throws a CloudApiError: status 403 when the user may not read
+   *  the leader's lists (any more), 404 from a server without the route. */
+  async fetchListSongVersions(request: ListSongVersionsRequest): Promise<ListSongVersion[]> {
+    const result = await this.apiCall<unknown>("/list_song_versions", request);
+    return this.parseResponse(listSongVersionsResponseCodec, result);
   }
 
   /** Make a stored playlist public or private again. Answers "OK" or

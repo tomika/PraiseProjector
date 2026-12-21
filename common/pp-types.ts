@@ -24,6 +24,8 @@ import {
   songDBEntryCodec,
   songDBEntryWithDataCodec,
   playlistEntryCodec,
+  listSongVersionsRequestCodec,
+  listSongVersionCodec,
   sessionResponseCodec,
   peekResponseCodec,
   editSongResponseCodec,
@@ -106,6 +108,8 @@ export type SongsRsponse = t.TypeOf<typeof songsResponseCodec>;
 
 export type PlaylistEntry = t.TypeOf<typeof playlistEntryCodec>;
 export type PlayList = t.TypeOf<typeof playListCodec>;
+export type ListSongVersionsRequest = t.TypeOf<typeof listSongVersionsRequestCodec>;
+export type ListSongVersion = t.TypeOf<typeof listSongVersionCodec>;
 
 // ═══════════════════════════════════════════════════════════════════════════════
 //  Leader profile
