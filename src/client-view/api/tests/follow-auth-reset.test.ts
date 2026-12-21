@@ -22,6 +22,8 @@ function fixture({ name, code }: (typeof adapters)[number]) {
   const api = new CloudApiService();
   const states: NetworkState[] = [];
   const displays: Display[] = [];
+  /** States and displays in the order the adapter emitted them. */
+  const events: string[] = [];
   const delays: { ms: number; resume: () => void }[] = [];
   const exports: Record<string, { prototype: object }> = {};
   runInNewContext(code, {
@@ -52,11 +54,11 @@ function fixture({ name, code }: (typeof adapters)[number]) {
     applyLeaderHeaders() {},
     async syncChordProStyles() {},
     connectProfilesSync() {},
-    setDisplay: (display: Display) => displays.push(display),
-    relayFollowedDisplay: (display: Display) => displays.push(display),
-    setNetworkState: (state: NetworkState) => states.push(state),
+    setDisplay: (display: Display) => (events.push("display"), displays.push(display)),
+    relayFollowedDisplay: (display: Display) => (events.push("display"), displays.push(display)),
+    setNetworkState: (state: NetworkState) => (events.push(state.status), states.push(state)),
   }) as { startCloudFollow(leaderId: string, forced: boolean): void; stopFollow(): void };
-  return { api, adapter, states, displays, delays };
+  return { api, adapter, states, displays, events, delays };
 }
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -102,6 +104,26 @@ for (const adapterType of adapters) {
       states.some((state) => state.status === "error"),
       false
     );
+  });
+
+  test(`${adapterType.name}: the first display arrives after "watching"`, async (context) => {
+    // The store accepts a display of another song only while it knows it is
+    // following: a display before "watching" was dropped right after connecting.
+    const { adapter, events } = fixture(adapterType);
+    let calls = 0;
+    // One answer, then a long poll that waits until the follow stops.
+    context.mock.method(globalThis, "fetch", (_input: string | URL | Request, init?: RequestInit) =>
+      calls++ === 0
+        ? Promise.resolve(new Response(JSON.stringify(getEmptyDisplay())))
+        : new Promise<Response>((_resolve, reject) =>
+            init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true })
+          )
+    );
+    context.after(() => adapter.stopFollow());
+    adapter.startCloudFollow("leader", true);
+    await settle();
+    adapter.stopFollow();
+    assert.deepEqual(events.slice(0, 3), ["startup", "watching", "display"]);
   });
 
   test(`${adapterType.name}: a network failure still reports an error and backs off`, async (context) => {

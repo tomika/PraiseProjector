@@ -699,6 +699,10 @@ export class RestCore {
       info.id,
       { address: info.address ?? "", port: info.port ?? 0, hostId: info.hostId },
       (display) => {
+        // "watching" before the display, as DirectClientApi does: the store accepts
+        // a display of another song only while it knows it is following, so the
+        // first display after connecting was dropped.
+        this.setNetworkState({ status: "watching", transport: "ppd" });
         const inlineStyles = getChordProStyles(display);
         const stylesRev = display.chordProStylesRev;
         if (inlineStyles) {
@@ -717,7 +721,6 @@ export class RestCore {
           if (stylesApi) void this.syncChordProStyles(stylesRev, token, controller.signal, stylesApi, undefined, stylesRev);
         }
         this.profilesSync?.announce(display.settingsProfilesRev);
-        this.setNetworkState({ status: "watching", transport: "ppd" });
       },
       (reason: PpdWatchEndReason) => {
         this.ppdWatching = false;
@@ -779,13 +782,14 @@ export class RestCore {
           forced = false;
           if (token !== this.followToken) return;
           this.applyLeaderHeaders(ppHeaders);
+          // Before the display: see the PPD follow.
+          this.setNetworkState({ status: "watching", transport: "web" });
           this.setDisplay({
             ...display,
             chordProStyles: display.chordProStylesRev ? (this.chordProStyles ?? undefined) : undefined,
           });
           void this.syncChordProStyles(display.chordProStylesRev, token, controller.signal, cloudApi, this.followLeaderId);
           this.profilesSync?.announce(display.settingsProfilesRev);
-          this.setNetworkState({ status: "watching", transport: "web" });
         } catch (error) {
           if (controller.signal.aborted || token !== this.followToken) return;
           // An auth reset cancels the request, but following remains active.
