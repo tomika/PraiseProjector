@@ -491,6 +491,17 @@ export const fullViewTutorial: TutorialDefinition = {
             { helpIcons: [IconType.CHECKBOX_EMPTY, IconType.CHECKBOX_CHECKED, IconType.CHECKBOX_CHECKED_COLOURED] }
           ),
           s(
+            "playlist-song-version",
+            ["[data-tutorial-id='playlist-revision-mark']", ".playlist-items-container"],
+            tx(
+              "A dal másik változata",
+              "Ha egy cím mellett óra jelenik meg körbefutó nyíllal, a dal szövege eltér attól a változattól, amellyel a műsortárba került: azóta frissült, vagy te a dal egy másik változatát látod. A sárga figyelmeztető háromszög azt jelzi, hogy a tétel instrukciói közül néhány nem talál szakaszt a mostani változatban; a jel súgója felsorolja ezeket. Ha rendben van, válaszd a helyi menü Jelenlegi változat elfogadása parancsát: a jel eltűnik, és a műsortár ettől kezdve ehhez a változathoz méri a dalt. A változást a következő mentéssel tárolod.",
+              "Another version of the song",
+              "A clock with a circular arrow beside a title means the song’s text differs from the version it was added to the playlist with: it has changed since, or you see another version of the song. A yellow warning triangle means some of the entry’s instructions name no section of the version shown now; the mark’s tooltip lists them. When all is well, choose Accept the current version from the context menu: the mark goes, and the playlist compares the song with this version from then on. Save the playlist to keep the change."
+            ),
+            { helpIcons: ["images/song-other-version.svg", "images/song-other-version-warn.svg", "fa fa-check"] }
+          ),
+          s(
             "playlist-context",
             ".playlist-items-container",
             tx(

@@ -4,6 +4,8 @@ import { useDrop, useDrag } from "react-dnd";
 import { Song } from "../../db-common/Song";
 import { Playlist } from "../../db-common/Playlist";
 import { PlaylistEntry } from "../../db-common/PlaylistEntry";
+import { playlistEntryRevision, type PlaylistEntryRevision } from "../../chordpro/playlist-entry-revision";
+import { getAssetPath } from "../utils/assetPath";
 import { hasInstructionTextColours } from "../../chordpro/chordpro_instructions";
 import {
   PlaylistEntry as PlaylistEntryData,
@@ -531,6 +533,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
       transpose: item.transpose,
       capo: item.capo,
       instructions: item.instructions,
+      ...(item.rev ? { rev: item.rev } : {}),
     }));
     const playlist_id = await generatePlaylistId(playlist);
     if (this.mounted && this.state.currentPlaylist === newPlaylist && sequence === this.playlistPublishSequence) {
@@ -1611,6 +1614,28 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     this.updatePlaylistItems(newItems, selectedIndices);
   }
 
+  /** The version of the song shown for an item, when it is another one than the item was made with. */
+  private itemRevision(item: PlaylistEntry): PlaylistEntryRevision | null {
+    return playlistEntryRevision(item, this.resolveSongForItem(item));
+  }
+
+  /** The items take the song's current version as theirs: the mark goes. */
+  acceptCurrentVersions(indices: number[]) {
+    const { currentPlaylist } = this.state;
+    const newItems = [...currentPlaylist.items];
+    const changed: number[] = [];
+    for (const index of indices) {
+      const item = newItems[index];
+      const song = item && this.itemRevision(item) ? this.resolveSongForItem(item) : null;
+      if (!song) continue;
+      const accepted = item.clone();
+      accepted.rev = song.Rev;
+      newItems[index] = accepted;
+      changed.push(index);
+    }
+    if (changed.length) this.updatePlaylistItems(newItems, changed, false);
+  }
+
   handleRemove() {
     const selectedIndices = this.getSelectedIndices();
     if (selectedIndices.length === 0) return;
@@ -2658,6 +2683,9 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
             },
             { label: t("PlaylistEditTitle"), value: "edit", disabled: isDisabled, iconClass: "fa fa-pencil" },
             { label: t("PlaylistEditInstructions"), value: "instructions", disabled: isDisabled, iconClass: "fa fa-sticky-note-o" },
+            ...(menuIndices.some((index) => !!currentPlaylist.items[index] && !!this.itemRevision(currentPlaylist.items[index]))
+              ? [{ label: t("PlaylistAcceptCurrentVersion"), value: "accept_current_version", disabled: isDisabled, iconClass: "fa fa-check" }]
+              : []),
             {
               label: menuOnSelection ? t("DeleteSelected") : t("Delete"),
               value: "remove",
@@ -2857,6 +2885,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
                       transpose={this.formatTranspose(item.transpose)}
                       capo={this.formatCapo(item.capo)}
                       instructions={item.instructions}
+                      revision={this.itemRevision(item)}
                       isSelected={selectedItems.has(index)}
                       isFocused={index === focusedIndex}
                       isContextTarget={contextMenu?.targetIndex === index && !selectedItems.has(index)}
@@ -2917,6 +2946,9 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
                     case "instructions":
                       this.handleInstructionsClick(contextMenu.targetIndex);
                       break;
+                    case "accept_current_version":
+                      this.acceptCurrentVersions(menuIndices);
+                      break;
                     case "load_playlist":
                       void this.handleLoadPlaylist();
                       break;
@@ -2962,6 +2994,8 @@ const PlaylistItemRow: React.FC<{
   transpose: string;
   capo: string;
   instructions: string;
+  /** The song shown is another version than the item was made with. */
+  revision: PlaylistEntryRevision | null;
   isSelected: boolean;
   isFocused: boolean;
   /** The context menu is open on this (unselected) item. */
@@ -2988,6 +3022,7 @@ const PlaylistItemRow: React.FC<{
   transpose,
   capo,
   instructions,
+  revision,
   isSelected,
   isFocused,
   isContextTarget,
@@ -3308,6 +3343,7 @@ const PlaylistItemRow: React.FC<{
             }}
           >
             {title}
+            {revision && <PlaylistRevisionMark revision={revision} />}
           </td>
           <td className="playlist-narrow-column text-center" style={cellStyle}>
             {transpose}
@@ -3364,6 +3400,23 @@ const PlaylistItemRow: React.FC<{
         </>
       )}
     </tr>
+  );
+};
+
+/** Marks an item whose song is shown in another version than the item was made with;
+ *  a warning when some of its instructions name no section of the shown version. */
+const PlaylistRevisionMark: React.FC<{ revision: PlaylistEntryRevision }> = ({ revision }) => {
+  const { t } = useLocalization();
+  const warn = revision.unresolved.length > 0;
+  const text = warn ? t("PlaylistSongOtherVersionInstructions").replace("{lines}", revision.unresolved.join(", ")) : t("PlaylistSongOtherVersion");
+  return (
+    <img
+      className="playlist-revision-mark"
+      src={getAssetPath(warn ? "images/song-other-version-warn.svg" : "images/song-other-version.svg")}
+      data-tutorial-id="playlist-revision-mark"
+      alt={text}
+      title={text}
+    />
   );
 };
 

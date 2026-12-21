@@ -485,6 +485,10 @@ export class DirectClientApi implements ClientApi {
         });
         return data ?? { text: "", system: getEmptyDisplay().system };
       },
+      knownSongData: (songId) => {
+        const song = Database.getInstance().getSongById(songId);
+        return song ? { text: song.Text, system: song.System, language: song.Language } : undefined;
+      },
       subscribeSongList: (callback) => {
         const db = Database.getInstance();
         const handler = () => callback(allEntries());
@@ -539,7 +543,13 @@ export class DirectClientApi implements ClientApi {
           playlist: entries,
         });
       } else {
-        await dispatchClientViewDisplayUpdate({ command: "display_update", id: current.songId, playlist: entries }, true);
+        // A row added here records the version in this database (PlaylistEntry.rev).
+        const db = Database.getInstance();
+        const stamped = entries.map((entry) => {
+          const rev = entry.rev || db.getSongById(entry.songId)?.Rev;
+          return rev ? { ...entry, rev } : entry;
+        });
+        await dispatchClientViewDisplayUpdate({ command: "display_update", id: current.songId, playlist: stamped }, true);
       }
     };
     return {

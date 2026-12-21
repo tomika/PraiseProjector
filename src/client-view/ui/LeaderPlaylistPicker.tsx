@@ -18,6 +18,7 @@ import { cursorRowIndex, selectedLeaderEntriesOf, viewedArchiveRow, visibleListR
 import { PullRefreshSpinner } from "../../shared/PullRefreshSpinner";
 import { usePullToRefresh } from "../../shared/usePullToRefresh";
 import { useLocalization } from "../../localization/LocalizationContext";
+import { TitleWithRevisionMark } from "./PlaylistRevisionMark";
 
 export function LeaderPlaylistPicker() {
   const store = useClientViewStore();
@@ -93,10 +94,12 @@ export function LeaderPlaylistPicker() {
                     </button>
                   </td>
                   <td className="cv-song-title">
-                    <span className="cv-song-label">
-                      <span className="cv-title">{entry.title}</span>
-                      {label && <span className="cv-leader-date-badge">{label}</span>}
-                    </span>
+                    <TitleWithRevisionMark entry={entry}>
+                      <span className="cv-song-label">
+                        <span className="cv-title">{entry.title}</span>
+                        {label && <span className="cv-leader-date-badge">{label}</span>}
+                      </span>
+                    </TitleWithRevisionMark>
                   </td>
                   <td className="cv-play-col">
                     <button

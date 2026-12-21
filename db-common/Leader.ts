@@ -412,6 +412,7 @@ export class Leader {
         transpose: item.transpose,
         capo: item.capo,
         instructions: item.instructions || "",
+        ...(item.rev ? { rev: item.rev } : {}),
       })),
       ...(playlist.isPublic ? { public: true } : {}),
     }));

@@ -29,6 +29,7 @@ import { ValueListPicker } from "./ValueListPicker";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { foundTypeTitle } from "./foundTypeTitle";
+import { TitleWithRevisionMark } from "./PlaylistRevisionMark";
 
 const SHARP = "♯";
 const FLAT = "♭";
@@ -354,7 +355,9 @@ export function PlaylistEditor() {
                         </button>
                       </div>
                     ) : (
-                      <TitleCell entry={titleEntry} />
+                      <TitleWithRevisionMark entry={entry}>
+                        <TitleCell entry={titleEntry} />
+                      </TitleWithRevisionMark>
                     )}
                   </td>
                   {playlistFilter ? (

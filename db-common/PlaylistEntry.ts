@@ -6,6 +6,11 @@ export class PlaylistEntry {
   transpose = 0;
   capo = -1;
   instructions = "";
+  /** The song's content fingerprint (common/song-rev.ts) when it was added or its
+   *  current version was accepted; "" when unknown (older clients, a song not in
+   *  the database). A list save never refreshes it: that is how a loaded list
+   *  tells the songs that changed since. */
+  rev = "";
 
   constructor(readonly songId: string) {}
 
@@ -15,24 +20,29 @@ export class PlaylistEntry {
     e.transpose = this.transpose;
     e.capo = this.capo;
     e.instructions = this.instructions;
+    e.rev = this.rev;
     return e;
   }
 
+  /** An unknown fingerprint ("") matches any: filling one in (Database.schedule,
+   *  the cloud for older clients) is no change of the list. */
   equals(entry: PlaylistEntry): boolean {
     return (
       this.songId === entry.songId &&
       (this.instructions || "") === (entry.instructions || "") &&
       (this.title || "") === (entry.title || "") &&
       this.transpose === entry.transpose &&
-      this.capo === entry.capo
+      this.capo === entry.capo &&
+      (!this.rev || !entry.rev || this.rev === entry.rev)
     );
   }
 
   /** A song added to a playlist as the leader plays it: the leader's own title, transposition,
    *  capo and instructions where the leader has a preference, the song's title otherwise. */
-  static forSong(song: { Id: string; Title: string }, preference?: SongPreference | null): PlaylistEntry {
+  static forSong(song: { Id: string; Title: string; Rev?: string }, preference?: SongPreference | null): PlaylistEntry {
     const entry = new PlaylistEntry(song.Id);
     entry.title = song.Title;
+    entry.rev = song.Rev ?? "";
     if (preference) {
       if ((preference.title || "").trim()) entry.title = preference.title;
       entry.transpose = preference.transpose ?? 0;
@@ -48,6 +58,7 @@ export class PlaylistEntry {
     entry.transpose = data.transpose ?? 0;
     entry.capo = data.capo ?? -1;
     entry.instructions = data.instructions ?? "";
+    entry.rev = data.rev ?? "";
     return entry;
   }
 
@@ -58,6 +69,7 @@ export class PlaylistEntry {
       transpose: this.transpose,
       capo: this.capo,
       instructions: this.instructions,
+      ...(this.rev ? { rev: this.rev } : {}),
     };
   }
 
@@ -104,6 +116,7 @@ export class PlaylistEntry {
     entry.transpose = ple.transpose || 0;
     entry.capo = ple.capo ?? -1;
     entry.instructions = ple.instructions || "";
+    entry.rev = ple.rev || "";
     return entry;
   }
 }

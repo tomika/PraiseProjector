@@ -164,7 +164,14 @@ function samePlaylist(a: PlaylistEntry[], b: PlaylistEntry[]): boolean {
   for (let i = 0; i < a.length; i++) {
     const x = a[i];
     const y = b[i];
-    if (x.songId !== y.songId || x.title !== y.title || x.transpose !== y.transpose || x.capo !== y.capo || x.instructions !== y.instructions) {
+    if (
+      x.songId !== y.songId ||
+      x.title !== y.title ||
+      x.transpose !== y.transpose ||
+      x.capo !== y.capo ||
+      x.instructions !== y.instructions ||
+      x.rev !== y.rev
+    ) {
       return false;
     }
   }
@@ -219,6 +226,8 @@ export class RestCore {
   /** Settings profile synchronization with the followed host (when it shares profiles). */
   private profilesSync: SettingsProfilesHostConnection | null = null;
   private readonly ppdSongCache = new Map<string, SongData>();
+  /** The songs loaded so far, by id (latest last), for {@link knownSongData}. */
+  private readonly knownSongs = new Map<string, SongData>();
   /** Local working playlist hidden while this App follows a remote session. */
   private playlistBeforeFollow: PlaylistEntry[] | null = null;
   private capabilities: ClientCapabilities = { ...NO_CAPABILITIES };
@@ -575,7 +584,16 @@ export class RestCore {
       loadLocal: async () => (await cloudApi.fetchSongsById([songId]))[0]?.songdata,
       loadRemote: requestHostDevicePpdSongData,
     });
+    if (data?.text) {
+      this.knownSongs.delete(songId);
+      this.knownSongs.set(songId, data);
+      if (this.knownSongs.size > 200) this.knownSongs.delete(this.knownSongs.keys().next().value!);
+    }
     return data ?? { text: "", system: getEmptyDisplay().system };
+  }
+
+  knownSongData(songId: string): SongData | undefined {
+    return this.knownSongs.get(songId);
   }
 
   // ── session discovery ────────────────────────────────────────────────────────

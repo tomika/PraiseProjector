@@ -189,7 +189,13 @@ const toItem = (entry: PlaylistEntry, db: Database | null): McpPlaylistItem => (
   instructions: entry.instructions ?? "",
 });
 
-const toEntry = (item: McpPlaylistItem): PlaylistEntry => PlaylistEntry.fromJSON({ ...item });
+/** A row keeps the song version it was made with (`rev`, PlaylistEntry.rev); a
+ *  new row takes the version in the database now. */
+const toEntry = (item: McpPlaylistItem, db: Database | null, rev?: string): PlaylistEntry => {
+  const entry = PlaylistEntry.fromJSON({ ...item });
+  entry.rev = rev || db?.getSongById(item.songId)?.Rev || "";
+  return entry;
+};
 
 function describeLeader(leader: Leader, access: "own" | "public"): McpLeader {
   const scheduledDates: string[] = [];
@@ -433,7 +439,10 @@ export function createAppMcpHost(bindings: MutableRefObject<McpAppBindings>, app
       db.schedule(
         found.leader,
         storageDate(found.leader, ref),
-        new Playlist("", items.map(toEntry)),
+        new Playlist(
+          "",
+          items.map((item) => toEntry(item, db))
+        ),
         "personal" in ref ? ref.personal.trim() : undefined,
         {
           updatePreferences: false,
@@ -466,7 +475,8 @@ export function createAppMcpHost(bindings: MutableRefObject<McpAppBindings>, app
     replacePlaylist: async (items) => {
       const panel = app().leftPanel.current;
       if (!panel) throw new Error("The playlist panel is not available");
-      await panel.replacePlaylist(items.map((item) => toEntry(item).toJSON()));
+      const db = database();
+      await panel.replacePlaylist(items.map((item) => toEntry(item, db).toJSON()));
     },
     editPlaylist: async (items, sources, storeInstructions) => {
       const panel = app().leftPanel.current;
@@ -480,7 +490,7 @@ export function createAppMcpHost(bindings: MutableRefObject<McpAppBindings>, app
           // Reading resolves untitled legacy rows to the song title. Do not save
           // that display fallback as a leader preference when keeping the row.
           const title = previous && toItem(previous, db).title === item.title ? previous.title : item.title;
-          return toEntry({ ...item, title }).toJSON();
+          return toEntry({ ...item, title }, db, previous?.rev).toJSON();
         }),
         sources,
         storeInstructions

@@ -11,6 +11,7 @@ import { projectDisplaySequence } from "../chordpro/render/display-plan";
 import type { AbcRange } from "../common/pp-types";
 import { Instructions, type SectionOccurrence } from "../chordpro/chordpro_instructions";
 import { normalizeSongLanguage, DEFAULT_SONG_LANGUAGE } from "../common/song-language";
+import { songRev } from "../common/song-rev";
 
 export const songStoreCodec = uniType(
   {
@@ -151,6 +152,19 @@ export class Song {
       this.estimatedKey = undefined;
     }
     return this._doc;
+  }
+
+  // The content fingerprint (common/song-rev.ts) of `_text`, computed on first use.
+  private _rev?: string;
+  /** The fingerprint a playlist entry records of this version of the song. */
+  public get Rev(): string {
+    return (this._rev ??= songRev(this._text));
+  }
+
+  /** The lines of a playlist entry's instructions that name no section of this
+   *  version of the song (free text, or a section it no longer has). */
+  public unresolvedInstructions(instructions: string): string[] {
+    return instructions.trim() ? Instructions.unresolvedLines(instructions, this.doc) : [];
   }
 
   /** The song's key with a playlist entry's transposition: the written one, or the one estimated from the chords. */
@@ -333,6 +347,7 @@ export class Song {
     this._metadata = new Map();
     this._sectionsMap = new Map();
     this._doc = undefined;
+    this._rev = undefined;
     this.version = 0;
     this.parse();
     this._group_id = groupId;

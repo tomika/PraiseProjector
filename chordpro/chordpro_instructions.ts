@@ -476,6 +476,25 @@ export class Instructions {
   }
 
   /**
+   * The lines of an instruction text that name no section of `doc`: free text,
+   * or a section the song does not have (any more). Empty lines, `#` annotations,
+   * colour switches and chord transitions are not counted. While a score's
+   * parser is not loaded its parts cannot be told yet: nothing is reported.
+   */
+  static unresolvedLines(data: string, doc: ChordProDocument): string[] {
+    if (!isAbcjsLoaded() && doc.lines.some((line) => line instanceof ChordProAbc)) return [];
+    const abcExpansion = lazyAbcExpansion(doc);
+    const lines: string[] = [];
+    for (const line of splitInstructionLines(data)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#") || parseTransitionInstruction(trimmed)) continue;
+      const item = Instructions.parseItem(trimmed, doc, abcExpansion);
+      if (item.multiplier == null && !item.textColour) lines.push(trimmed);
+    }
+    return lines;
+  }
+
+  /**
    * The section a comment line names, read exactly as the default instructions
    * read it (so `{c: Chorus softly}` names the Chorus too), or null for free
    * text. The single rule for "this comment is a section reference".

@@ -471,6 +471,7 @@ export function createSongApi(core: RestCore): SongApi {
       return songs;
     },
     getSongData: (songId) => core.loadSongData(songId),
+    knownSongData: (songId) => core.knownSongData(songId),
     subscribeSongList: (callback) => core.songListEvents.add(callback),
     checkEditable: (songId) => cloudApi.checkEditable(songId),
     suggestSong: async (songId, version, chordPro) => {
@@ -549,6 +550,7 @@ export function createPlaylistApi(core: RestCore): PlaylistApi {
           transpose: entry.transpose,
           capo: entry.capo,
           instructions: entry.instructions,
+          ...(entry.rev ? { rev: entry.rev } : {}),
         })),
       }),
     subscribePlaylist: (callback) => core.playlistEvents.add(callback),

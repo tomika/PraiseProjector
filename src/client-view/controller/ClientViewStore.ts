@@ -29,6 +29,7 @@ import { validateCommand } from "../../../common/hardware-action-catalog";
 import { UnicodeSymbol } from "../../../common/symbols";
 import type { PreselectionCommand } from "../../../common/hardware-input";
 import { CHORDFORMAT_ROMAN, CHORDFORMAT_ROMAN_MAJOR } from "../../../chordpro/render/chord-visual";
+import { playlistEntryRevision, shownSongVersion, type PlaylistEntryRevision } from "../../../chordpro/playlist-entry-revision";
 import { chordSettings, directCommandChange, type DirectClientCommand } from "./hardwareCommandChanges";
 import { cursorRowIndex, preselectionPlan, selectedLeaderEntriesOf, viewedRowIndex, visibleListRows, type ListRow } from "./preselectionCommands";
 import { resolvePlaylistIndex } from "../../../common/playlist-position";
@@ -374,7 +375,15 @@ const computeIsDark = (theme: DarkMode): boolean => theme === "dark" || (theme =
  *  dropping search-only (`found`) and bulk (`songdata`) fields — mirrors the
  *  legacy `strip()` before pushing a playlist update. */
 function toPlaylistEntry(song: SongEntry | SongFound | PlaylistEntry): PlaylistEntry {
-  return { songId: song.songId, title: song.title, transpose: song.transpose, capo: song.capo, instructions: song.instructions };
+  const rev = "rev" in song ? song.rev : undefined;
+  return {
+    songId: song.songId,
+    title: song.title,
+    transpose: song.transpose,
+    capo: song.capo,
+    instructions: song.instructions,
+    ...(rev ? { rev } : {}),
+  };
 }
 
 /** Case- and accent-insensitive folding for the local leader-playlist filter
@@ -2644,6 +2653,18 @@ export class ClientViewStore {
       .map((pl) => ({ label: pl.label, text: hasPersonalLabel(pl.label) ? playlistDisplayLabel(pl.label) : `${PERSONAL_LIST_ICON} ${pl.label}` }))
       .sort((a, b) => a.text.localeCompare(b.text, undefined, { sensitivity: "base" }));
     return [...dated.map((pl) => ({ label: pl.label, text: pl.label, personal: false })), ...personalLists.map((pl) => ({ ...pl, personal: true }))];
+  }
+
+  /** The song of a playlist row is shown in another version than the row was
+   *  made with (see PlaylistEntry.rev). The displayed song is compared as shown
+   *  (a followed host's text); the others as this view knows them: the
+   *  database, or the songs loaded so far. Unknown songs get no mark. */
+  playlistEntryRevision(entry: PlaylistEntry): PlaylistEntryRevision | null {
+    if (!entry.rev) return null;
+    const display = this.state.display;
+    const data =
+      display.songId === entry.songId && display.song ? { text: display.song, system: display.system } : this.api.song.knownSongData?.(entry.songId);
+    return data?.text ? playlistEntryRevision(entry, shownSongVersion(data.text, data.system)) : null;
   }
 
   /** The songs of the currently selected leader + dated playlist (the rows the

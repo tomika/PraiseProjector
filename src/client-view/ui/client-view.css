@@ -2476,6 +2476,27 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   max-width: 0;
 }
 
+/* A row whose song is shown in another version than the row was made with
+   (TitleWithRevisionMark): the mark follows the one-line title, as in the full
+   view; a long title shrinks with an ellipsis, so the mark stays in view. */
+#list .cv-title-with-mark {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+#list .cv-title-with-mark > .cv-song-label {
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+#list .cv-revision-mark {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  margin-left: 0.35em;
+}
+
 #list .cv-song-label {
   display: block;
   min-width: 0;

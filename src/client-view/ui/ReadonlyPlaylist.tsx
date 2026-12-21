@@ -7,6 +7,7 @@
 import { useClientViewState } from "../controller/ClientViewContext";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { resolvePlaylistIndex } from "../../../common/playlist-position";
+import { TitleWithRevisionMark } from "./PlaylistRevisionMark";
 
 export function ReadonlyPlaylist() {
   const state = useClientViewState();
@@ -32,9 +33,11 @@ export function ReadonlyPlaylist() {
             return (
               <tr key={`${entry.songId}-${index}`} className={selected ? "selected" : ""} aria-current={selected ? "true" : undefined}>
                 <td className="cv-song-title">
-                  <span className="cv-song-label">
-                    <span className="cv-title">{entry.title}</span>
-                  </span>
+                  <TitleWithRevisionMark entry={entry}>
+                    <span className="cv-song-label">
+                      <span className="cv-title">{entry.title}</span>
+                    </span>
+                  </TitleWithRevisionMark>
                 </td>
               </tr>
             );

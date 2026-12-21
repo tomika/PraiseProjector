@@ -176,7 +176,12 @@ export const scheduleCodec = new t.Type<Date, string | number, unknown>(
   (d) => d.toISOString()
 );
 
-export const playlistEntryCodec = uniType({ songId: t.string, title: t.string }, { transpose: t.number, capo: t.number, instructions: t.string });
+/** `rev`: the song's content fingerprint when it was added to the list
+ *  (common/song-rev.ts); absent from older clients and for unknown songs. */
+export const playlistEntryCodec = uniType(
+  { songId: t.string, title: t.string },
+  { transpose: t.number, capo: t.number, instructions: t.string, rev: t.string }
+);
 
 export const playlistEntryListCodec = t.array(playlistEntryCodec);
 

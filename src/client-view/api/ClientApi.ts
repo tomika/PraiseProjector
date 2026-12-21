@@ -323,6 +323,10 @@ export interface SongApi {
   listAllSongs(): Promise<SongEntry[]>;
   /** Full ChordPro text + chord system for a single song. */
   getSongData(songId: string): Promise<SongData>;
+  /** The song's text when this view already has it, without a request: the
+   *  database (App·Direct) or the songs loaded so far. Playlist rows compare it
+   *  with the version they were made with (PlaylistEntry.rev). */
+  knownSongData?(songId: string): SongData | undefined;
   /** Emits whenever the available song list changes (sync, DB switch, …); the
    *  list is sorted by title like {@link listAllSongs}. */
   subscribeSongList(callback: (songs: SongEntry[]) => void): Unsubscribe;

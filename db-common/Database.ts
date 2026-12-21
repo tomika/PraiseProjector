@@ -2367,6 +2367,7 @@ class Database {
         entry.transpose = song.transpose || 0;
         entry.capo = song.capo == null || song.capo < 0 ? -1 : song.capo;
         entry.instructions = song.instructions || "";
+        entry.rev = song.rev || "";
         entries.push(entry);
       }
       const pl = new Playlist(playlist.label, entries, playlist.label);
@@ -2417,6 +2418,7 @@ class Database {
         entry.transpose = song.transpose || 0;
         entry.capo = song.capo == null || song.capo < 0 ? -1 : song.capo;
         entry.instructions = song.instructions || "";
+        entry.rev = song.rev || "";
         entries.push(entry);
       }
       const pl = new Playlist(playlist.label, entries, playlist.label);
@@ -2566,6 +2568,9 @@ class Database {
   public schedule(leader: Leader, date: Date, playlist: Playlist, personalName?: string, options: { updatePreferences?: boolean } = {}): void {
     if (leader) {
       const playlistToStore = playlist.clone();
+      // An entry without a fingerprint (an older list, one from an older
+      // client) gets the version in the database now, so a later change shows.
+      for (const item of playlistToStore.items) if (!item.rev) item.rev = this.getSongById(item.songId)?.Rev ?? "";
       if (isPersonalScheduleDate(date)) {
         const existingName = leader.getPlaylist(date)?.name;
         playlistToStore.name =
