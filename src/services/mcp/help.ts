@@ -4,11 +4,13 @@
  * Nothing here is written separately, so the help cannot drift from the UI.
  */
 import type { HelpIcon, TutorialDefinition, TutorialStep } from "../../tutorial/tutorialTypes";
+import { inlineIconsAsText } from "../../tutorial/tutorialInlineIcons";
 
 export type HelpLanguage = "en" | "hu";
 
 interface HelpLine {
   prefix: string;
+  /** With its inline icons (tutorial/tutorialInlineIcons.ts). */
   text: string;
   icons?: TutorialStep["helpIcons"];
 }
@@ -77,7 +79,7 @@ export function buildHelpTopics(sources: HelpSources, language: HelpLanguage, { 
         id: `${tutorial.view}/${step.id}`,
         area: AREA[tutorial.view] ?? tutorial.view,
         title: step.text[language].title,
-        text: lines.map(({ prefix, text }) => prefix + text).join("\n"),
+        text: lines.map(({ prefix, text }) => prefix + inlineIconsAsText(text)).join("\n"),
         ...(includeIcons ? { lines } : {}),
         targets: [
           { path: [step.id], part: step },

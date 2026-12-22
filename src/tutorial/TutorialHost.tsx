@@ -33,6 +33,27 @@ import type {
 } from "./tutorialTypes";
 import { getTutorialUiCopy } from "./tutorialUiCopy";
 import "./tutorial.css";
+import { splitInlineIcons } from "./tutorialInlineIcons";
+import { assetBase } from "../client-view/ui/assets";
+
+/** A tutorial text with its icons drawn in place (tutorialInlineIcons.ts). */
+function TutorialText({ text }: { text: string }) {
+  return (
+    <>
+      {splitInlineIcons(text).map((part, index) =>
+        "icon" in part ? (
+          part.icon.startsWith("fa ") ? (
+            <i key={index} className={`${part.icon} pp-tutorial-inline-icon`} aria-hidden="true" />
+          ) : (
+            <img key={index} className="pp-tutorial-inline-icon" src={`${assetBase()}/${part.icon}`} alt="" />
+          )
+        ) : (
+          part.text
+        )
+      )}
+    </>
+  );
+}
 
 type TutorialPhase = "closed" | "resume" | "tour";
 type Rect = { left: number; top: number; width: number; height: number };
@@ -862,7 +883,9 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
                   <>
                     <div className="pp-tutorial-layer-label">{layerLabel}</div>
                     <h2 id="pp-tutorial-title">{localized?.title}</h2>
-                    <p aria-live="polite">{localized?.body}</p>
+                    <p aria-live="polite">
+                      <TutorialText text={localized?.body ?? ""} />
+                    </p>
                     {missingTarget && (
                       <p className="pp-tutorial-unavailable" role="note">
                         {unavailableReason?.[language] ?? ui.missingTarget}

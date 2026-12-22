@@ -286,3 +286,17 @@
     transition: none;
   }
 }
+
+/* An icon inside a tutorial text (tutorialInlineIcons.ts). */
+.pp-tutorial-inline-icon {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  margin: 0 0.1em;
+}
+
+i.pp-tutorial-inline-icon {
+  width: auto;
+  text-align: center;
+}
