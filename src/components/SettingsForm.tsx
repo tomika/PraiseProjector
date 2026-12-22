@@ -6,6 +6,7 @@ import GeneralSettings from "./settings/GeneralSettings";
 import ProjectingSettings from "./settings/ProjectingSettings";
 import SearchingSettings from "./settings/SearchingSettings";
 import LeadersSettings from "./settings/LeadersSettings";
+import PlaylistSettings from "./settings/PlaylistSettings";
 import SectionsSettings from "./settings/SectionsSettings";
 import WebServerSettings from "./settings/WebServerSettings";
 import NetDisplaySettings from "./settings/NetDisplaySettings";
@@ -60,6 +61,7 @@ function normalizeSettingsTab(tab: string | undefined, hasWebServerRuntime: bool
     "projecting",
     "images",
     "leaders",
+    "playlist",
     "sections",
     "chordpro-styles",
     "score",
@@ -90,6 +92,7 @@ type SettingsTabId =
   | "images"
   | "client-view"
   | "leaders"
+  | "playlist"
   | "clients"
   | "webserver"
   | "netdisplay"
@@ -120,6 +123,7 @@ const SETTINGS_TAB_GROUPS: readonly SettingsTabGroup[] = [
     label: "SettingsGroupDatabase",
     tabs: [
       { id: "leaders", label: "SettingsPageLeaders", icon: "fa-users" },
+      { id: "playlist", label: "SettingsPagePlaylist", icon: "fa-list" },
       { id: "cloud-sync", label: "SettingsPageCloudSync", icon: "fa-cloud" },
       { id: "searching", label: "SettingsPageSearching", icon: "fa-search" },
       { id: "import", label: "SettingsPageImport", icon: "fa-camera" },
@@ -551,6 +555,7 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
           isGuest={isGuest}
         />
       ),
+      playlist: <PlaylistSettings settings={settings} updateSetting={updateSetting} />,
       sections: <SectionsSettings settings={settings} updateSetting={updateSetting} />,
       "chordpro-styles": <ChordProStylesSettings settings={settings} updateSetting={updateSetting} />,
       score: <ScoreSettings settings={settings} updateSetting={updateSetting} />,

@@ -125,3 +125,60 @@ test("refreshing a list narrows the request to it, and the coming lists keep the
   await db.refreshListSongVersions({ from: new Date(2027, 0, 1) });
   assert.deepEqual(asked, [["song-2"], ["song-2"]]);
 });
+
+test("a withheld version is known by its kind, stored beside the lists, and its held text goes", async (context) => {
+  const current = new Song(newText);
+  db.addSong(current);
+  const rev = songRev(oldText);
+  const leader = leaderWithList(current.Id, rev);
+  leader.setListSongVersion(held(current.Id));
+  db.leaders.add(leader);
+  const requests: ListSongVersionsRequest[] = [];
+  context.mock.method(cloudApi, "fetchListSongVersions", async (request: ListSongVersionsRequest) => {
+    requests.push(request);
+    return [{ songId: current.Id, rev, kind: "private" as const }];
+  });
+  assert.equal(await db.refreshListSongVersions(), true);
+  assert.equal(requests[0].kinds, true, "the device understands withheld answers");
+  assert.equal(leader.getListSongVersion(current.Id, rev), undefined);
+  assert.deepEqual(leader.getListSongVersionInfo(current.Id, rev), { kind: "private" });
+  assert.deepEqual(db.findListSongVersionInfo(current.Id, rev), { kind: "private" });
+
+  const loaded = Leader.fromJSON(leader.toStorageJSON());
+  assert.deepEqual(loaded.getListSongVersionInfo(current.Id, rev), { kind: "private" }, "kept for offline use");
+  assert.equal(await db.refreshListSongVersions(), false, "the same answer changes nothing");
+});
+
+test("a confirmed held version takes the kind the answer tells", () => {
+  const leader = leaderWithList("song-1", songRev(oldText));
+  leader.setListSongVersion(held("song-1"));
+  assert.deepEqual(leader.getListSongVersionInfo("song-1", songRev(oldText)), { kind: "published" }, "an older server tells no kind");
+  assert.equal(
+    leader.applyListSongVersionAnswer({
+      songId: "song-1",
+      rev: songRev(oldText),
+      have: true,
+      kind: "private",
+      detail: "rejected",
+      created: "2023-02-01T10:00:00.000Z",
+    }),
+    true
+  );
+  assert.deepEqual(leader.getListSongVersionInfo("song-1", songRev(oldText)), {
+    kind: "private",
+    detail: "rejected",
+    created: "2023-02-01T10:00:00.000Z",
+  });
+  assert.equal(leader.getListSongVersion("song-1", songRev(oldText))?.text, oldText);
+  assert.equal(
+    leader.applyListSongVersionAnswer({
+      songId: "song-1",
+      rev: songRev(oldText),
+      have: true,
+      kind: "private",
+      detail: "rejected",
+      created: "2023-02-01T10:00:00.000Z",
+    }),
+    false
+  );
+});

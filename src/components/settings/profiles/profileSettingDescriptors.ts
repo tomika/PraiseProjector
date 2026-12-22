@@ -197,6 +197,7 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
   bool("leaderTreeView", "songs", "LeaderTreeView"),
   bool("fullViewPlaylistShowButtons", "songs", "PlaylistShowButtons"),
   bool("fullViewPlaylistShowKey", "songs", "PlaylistShowKey"),
+  bool("playlistShowUnreachableVersionMarks", "songs", "SettingsPlaylistShowUnreachableVersionMarks"),
   { key: "searchMaxResults", group: "songs", label: "MaximumResults", kind: "number", min: 0, max: 100000 },
   bool("traditionalSearchCaseSensitive", "songs", "CaseSensitiveSearch"),
   bool("traditionalSearchWholeWords", "songs", "MatchWholeWordsOnly"),

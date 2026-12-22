@@ -152,6 +152,9 @@ export interface Settings {
   fullViewPlaylistShowButtons: boolean;
   /** The full view's playlist shows a key column (the entry's transposition applied, estimated keys dimmed). Absent means off. */
   fullViewPlaylistShowKey: boolean;
+  /** Playlists (both views) mark a song whose list version this reader cannot see or nobody can
+   *  (common/list-song-version-info.ts `isUnreachableListVersionMark`). Absent means off. */
+  playlistShowUnreachableVersionMarks: boolean;
 
   // Renderer-local performance and animation preferences.
   fullViewChordProPageTurnMode: PerformanceFeatureMode;

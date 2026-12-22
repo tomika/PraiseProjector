@@ -30,6 +30,7 @@ import { UnicodeSymbol } from "../../../common/symbols";
 import type { PreselectionCommand } from "../../../common/hardware-input";
 import { CHORDFORMAT_ROMAN, CHORDFORMAT_ROMAN_MAJOR } from "../../../chordpro/render/chord-visual";
 import { playlistEntryRevision, shownSongVersion, type PlaylistEntryRevision } from "../../../chordpro/playlist-entry-revision";
+import { listVersionMark, type ListVersionMark } from "../../../common/list-song-version-info";
 import { chordSettings, directCommandChange, type DirectClientCommand } from "./hardwareCommandChanges";
 import { cursorRowIndex, preselectionPlan, selectedLeaderEntriesOf, viewedRowIndex, visibleListRows, type ListRow } from "./preselectionCommands";
 import { resolvePlaylistIndex } from "../../../common/playlist-position";
@@ -2699,10 +2700,16 @@ export class ClientViewStore {
    *  database, or the songs loaded so far. Unknown songs get no mark. */
   playlistEntryRevision(entry: PlaylistEntry): PlaylistEntryRevision | null {
     if (!entry.rev) return null;
-    const display = this.state.display;
-    const data =
-      display.songId === entry.songId && display.song ? { text: display.song, system: display.system } : this.api.song.knownSongData?.(entry.songId);
+    const data = this.shownSongData(entry);
     return data?.text ? playlistEntryRevision(entry, shownSongVersion(data.text, data.system)) : null;
+  }
+
+  /** The text of the row's song this view shows: the displayed one, or the one it has. */
+  private shownSongData(entry: PlaylistEntry): { text?: string; system: SongData["system"] } | undefined {
+    const display = this.state.display;
+    return display.songId === entry.songId && display.song
+      ? { text: display.song, system: display.system }
+      : this.api.song.knownSongData?.(entry.songId);
   }
 
   /** Whether the row shows the version of its song the list was made with
@@ -2712,6 +2719,17 @@ export class ClientViewStore {
     if (!versions || !entry.rev) return null;
     if (versions.shown(entry)) return "shown";
     return versions.get(entry) ? "held" : null;
+  }
+
+  /** The row's mark of the version it was made with (common/list-song-version-info.ts).
+   *  `listVersions`: whether the row may show the list's version (not in a
+   *  followed list, where the host chooses). */
+  listVersionMark(entry: PlaylistEntry, listVersions = true): ListVersionMark | null {
+    if (!entry.rev) return null;
+    const state = (listVersions ? this.listSongVersionState(entry) : null) ?? "none";
+    const knowsSong = !!this.shownSongData(entry)?.text;
+    const revision = state === "shown" ? null : this.playlistEntryRevision(entry);
+    return listVersionMark(revision, this.api.song.listVersions?.info(entry), state, knowsSong);
   }
 
   canSwitchListSongVersion(entry: PlaylistEntry): boolean {

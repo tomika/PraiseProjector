@@ -95,6 +95,7 @@ export const OPTIONAL_PROFILE_KEYS = [
   "leaderTreeView",
   "fullViewPlaylistShowButtons",
   "fullViewPlaylistShowKey",
+  "playlistShowUnreachableVersionMarks",
   "searchMaxResults",
   "traditionalSearchCaseSensitive",
   "traditionalSearchWholeWords",

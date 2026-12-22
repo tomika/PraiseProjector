@@ -45,6 +45,10 @@ interface CompareDialogProps {
   onNavigateNext?: () => void;
   /** Import mode: offer Skip, which leaves the song out (a duplicate of the song importer). */
   allowSkip?: boolean;
+  /** Shown above the versions. */
+  notice?: React.ReactNode;
+  /** More buttons of the footer, before Close. */
+  actions?: ReadonlyArray<{ id: string; label: string; className?: string; onClick: () => void }>;
 }
 
 // Helper to get version display text from song's Change property
@@ -83,6 +87,8 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
   onNavigatePrev,
   onNavigateNext,
   allowSkip = false,
+  notice,
+  actions,
 }) => {
   const { t } = useLocalization();
   const [currentIndex, setCurrentIndex] = useState(initialPairIndex);
@@ -495,7 +501,10 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
               </h5>
               <button type="button" className="btn-close" aria-label={t("Close")} onClick={() => onClose()}></button>
             </div>
-            <div className="modal-body">{renderContent()}</div>
+            <div className="modal-body">
+              {notice}
+              {renderContent()}
+            </div>
             <div className="modal-footer">
               {showNavButtons && (
                 <button className="btn btn-secondary" onClick={onNavigatePrev ?? handlePrev} disabled={onNavigatePrev ? false : currentIndex === 0}>
@@ -567,6 +576,17 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
                   </button>
                 </>
               )}
+              {actions?.map((action) => (
+                <button
+                  key={action.id}
+                  type="button"
+                  className={action.className ?? "btn btn-primary"}
+                  data-compare-action={action.id}
+                  onClick={action.onClick}
+                >
+                  {action.label}
+                </button>
+              ))}
               <button className="btn btn-secondary" onClick={() => onClose()}>
                 {isImportMode ? t("Cancel") : t("Close")}
               </button>

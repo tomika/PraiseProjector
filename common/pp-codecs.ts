@@ -186,17 +186,53 @@ export const playlistEntryCodec = uniType(
 export const playlistEntryListCodec = t.array(playlistEntryCodec);
 
 /** POST /list_song_versions: the versions of a leader's list songs (`rev`) the
- *  device wants; `have`: it holds the text and asks only whether it may keep it. */
-export const listSongVersionsRequestCodec = t.type({
-  leaderId: t.string,
-  songs: t.array(uniType({ songId: t.string, rev: t.string }, { have: t.boolean })),
-});
+ *  device wants; `have`: it holds the text and asks only whether it may keep it.
+ *  `kinds`: the device understands withheld answers (listSongVersionWithheldCodec),
+ *  which an older one would refuse; without it those are left out. */
+export const listSongVersionsRequestCodec = uniType(
+  {
+    leaderId: t.string,
+    songs: t.array(uniType({ songId: t.string, rev: t.string }, { have: t.boolean })),
+  },
+  { kinds: t.boolean }
+);
 
-/** One answered version: its text, or only `have` when the device holds it.
- *  A requested version left out of the answer may not be held (any more). */
+/** What a list's version of a song is for the reader (common/list-song-version-info.ts):
+ *  published in a group the reader knows, the leader's own (not published there:
+ *  a draft or proposal, a rejected or held version, or one of a group the reader
+ *  does not know), or not available to anybody. */
+export const listSongVersionKindCodec = t.keyof({ published: null, private: null, unavailable: null });
+/** Which of the leader's own versions it is; told only to those who may read it. */
+export const listSongVersionDetailCodec = t.keyof({ draft: null, rejected: null, held: null, group: null });
+
+/** Of a served version: its kind (absent from older servers), its detail, when its
+ *  row was created (ISO), and whether it is the reader's own. */
+const listSongVersionAbout = {
+  kind: t.keyof({ published: null, private: null }),
+  detail: listSongVersionDetailCodec,
+  created: t.string,
+  own: t.boolean,
+};
+
+/** A served version with its text. */
+export const listSongVersionTextCodec = uniType(
+  { songId: t.string, rev: t.string, title: t.string, text: t.string, system: t.string, language: t.string },
+  listSongVersionAbout
+);
+
+/** A version the reader may not get (answered only to a request with `kinds`). */
+export const listSongVersionWithheldCodec = uniType(
+  { songId: t.string, rev: t.string, kind: t.keyof({ private: null, unavailable: null }) },
+  { detail: listSongVersionDetailCodec }
+);
+
+/** One answered version: its text, only `have` when the device holds it, or why
+ *  it is withheld. A requested version left out of the answer may not be held
+ *  (any more). */
 export const listSongVersionCodec = t.union([
-  t.type({ songId: t.string, rev: t.string, title: t.string, text: t.string, system: t.string, language: t.string }),
-  t.type({ songId: t.string, rev: t.string, have: t.literal(true) }),
+  listSongVersionTextCodec,
+  uniType({ songId: t.string, rev: t.string, have: t.literal(true) }, listSongVersionAbout),
+  listSongVersionWithheldCodec,
 ]);
 
 export const listSongVersionsResponseCodec = t.array(listSongVersionCodec);

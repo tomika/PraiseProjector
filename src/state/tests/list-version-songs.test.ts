@@ -12,7 +12,9 @@ import {
   findHeldListVersion,
   heldListVersion,
   isListVersionSong,
+  listVersionInfo,
   listVersionSong,
+  rememberListVersionAnswer,
   showsListVersion,
   subscribeListVersionChoices,
 } from "../listVersionSongs";
@@ -111,4 +113,69 @@ test("a host answers its leaders the versions its lists or its projected list na
   applyRemoteListVersion({ songId: own.Id, rev }, { rev: "another", shown: true }, own);
   assert.equal(showsListVersion({ songId: own.Id, rev }, own), false, "a choice for another version of the row is ignored");
   db.clear();
+});
+
+test("with kinds, a host tells why it holds no text: refused, not named, or nothing when it was never told", () => {
+  const db = Database.getInstance();
+  db.autoSave = false;
+  db.clear();
+  const own = new Song(text.replace("Old", "New"));
+  db.addSong(own);
+  const rev = songRev(text);
+  const unknownRev = songRev(text.replace("Old", "Unknown"));
+  const leader = new Leader("leader-3", "Leader", 7);
+  const entry = new PlaylistEntry(own.Id);
+  entry.rev = rev;
+  const unknown = new PlaylistEntry(own.Id);
+  unknown.rev = unknownRev;
+  leader.addSyncedPlaylist({ label: "x", scheduled: new Date(2026, 11, 20), songs: [entry.toJSON(), unknown.toJSON()] });
+  leader.applyListSongVersionAnswer({ songId: own.Id, rev, kind: "private" });
+  db.leaders.add(leader);
+
+  assert.deepEqual(listVersionInfo({ songId: own.Id, rev }, own), { kind: "private" });
+  assert.equal(listVersionInfo({ songId: own.Id, rev: own.Rev }, own), undefined, "the version shown");
+  const answer = answerListSongVersions(
+    {
+      leaderId: "leader-3",
+      kinds: true,
+      songs: [
+        { songId: own.Id, rev },
+        { songId: own.Id, rev: unknownRev },
+        { songId: "song-x", rev: "abc" },
+      ],
+    },
+    []
+  );
+  assert.deepEqual(answer, [
+    { songId: own.Id, rev, kind: "private" },
+    { songId: "song-x", rev: "abc", kind: "unavailable" },
+  ]);
+  assert.deepEqual(answerListSongVersions({ leaderId: "leader-3", songs: [{ songId: own.Id, rev }] }, []), [], "an older client gets none of it");
+
+  // A held text keeps its kind for the clients; the device's own `own` is not theirs.
+  leader.applyListSongVersionAnswer({
+    songId: own.Id,
+    rev,
+    title: "Song",
+    text,
+    system: "G",
+    language: "hu",
+    kind: "private",
+    detail: "draft",
+    own: true,
+  });
+  assert.deepEqual(answerListSongVersions({ leaderId: "leader-3", kinds: true, songs: [{ songId: own.Id, rev }] }, []), [
+    { songId: own.Id, rev, title: "Song", text, system: "G", language: "hu", kind: "private", detail: "draft" },
+  ]);
+  assert.deepEqual(answerListSongVersions({ leaderId: "leader-3", kinds: true, songs: [{ songId: own.Id, rev, have: true }] }, []), [
+    { songId: own.Id, rev, have: true, kind: "private", detail: "draft" },
+  ]);
+  db.clear();
+});
+
+test("a followed host's withheld answer is held for the session as its kind", () => {
+  const row = { songId: "song-session", rev: "rev-session" };
+  assert.equal(listVersionInfo(row, undefined), undefined);
+  rememberListVersionAnswer({ ...row, kind: "unavailable" });
+  assert.deepEqual(listVersionInfo(row, undefined), { kind: "unavailable" });
 });

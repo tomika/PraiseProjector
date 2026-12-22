@@ -17,7 +17,8 @@
 
 import type { DisplayListVersion } from "../../common/display-list-version";
 import { listSongVersionsRequestCodec } from "../../common/pp-codecs";
-import type { ChordSystemCode, ListSongVersion } from "../../common/pp-types";
+import type { ChordSystemCode, ListSongVersion, ListSongVersionWithheld } from "../../common/pp-types";
+import { listSongVersionInfoOf, type ListSongVersionInfo } from "../../common/list-song-version-info";
 import { Database } from "../../db-common/Database";
 import type { ListSongVersionText } from "../../db-common/Leader";
 import { Song } from "../../db-common/Song";
@@ -72,12 +73,40 @@ export function findHeldListVersion(songId: string, rev: string): ListSongVersio
   return Database.getInstance().findListSongVersion(songId, rev) ?? sessionListVersions.get(listVersionKey(songId, rev));
 }
 
+/** The versions a followed host withholds, and why (for this session). */
+const sessionWithheldVersions = new Map<string, ListSongVersionWithheld>();
+
+/** What this device knows of the row's version besides its text (its kind),
+ *  when it shows another version of the song or none. */
+export function listVersionInfo(row: ListVersionRow, current: Song | null | undefined): ListSongVersionInfo | undefined {
+  if (!row.rev || current?.Rev === row.rev) return undefined;
+  const known = Database.getInstance().findListSongVersionInfo(row.songId, row.rev);
+  if (known) return known;
+  const key = listVersionKey(row.songId, row.rev);
+  const session = sessionListVersions.get(key) ?? sessionWithheldVersions.get(key);
+  return session ? listSongVersionInfoOf(session) : undefined;
+}
+
+/** Holds what a followed host answered of a version, for this session: its
+ *  text (rememberListVersion) or why it is withheld. */
+export function rememberListVersionAnswer(version: ListSongVersion): void {
+  if ("text" in version) return rememberListVersion(version);
+  if ("have" in version || !version.rev) return;
+  const key = listVersionKey(version.songId, version.rev);
+  if (sessionWithheldVersions.get(key)?.kind === version.kind) return;
+  sessionWithheldVersions.delete(key);
+  sessionWithheldVersions.set(key, { ...version });
+  while (sessionWithheldVersions.size > MAX_SESSION_VERSIONS) sessionWithheldVersions.delete(sessionWithheldVersions.keys().next().value!);
+  for (const listener of [...choiceListeners]) listener(version.songId, version.rev);
+}
+
 /** Holds a version a followed host or a leading client sent, for this session. */
 export function rememberListVersion(version: ListSongVersionText): void {
   if (!version.rev || !version.text) return;
   const key = listVersionKey(version.songId, version.rev);
   const known = sessionListVersions.get(key);
-  if (known?.text === version.text) return;
+  if (known?.text === version.text && known.kind === version.kind) return;
+  sessionWithheldVersions.delete(key);
   sessionListVersions.delete(key);
   sessionListVersions.set(key, { ...version });
   while (sessionListVersions.size > MAX_SESSION_VERSIONS) sessionListVersions.delete(sessionListVersions.keys().next().value!);
@@ -124,13 +153,28 @@ export function answerListSongVersions(body: unknown, workingList: readonly List
   for (const { songId, rev } of workingList) if (rev) named.add(listVersionKey(songId, rev));
   const answer: ListSongVersion[] = [];
   for (const { songId, rev, have } of body.songs) {
-    if (!rev || !named.has(listVersionKey(songId, rev))) continue;
+    if (!rev || !named.has(listVersionKey(songId, rev))) {
+      if (rev && body.kinds) answer.push({ songId, rev, kind: "unavailable" });
+      continue;
+    }
     const own = db.getSongById(songId);
     const version =
       findHeldListVersion(songId, rev) ??
       (own?.Rev === rev ? { songId, rev, title: own.Title, text: own.Text, system: own.System, language: own.Language ?? "" } : undefined);
-    if (!version) continue;
-    answer.push(have ? { songId, rev, have: true } : { ...version });
+    if (!version) {
+      // Why this device was refused it; what it was never told stays unknown.
+      const info = body.kinds ? listVersionInfo({ songId, rev }, own) : undefined;
+      if (info) answer.push({ songId, rev, kind: info.kind === "private" ? "private" : "unavailable" });
+      continue;
+    }
+    if (have) {
+      const { kind, detail, created } = version;
+      answer.push({ songId, rev, have: true, ...(kind ? { kind } : {}), ...(detail ? { detail } : {}), ...(created ? { created } : {}) });
+    } else {
+      // `own` is this device's user's, not the asking client's.
+      const { own: _own, ...served } = version;
+      answer.push(served);
+    }
   }
   return answer;
 }

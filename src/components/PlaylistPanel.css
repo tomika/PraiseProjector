@@ -224,3 +224,18 @@
 [data-theme="dark"] .playlist-buttons .btn-light {
   background-color: transparent;
 }
+
+/* Above a row's list version and the current one (ListVersionCompare). */
+.list-version-compare-notice {
+  padding: 0.5rem 0.75rem 0.25rem;
+  border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+}
+
+.list-version-compare-notice p {
+  margin-bottom: 0.4rem;
+  white-space: pre-line;
+}
+
+.list-version-compare-notice .list-version-compare-unresolved {
+  color: var(--bs-warning-text-emphasis, #997404);
+}

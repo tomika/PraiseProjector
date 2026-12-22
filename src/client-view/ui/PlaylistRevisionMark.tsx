@@ -1,17 +1,20 @@
 /**
  * Marks a playlist row whose song is shown in another version than the row was
- * made with (PlaylistEntry.rev): it changed since, or this viewer sees another
- * version. A warning when some of the row's instructions name no section of the
- * shown version. A green check when the row shows the list's own version of
- * the song. Where this view holds the list's version and has one of its own,
- * the mark is a button switching between the two. Same artwork and place
- * (after the title) as the full view's playlist.
+ * made with (PlaylistEntry.rev), by the kind of the list's version: published,
+ * the leader's own, or not available (shared/ListVersionMarkIcon); a warning
+ * badge when some of the row's instructions name no section of the shown
+ * version, a green frame while the row shows the list's version. Where this
+ * view holds the list's version and has one of its own, the mark is a button
+ * switching between the two. Same artwork and place (after the title) as the
+ * full view's playlist.
  */
 
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { PlaylistEntry } from "../api/ClientApi";
-import { useClientViewStore } from "../controller/ClientViewContext";
+import { useClientViewStore, useShowUnreachableVersionMarks } from "../controller/ClientViewContext";
+import { isUnreachableListVersionMark } from "../../../common/list-song-version-info";
 import { useLocalization } from "../../localization/LocalizationContext";
+import { ListVersionMarkIcon, listVersionMarkText } from "../../shared/ListVersionMarkIcon";
 import { icon } from "./assets";
 
 /** The row's title (`children`) followed by its mark. A row without a mark keeps
@@ -28,37 +31,25 @@ export function TitleWithRevisionMark({
   listVersions?: boolean;
 }) {
   const store = useClientViewStore();
-  const { t } = useLocalization();
+  const { t, language } = useLocalization();
   // A held version or a choice changed: the mark follows even where the list does not re-render.
   const listVersionsRevision = () => store.getSnapshot().listVersionsRevision;
   useSyncExternalStore(store.subscribe, listVersionsRevision, listVersionsRevision);
-  const listState = listVersions ? store.listSongVersionState(entry) : null;
-  const revision = listState === "shown" ? null : store.playlistEntryRevision(entry);
-  if (listState !== "shown" && !revision) return <>{children}</>;
-  const warn = !!revision && revision.unresolved.length > 0;
-  const src = listState === "shown" ? "song-list-version.svg" : warn ? "song-other-version-warn.svg" : "song-other-version.svg";
-  const text =
-    listState === "shown"
-      ? t("PlaylistSongListVersionShown")
-      : warn
-        ? t("PlaylistSongOtherVersionInstructions").replace("{lines}", revision.unresolved.join(", "))
-        : t("PlaylistSongOtherVersion");
-  const switchable = listState !== null && store.canSwitchListSongVersion(entry);
+  const showUnreachable = useShowUnreachableVersionMarks();
+  const mark = store.listVersionMark(entry, listVersions);
+  if (!mark || (!showUnreachable && isUnreachableListVersionMark(mark))) return <>{children}</>;
+  const text = listVersionMarkText(mark, t, language);
+  const switchable = listVersions && mark.state !== "none" && store.canSwitchListSongVersion(entry);
+  const className = `cv-revision-mark${mark.state === "shown" ? " cv-revision-mark-list" : ""}`;
   if (!switchable) {
     return (
       <span className="cv-title-with-mark">
         {children}
-        <img
-          className={`cv-revision-mark${listState === "shown" ? " cv-revision-mark-list" : ""}`}
-          src={icon(src)}
-          data-tutorial-id="cv-playlist-revision-mark"
-          alt={text}
-          title={text}
-        />
+        <ListVersionMarkIcon mark={mark} src={icon} className={className} alt={text} title={text} tutorialId="cv-playlist-revision-mark" />
       </span>
     );
   }
-  const label = `${text} ${t(listState === "shown" ? "CvListVersionTapForCurrent" : "CvListVersionTapForList")}`;
+  const label = `${text}\n${t(mark.state === "shown" ? "CvListVersionTapForCurrent" : "CvListVersionTapForList")}`;
   return (
     <span className="cv-title-with-mark">
       {children}
@@ -66,7 +57,7 @@ export function TitleWithRevisionMark({
         type="button"
         className="cv-revision-mark-btn"
         data-tutorial-id="cv-playlist-list-version-toggle"
-        aria-pressed={listState === "shown"}
+        aria-pressed={mark.state === "shown"}
         aria-label={label}
         title={label}
         onClick={(event) => {
@@ -75,7 +66,7 @@ export function TitleWithRevisionMark({
         }}
         onDoubleClick={(event) => event.stopPropagation()}
       >
-        <img className={`cv-revision-mark${listState === "shown" ? " cv-revision-mark-list" : ""}`} src={icon(src)} alt="" />
+        <ListVersionMarkIcon mark={mark} src={icon} className={className} alt="" />
       </button>
     </span>
   );

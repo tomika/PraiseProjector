@@ -29,6 +29,7 @@ import type {
   SongEntry,
   SongFound,
 } from "../../../common/pp-types";
+import type { ListSongVersionInfo } from "../../../common/list-song-version-info";
 import type { LicenseSection } from "../../about-licenses";
 import type { SyncStatus } from "../../state/syncStatusStore";
 
@@ -332,6 +333,9 @@ export interface ListSongVersionApi {
   /** The row's list version, when this view holds it and shows another version
    *  of the song, or none (a song it cannot see). */
   get(entry: SongVersionRow): SongData | undefined;
+  /** What this view knows of the row's version besides its text (its kind),
+   *  when it shows another version of the song or none. */
+  info(entry: SongVersionRow): ListSongVersionInfo | undefined;
   /** The row shows its list version: chosen, or the only one this view has. */
   shown(entry: SongVersionRow): boolean;
   /** The row can switch between its list version and the current one. */

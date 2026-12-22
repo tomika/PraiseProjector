@@ -10,6 +10,7 @@
 import { CloudApiError, cloudApi } from "../../../../common/cloudApi";
 import type { ListSongVersion, ListSongVersionsRequest, SongData } from "../../../../common/pp-types";
 import { songRev } from "../../../../common/song-rev";
+import { listSongVersionInfoOf, type ListSongVersionInfo } from "../../../../common/list-song-version-info";
 import type { ListSongVersionApi, SongVersionRow, Unsubscribe } from "../ClientApi";
 
 /** Versions asked for in one request (the server takes 300). */
@@ -30,6 +31,8 @@ const keyOf = (songId: string, rev: string) => `${songId}:${rev}`;
 
 export class RestListSongVersions implements ListSongVersionApi {
   private readonly held = new Map<string, SongData>();
+  /** What the backend told of each version asked for: its kind, also of the withheld ones. */
+  private readonly about = new Map<string, ListSongVersionInfo>();
   private readonly chosen = new Set<string>();
   /** Songs this view asked for and got no text of: it cannot see them. */
   private readonly missing = new Set<string>();
@@ -61,6 +64,13 @@ export class RestListSongVersions implements ListSongVersionApi {
     return version;
   }
 
+  info(entry: SongVersionRow): ListSongVersionInfo | undefined {
+    if (!entry.rev) return undefined;
+    const current = this.known(entry.songId);
+    if (current?.text && songRev(current.text) === entry.rev) return undefined;
+    return this.about.get(keyOf(entry.songId, entry.rev));
+  }
+
   shown(entry: SongVersionRow): boolean {
     if (!entry.rev || !this.get(entry)) return false;
     return this.missing.has(entry.songId) || this.chosen.has(keyOf(entry.songId, entry.rev));
@@ -85,16 +95,19 @@ export class RestListSongVersions implements ListSongVersionApi {
     if (!ppdHost && (this.unsupported || (!leaderId && !this.sources.servedByHost()))) return;
     const wanted = new Map<string, { songId: string; rev: string }>();
     for (const { songId, rev } of entries) {
-      if (rev && !this.held.has(keyOf(songId, rev))) wanted.set(keyOf(songId, rev), { songId, rev });
+      if (rev && !this.held.has(keyOf(songId, rev)) && !this.about.has(keyOf(songId, rev))) wanted.set(keyOf(songId, rev), { songId, rev });
     }
     const songs = [...wanted.values()];
     let changed = false;
     const batch = ppdHost ? PPD_BATCH : BATCH;
     for (let start = 0; start < songs.length; start += batch) {
       try {
-        const request = { leaderId, songs: songs.slice(start, start + batch) };
+        const request = { leaderId, songs: songs.slice(start, start + batch), kinds: true };
         const answer = ppdHost ? await ppdHost(request) : await cloudApi.fetchListSongVersions(request);
         for (const version of answer) {
+          if ("have" in version) continue;
+          this.about.set(keyOf(version.songId, version.rev), listSongVersionInfoOf(version));
+          changed = true;
           if (!("text" in version)) continue;
           this.held.set(keyOf(version.songId, version.rev), {
             text: version.text,

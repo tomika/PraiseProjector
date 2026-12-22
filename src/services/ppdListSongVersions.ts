@@ -5,7 +5,7 @@
  * (state/listVersionSongs), since the host is at hand while it is followed.
  */
 
-import { findHeldListVersion, rememberListVersion, type ListVersionRow } from "../state/listVersionSongs";
+import { findHeldListVersion, rememberListVersionAnswer, type ListVersionRow } from "../state/listVersionSongs";
 import { isHostDevicePpdListSongVersionsAvailable, requestHostDevicePpdListSongVersions } from "./hostDevicePpd";
 
 /** Versions asked for in one control request (each answer is one PPD message). */
@@ -27,8 +27,8 @@ export async function fetchHostListSongVersions(rows: readonly ListVersionRow[])
   for (let start = 0; start < songs.length; start += PPD_BATCH) {
     const batch = songs.slice(start, start + PPD_BATCH);
     try {
-      const answer = await requestHostDevicePpdListSongVersions({ leaderId: "", songs: batch });
-      for (const version of answer) if ("text" in version) rememberListVersion(version);
+      const answer = await requestHostDevicePpdListSongVersions({ leaderId: "", songs: batch, kinds: true });
+      for (const version of answer) rememberListVersionAnswer(version);
     } catch (error) {
       // Asked again when the rows change.
       for (const { songId, rev } of songs.slice(start)) asked.delete(`${songId}:${rev}`);

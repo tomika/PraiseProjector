@@ -3,6 +3,7 @@ import { Song, songStoreCodec } from "./Song";
 import { Playlist } from "./Playlist";
 import { SongPreference } from "./SongPreference";
 import { Leader, type ListSongVersionText } from "./Leader";
+import type { ListSongVersionInfo } from "../common/list-song-version-info";
 import { Leaders } from "./Leaders";
 import { SongWords } from "./SongWords";
 import { StringExtensions } from "./StringExtensions";
@@ -2443,6 +2444,18 @@ class Database {
     return this.leaders.find(leaderId);
   }
 
+  /** What any leader knows of a list song version (Leader.getListSongVersionInfo),
+   *  the one holding its text first. */
+  public findListSongVersionInfo(songId: string, rev: string): ListSongVersionInfo | undefined {
+    if (!rev) return undefined;
+    let found: ListSongVersionInfo | undefined;
+    for (const leader of [...this.leaders.items, ...this.publicLeaders.items]) {
+      if (leader.getListSongVersion(songId, rev)) return leader.getListSongVersionInfo(songId, rev);
+      found ??= leader.getListSongVersionInfo(songId, rev);
+    }
+    return found;
+  }
+
   /** A held list song version (Leader.getListSongVersion) of any leader: the
    *  same fingerprint is the same text, whichever list holds it. */
   public findListSongVersion(songId: string, rev: string): ListSongVersionText | undefined {
@@ -2462,9 +2475,10 @@ class Database {
   /**
    * Fetches the song versions the leaders' lists were made with (PlaylistEntry.rev)
    * that this device shows in another version or not at all, and confirms the
-   * ones it holds (POST /list_song_versions); the cloud leaves out what this
-   * user may not read (any more), and those are dropped. The versions are held
-   * beside the lists (Leader.getListSongVersion), never as songs.
+   * ones it holds (POST /list_song_versions); for what this user may not read
+   * (any more) the cloud tells why (Leader.getListSongVersionInfo), and the held
+   * text goes. The versions are held beside the lists (Leader.getListSongVersion),
+   * never as songs.
    * `leaderId` / `date` narrow it to one leader / one list; `from` to the lists
    * dated from then on (personal lists always). Answers whether anything
    * changed; offline or on an older server nothing does.
@@ -2490,12 +2504,11 @@ class Database {
         const batch = request.slice(start, start + LIST_SONG_VERSIONS_BATCH);
         let answer: ListSongVersion[];
         try {
-          answer = await cloudApi.fetchListSongVersions({ leaderId: leader.id, songs: batch });
+          answer = await cloudApi.fetchListSongVersions({ leaderId: leader.id, songs: batch, kinds: true });
         } catch (error) {
           if (error instanceof CloudApiError && error.status === 403) {
-            // The lists of this leader may not be read (any more): nothing of them stays.
-            for (const { songId, rev } of leader.heldListSongVersions()) leader.removeListSongVersion(songId, rev);
-            changed = true;
+            // No list of this leader may be read (any more): nothing of them stays.
+            if (leader.clearListSongVersions()) changed = true;
             break;
           }
           // Offline, signed out or an older server: keep what is held.
@@ -2503,12 +2516,8 @@ class Database {
           return this.finishListSongVersionRefresh(changed);
         }
         const answered = new Set(answer.map(({ songId, rev }) => `${songId}:${rev}`));
-        for (const version of answer) {
-          if ("text" in version) {
-            leader.setListSongVersion(version);
-            changed = true;
-          }
-        }
+        for (const version of answer) if (leader.applyListSongVersionAnswer(version)) changed = true;
+        // An older server leaves out what may not be held.
         for (const { songId, rev, have } of batch) {
           if (have && !answered.has(`${songId}:${rev}`) && leader.removeListSongVersion(songId, rev)) changed = true;
         }

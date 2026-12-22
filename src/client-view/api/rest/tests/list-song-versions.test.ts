@@ -33,7 +33,7 @@ test("a held version shows only beside another version of the song, and the row 
   versions.subscribe(() => emitted++);
 
   await versions.refresh("leader-1", [row, { songId: "song-2" }]);
-  assert.deepEqual(requests, [{ leaderId: "leader-1", songs: [row] }], "rows without a version are not asked about");
+  assert.deepEqual(requests, [{ leaderId: "leader-1", songs: [row], kinds: true }], "rows without a version are not asked about");
   assert.equal(emitted, 1);
   // The song is not loaded yet: nothing tells whether another version is shown.
   assert.equal(versions.get(row), undefined);
@@ -94,7 +94,7 @@ test("a serving host is asked without a leader; a followed PPD host answers for 
 
   const served = new RestListSongVersions(sources(undefined, { servedByHost: () => true }));
   await served.refresh("", [row], { workingList: true });
-  assert.deepEqual(requests, [{ leaderId: "", songs: [row] }]);
+  assert.deepEqual(requests, [{ leaderId: "", songs: [row], kinds: true }]);
 
   const ppdRequests: ListSongVersionsRequest[] = [];
   const followed = new RestListSongVersions(
@@ -113,4 +113,35 @@ test("a serving host is asked without a leader; a followed PPD host answers for 
 
   await followed.refresh("leader-1", [{ songId: "song-3", rev: "abc" }]);
   assert.equal(requests.length, 2, "a leader's list still comes from the backend");
+});
+
+test("what the backend withholds is known by its kind, without a text", async (context) => {
+  const known = new Map<string, SongData>([["song-1", { text: ownText, system: "G" }]]);
+  const versions = new RestListSongVersions(sources((songId) => known.get(songId)));
+  const other = { songId: "song-2", rev: "abc" };
+  const requests: ListSongVersionsRequest[] = [];
+  context.mock.method(cloudApi, "fetchListSongVersions", async (request: ListSongVersionsRequest) => {
+    requests.push(request);
+    return [
+      { songId: "song-1", rev: row.rev, kind: "private" as const },
+      {
+        songId: "song-2",
+        rev: "abc",
+        title: "Other",
+        text: listText,
+        system: "G",
+        language: "hu",
+        kind: "published" as const,
+        created: "2023-02-01T10:00:00.000Z",
+      },
+    ];
+  });
+  await versions.refresh("leader-1", [row, other]);
+  assert.deepEqual(versions.info(row), { kind: "private" });
+  assert.equal(versions.get(row), undefined);
+  assert.deepEqual(versions.info(other), { kind: "published", created: "2023-02-01T10:00:00.000Z" });
+  await versions.refresh("leader-1", [row, other]);
+  assert.equal(requests.length, 1, "what was told is not asked for again");
+  known.set("song-1", { text: listText, system: "G" });
+  assert.equal(versions.info(row), undefined, "the version shown is the list's: nothing to tell");
 });

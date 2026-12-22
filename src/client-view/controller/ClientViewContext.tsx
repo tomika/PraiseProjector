@@ -61,6 +61,13 @@ function subscribePersistedSettings(listener: () => void): () => void {
 
 const getAlwaysShowPlaylistActions = () => readPersistedSettings().clientViewAlwaysShowPlaylistActions === true;
 
+const getShowUnreachableVersionMarks = () => readPersistedSettings().playlistShowUnreachableVersionMarks === true;
+
+/** Settings → Playlist: whether a row gets a mark the user can do nothing with. */
+export function useShowUnreachableVersionMarks(): boolean {
+  return useSyncExternalStore(subscribePersistedSettings, getShowUnreachableVersionMarks, getShowUnreachableVersionMarks);
+}
+
 export function useAlwaysShowPlaylistActions(): boolean {
   return useSyncExternalStore(subscribePersistedSettings, getAlwaysShowPlaylistActions, getAlwaysShowPlaylistActions);
 }

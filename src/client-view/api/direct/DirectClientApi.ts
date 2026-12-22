@@ -94,6 +94,7 @@ import { dispatchClientViewDisplayUpdate } from "../../../services/clientViewDis
 import { DirectDisplaySource } from "./DirectDisplaySource";
 import {
   answerListSongVersions,
+  listVersionInfo,
   chooseListVersion,
   heldListVersion,
   showsListVersion,
@@ -349,6 +350,7 @@ export class DirectClientApi implements ClientApi {
     };
     return {
       get,
+      info: (entry) => listVersionInfo(entry, current(entry)),
       shown: (entry) => showsListVersion(entry, current(entry)),
       canSwitch: (entry) => !!current(entry) && !!get(entry),
       setShown: (entry, shown) => {

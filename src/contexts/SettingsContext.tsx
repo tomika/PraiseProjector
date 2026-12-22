@@ -188,6 +188,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       hardwareInput: defaultHardwareInputSettings(),
       fullViewPlaylistShowButtons: true,
       fullViewPlaylistShowKey: false,
+      playlistShowUnreachableVersionMarks: false,
       fullViewChordProPageTurnMode: "auto",
       clientViewPageTurnMode: "auto",
       clientViewLivePitchPreviewMode: "auto",

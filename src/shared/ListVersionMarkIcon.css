@@ -1,0 +1,21 @@
+/* The mark of a playlist row's list version (ListVersionMarkIcon.tsx): the
+   picture of the version's kind, a warning badge at its lower right corner. */
+.list-version-mark {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.list-version-mark-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.list-version-mark-badge {
+  position: absolute;
+  right: -0.3em;
+  bottom: -0.2em;
+  width: 0.7em;
+  height: 0.7em;
+}
