@@ -76,7 +76,7 @@ test("refreshing asks only for the versions shown otherwise, keeps the answers a
   });
 
   assert.equal(await db.refreshListSongVersions(), true);
-  assert.deepEqual(requests[0], { leaderId: "leader-1", songs: [{ songId: current.Id, rev: songRev(oldText) }] });
+  assert.deepEqual(requests[0], { leaderId: "leader-1", songs: [{ songId: current.Id, rev: songRev(oldText) }], kinds: true });
   assert.equal(db.findListSongVersion(current.Id, songRev(oldText))?.text, oldText);
 
   // Held: only asked whether it may be kept; a confirmation changes nothing.
