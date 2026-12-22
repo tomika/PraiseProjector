@@ -36,6 +36,7 @@ import {
   displayStylesQueryResponseCodec,
   pendingSongsResponseCodec,
   listSongVersionsResponseCodec,
+  unpublishedListVersionsResponseCodec,
 } from "./pp-codecs";
 import type { DisplayListVersion } from "./display-list-version";
 import type { NetDisplayData, SongHistoryEntry } from "./pp-types";
@@ -1315,6 +1316,17 @@ export class CloudApiService {
     // A local webserver answers its leaders only (the intent carries the leader token).
     const result = await this.apiCall<unknown>("/list_song_versions", request, { headers: { "X-PP-Intent": "control-update" } });
     return this.parseResponse(listSongVersionsResponseCodec, result);
+  }
+
+  /** Of a list's song versions those the audience of the leader's public lists does
+   *  not see (for a user who may update the leader). */
+  async fetchUnpublishedListVersions(
+    leaderId: string,
+    songs: { songId: string; rev: string }[],
+    options?: { timeoutMs?: number }
+  ): Promise<{ songId: string; rev: string }[]> {
+    const result = await this.apiCall<unknown>("/unpublished_list_versions", { leaderId, songs }, options);
+    return this.parseResponse(unpublishedListVersionsResponseCodec, result);
   }
 
   /** Make a stored playlist public or private again. Answers "OK" or

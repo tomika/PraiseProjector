@@ -197,6 +197,10 @@ export const listSongVersionsRequestCodec = uniType(
   { kinds: t.boolean }
 );
 
+/** Answer of POST /unpublished_list_versions (the request is the one above): the
+ *  versions that whoever may open the leader's public lists does not see. */
+export const unpublishedListVersionsResponseCodec = t.array(t.type({ songId: t.string, rev: t.string }));
+
 /** What a list's version of a song is for the reader (common/list-song-version-info.ts):
  *  published in a group the reader knows, the leader's own (not published there:
  *  a draft or proposal, a rejected or held version, or one of a group the reader

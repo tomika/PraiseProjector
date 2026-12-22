@@ -4,6 +4,7 @@ import type { LeaderDBProfile } from "../../../../common/pp-types";
 import type { UploadListOptions } from "../../api/ClientApi";
 import { installFakeWindow } from "../../../../tests/support/browserEnv";
 import { createFakeClientApi } from "../../../../tests/support/fakeClientApi";
+import { scheduleVersionRefresh } from "../../../shared/scheduleVersionRefresh";
 import { ClientViewStore } from "../ClientViewStore";
 
 const dated = new Date(2026, 11, 13);
@@ -41,6 +42,7 @@ function fixture(context: TestContext, canPersistPlaylist = true) {
   });
   return {
     store,
+    api: fake.api,
     uploads,
     answer: (...next: string[]) => {
       answers = next;
@@ -93,4 +95,57 @@ test("without the right to save, the dialog does not open", async (context) => {
   await store.init({ entryMode: "standalone" });
   await store.openSaveDialog();
   assert.equal(store.getSnapshot().saveDialog, null);
+});
+
+test("saving elsewhere offers the songs' current versions; back to the source it does not by default", async (context) => {
+  const songText = (words: string) => `{title:Song}\n{start_of_verse:Verse 1}\n${words}\n{end_of_verse}\n`;
+  const stored: LeaderDBProfile = {
+    ...OWN,
+    playlists: [
+      { label: "2026.12.13", scheduled: dated, songs: [{ songId: "s", title: "Song", transpose: 0, capo: -1, instructions: "", rev: "old" }] },
+    ],
+  };
+  const { store, uploads, api } = fixture(context);
+  api.playlist.getLeaderPlaylists = async () => [stored];
+  let loads = 0;
+  api.song.getSongData = async () => {
+    loads++;
+    return { text: songText("new"), system: "G" };
+  };
+  await store.init({ entryMode: "standalone" });
+  await store.loadLeaderPlaylists();
+  store.selectLeader("own");
+  store.selectLeaderDate("2026.12.13");
+  const replaced = store.replaceWithLeaderPlaylist();
+  store.resolveConfirm(true);
+  await replaced;
+
+  await store.openSaveDialog();
+  const dialog = store.getSnapshot().saveDialog;
+  assert.ok(dialog?.versions);
+  assert.ok(loads > 0, "a song not seen yet is loaded to compare");
+  assert.deepEqual(dialog.source && { leaderId: dialog.source.leaderId, scheduledAt: dialog.source.scheduledAt }, {
+    leaderId: "own",
+    scheduledAt: dated.getTime(),
+  });
+  assert.deepEqual(
+    dialog.versions.rows.map(({ songId, rev }) => [songId, rev]),
+    [["s", "old"]]
+  );
+  const option = scheduleVersionRefresh(dialog.versions, dialog.source, "own", (key) => key);
+  assert.equal(option?.onByDefault(dated), false);
+  assert.equal(option?.onByDefault(new Date(2026, 11, 20)), true);
+  assert.equal(option?.onByDefault(null), true);
+
+  const next = new Date(2026, 11, 20);
+  await store.saveWorkingPlaylist(next, undefined, false, true);
+  assert.deepEqual(uploads.at(-1)?.versionRows, dialog.versions.rows);
+  await store.openSaveDialog();
+  assert.equal(store.getSnapshot().saveDialog?.source?.scheduledAt, next.getTime(), "the saved list is the source now");
+  await store.setPlaylist([
+    { songId: "x", title: "X", transpose: 0, capo: -1, instructions: "" },
+    { songId: "y", title: "Y", transpose: 0, capo: -1, instructions: "" },
+  ]);
+  await store.openSaveDialog();
+  assert.equal(store.getSnapshot().saveDialog?.source, null, "another list has no source");
 });

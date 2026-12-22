@@ -5,6 +5,13 @@ import { Song } from "../../db-common/Song";
 import { Playlist } from "../../db-common/Playlist";
 import { PlaylistEntry } from "../../db-common/PlaylistEntry";
 import { playlistEntryRevision, type PlaylistEntryRevision } from "../../chordpro/playlist-entry-revision";
+import {
+  applyVersionRefresh,
+  continuesPlaylist,
+  isPlaylistPlace,
+  planVersionRefresh,
+  type PlaylistVersionRefresh,
+} from "../../chordpro/playlist-version-refresh";
 import { getAssetPath } from "../utils/assetPath";
 import { hasInstructionTextColours } from "../../chordpro/chordpro_instructions";
 import {
@@ -41,6 +48,7 @@ import { generatePlaylistId } from "../../common/pp-utils";
 import { remapPlaylistIndex, resolvePlaylistIndex } from "../../common/playlist-position";
 import { cloudApi } from "../../common/cloudApi";
 import { buildPlaylistShareUrl, sharePublicLink } from "../services/shareService";
+import { staysPublicWhenSaved, unpublishedListNote, unpublishedListSongs } from "../services/publicListNotice";
 import { setStoredPlaylistPublic } from "../services/storedPlaylistVisibility";
 import { isPersonalScheduleDate } from "../../common/personal-playlists";
 import { FileSaveUnsupportedError, saveGeneratedFile } from "../services/fileSave";
@@ -50,6 +58,8 @@ import {
   createPlaylistOrigin,
   STORED_PLAYLIST_CHANGED,
   STORED_PLAYLIST_SAVED,
+  readPlaylistPlace,
+  writePlaylistPlace,
   type StoredPlaylistSaved,
   updateStoredPlaylistOrigin,
   type StoredPlaylistOriginChange,
@@ -241,12 +251,27 @@ interface PlaylistPanelState {
   contextMenu: { position: { x: number; y: number }; targetIndex: number; showShortcutHints: boolean } | null;
 }
 
+/** The entries as Database.schedule stores them: one without a version gets the current one. */
+const withKnownRevs = (items: PlaylistEntry[]) =>
+  items.map((item) => (item.rev ? item : entryWithRev(item, Database.getInstance().getSongById(item.songId)?.Rev ?? "")));
+
+/** A question about the named list with the information paragraph, if any, after it. */
+const withNote = (question: string, name: string, note: string) => [question.replace("{0}", () => name), note].filter(Boolean).join("\n\n");
+
+function entryWithRev(entry: PlaylistEntry, rev: string): PlaylistEntry {
+  if (entry.rev === rev) return entry;
+  const copy = entry.clone();
+  copy.rev = rev;
+  return copy;
+}
+
 class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelState> {
   private pendingSelectedIndex: number = -1;
   private undoStack: PlaylistHistorySnapshot[] = [];
   private redoStack: PlaylistHistorySnapshot[] = [];
   private isApplyingHistory = false;
   private mounted = false;
+  private checkingSave = false;
   private playlistPublishSequence = 0;
   private readonly pendingPlaylistUpdateResolves = new Set<() => void>();
   private legacyScheduleDate: Date | null;
@@ -452,7 +477,10 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     }
   }
 
-  private persistPlaylistOrigin(origin: PlaylistOrigin | null): void {
+  /** `keepPlace`: the working list is only unlinked, it still came from there (readPlaylistPlace). */
+  private persistPlaylistOrigin(origin: PlaylistOrigin | null, keepPlace = false): void {
+    if (origin || !keepPlace) writePlaylistPlace(origin);
+    else writePlaylistPlace(readPlaylistPlace());
     try {
       if (origin) {
         localStorage.setItem("pp-playlist-origin", JSON.stringify(origin));
@@ -490,7 +518,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     this.redoStack = this.redoStack.map(unlink);
     this.legacyScheduleDate = null;
     this.setState({ playlistOrigin: null });
-    this.persistPlaylistOrigin(null);
+    this.persistPlaylistOrigin(null, true);
   }
 
   private findLeaderById(leaderId: string): Leader | undefined {
@@ -598,7 +626,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     const playlistOrigin = origin ?? null;
     if (origin === undefined) {
       this.legacyScheduleDate = null;
-      this.persistPlaylistOrigin(null);
+      // An edit made in the embedded client view or by a leading client arrives as a whole list.
+      this.persistPlaylistOrigin(null, continuesPlaylist(this.state.currentPlaylist.items, items));
     }
     return this.commitState({ currentPlaylist: playlist, playlistOrigin }, () => {
       this.updatePlaylistItemStates();
@@ -813,6 +842,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
   private restorePlaylistFromHistory(target: PlaylistHistorySnapshot) {
     this.isApplyingHistory = true;
     this.legacyScheduleDate = null;
+    const sameList = continuesPlaylist(this.state.currentPlaylist.items, target.playlist.items);
     this.setState(
       {
         currentPlaylist: this.clonePlaylist(target.playlist),
@@ -822,7 +852,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
         selectionAnchor: -1,
       },
       () => {
-        this.persistPlaylistOrigin(this.state.playlistOrigin);
+        this.persistPlaylistOrigin(this.state.playlistOrigin, sameList);
         this.savePlaylist(this.state.currentPlaylist);
         this.updatePlaylistItemStates();
         this.emitPlaylistSelectionChange(null, -1, "programmatic", true);
@@ -1943,13 +1973,35 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     );
   }
 
-  /** Asks before a list becomes public (sharing does that); a public one needs no answer. */
-  private confirmMakePublic(playlist: Playlist): Promise<boolean> {
-    if (playlist.isPublic) return Promise.resolve(true);
+  /** Asks before a list becomes public (sharing does that), telling which of its songs
+   *  others see in another version; a public one is asked about only for those songs. */
+  private async confirmMakePublic(leaderId: string, playlist: Playlist): Promise<boolean> {
     const { t } = this.props;
-    return this.confirmAsync(t("MakePlaylistPublicTitle"), t("AskMakePlaylistPublic").replace("{0}", playlist.name), {
+    const note = unpublishedListNote(await unpublishedListSongs(leaderId, playlist.items), t);
+    if (playlist.isPublic)
+      return (
+        !note ||
+        this.confirmAsync(t("PublicListUnpublishedTitle"), withNote(t("AskSharePublicListAnyway"), playlist.name, note), {
+          confirmText: t("SharePlaylist"),
+        })
+      );
+    return this.confirmAsync(t("MakePlaylistPublicTitle"), withNote(t("AskMakePlaylistPublic"), playlist.name, note), {
       confirmText: t("MakePlaylistPublicConfirm"),
     });
+  }
+
+  /** Saving over a public list publishes what is saved: the same information first. */
+  private async confirmSaveOverPublic(leader: Leader, date: Date, refreshVersions: boolean): Promise<boolean> {
+    const stored = leader.getPlaylist(date);
+    if (!stored?.isPublic || !staysPublicWhenSaved(stored.name, date)) return true;
+    const { t } = this.props;
+    const { items } = this.state.currentPlaylist;
+    const saved = refreshVersions ? applyVersionRefresh(items, this.versionRefresh().rows, entryWithRev) : items;
+    const note = unpublishedListNote(await unpublishedListSongs(leader.id, withKnownRevs(saved)), t);
+    return (
+      !note ||
+      this.confirmAsync(t("PublicListUnpublishedTitle"), withNote(t("AskSavePublicListAnyway"), stored.name, note), { confirmText: t("Save") })
+    );
   }
 
   // Share the exact leader playlist this working copy came from. Content equality only
@@ -1991,7 +2043,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     const playlist = leader.getPlaylist(date);
     if (!playlist) return;
     if (makePublic && isPersonalScheduleDate(date)) return;
-    if (makePublic && !(await this.confirmMakePublic(playlist))) return;
+    if (makePublic && !(await this.confirmMakePublic(leader.id, playlist))) return;
     const { t } = this.props;
     try {
       const result = await setStoredPlaylistPublic(
@@ -2023,14 +2075,14 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
    *  Another leader's list, or one of a leader synchronized with read access
    *  only, can only be shared when it is public already: a link to a list seen
    *  through the group circle would not open for the recipient. */
-  private async prepareListForShare(leaderId: string, date: Date, playlist: Playlist): Promise<boolean> {
+  private async prepareListForShare(leaderId: string, date: Date, playlist: Playlist, asked = false): Promise<boolean> {
     if (isPersonalScheduleDate(date)) {
       this.props.onError?.("SaveFailed", this.props.t("PersonalListCannotShare"));
       return false;
     }
     const db = Database.getInstance();
     if (db.getLeaderById(leaderId) && db.canUpdateLeader(leaderId)) {
-      if (!(await this.confirmMakePublic(playlist))) return false;
+      if (!(asked && playlist.isPublic) && !(await this.confirmMakePublic(leaderId, playlist))) return false;
       return this.publishPlaylistForShare(leaderId, date, playlist);
     }
     if (playlist.isPublic) return true;
@@ -2038,11 +2090,12 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     return false;
   }
 
-  private handleShareScheduledPlaylist = async (date: Date, leader: Leader): Promise<void> => {
+  /** `asked`: the save just told about the list's unpublished song versions. */
+  private handleShareScheduledPlaylist = async (date: Date, leader: Leader, asked = false): Promise<void> => {
     const scheduled = findScheduledPlaylist(leader, date);
     if (!scheduled) return;
     const label = scheduled.playlist.name;
-    if (!(await this.prepareListForShare(leader.id, scheduled.date, scheduled.playlist))) return;
+    if (!(await this.prepareListForShare(leader.id, scheduled.date, scheduled.playlist, asked))) return;
     await sharePublicLink(buildPlaylistShareUrl(leader.id, label), label, this.props.t("ShareLinkCopied"));
   };
 
@@ -2087,8 +2140,19 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
   // Handle schedule dialog date selection. `leader` is the leader chosen inside
   // the dialog (load mode can switch to any own/public leader; save mode always
   // returns the own selected leader).
-  async handleScheduleDateSelected(date: Date, leader: Leader, shareAfterSave = false, personalName?: string) {
+  async handleScheduleDateSelected(date: Date, leader: Leader, shareAfterSave = false, personalName?: string, refreshVersions = false) {
     const { scheduleDialogMode } = this.state;
+    if (scheduleDialogMode === "save") {
+      // One question at a time; declined: the dialog stays, with the choices made in it.
+      if (this.checkingSave) return;
+      this.checkingSave = true;
+      try {
+        if (!(await this.confirmSaveOverPublic(leader, date, refreshVersions))) return;
+      } finally {
+        this.checkingSave = false;
+      }
+      if (!this.mounted || !this.state.showScheduleDialog) return;
+    }
 
     this.setState({
       showScheduleDialog: false,
@@ -2097,8 +2161,8 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
 
     if (scheduleDialogMode === "save") {
       // Save playlist to leader's schedule
-      const scheduled = this.saveToSchedule(leader, date, personalName);
-      if (scheduled && shareAfterSave) await this.handleShareScheduledPlaylist(scheduled.date, leader);
+      const scheduled = this.saveToSchedule(leader, date, personalName, refreshVersions);
+      if (scheduled && shareAfterSave) await this.handleShareScheduledPlaylist(scheduled.date, leader, true);
     } else if (scheduleDialogMode === "load") {
       // Load playlist from leader's schedule
       const scheduled = findScheduledPlaylist(leader, date, 24 * 60 * 60 * 1000);
@@ -2108,12 +2172,33 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
     }
   }
 
+  /** What saving the working list with the songs' current versions changes. */
+  private versionRefresh(): PlaylistVersionRefresh {
+    return planVersionRefresh(
+      this.state.currentPlaylist.items,
+      (item) => this.resolveSongForItem(item),
+      (item) => this.projectsListVersion(item)
+    );
+  }
+
   /** Stores the working list for the leader's date (a personal list on a reserved date) and makes
-   *  that stored list its source, as the Save dialog does. Null when nothing was stored. */
-  saveToSchedule(leader: Leader, date: Date, personalName?: string): ScheduledPlaylist | null {
-    Database.getInstance().schedule(leader, date, this.state.currentPlaylist, personalName);
+   *  that stored list its source, as the Save dialog does. Null when nothing was stored.
+   *  `refreshVersions`: with the songs' current versions, which the working list takes too; by
+   *  default (no dialog asked) when it is saved elsewhere than where it came from. */
+  saveToSchedule(
+    leader: Leader,
+    date: Date,
+    personalName?: string,
+    refreshVersions = !isPlaylistPlace(this.state.playlistOrigin ?? readPlaylistPlace(), leader.id, date)
+  ): ScheduledPlaylist | null {
+    const { currentPlaylist } = this.state;
+    const rows = refreshVersions ? this.versionRefresh().rows : [];
+    const items = applyVersionRefresh(currentPlaylist.items, rows, entryWithRev);
+    const playlist = rows.length ? new Playlist(currentPlaylist.name, items, currentPlaylist.id) : currentPlaylist;
+    Database.getInstance().schedule(leader, date, playlist, personalName);
     const scheduled = findScheduledPlaylist(leader, date);
     if (scheduled) {
+      if (rows.length) this.updatePlaylistItems(items, [], false);
       const origin = createPlaylistOrigin(leader.id, scheduled.date, scheduled.playlist);
       this.legacyScheduleDate = null;
       this.setState({ playlistOrigin: origin });
@@ -2135,7 +2220,13 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
    *  the working list still holds the saved songs. */
   private handleStoredPlaylistSaved = (event: Event): void => {
     const { origin, playlist } = (event as CustomEvent<StoredPlaylistSaved>).detail;
-    if (!this.state.currentPlaylist.equals(playlist)) return;
+    const { currentPlaylist } = this.state;
+    if (!currentPlaylist.equals(playlist)) {
+      // Saved with the songs' current versions: the working list takes them too.
+      const items = currentPlaylist.items.map((item, index) => entryWithRev(item, playlist.items[index]?.rev ?? item.rev));
+      if (!new Playlist(currentPlaylist.name, items, currentPlaylist.id).equals(playlist)) return;
+      this.updatePlaylistItems(items, [], false);
+    }
     this.legacyScheduleDate = null;
     this.setState({ playlistOrigin: origin });
     this.persistPlaylistOrigin(origin);
@@ -2203,9 +2294,10 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
         onDeletePlaylist={this.handleDeleteScheduledPlaylist}
         onRenamePersonal={this.handleRenamePersonal}
         onTogglePublic={this.handleTogglePlaylistPublic}
-        onShare={this.handleShareScheduledPlaylist}
+        onShare={(date, leader) => this.handleShareScheduledPlaylist(date, leader)}
         onCancel={this.handleScheduleDialogCancel}
         initialDate={this.getScheduleDate() ?? this.legacyScheduleDate}
+        versionRefresh={mode === "save" ? { refresh: this.versionRefresh(), source: this.state.playlistOrigin ?? readPlaylistPlace() } : undefined}
       />
     );
   }

@@ -27,9 +27,11 @@ import {
 } from "../../../common/personal-playlists";
 import { validateCommand } from "../../../common/hardware-action-catalog";
 import { UnicodeSymbol } from "../../../common/symbols";
+import { staysPublicWhenSaved } from "../../services/publicListNotice";
 import type { PreselectionCommand } from "../../../common/hardware-input";
 import { CHORDFORMAT_ROMAN, CHORDFORMAT_ROMAN_MAJOR } from "../../../chordpro/render/chord-visual";
 import { playlistEntryRevision, shownSongVersion, type PlaylistEntryRevision } from "../../../chordpro/playlist-entry-revision";
+import { continuesPlaylist, planVersionRefresh, type PlaylistPlace, type PlaylistVersionRefresh } from "../../../chordpro/playlist-version-refresh";
 import { listVersionMark, type ListVersionMark } from "../../../common/list-song-version-info";
 import { chordSettings, directCommandChange, type DirectClientCommand } from "./hardwareCommandChanges";
 import { cursorRowIndex, preselectionPlan, selectedLeaderEntriesOf, viewedRowIndex, visibleListRows, type ListRow } from "./preselectionCommands";
@@ -701,7 +703,7 @@ export interface ClientViewState {
   /** The open text confirmation (localization keys for its title and question),
    *  or null when none is showing. Separate from {@link confirmAnim}, whose body
    *  IS a legacy animated SVG and therefore cannot carry an arbitrary question. */
-  confirmText: { titleKey: StringKey; messageKey: StringKey; confirmKey?: StringKey; danger?: boolean; values?: string[] } | null;
+  confirmText: { titleKey: StringKey; messageKey: StringKey; confirmKey?: StringKey; danger?: boolean; values?: string[]; note?: string } | null;
   displaySettings: DisplaySettings;
   /** The shared light/dark preference (auto/light/dark), mirrored from the
    *  `pp-settings.theme` key the full view also owns. Not persisted in the
@@ -740,8 +742,14 @@ export interface ClientViewSaveDialog {
   loading: boolean;
   /** Days that already have a list. */
   dates: Date[];
+  /** Those of them whose list is public (it stays so when saved over). */
+  publicDates: Date[];
   /** The personal lists; `name` is empty when an older client replaced it. */
   personal: { date: Date; name: string }[];
+  /** The songs with a newer version than the list was made with (null while loading). */
+  versions: PlaylistVersionRefresh | null;
+  /** The stored list the working playlist came from. */
+  source: PlaylistPlace | null;
 }
 
 export function clientModalOpen(state: ClientViewState): boolean {
@@ -1588,6 +1596,7 @@ export class ClientViewStore {
         }
       }),
       this.api.playlist.subscribePlaylist((playlist) => {
+        if (!continuesPlaylist(this.state.playlist, playlist)) this.workingListSource = null;
         this.set({ playlist });
         if (this.state.playlistFilterText.trim()) this.schedulePlaylistSearch(this.state.playlistFilterText, playlist);
         // Init chooses a fallback only after applying the saved selection. A
@@ -2929,6 +2938,7 @@ export class ClientViewStore {
     // (Rest pushes working-list and song changes to it): the list and the linked
     // song stay on this client until the user's own next change publishes them.
     await this.api.playlist.setPlaylist(entries, { publish: false });
+    this.setWorkingListSource(ref.leaderId, ref.label);
     if (!entry) return;
     this.set({ hotkeySongId: null });
     await this.projectEntry(entry, undefined, false, row);
@@ -2961,7 +2971,9 @@ export class ClientViewStore {
     // Legacy replacePlaylist → confirm("overwrite") before clobbering the working list.
     if (!(await this.confirm("overwrite"))) return;
     const next = entries.map(toPlaylistEntry);
+    const { selectedLeaderId, selectedPlaylistLabel } = this.state;
     await this.setPlaylist(next);
+    this.setWorkingListSource(selectedLeaderId, selectedPlaylistLabel);
     this.setNavigationMode("playlist");
     // If the projected song isn't part of the freshly loaded list, jump to its
     // first song (legacy replaceCurrentPlaylistWithSelected returned to the song
@@ -3300,6 +3312,42 @@ export class ClientViewStore {
   // ── save the working playlist (More → Save list) ─────────────────────────────
 
   private saveDialogRequest = 0;
+  /** Where the working playlist came from, unless the host app keeps it (PlaylistApi.playlistSource). */
+  private workingListSource: PlaylistPlace | null = null;
+
+  /** The working playlist was loaded from, or saved to, this stored list. */
+  private setWorkingListSource(leaderId: string | null, label: string | null | undefined, savedOn?: Date): void {
+    const stored = this.state.leaderProfiles.find((profile) => profile.leaderId === leaderId)?.playlists.find((list) => list.label === label);
+    const date = savedOn ?? (stored?.scheduled != null ? new Date(stored.scheduled) : parseScheduleDate(label));
+    if (!leaderId || !label || !date || Number.isNaN(date.getTime())) {
+      this.workingListSource = null;
+      return;
+    }
+    const source = { leaderId, scheduledAt: date.getTime(), label };
+    this.workingListSource = source;
+    this.api.playlist.setPlaylistSource?.(source);
+  }
+
+  /** What saving the working playlist with the songs' current versions changes. The
+   *  songs this view has not seen yet are loaded first; one that cannot be keeps its version. */
+  private async planSaveVersions(): Promise<PlaylistVersionRefresh> {
+    const { song } = this.api;
+    const entries = this.state.playlist;
+    const texts = new Map<string, { text?: string; system: SongData["system"] } | undefined>();
+    await Promise.all(
+      [...new Set(entries.filter((entry) => entry.rev).map((entry) => entry.songId))].map(async (songId) => {
+        texts.set(songId, song.knownSongData?.(songId) ?? (await song.getSongData(songId).catch(() => undefined)));
+      })
+    );
+    return planVersionRefresh(
+      entries,
+      (entry) => {
+        const data = texts.get(entry.songId);
+        return data?.text ? shownSongVersion(data.text, data.system) : null;
+      },
+      (entry) => !!song.listVersions?.shown(entry)
+    );
+  }
 
   /** Opens the save dialog for the leader the adapter saves to and reads that
    *  leader's stored lists, so the dialog shows which days and names exist. */
@@ -3307,23 +3355,33 @@ export class ClientViewStore {
     const target = this.state.capabilities.canPersistPlaylist ? (this.api.playlist.saveTarget?.() ?? null) : null;
     if (!target) return;
     const request = ++this.saveDialogRequest;
-    this.set({ saveDialog: { target, loading: true, dates: [], personal: [] } });
+    this.set({ saveDialog: { target, loading: true, dates: [], publicDates: [], personal: [], versions: null, source: null } });
+    const { playlist } = this.api;
+    const source = playlist.playlistSource ? playlist.playlistSource() : this.workingListSource;
+    const planned = this.planSaveVersions();
     try {
-      const profiles = await this.api.playlist.getLeaderPlaylists();
+      const profiles = await playlist.getLeaderPlaylists();
+      const versions = await planned;
       if (request !== this.saveDialogRequest) return;
       const profile = profiles.find((candidate) => candidate.leaderId === target.leaderId && !candidate.visibility && candidate.access !== "public");
       const dates: Date[] = [];
+      const publicDates: Date[] = [];
       const personal: ClientViewSaveDialog["personal"] = [];
       for (const playlist of profile?.playlists ?? []) {
         const date = playlist.scheduled != null ? new Date(playlist.scheduled) : parseScheduleDate(playlist.label);
         if (!date || Number.isNaN(date.getTime())) continue;
         if (isPersonalScheduleDate(date)) personal.push({ date, name: personalNameFromLabel(playlist.label) });
-        else dates.push(date);
+        else {
+          dates.push(date);
+          if (playlist.public && staysPublicWhenSaved(playlist.label, date)) publicDates.push(date);
+        }
       }
-      this.set({ saveDialog: { target, loading: false, dates, personal } });
+      this.set({ saveDialog: { target, loading: false, dates, publicDates, personal, versions, source } });
     } catch (error) {
       console.warn("ClientViewStore", "Cannot read the stored lists for the save dialog", error);
-      if (request === this.saveDialogRequest && this.state.saveDialog) this.set({ saveDialog: { ...this.state.saveDialog, loading: false } });
+      const versions = await planned;
+      if (request === this.saveDialogRequest && this.state.saveDialog)
+        this.set({ saveDialog: { ...this.state.saveDialog, loading: false, versions, source } });
     }
   }
 
@@ -3335,12 +3393,19 @@ export class ClientViewStore {
   /** Saves the working playlist for `date`, as the personal list `personalName`
    *  when given. Answers the adapter's result: "OK" closes the dialog and
    *  reloads the leader lists; "OVERWRITE" means a list exists there (confirm,
-   *  then save again with `forced`). */
-  async saveWorkingPlaylist(date: Date, personalName: string | undefined, forced: boolean): Promise<string> {
-    const result = await this.api.playlist.upload(
-      personalName === undefined ? { label: formatLocalDateLabel(date), scheduled: date, forced } : { scheduled: date, personalName, forced }
-    );
+   *  then save again with `forced`). `refreshVersions`: with the songs' current versions. */
+  async saveWorkingPlaylist(date: Date, personalName: string | undefined, forced: boolean, refreshVersions = false): Promise<string> {
+    const dialog = this.state.saveDialog;
+    const versionRows = refreshVersions ? dialog?.versions?.rows : undefined;
+    const label = personalName === undefined ? formatLocalDateLabel(date) : personalLabel(personalName);
+    const result = await this.api.playlist.upload({
+      ...(personalName === undefined ? { label } : { personalName }),
+      scheduled: date,
+      forced,
+      ...(versionRows?.length ? { versionRows } : {}),
+    });
     if (result === "OK") {
+      if (dialog) this.setWorkingListSource(dialog.target.leaderId, label, date);
       this.closeSaveDialog();
       void this.loadLeaderPlaylists();
     }
@@ -3372,11 +3437,12 @@ export class ClientViewStore {
 
   /** Ask a plain yes/no question (localized by the dialog) and resolve true on OK.
    *  The animated confirm above has no room for one-off wording. `confirmKey`
-   *  labels the OK button (default "Continue"); `danger` paints it red. */
+   *  labels the OK button (default "Continue"); `danger` paints it red; `note` is
+   *  a localized paragraph after the question. */
   confirmMessage(
     titleKey: StringKey,
     messageKey: StringKey,
-    options: { confirmKey?: StringKey; danger?: boolean; values?: string[] } = {}
+    options: { confirmKey?: StringKey; danger?: boolean; values?: string[]; note?: string } = {}
   ): Promise<boolean> {
     this.confirmTextResolver?.(false);
     return new Promise<boolean>((resolve) => {

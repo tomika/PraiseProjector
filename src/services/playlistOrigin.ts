@@ -94,6 +94,28 @@ export function parsePlaylistOrigin(value: string | null): PlaylistOrigin | null
   }
 }
 
+const PLACE_KEY = "pp-playlist-place";
+
+/** The stored list the working list came from, also after the working list was
+ *  unlinked from it (PlaylistOrigin: the reminder to store its changes there). Tells a
+ *  save back to the same place from one that makes a new list. */
+export function readPlaylistPlace(): PlaylistOrigin | null {
+  try {
+    return parsePlaylistOrigin(localStorage.getItem(PLACE_KEY) ?? localStorage.getItem("pp-playlist-origin"));
+  } catch {
+    return null;
+  }
+}
+
+export function writePlaylistPlace(place: PlaylistOrigin | null): void {
+  try {
+    if (place) localStorage.setItem(PLACE_KEY, JSON.stringify(place));
+    else localStorage.removeItem(PLACE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function resolvePlaylistOrigin(
   origin: PlaylistOrigin | null,
   currentPlaylist: Playlist,

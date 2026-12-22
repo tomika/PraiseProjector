@@ -47,6 +47,7 @@ export function TextConfirmDialog() {
         <div className="cv-dialog-title">{t(request.titleKey)}</div>
         <div className="cv-text-confirm-message">
           {t(request.messageKey).replace(/\{(\d+)\}/g, (match, index: string) => request.values?.[Number(index)] ?? match)}
+          {request.note && `\n\n${request.note}`}
         </div>
         <div className="cv-dialog-actions">
           <button type="button" className="cv-dialog-cancel" onClick={() => store.resolveTextConfirm(false)}>

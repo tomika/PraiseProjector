@@ -48,6 +48,19 @@ export interface ScheduleConfirmOptions {
   shareAfterSave: boolean;
   /** Set when a personal list is saved: the name the user typed (without the ★ prefix). */
   personalName?: string;
+  /** Save with the songs' current versions; set only with `versionRefresh`. */
+  refreshVersions?: boolean;
+}
+
+/** Save mode: the switch that stores the songs' current versions instead of the
+ *  ones the list was made with (chordpro/playlist-version-refresh). */
+export interface ScheduleVersionRefresh {
+  label: string;
+  hint: string;
+  /** What stays as it is even then; shown while the switch is on. */
+  note?: string;
+  /** The switch follows the chosen day (null: a new personal list) until the user sets it. */
+  onByDefault: (date: Date | null) => boolean;
 }
 
 export interface ScheduleShareAction {
@@ -146,6 +159,8 @@ export interface SchedulePickerProps {
   publicAction?: SchedulePublicAction;
   /** Optional delete button on the listed playlists (dates in load mode and personal lists). */
   deleteAction?: ScheduleDeleteAction;
+  /** Optional "with the songs' current versions" switch (save mode). */
+  versionRefresh?: ScheduleVersionRefresh;
   /** Optional personal lists tab. */
   personalLists?: SchedulePersonalLists;
   /** Tab opened first; defaults to the tab used last. */
@@ -204,6 +219,7 @@ export function SchedulePicker({
   shareAction,
   publicAction,
   deleteAction,
+  versionRefresh,
   personalLists,
   initialTab,
   confirmOverwrite,
@@ -224,6 +240,8 @@ export function SchedulePicker({
   const [selectedDate, setSelectedDate] = useState<Date | null>(initialDatedDate);
   const [currentMonth, setCurrentMonth] = useState(initialDatedDate ?? new Date());
   const [shareAfterSave, setShareAfterSave] = useState(false);
+  /** The user's own choice; until then the switch follows the chosen day. */
+  const [refreshVersionsChoice, setRefreshVersionsChoice] = useState<boolean | null>(null);
 
   // Personal lists tab state.
   const [selectedPersonalTime, setSelectedPersonalTime] = useState<number | null>(initialPersonal?.date.getTime() ?? null);
@@ -296,7 +314,7 @@ export function SchedulePicker({
       if (!(await confirmOverwrite(date))) return;
     }
 
-    onConfirm(date, { shareAfterSave: mode === "save" && shareAfterSave });
+    onConfirm(date, { shareAfterSave: mode === "save" && shareAfterSave, ...versionOptions });
   };
 
   // ── personal lists ────────────────────────────────────────────────────────────────
@@ -308,6 +326,11 @@ export function SchedulePicker({
   const matchingPersonal = trimmedPersonalName
     ? personalItems.find((item) => !item.unnamed && samePersonalName(item.name, trimmedPersonalName))
     : undefined;
+
+  const offeredRefresh = mode === "save" ? versionRefresh : undefined;
+  const saveDate = tab === "personalLists" && personalLists ? (matchingPersonal?.date ?? null) : selectedDate;
+  const refreshVersions = !!offeredRefresh && (refreshVersionsChoice ?? offeredRefresh.onByDefault(saveDate));
+  const versionOptions: Pick<ScheduleConfirmOptions, "refreshVersions"> = offeredRefresh ? { refreshVersions } : {};
 
   const confirmPersonalLoad = (item: SchedulePersonalItem | undefined) => {
     if (!item) return;
@@ -321,7 +344,7 @@ export function SchedulePicker({
       return;
     }
     // A personal list is never shared (see common/personal-playlists).
-    const options = { shareAfterSave: false, personalName: trimmedPersonalName };
+    const options = { shareAfterSave: false, personalName: trimmedPersonalName, ...versionOptions };
     if (matchingPersonal) {
       if (personalLists.confirmOverwrite && !(await personalLists.confirmOverwrite(matchingPersonal))) return;
       onConfirm(matchingPersonal.date, options);
@@ -733,6 +756,15 @@ export function SchedulePicker({
           {renderTabs()}
           {onPersonalListsTab ? renderPersonalLists() : mode === "save" ? renderCalendar() : renderDateList()}
         </div>
+        {offeredRefresh && (
+          <div className="schedule-version-refresh" data-tutorial-id="schedule-version-refresh">
+            <label title={offeredRefresh.hint}>
+              <input type="checkbox" checked={refreshVersions} onChange={(event) => setRefreshVersionsChoice(event.target.checked)} />
+              <span>{offeredRefresh.label}</span>
+            </label>
+            {refreshVersions && offeredRefresh.note && <div className="schedule-version-refresh-note">{offeredRefresh.note}</div>}
+          </div>
+        )}
         <div className={`dialog-footer${offersShareAfterSave ? " schedule-dialog-footer--share" : ""}`}>
           {offersShareAfterSave && (
             <label className="schedule-share-after-save">

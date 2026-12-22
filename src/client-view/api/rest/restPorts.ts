@@ -17,6 +17,7 @@ import {
 } from "../../../services/hostDevicePpd";
 import { openLanSessionUrl } from "../../../services/sessionNavigation";
 import { isErrorResponse } from "../../../../common/pp-utils";
+import { applyVersionRefresh } from "../../../../chordpro/playlist-version-refresh";
 import { remapPlaylistIndex, resolvePlaylistIndex } from "../../../../common/playlist-position";
 import type { Display, OnlineSessionEntry, PlaylistEntry } from "../../../../common/pp-types";
 import type { LicenseSection } from "../../../about-licenses";
@@ -546,11 +547,12 @@ export function createPlaylistApi(core: RestCore): PlaylistApi {
     // The cloud app saves into the signed-in account's own leader (store_list
     // without `leader`). A host-served viewer reads the host's lists only.
     saveTarget: () => (core.mode === "App" && core.authed && core.leader ? { leaderId: core.leader.id, leaderName: core.leader.name } : null),
-    upload: async (options) =>
-      cloudApi.storeList(!!options?.forced, {
+    upload: async (options) => {
+      const withRows = () => applyVersionRefresh(core.getPlaylist(), options?.versionRows ?? [], (entry, rev) => ({ ...entry, rev }));
+      const result = await cloudApi.storeList(!!options?.forced, {
         label: options?.personalName !== undefined ? personalLabel(options.personalName) : (options?.label ?? ""),
         scheduled: options?.scheduled ? options.scheduled.getTime() : 0,
-        songs: core.getPlaylist().map((entry) => ({
+        songs: withRows().map((entry) => ({
           songId: entry.songId,
           title: entry.title,
           transpose: entry.transpose,
@@ -558,7 +560,11 @@ export function createPlaylistApi(core: RestCore): PlaylistApi {
           instructions: entry.instructions,
           ...(entry.rev ? { rev: entry.rev } : {}),
         })),
-      }),
+      });
+      // Saving projects nothing: the next change of the list or the song sends these to a session.
+      if (result === "OK" && options?.versionRows?.length) await applyPlaylist(withRows(), false);
+      return result;
+    },
     subscribePlaylist: (callback) => core.playlistEvents.add(callback),
   };
 }

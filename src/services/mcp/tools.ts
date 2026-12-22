@@ -2131,7 +2131,7 @@ export function createMcpTools(content: McpContent): McpTool[] {
       name: "save_playlist",
       title: "Save the working playlist",
       description:
-        "Saves the working list, as the Save button does: into a calendar day (date) or a personal list (personal) of one of the user's own leader profiles, after which the working list counts as loaded from there, or into a playlist file the user names in the app's file dialog (file: true). Like the app's own save, the items' titles, transpositions, capo and instructions also become the leader's song settings. An existing stored list is only replaced with overwrite=true.",
+        "Saves the working list, as the Save button does: into a calendar day (date) or a personal list (personal) of one of the user's own leader profiles, after which the working list counts as loaded from there, or into a playlist file the user names in the app's file dialog (file: true). Like the app's own save, the items' titles, transpositions, capo and instructions also become the leader's song settings. Saved elsewhere than where the list came from, songs changed since take their current version, as the Save dialog does by default. An existing stored list is only replaced with overwrite=true.",
       inputSchema: object({
         ...STORED_REF_SCHEMA,
         leader: { type: "string", description: "Own leader profile. Default: the selected leader." },

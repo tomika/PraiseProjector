@@ -13,7 +13,10 @@
 import { useState } from "react";
 import { PERSONAL_NAME_MAX_LENGTH, isPersonalScheduleDate } from "../../../common/personal-playlists";
 import { formatLocalDateKey, formatLocalDateLabel } from "../../../common/date-only";
+import { applyVersionRefresh } from "../../../chordpro/playlist-version-refresh";
+import { unpublishedListNote, unpublishedListSongs } from "../../services/publicListNotice";
 import { SchedulePicker, type SchedulePersonalItem } from "../../shared/SchedulePicker";
+import { scheduleVersionRefresh } from "../../shared/scheduleVersionRefresh";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { icon } from "./assets";
@@ -25,7 +28,7 @@ const saveErrors: Record<string, StringKey> = {
 
 export function SavePlaylistDialog() {
   const store = useClientViewStore();
-  const { saveDialog: dialog } = useClientViewState();
+  const { saveDialog: dialog, playlist } = useClientViewState();
   const { t } = useLocalization();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,7 +52,7 @@ export function SavePlaylistDialog() {
           values: [target.leaderName, personalName],
         });
 
-  const save = async (date: Date, personalName: string | undefined) => {
+  const save = async (date: Date, personalName: string | undefined, refreshVersions: boolean | undefined) => {
     // The picker has already asked about a list it showed on that day.
     const known = isPersonalScheduleDate(date)
       ? dialog.personal.some((item) => item.date.getTime() === date.getTime())
@@ -57,9 +60,18 @@ export function SavePlaylistDialog() {
     setBusy(true);
     setError(null);
     try {
-      let result = await store.saveWorkingPlaylist(date, personalName, known);
+      if (personalName === undefined && dialog.publicDates.some((day) => formatLocalDateKey(day) === formatLocalDateKey(date))) {
+        // Saving over a public list publishes what is saved.
+        const rows = refreshVersions ? (dialog.versions?.rows ?? []) : [];
+        const saved = applyVersionRefresh(playlist, rows, (entry, rev) => ({ ...entry, rev }));
+        const note = unpublishedListNote(await unpublishedListSongs(target.leaderId, saved), t);
+        const values = [formatLocalDateLabel(date)];
+        if (note && !(await store.confirmMessage("PublicListUnpublishedTitle", "AskSavePublicListAnyway", { confirmKey: "Save", values, note })))
+          return;
+      }
+      let result = await store.saveWorkingPlaylist(date, personalName, known, refreshVersions);
       if (result === "OVERWRITE" && (await askOverwrite(date, personalName))) {
-        result = await store.saveWorkingPlaylist(date, personalName, true);
+        result = await store.saveWorkingPlaylist(date, personalName, true, refreshVersions);
       }
       if (result !== "OK" && result !== "OVERWRITE") setError(t(saveErrors[result] ?? "SaveFailed"));
     } catch (failure) {
@@ -88,6 +100,7 @@ export function SavePlaylistDialog() {
         cancelTitle: t("Cancel"),
       }}
       headerSlot={status && <div className={`schedule-save-status${error && !busy ? " is-error" : ""}`}>{status}</div>}
+      versionRefresh={scheduleVersionRefresh(dialog.versions, dialog.source, target.leaderId, t)}
       personalLists={{
         items: personalItems,
         labels: {
@@ -115,7 +128,7 @@ export function SavePlaylistDialog() {
       }}
       confirmOverwrite={(date) => askOverwrite(date, undefined)}
       onConfirm={(date, options) => {
-        if (!busy && !dialog.loading) void save(date, options.personalName);
+        if (!busy && !dialog.loading) void save(date, options.personalName, options.refreshVersions);
       }}
       onCancel={() => store.closeSaveDialog()}
     />

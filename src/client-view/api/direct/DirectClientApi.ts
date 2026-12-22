@@ -24,9 +24,12 @@ import type { Leader } from "../../../../db-common/Leader";
 import { cloudApi, isCloudApiErrorKind } from "../../../../common/cloudApi";
 import { personalNameFromLabel, samePersonalName } from "../../../../common/personal-playlists";
 import { setStoredPlaylistPublic } from "../../../services/storedPlaylistVisibility";
+import { applyVersionRefresh } from "../../../../chordpro/playlist-version-refresh";
 import {
   createPlaylistOrigin,
   findScheduledPlaylist,
+  readPlaylistPlace,
+  writePlaylistPlace,
   STORED_PLAYLIST_CHANGED,
   STORED_PLAYLIST_SAVED,
   type StoredPlaylistOriginChange,
@@ -673,6 +676,9 @@ export class DirectClientApi implements ClientApi {
         const leader = this.getSelectedLeader();
         return leader ? { leaderId: leader.id, leaderName: leader.name } : null;
       },
+      // The full view's panel keeps it beside its working list, which is this view's too.
+      playlistSource: () => readPlaylistPlace(),
+      setPlaylistSource: (source) => writePlaylistPlace(source),
       // Save the working list to the selected leader's LOCAL schedule (the desktop
       // app's db.schedule path, as its Save dialog does) — there is no cloud here.
       // Return "OVERWRITE" when a list already exists for that day, mirroring the
@@ -686,7 +692,12 @@ export class DirectClientApi implements ClientApi {
         if (!date) return "No date";
         const exists = leader.getSchedule().some((d) => formatLocalDateKey(d) === formatLocalDateKey(date));
         if (exists && !options.forced) return "OVERWRITE";
-        const entries = (this.displaySource.getCurrent().playlist ?? []).map((entry) => PlaylistEntry.fromJSON(entry));
+        // Rows saved with the songs' current versions reach the working list through the saved event below.
+        const working = applyVersionRefresh(this.displaySource.getCurrent().playlist ?? [], options.versionRows ?? [], (entry, rev) => ({
+          ...entry,
+          rev,
+        }));
+        const entries = working.map((entry) => PlaylistEntry.fromJSON(entry));
         const db = Database.getInstance();
         db.schedule(leader, date, new Playlist(formatLocalDateLabel(date), entries), options.personalName);
         const stored = findScheduledPlaylist(leader, date);

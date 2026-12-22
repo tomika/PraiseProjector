@@ -18,6 +18,7 @@
  * layer knows or cares which one is in use.
  */
 
+import type { PlaylistPlace, PlaylistVersionRefresh } from "../../../chordpro/playlist-version-refresh";
 import type {
   ChordSystemCode,
   Display,
@@ -396,6 +397,9 @@ export interface UploadListOptions {
   /** Save as the personal list of this name (`scheduled` is its reserved day,
    *  see common/personal-playlists); the label comes from the name. */
   personalName?: string;
+  /** The rows to store with the songs' current versions; once stored, the
+   *  working playlist takes them too (chordpro/playlist-version-refresh). */
+  versionRows?: PlaylistVersionRefresh["rows"];
 }
 
 /** The leader a save of the working playlist goes to (see PlaylistApi.saveTarget). */
@@ -447,6 +451,10 @@ export interface PlaylistApi {
    *  the signed-in account's leader (cloud). Null when there is none, and on
    *  adapters that cannot save. */
   saveTarget?(): PlaylistSaveTarget | null;
+  /** The stored list the working playlist came from, where the host app keeps it
+   *  (Direct). Absent: the store keeps it itself. */
+  playlistSource?(): PlaylistPlace | null;
+  setPlaylistSource?(source: PlaylistPlace & { label: string }): void;
   /** Emits whenever the working playlist changes. */
   subscribePlaylist(callback: (entries: PlaylistEntry[]) => void): Unsubscribe;
 }

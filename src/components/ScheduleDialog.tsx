@@ -5,6 +5,8 @@ import { PERSONAL_LIST_ICON, PERSONAL_NAME_MAX_LENGTH, personalNameFromLabel, is
 import { useMessageBox } from "../contexts/MessageBoxContext";
 import { useLocalization } from "../localization/LocalizationContext";
 import { SchedulePicker, type SchedulePersonalItem } from "../shared/SchedulePicker";
+import { scheduleVersionRefresh } from "../shared/scheduleVersionRefresh";
+import type { PlaylistPlace, PlaylistVersionRefresh } from "../../chordpro/playlist-version-refresh";
 import { GroupedPicker } from "../shared/GroupedPicker";
 import { useLeaderTreeView } from "../hooks/useLeaderTreeView";
 import { getAssetPath } from "../utils/assetPath";
@@ -13,7 +15,9 @@ interface ScheduleDialogProps {
   leader: Leader;
   mode: "save" | "load";
   /** `personalName` is set when a personal list is saved (see common/personal-playlists). */
-  onConfirm: (date: Date, leader: Leader, shareAfterSave: boolean, personalName?: string) => void;
+  onConfirm: (date: Date, leader: Leader, shareAfterSave: boolean, personalName?: string, refreshVersions?: boolean) => void;
+  /** Save mode: the songs of the working list with a newer version, and where that list came from. */
+  versionRefresh?: { refresh: PlaylistVersionRefresh; source: PlaylistPlace | null };
   /** Deletes a playlist of an own leader (already confirmed by the dialog). */
   onDeletePlaylist?: (date: Date, leader: Leader) => void;
   /** Renames a personal list of an own leader. */
@@ -58,6 +62,7 @@ export const ScheduleDialog: React.FC<ScheduleDialogProps> = ({
   publicLeaders = [],
   onRefreshPublic,
   canUpdateLeader,
+  versionRefresh,
 }) => {
   const { showConfirmAsync } = useMessageBox();
   const { t } = useLocalization();
@@ -250,7 +255,8 @@ export const ScheduleDialog: React.FC<ScheduleDialogProps> = ({
         )
       }
       headerSlot={headerSlot}
-      onConfirm={(date, options) => onConfirm(date, activeLeader, options.shareAfterSave, options.personalName)}
+      versionRefresh={scheduleVersionRefresh(versionRefresh?.refresh, versionRefresh?.source, activeLeader.id, t)}
+      onConfirm={(date, options) => onConfirm(date, activeLeader, options.shareAfterSave, options.personalName, options.refreshVersions)}
       onCancel={onCancel}
     />
   );

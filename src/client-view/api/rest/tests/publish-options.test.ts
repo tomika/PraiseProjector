@@ -489,3 +489,18 @@ test("after another device took the session a list edit sends only the list", as
   assert.equal(optionsOf(send, 0)?.ordered, true);
   assert.equal(core.ownSession.isReleased(), true);
 });
+
+test("a save with the songs' current versions changes the working list only once stored, without publishing", async (t) => {
+  const { core, send } = signedInCore(t);
+  const playlist = createPlaylistApi(core);
+  const answers = ["OVERWRITE", "OK"];
+  const store = t.mock.method(cloudApi, "storeList", async () => answers.shift() ?? "OK");
+  await playlist.setPlaylist([{ songId: "song", title: "Song", rev: "old" }], { publish: false });
+  const save = { label: "2026.12.20", scheduled: new Date(2026, 11, 20), versionRows: [{ index: 0, songId: "song", rev: "old", currentRev: "new" }] };
+  assert.equal(await playlist.upload(save), "OVERWRITE");
+  assert.equal(core.getPlaylist()[0].rev, "old");
+  assert.equal(await playlist.upload({ ...save, forced: true }), "OK");
+  assert.equal((store.mock.calls[1].arguments as unknown as [boolean, { songs: { rev?: string }[] }])[1].songs[0].rev, "new");
+  assert.equal(core.getPlaylist()[0].rev, "new");
+  assert.equal(send.mock.callCount(), 0);
+});

@@ -8,8 +8,8 @@ export class PlaylistEntry {
   instructions = "";
   /** The song's content fingerprint (common/song-rev.ts) when it was added or its
    *  current version was accepted; "" when unknown (older clients, a song not in
-   *  the database). A list save never refreshes it: that is how a loaded list
-   *  tells the songs that changed since. */
+   *  the database). A list saved back to its place keeps it: that is how a loaded
+   *  list tells the songs that changed since (chordpro/playlist-version-refresh). */
   rev = "";
 
   constructor(readonly songId: string) {}

@@ -10,6 +10,7 @@ import {
 import type { LeaderDBProfile, PlayList } from "../../../common/pp-types";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 import { buildPlaylistShareUrl, sharePublicLink } from "../../services/shareService";
+import { unpublishedListNote, unpublishedListSongs } from "../../services/publicListNotice";
 import type { StoredPlaylistChange } from "../api/ClientApi";
 import { useClientViewStore } from "../controller/ClientViewContext";
 import { icon } from "./assets";
@@ -50,10 +51,14 @@ export function StoredPlaylistActions({ profile, playlist, disabled, onBusyChang
   const shownLabel = playlistDisplayLabel(label);
   const visibilityTitle = t(playlist.public ? "PlaylistPublicMakePrivate" : "PlaylistPrivateMakePublic");
 
-  const confirmMakePublic = () =>
+  /** Which songs of the list others see in another version (services/publicListNotice). */
+  const unpublishedNote = async () => unpublishedListNote(await unpublishedListSongs(leaderId, playlist.songs), t);
+
+  const confirmMakePublic = async () =>
     store.confirmMessage("MakePlaylistPublicTitle", "AskMakePlaylistPublic", {
       confirmKey: "MakePlaylistPublicConfirm",
       values: [shownLabel],
+      note: await unpublishedNote(),
     });
 
   async function change(operation: StoredPlaylistChange, fallback: StringKey): Promise<boolean> {
@@ -85,6 +90,17 @@ export function StoredPlaylistActions({ profile, playlist, disabled, onBusyChang
     if (!isPublic) {
       if (!(await confirmMakePublic())) return;
       if (!(await change({ kind: "visibility", makePublic: true }, "PlaylistPublicChangeFailed"))) return;
+    } else if (own) {
+      const note = await unpublishedNote();
+      if (
+        note &&
+        !(await store.confirmMessage("PublicListUnpublishedTitle", "AskSharePublicListAnyway", {
+          confirmKey: "SharePlaylist",
+          values: [shownLabel],
+          note,
+        }))
+      )
+        return;
     }
     if ((await sharePublicLink(buildPlaylistShareUrl(leaderId, label), label, t("ShareLinkCopied"))) === "unavailable") {
       onError(t("ShareLinkFailed"));

@@ -142,6 +142,7 @@ import { SyncTodoBadge } from "./shared/TodoBadge";
 import { usePullToRefresh } from "./shared/usePullToRefresh";
 import { deriveFullViewPpdFollowUi } from "./services/ppdFollowUi";
 import { registerClientViewSwitchGuard } from "./services/clientViewSwitchGuard";
+import { staysPublicWhenSaved, unpublishedListNote, unpublishedListSongs } from "./services/publicListNotice";
 import { reportUnsavedChanges } from "./services/unsavedChangesReport";
 
 type LeadersResponse = LeaderDBProfile[];
@@ -2658,7 +2659,12 @@ const AppContent: React.FC = () => {
             personalNameFromLabel(savedPlaylist?.name ?? origin.label) || origin.label
           )
         : t(exit ? "AskUpdateScheduledPlaylistOnExit" : "AskUpdateScheduledPlaylist").replace("{0}", formatLocalDateLabel(scheduleDate));
-      const result = await showYesNoCancelAsync(t("UpdateScheduledPlaylist"), question, {
+      // Updating a public list publishes what is saved: tell what others see differently.
+      const note =
+        savedPlaylist?.isPublic && staysPublicWhenSaved(savedPlaylist.name, scheduleDate)
+          ? unpublishedListNote(await unpublishedListSongs(origin.leaderId, currentPlaylist.items), t)
+          : "";
+      const result = await showYesNoCancelAsync(t("UpdateScheduledPlaylist"), note ? `${question}\n\n${note}` : question, {
         confirmText: t("UpdatePlaylistConfirm"),
       });
       if (result === "yes") {

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import type { Display, OnlineSessionEntry } from "../../../../../common/pp-types";
+import * as versionRefresh from "../../../../../chordpro/playlist-version-refresh";
 import type { PlaylistApi, SessionApi } from "../../ClientApi";
 import { DirectDisplaySource } from "../DirectDisplaySource.ts";
 
@@ -60,6 +61,7 @@ function fixture() {
         }),
       },
     },
+    "../../../../chordpro/playlist-version-refresh": versionRefresh,
     "../../../../db-common/PlaylistEntry": { PlaylistEntry: { fromJSON: (entry: unknown) => entry } },
     "../../../../db-common/Playlist": {
       Playlist: class {
@@ -199,4 +201,19 @@ test("upload saves a personal list by name, asks before replacing a day, and tel
   assert.equal(scheduledCalls.length, 1);
   assert.equal(await api.upload({ scheduled: day, personalName: "Advent", forced: true }), "OK");
   assert.equal(scheduledCalls.length, 2);
+});
+
+test("upload stores the planned rows with the songs' current versions", async () => {
+  const { adapter, updateHost, scheduled } = fixture();
+  const playlist = [
+    { songId: "a", title: "A", rev: "old-a" },
+    { songId: "b", title: "B", rev: "old-b" },
+  ];
+  updateHost({ ...song("a", 0), playlist });
+  const versionRows = [{ index: 0, songId: "a", rev: "old-a", currentRev: "new-a" }];
+  assert.equal(await adapter.createPlaylistApi().upload({ scheduled: new Date(2026, 8, 12), versionRows }), "OK");
+  assert.deepEqual(
+    [...scheduled[0].items].map((entry) => entry.rev),
+    ["new-a", "old-b"]
+  );
 });
