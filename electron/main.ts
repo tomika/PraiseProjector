@@ -656,7 +656,7 @@ function openPrintWindow(): void {
     height: 760,
     minWidth: 420,
     minHeight: 500,
-    title: "Print Preview",
+    title: getMainLocalizedString("PrintWindowTitle"),
     autoHideMenuBar: true,
     parent: mainWindow ?? undefined,
     webPreferences: {
@@ -1096,7 +1096,7 @@ ipcMain.handle("print:save-pdf", async (event, raw: unknown): Promise<PrintJobRe
   if (!request || !isPrintWindowSender(event.sender) || !printWindow) return { ok: false, error: "Rejected print request" };
   try {
     const target = await dialog.showSaveDialog(printWindow, {
-      title: "Save as PDF",
+      title: getMainLocalizedString("FileDialogSavePdf"),
       defaultPath: request.suggestedName,
       filters: [{ name: "PDF", extensions: ["pdf"] }],
     });
@@ -1583,11 +1583,11 @@ ipcMain.handle("is-display-window-open", () => {
 ipcMain.handle("save-playlist-file", async (_event, content: string) => {
   try {
     const result = await dialog.showSaveDialog({
-      title: "Save Playlist",
+      title: getMainLocalizedString("FileDialogSavePlaylist"),
       defaultPath: "playlist.ppl",
       filters: [
-        { name: "Playlist Files", extensions: ["ppl"] },
-        { name: "All Files", extensions: ["*"] },
+        { name: getMainLocalizedString("FileDialogPlaylists"), extensions: ["ppl"] },
+        { name: getMainLocalizedString("FileDialogAllFiles"), extensions: ["*"] },
       ],
     });
 
@@ -1605,10 +1605,10 @@ ipcMain.handle("save-playlist-file", async (_event, content: string) => {
 ipcMain.handle("load-playlist-file", async () => {
   try {
     const result = await dialog.showOpenDialog({
-      title: "Load Playlist",
+      title: getMainLocalizedString("FileDialogLoadPlaylist"),
       filters: [
-        { name: "Playlist Files", extensions: ["ppl"] },
-        { name: "All Files", extensions: ["*"] },
+        { name: getMainLocalizedString("FileDialogPlaylists"), extensions: ["ppl"] },
+        { name: getMainLocalizedString("FileDialogAllFiles"), extensions: ["*"] },
       ],
       properties: ["openFile"],
     });
@@ -1631,11 +1631,17 @@ ipcMain.handle("save-database-file", async (_event, payload: { data: ArrayBuffer
     // Offer the file's own type (.ppdb, .ppmigrate, .ppl, .json) so the name is kept as given.
     const extension = path.extname(defaultPath).slice(1).toLowerCase() || "ppdb";
     const result = await dialog.showSaveDialog({
-      title: extension === "ppdb" ? "Export Database" : "Save File",
+      title: getMainLocalizedString(extension === "ppdb" ? "FileDialogExportDatabase" : "FileDialogSave"),
       defaultPath,
       filters: [
-        { name: extension === "ppdb" ? "PraiseProjector Database" : `${extension.toUpperCase()} file`, extensions: [extension] },
-        { name: "All Files", extensions: ["*"] },
+        {
+          name: getMainLocalizedString(extension === "ppdb" ? "FileDialogDatabase" : "FileDialogFilesOfType").replace(
+            "{type}",
+            extension.toUpperCase()
+          ),
+          extensions: [extension],
+        },
+        { name: getMainLocalizedString("FileDialogAllFiles"), extensions: ["*"] },
       ],
     });
 
@@ -2234,7 +2240,7 @@ ipcMain.handle("open-bluetooth-settings", async () => {
 ipcMain.handle("select-folder", async () => {
   try {
     const result = await dialog.showOpenDialog({
-      title: "Select Images Folder",
+      title: getMainLocalizedString("FileDialogImageFolder"),
       properties: ["openDirectory"],
     });
 
