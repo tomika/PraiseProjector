@@ -1,4 +1,6 @@
 import localforage from "localforage";
+import { imageFingerprints } from "../../common/image-fingerprint";
+import { storedImageSize, type ImageFit } from "../utils/imageFit";
 
 /**
  * ImageStorage service - stores imported images in IndexedDB using localForage.
@@ -14,6 +16,10 @@ export interface StoredImage {
   size: number; // file size in bytes
   mimeType: string;
   dateAdded: number; // timestamp
+  /** The picture's own fit on the projection; absent = the projection's (`projectedImageFit`). */
+  fit?: ImageFit;
+  /** What the picture is recognized by on other devices, once it was needed: read it through `fingerprintsOfImage`. */
+  fingerprints?: string[];
 }
 
 export interface ImageImportOptions {
@@ -21,7 +27,8 @@ export interface ImageImportOptions {
   resizeImages?: boolean;
   resolutionWidth?: number;
   resolutionHeight?: number;
-  fit?: "touchInner" | "touchOuter" | "stretch";
+  /** Kept beside a resized picture and applied by the projection. */
+  fit?: ImageFit;
   quality?: number; // 1-100
   onProgress?: (progress: ImageImportProgress) => void;
 }
@@ -46,18 +53,6 @@ const imageStorage = localforage.createInstance({
  */
 function generateImageId(): string {
   return `img_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-}
-
-/**
- * Get image dimensions from a data URL
- */
-async function getImageDimensions(dataUrl: string): Promise<{ width: number; height: number }> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve({ width: img.width, height: img.height });
-    img.onerror = reject;
-    img.src = dataUrl;
-  });
 }
 
 /**
@@ -103,49 +98,6 @@ async function loadImageFromDataUrl(dataUrl: string): Promise<HTMLImageElement> 
   });
 }
 
-function drawFittedImage(
-  ctx: CanvasRenderingContext2D,
-  image: HTMLImageElement,
-  width: number,
-  height: number,
-  fit: "touchInner" | "touchOuter" | "stretch"
-): void {
-  if (fit === "stretch") {
-    ctx.drawImage(image, 0, 0, width, height);
-    return;
-  }
-
-  const imageAspect = image.width / image.height;
-  const boxAspect = width / height;
-
-  if (fit === "touchOuter") {
-    if (imageAspect > boxAspect) {
-      const cropWidth = image.height * boxAspect;
-      const cropX = (image.width - cropWidth) / 2;
-      ctx.drawImage(image, cropX, 0, cropWidth, image.height, 0, 0, width, height);
-      return;
-    }
-
-    const cropHeight = image.width / boxAspect;
-    const cropY = (image.height - cropHeight) / 2;
-    ctx.drawImage(image, 0, cropY, image.width, cropHeight, 0, 0, width, height);
-    return;
-  }
-
-  // touchInner: keep full image with letterboxing if necessary.
-  if (imageAspect > boxAspect) {
-    const drawWidth = width;
-    const drawHeight = width / imageAspect;
-    const y = (height - drawHeight) / 2;
-    ctx.drawImage(image, 0, y, drawWidth, drawHeight);
-    return;
-  }
-
-  const drawWidth = height * imageAspect;
-  const x = (width - drawWidth) / 2;
-  ctx.drawImage(image, x, 0, drawWidth, height);
-}
-
 function fileNameWithoutExtension(name: string): string {
   return name.replace(/\.[^.]+$/, "");
 }
@@ -163,18 +115,14 @@ function extensionForMimeType(mimeType: string): string {
   }
 }
 
-async function processImageWithCanvas(
+/** The picture as a JPEG and / or in a smaller size; always the whole of it (see `storedImageSize`). */
+function convertImage(
   file: File,
-  options: Required<Pick<ImageImportOptions, "convertToJpeg" | "resizeImages" | "resolutionWidth" | "resolutionHeight" | "fit" | "quality">>
-): Promise<{ dataUrl: string; width: number; height: number; size: number; mimeType: string; name: string }> {
-  const sourceDataUrl = await fileToDataUrl(file);
-  const sourceImage = await loadImageFromDataUrl(sourceDataUrl);
-
-  const width = options.resizeImages ? sanitizePositiveInt(options.resolutionWidth, sourceImage.width) : sourceImage.width;
-  const height = options.resizeImages ? sanitizePositiveInt(options.resolutionHeight, sourceImage.height) : sourceImage.height;
-  const qualityPercent = clampQualityPercent(options.quality);
-  const quality = qualityPercent / 100;
-  const outputMimeType = options.convertToJpeg ? "image/jpeg" : file.type && file.type.startsWith("image/") ? file.type : "image/png";
+  sourceImage: HTMLImageElement,
+  { convertToJpeg, resizeTo, quality }: { convertToJpeg: boolean; resizeTo: { width: number; height: number; fit: ImageFit } | null; quality: number }
+): { dataUrl: string; width: number; height: number; size: number; mimeType: string; name: string } {
+  const { width, height } = resizeTo ? storedImageSize(sourceImage, resizeTo, resizeTo.fit, file.type === "image/svg+xml") : sourceImage;
+  const outputMimeType = convertToJpeg ? "image/jpeg" : file.type || "image/png";
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -183,30 +131,40 @@ async function processImageWithCanvas(
   if (!ctx) {
     throw new Error("Could not create canvas context for image conversion");
   }
-
-  // Fill with black so JPEG has deterministic bars/background.
-  ctx.fillStyle = "#000000";
-  ctx.fillRect(0, 0, width, height);
-
-  if (options.resizeImages) {
-    drawFittedImage(ctx, sourceImage, width, height, options.fit);
-  } else {
-    ctx.drawImage(sourceImage, 0, 0, width, height);
+  if (convertToJpeg) {
+    // A JPEG has no transparency
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, width, height);
   }
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(sourceImage, 0, 0, width, height);
 
-  const dataUrl = outputMimeType === "image/jpeg" ? canvas.toDataURL(outputMimeType, quality) : canvas.toDataURL(outputMimeType);
-  const outputName = options.convertToJpeg
-    ? `${fileNameWithoutExtension(file.name)}.jpg`
-    : `${fileNameWithoutExtension(file.name)}${extensionForMimeType(outputMimeType) || extensionForMimeType(file.type)}`;
-
+  const dataUrl = canvas.toDataURL(outputMimeType, convertToJpeg ? quality / 100 : undefined);
+  // A format the browser cannot write becomes a PNG
+  const mimeType = /^data:([^;,]+)/.exec(dataUrl)?.[1] ?? outputMimeType;
   return {
     dataUrl,
     width,
     height,
     size: dataUrlSizeInBytes(dataUrl),
-    mimeType: outputMimeType,
-    name: outputName,
+    mimeType,
+    name: `${fileNameWithoutExtension(file.name)}${extensionForMimeType(mimeType)}`,
   };
+}
+
+/** Large enough for the fingerprint, small enough for the canvas and memory of any device. */
+const FINGERPRINT_SIDE = 2048;
+
+function computeFingerprints(image: HTMLImageElement): string[] {
+  const { width, height } = storedImageSize(image, { width: FINGERPRINT_SIDE, height: FINGERPRINT_SIDE }, "touchInner");
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("Could not create canvas context for the fingerprint");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image, 0, 0, width, height);
+  return imageFingerprints(ctx.getImageData(0, 0, width, height));
 }
 
 /**
@@ -225,43 +183,36 @@ export async function importImage(file: File, options?: ImageImportOptions): Pro
   try {
     const convertToJpeg = options?.convertToJpeg === true;
     const resizeImages = options?.resizeImages === true;
-    let dataUrl: string;
-    let dimensions: { width: number; height: number };
-    let size: number;
-    let mimeType: string;
-    let name: string;
-
-    if (convertToJpeg || resizeImages) {
-      const converted = await processImageWithCanvas(file, {
-        convertToJpeg,
-        resizeImages,
-        resolutionWidth: sanitizePositiveInt(options?.resolutionWidth, 1920),
-        resolutionHeight: sanitizePositiveInt(options?.resolutionHeight, 1080),
-        fit: options?.fit || "touchInner",
-        quality: clampQualityPercent(options?.quality),
-      });
-      dataUrl = converted.dataUrl;
-      dimensions = { width: converted.width, height: converted.height };
-      size = converted.size;
-      mimeType = converted.mimeType;
-      name = converted.name;
-    } else {
-      dataUrl = await fileToDataUrl(file);
-      dimensions = await getImageDimensions(dataUrl);
-      size = file.size;
-      mimeType = file.type;
-      name = file.name;
-    }
+    const fit = options?.fit ?? "touchInner";
+    const sourceDataUrl = await fileToDataUrl(file);
+    const sourceImage = await loadImageFromDataUrl(sourceDataUrl);
+    const stored =
+      convertToJpeg || resizeImages
+        ? convertImage(file, sourceImage, {
+            convertToJpeg,
+            resizeTo: resizeImages
+              ? {
+                  width: sanitizePositiveInt(options?.resolutionWidth, 1920),
+                  height: sanitizePositiveInt(options?.resolutionHeight, 1080),
+                  fit,
+                }
+              : null,
+            quality: clampQualityPercent(options?.quality),
+          })
+        : {
+            dataUrl: sourceDataUrl,
+            width: sourceImage.width,
+            height: sourceImage.height,
+            size: file.size,
+            mimeType: file.type,
+            name: file.name,
+          };
 
     const image: StoredImage = {
       id: generateImageId(),
-      name,
-      dataUrl,
-      width: dimensions.width,
-      height: dimensions.height,
-      size,
-      mimeType,
+      ...stored,
       dateAdded: Date.now(),
+      ...(resizeImages && { fit }),
     };
 
     await imageStorage.setItem(image.id, image);
@@ -334,6 +285,48 @@ export async function getImage(id: string): Promise<StoredImage | null> {
   } catch (error) {
     console.error("ImageStorage", `Failed to get image: ${id}`, error);
     return null;
+  }
+}
+
+/** `fingerprintsOfImage` for a picture that is not in the library; empty when it cannot be read. */
+export async function fingerprintsOfDataUrl(dataUrl: string): Promise<string[]> {
+  try {
+    return computeFingerprints(await loadImageFromDataUrl(dataUrl));
+  } catch (error) {
+    console.warn("ImageStorage", "No fingerprint for a picture", error);
+    return [];
+  }
+}
+
+/**
+ * What a picture is recognized by on other devices (common/image-fingerprint.ts), the first one to
+ * refer to it with. Made when first asked for, then kept with the picture; empty when it cannot be read.
+ */
+export async function fingerprintsOfImage(image: StoredImage): Promise<string[]> {
+  if (image.fingerprints) return image.fingerprints;
+  try {
+    const fingerprints = computeFingerprints(await loadImageFromDataUrl(image.dataUrl));
+    // Read again: the picture may have been changed or deleted meanwhile
+    const stored = await imageStorage.getItem<StoredImage>(image.id);
+    if (stored) await imageStorage.setItem<StoredImage>(image.id, { ...stored, fingerprints });
+    return fingerprints;
+  } catch (error) {
+    console.warn("ImageStorage", `No fingerprint for the image: ${image.name}`, error);
+    return [];
+  }
+}
+
+/** Gives pictures a fit of their own, or with undefined the projection's again. */
+export async function setImagesFit(ids: readonly string[], fit: ImageFit | undefined): Promise<void> {
+  try {
+    for (const id of ids) {
+      const image = await imageStorage.getItem<StoredImage>(id);
+      if (!image) continue;
+      const { fit: _fit, ...rest } = image;
+      await imageStorage.setItem<StoredImage>(id, fit ? { ...rest, fit } : rest);
+    }
+  } finally {
+    dispatchImagesChanged();
   }
 }
 
@@ -418,6 +411,8 @@ export const imageStorageService = {
   importImages,
   getAllImages,
   getImage,
+  fingerprintsOfImage,
+  setImagesFit,
   deleteImage,
   deleteImages,
   clearAllImages,

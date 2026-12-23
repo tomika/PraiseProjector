@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { imageStorageService, StoredImage } from "../../services/ImageStorage";
+import type { ImageFit } from "../../utils/imageFit";
 import { useSettings } from "../../hooks/useSettings";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { useTooltips } from "../../localization/TooltipContext";
@@ -13,8 +14,10 @@ interface ExternalImage {
 
 interface ImageSelectorProps {
   selectedImageId: string | null;
-  onSelectImage: (imageId: string | null, dataUrl: string | null) => void;
+  onSelectImage: (imageId: string | null, dataUrl: string | null, fit?: ImageFit) => void;
   onOpenImageSettings?: () => void;
+  /** Only the large pictures, for a dialog that has its own frame. */
+  gridOnly?: boolean;
 }
 
 // Debounce delay before loading images (ms) - prevents loading images that are quickly scrolled past
@@ -121,7 +124,7 @@ const LazyExternalImage: React.FC<{
   );
 };
 
-const ImageSelector: React.FC<ImageSelectorProps> = ({ selectedImageId, onSelectImage, onOpenImageSettings }) => {
+const ImageSelector: React.FC<ImageSelectorProps> = ({ selectedImageId, onSelectImage, onOpenImageSettings, gridOnly = false }) => {
   const { settings } = useSettings();
   const { t } = useLocalization();
   const [internalImages, setInternalImages] = useState<StoredImage[]>([]);
@@ -205,7 +208,7 @@ const ImageSelector: React.FC<ImageSelectorProps> = ({ selectedImageId, onSelect
       // Deselect if already selected
       onSelectImage(null, null);
     } else {
-      onSelectImage(image.id, image.dataUrl);
+      onSelectImage(image.id, image.dataUrl, image.fit);
     }
   };
 
@@ -268,6 +271,8 @@ const ImageSelector: React.FC<ImageSelectorProps> = ({ selectedImageId, onSelect
       })}
     </div>
   );
+
+  if (gridOnly && hasImages) return renderImageGrid(true);
 
   return (
     <>

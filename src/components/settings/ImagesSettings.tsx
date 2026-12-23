@@ -3,6 +3,7 @@ import { Settings } from "../../types";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { useMessageBox } from "../../contexts/MessageBoxContext";
 import { imageStorageService, StoredImage, formatBytes, ImageImportOptions, ImageImportProgress } from "../../services/ImageStorage";
+import { IMAGE_FITS, type ImageFit } from "../../utils/imageFit";
 import "./ImagesSettings.css";
 import SafeSlider from "../SafeSlider";
 
@@ -21,6 +22,12 @@ const RESOLUTION_PRESETS: Array<{ value: ResolutionPreset; label: string; width?
   { value: "3840x2160", label: "4K UHD - 3840x2160", width: 3840, height: 2160 },
   { value: "custom", label: "Custom" },
 ];
+
+const FIT_LABELS = {
+  touchInner: "BackgroundImageFitTouchInner",
+  touchOuter: "BackgroundImageFitTouchOuter",
+  stretch: "BackgroundImageFitStretch",
+} as const satisfies Record<ImageFit, string>;
 
 const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting }) => {
   const { t } = useLocalization();
@@ -272,6 +279,19 @@ const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting
     );
   };
 
+  // The fit the selected images share: "" = the projection's, null = they differ
+  const selectedFits = new Set(images.filter((image) => selectedImages.has(image.id)).map((image) => image.fit ?? ""));
+  const selectedFit = selectedFits.size === 1 ? [...selectedFits][0] : null;
+
+  const handleFitChange = async (fit: ImageFit | undefined) => {
+    try {
+      await imageStorageService.setImagesFit([...selectedImages], fit);
+    } catch (error) {
+      console.error("Failed to change the fit of images:", error);
+    }
+    setImages(await imageStorageService.getAllImages());
+  };
+
   // Handle clear all
   const handleClearAll = () => {
     if (images.length === 0) return;
@@ -500,12 +520,17 @@ const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting
                       id="importFit"
                       className="form-select form-select-sm"
                       value={importFit}
-                      onChange={(e) => updateSetting("importImageFit", e.target.value as "touchInner" | "touchOuter" | "stretch")}
+                      onChange={(e) => updateSetting("importImageFit", e.target.value as ImageFit)}
                     >
-                      <option value="touchInner">{t("BackgroundImageFitTouchInner") || "Touch Inner"}</option>
-                      <option value="touchOuter">{t("BackgroundImageFitTouchOuter") || "Touch Outer"}</option>
-                      <option value="stretch">{t("BackgroundImageFitStretch") || "Stretch"}</option>
+                      {IMAGE_FITS.map((fit) => (
+                        <option key={fit} value={fit}>
+                          {t(FIT_LABELS[fit])}
+                        </option>
+                      ))}
                     </select>
+                  </div>
+                  <div className="col-12">
+                    <small className="text-muted">{t("ImportFitHelp")}</small>
                   </div>
                 </div>
               )}
@@ -545,6 +570,30 @@ const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting
             </>
           )}
         </div>
+
+        {selectedImages.size > 0 && (
+          <div className="images-fit mb-2">
+            <label htmlFor="selectedImagesFit">{t("SelectedImagesFit")}</label>
+            <select
+              id="selectedImagesFit"
+              className="form-select form-select-sm"
+              value={selectedFit ?? "mixed"}
+              onChange={(e) => void handleFitChange(IMAGE_FITS.find((fit) => fit === e.target.value))}
+            >
+              {selectedFit === null && (
+                <option value="mixed" disabled>
+                  {t("ImageFitMixed")}
+                </option>
+              )}
+              <option value="">{t("ImageFitAsProjection")}</option>
+              {IMAGE_FITS.map((fit) => (
+                <option key={fit} value={fit}>
+                  {t(FIT_LABELS[fit])}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Loading indicator */}
         {isLoading && (
@@ -609,7 +658,10 @@ const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting
                   <span className="image-name" title={image.name}>
                     {image.name}
                   </span>
-                  <span className="image-size">{formatBytes(image.size)}</span>
+                  <span className="image-size">
+                    {formatBytes(image.size)}
+                    {image.fit && ` • ${t(FIT_LABELS[image.fit])}`}
+                  </span>
                 </div>
               </div>
             ))}

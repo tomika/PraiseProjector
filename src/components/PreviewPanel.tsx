@@ -7,6 +7,7 @@ import { SectionGenerator, SectionItem, DisplaySettings } from "../utils/Section
 import { SectionRenderer, RenderSettings } from "../utils/SectionRenderer";
 import { referenceModes, withoutReferences, type MessageReferenceMode } from "../../common/message-reference";
 import { samePlace } from "../utils/messageParts";
+import { projectedImageFit, type ImageFit } from "../utils/imageFit";
 import { useSettings } from "../hooks/useSettings";
 import { Icon, IconType } from "../services/IconService";
 import { getProjectedSong, getCurrentDisplay, useProjectedSong, updateCurrentDisplay, setProjectorRenderDims } from "../state/CurrentSongStore";
@@ -538,6 +539,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
     const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
     const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null);
     const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
+    const [selectedImageFit, setSelectedImageFit] = useState<ImageFit | undefined>(undefined);
 
     useEffect(() => {
       const savedImageId = settings?.selectedBackgroundImageId ?? null;
@@ -556,6 +558,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
 
       const loadSavedBackground = async () => {
         let dataUrl: string | null = null;
+        let fit: ImageFit | undefined;
 
         if (savedImageId.startsWith("ext:")) {
           const path = savedImageId.slice(4);
@@ -563,8 +566,9 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
             dataUrl = await window.electronAPI.readImageAsDataUrl(path);
           }
         } else {
-          const internalImages = await imageStorageService.getAllImages();
-          dataUrl = internalImages.find((img) => img.id === savedImageId)?.dataUrl ?? null;
+          const stored = await imageStorageService.getImage(savedImageId);
+          dataUrl = stored?.dataUrl ?? null;
+          fit = stored?.fit;
         }
 
         if (cancelled) {
@@ -581,6 +585,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         // Avoid rendering/caching a stale bitmap under the new image ID while the new image is loading.
         setBgImage(null);
         setSelectedImageId(savedImageId);
+        setSelectedImageFit(fit);
         const img = new Image();
         img.onload = () => {
           if (!cancelled) {
@@ -601,6 +606,21 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         cancelled = true;
       };
     }, [settings?.selectedBackgroundImageId, selectedImageId, bgImage, updateSettingWithAutoSave]);
+
+    // The image library may give the selected picture another fit
+    useEffect(() => {
+      if (!selectedImageId || selectedImageId.startsWith("ext:")) return;
+      let cancelled = false;
+      const readFit = async () => {
+        const stored = await imageStorageService.getImage(selectedImageId);
+        if (!cancelled && stored) setSelectedImageFit(stored.fit);
+      };
+      window.addEventListener("pp-images-changed", readFit);
+      return () => {
+        cancelled = true;
+        window.removeEventListener("pp-images-changed", readFit);
+      };
+    }, [selectedImageId]);
 
     const generatorRef = useRef<SectionGenerator | null>(null);
     const rendererRef = useRef<SectionRenderer | null>(null);
@@ -1732,7 +1752,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
             marginRight: settings?.displayBorderRect?.width || 0,
             marginTop: settings?.displayBorderRect?.top || 0,
             marginBottom: settings?.displayBorderRect?.height || 0,
-            backgroundImageFit: settings?.backgroundImageFit || "touchInner",
+            backgroundImageFit: projectedImageFit(settings?.backgroundImageFit || "touchInner", selectedImageFit),
             checkSectionsProjectable: settings?.checkSectionsProjectable || false,
             qrCodeUrl: qrCodeUrl,
             qrCodeX: liveQrX,
@@ -1815,6 +1835,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       liveQrX,
       liveQrY,
       selectedImageId,
+      selectedImageFit,
     ]);
 
     // Flash only when section selection changes (not when toggling text/projector settings)
@@ -2271,10 +2292,11 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
               <ImageSelector
                 selectedImageId={selectedImageId}
                 onOpenImageSettings={() => onSettingsClick?.("images")}
-                onSelectImage={(imageId, dataUrl) => {
+                onSelectImage={(imageId, dataUrl, fit) => {
                   // Clear current image immediately to prevent stale-image cache collisions during async load.
                   setBgImage(null);
                   setSelectedImageId(imageId);
+                  setSelectedImageFit(fit);
                   updateSettingWithAutoSave("selectedBackgroundImageId", imageId);
                   if (dataUrl) {
                     const img = new Image();

@@ -1294,11 +1294,11 @@ export const fullViewTutorial: TutorialDefinition = {
             ".preview-tab-content",
             tx(
               "Kép",
-              "Háttér, illesztési mód és képhez kapcsolódó beállítások választhatók.",
+              "Válassz hátteret a vetítéshez. A {icon:fa fa-gear} gomb a Képtárat nyitja meg, ahol képeket importálhatsz. Jelölj ki ott egy vagy több képet, és saját illesztést adhatsz nekik; a többi kép a Vetítés oldalon beállított illesztést követi. A tárolt képet az illesztés nem vágja le és nem torzítja.",
               "Image",
-              "Choose a background, fit mode and image-related settings."
+              "Choose a background for the projection. The {icon:fa fa-gear} button opens the Image library, where you can import images. Select one or more images there to give them a fit of their own; the others follow the fit set on the Projecting page. The fit never crops or distorts the stored image."
             ),
-            { helpIcons: ["fa fa-picture-o"], prepare: () => activatePreviewTab(1) }
+            { helpIcons: ["fa fa-picture-o", "fa fa-gear"], prepare: () => activatePreviewTab(1) }
           ),
           s(
             "format-message",

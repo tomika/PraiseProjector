@@ -49,6 +49,7 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
     backgroundImageFit: { hu: ["háttérkép körbevágása", "háttérkép képaránya"], en: ["crop background", "background aspect ratio"] },
     pictureFolder: { hu: ["képek könyvtára", "háttérképek mappája"], en: ["image directory", "backgrounds folder"] },
     useImportCompression: { hu: ["kisebb képfájlok"], en: ["reduce image file size"] },
+    importFit: { hu: ["importált képek körbevágása", "képenkénti illesztés"], en: ["crop imported images", "fit per image"] },
     useImportResize: { hu: ["importált képek lekicsinyítése"], en: ["downscale imported images"] },
     netDisplayTransient: { hu: ["hálózati kijelző áttűnése"], en: ["network display fade"] },
     netDisplayJpegQuality: { hu: ["JPEG tömörítés erőssége"], en: ["JPEG compression level"] },

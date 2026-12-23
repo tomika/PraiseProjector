@@ -32,6 +32,18 @@
   font-size: 1em;
 }
 
+.images-fit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.images-fit .form-select {
+  width: auto;
+  max-width: 100%;
+}
+
 .storage-info {
   font-size: 0.875rem;
 }
