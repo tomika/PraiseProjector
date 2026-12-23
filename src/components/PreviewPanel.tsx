@@ -1101,11 +1101,14 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       true
     );
     const songPlanKey = `${projectedSong?.Id ?? ""} ${plannedInstructions}`;
-    const [songPlanOverridden, setSongPlanOverridden] = useState<string | null>(null);
-    useEffect(() => setSongPlanOverridden(null), [songPlanKey]);
+    const [songPlanOverridden, setSongPlanOverridden] = useState(() => keptState<string | null>("preview-song-plan-overridden", null));
+    useKeepState("preview-song-plan-overridden", songPlanOverridden);
+    // Another plan ends it for good, also when the first one comes back
+    if (songPlanOverridden !== null && songPlanOverridden !== songPlanKey) setSongPlanOverridden(null);
     const messagePlanKey = plannedForMessage.map(({ reference }) => reference).join(" ");
-    const [messagePlanOverridden, setMessagePlanOverridden] = useState<string | null>(null);
-    useEffect(() => setMessagePlanOverridden(null), [messagePlanKey, displayMessageEnabled]);
+    const [messagePlanOverridden, setMessagePlanOverridden] = useState(() => keptState<string | null>("preview-message-plan-overridden", null));
+    useKeepState("preview-message-plan-overridden", messagePlanOverridden);
+    if (messagePlanOverridden !== null && (messagePlanOverridden !== messagePlanKey || !displayMessageEnabled)) setMessagePlanOverridden(null);
     const hasPicturePlan = displayMessageEnabled ? plannedForMessage.length > 0 : pictureUses.length > 0;
     const planOverridden = hasPicturePlan && (displayMessageEnabled ? messagePlanOverridden === messagePlanKey : songPlanOverridden === songPlanKey);
     const overridePlan = (override: boolean) => {
