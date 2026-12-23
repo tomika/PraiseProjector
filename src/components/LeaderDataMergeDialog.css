@@ -47,7 +47,7 @@
   flex-shrink: 0;
 }
 
-/* The .dialog-resize-handle styles are defined globally in SettingsForm.css */
+/* The .dialog-resize-handle styles are in DialogChrome.css */
 
 .leader-merge-modal-dialog.maximized {
   position: fixed !important;

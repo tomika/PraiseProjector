@@ -26,6 +26,7 @@ import { SettingsProfileBadge } from "../shared/SettingsProfilesDialog";
 import SettingsSearch, { type SettingsSearchResult } from "./settings/SettingsSearch";
 import { Leader } from "../../db-common";
 import { v4 as uuidv4 } from "uuid";
+import "./DialogChrome.css";
 import "./SettingsForm.css";
 import { useSettings } from "../hooks/useSettings";
 import { useVisibleSettingsProfiles } from "../hooks/useSettingsProfiles";

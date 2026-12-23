@@ -122,42 +122,6 @@
   font-size: 0.8rem;
 }
 
-.btn-header-maximize {
-  background: transparent;
-  border: 0.0625rem solid var(--bs-border-color);
-  border-radius: 0.25rem;
-  cursor: pointer;
-  padding: 0.2rem 0.4rem;
-  color: var(--bs-body-color);
-  opacity: 0.9;
-  font-size: 0.85rem;
-  line-height: 1;
-  transition:
-    color 0.2s ease,
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    opacity 0.2s ease;
-}
-
-.btn-header-maximize:hover {
-  color: var(--bs-body-color);
-  background-color: var(--bs-secondary-bg);
-  border-color: var(--bs-secondary-color);
-  opacity: 1;
-}
-
-.btn-header-maximize:focus {
-  outline: 0.125rem solid rgba(var(--bs-primary-rgb), 0.35);
-  outline-offset: 0.0625rem;
-}
-
-.btn-header-maximize.active {
-  background-color: rgba(var(--bs-primary-rgb), 0.15);
-  border-color: rgba(var(--bs-primary-rgb), 0.55);
-  color: var(--bs-body-color);
-  opacity: 1;
-}
-
 .settings-modal-body {
   flex: 1;
   padding: 0;
@@ -524,18 +488,6 @@
   color: var(--bs-body-color) !important;
 }
 
-/* Resize handle */
-.dialog-resize-handle {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  width: 1rem;
-  height: 1rem;
-  background: linear-gradient(135deg, transparent 50%, #adb5bd 50%);
-  cursor: nwse-resize;
-  z-index: 10;
-}
-
 /* ========================================
    DARK MODE OVERRIDES - SettingsForm.css
    ======================================== */
@@ -588,10 +540,6 @@
 [data-theme="dark"] .settings-modal-footer {
   background-color: var(--pp-bg-secondary);
   border-top-color: var(--pp-border-color);
-}
-
-[data-theme="dark"] .dialog-resize-handle {
-  background: linear-gradient(135deg, transparent 50%, var(--pp-border-color) 50%);
 }
 
 /* Admin clients list container */

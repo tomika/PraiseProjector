@@ -10,6 +10,7 @@ import { PERSONAL_LIST_ICON, personalNameFromLabel, isPersonalScheduleDate } fro
 import { Icon, IconType } from "../services/IconService";
 import { useLocalization } from "../localization/LocalizationContext";
 import { useDialogResize } from "../hooks/useDialogResize";
+import "./DialogChrome.css";
 import "./LeaderDataMergeDialog.css";
 
 interface PreferenceConflict {
