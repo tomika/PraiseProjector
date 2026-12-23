@@ -7294,7 +7294,11 @@ export class ChordProEditor extends ChordDrawer {
       if (default_instructions) this.applyInstructions(default_instructions, false);
     }
     const instructions = (this.instructions ??= new Instructions());
+    // A line typed in the meantime may name a section
+    instructions.resolveAbcSections(document);
     let transitionKey: string | undefined;
+    /** A typed line still stands in the list as it was typed. */
+    let typed = false;
 
     const normalizeExistingItemsKeeping = (protectedItem?: InstructionItem) => {
       if (!protectedItem) {
@@ -7430,13 +7434,43 @@ export class ChordProEditor extends ChordDrawer {
         e.stopPropagation();
         if (editable) content.focus();
       };
+      const takeTyped = () => {
+        typed = true;
+        // Plain text again, whatever the earlier one was recognized as
+        Object.assign(item, { value: content.innerText.replace(/\s+/g, " ").trim(), multiplier: undefined, info: undefined, transpose: undefined });
+      };
+      if (editable) {
+        // Every other change builds the list anew and saving takes it as it is: neither may lose the text
+        content.oninput = takeTyped;
+        content.onblur = () => {
+          if (!typed) return;
+          const finish = () => {
+            // Built anew since, or another line is being typed in now
+            if (!content.isConnected || this.instructions !== instructions) return;
+            const active = instructionsEditor.ownerDocument.activeElement;
+            if (active instanceof HTMLElement && active.isContentEditable && instructionsEditor.contains(active)) return;
+            this.buildInstructions(instructionsEditor, onChange);
+          };
+          // The button being pressed has to stay until it has its click
+          const view = instructionsEditor.ownerDocument.defaultView!;
+          const released = () => {
+            view.removeEventListener("mouseup", released, true);
+            view.removeEventListener("dragend", released, true);
+            view.setTimeout(finish);
+          };
+          if (instructionsEditor.ownerDocument.querySelector(":active")) {
+            view.addEventListener("mouseup", released, true);
+            view.addEventListener("dragend", released, true);
+          } else view.setTimeout(finish);
+        };
+      }
       content.addEventListener("keydown", (e) => {
         e.stopPropagation();
         switch (getKeyCodeString(e)) {
           case "ENTER":
             e.preventDefault();
             if (editable) {
-              item.value = content.innerText;
+              takeTyped();
               this.buildInstructions(instructionsEditor, onChange);
             }
             break;
