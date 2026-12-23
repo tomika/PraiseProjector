@@ -62,11 +62,14 @@
     height 150ms ease;
 }
 
+/* Its height comes from its text; tutorialPlacement.ts limits it beside a target. */
 .pp-tutorial-wizard {
   position: fixed;
   z-index: 2;
+  display: flex;
+  flex-direction: column;
   width: min(370px, calc(100vw - 24px));
-  max-height: min(520px, calc(100vh - 24px));
+  max-height: calc(100vh - 24px);
   overflow: auto;
   padding: 18px 18px 15px;
   border: 1px solid rgba(129, 184, 224, 0.7);
@@ -86,6 +89,20 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
+}
+
+.pp-tutorial-wizard > * {
+  flex: none;
+}
+
+/* Only the text scrolls: the title and the buttons stay in sight. The scrollbar stands at the window's edge. */
+.pp-tutorial-wizard > .pp-tutorial-text {
+  flex: 0 1 auto;
+  min-height: 3em;
+  margin-right: -14px;
+  padding-right: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .pp-tutorial-wizard h2 {
@@ -263,11 +280,6 @@
 }
 
 @media (max-width: 560px), (max-height: 520px) {
-  /* Keep left/top under the target-aware placement logic on compact screens. */
-  .pp-tutorial-wizard:not(.pp-tutorial-resume) {
-    max-height: min(46vh, 330px);
-  }
-
   .pp-tutorial-wizard {
     padding: 15px 14px 12px;
   }

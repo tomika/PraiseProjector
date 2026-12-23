@@ -12,6 +12,7 @@ import {
 } from "./tutorialEvents";
 import { getTutorialDefinition } from "./tutorialDefinitions";
 import { detailSurfaceOf, openTutorialDetailSurface } from "./tutorialDetailSurfaces";
+import { placeWizard, type Rect, type WizardPosition } from "./tutorialPlacement";
 import {
   firstBranchCursor,
   firstDetailCursor,
@@ -56,9 +57,6 @@ function TutorialText({ text }: { text: string }) {
 }
 
 type TutorialPhase = "closed" | "resume" | "tour";
-type Rect = { left: number; top: number; width: number; height: number };
-type Position = { left: number; top: number };
-
 interface TutorialHostProps {
   view: TutorialView;
   onBeforeStart?: () => TutorialBeforeStartResult;
@@ -66,7 +64,6 @@ interface TutorialHostProps {
 }
 
 const TARGET_PADDING = 7;
-const SCREEN_MARGIN = 12;
 // Target discovery is driven by DOM/layout events. This timeout is only a safety
 // boundary for genuinely unavailable targets, so an observer can never live forever.
 const TARGET_WAIT_SAFETY_MS = 1200;
@@ -214,40 +211,13 @@ function paddedBounds(elements: readonly HTMLElement[]): Rect {
   return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
 
-function clamp(value: number, minimum: number, maximum: number): number {
-  return Math.min(Math.max(value, minimum), Math.max(minimum, maximum));
-}
-
-function placeWizard(target: Rect, wizard: DOMRect): Position {
-  const gap = 14;
-  const maxLeft = window.innerWidth - wizard.width - SCREEN_MARGIN;
-  const maxTop = window.innerHeight - wizard.height - SCREEN_MARGIN;
-  const centeredLeft = clamp(target.left + target.width / 2 - wizard.width / 2, SCREEN_MARGIN, maxLeft);
-
-  if (window.innerHeight - (target.top + target.height) >= wizard.height + gap + SCREEN_MARGIN) {
-    return { left: centeredLeft, top: target.top + target.height + gap };
-  }
-  if (target.top >= wizard.height + gap + SCREEN_MARGIN) {
-    return { left: centeredLeft, top: target.top - wizard.height - gap };
-  }
-  if (window.innerWidth - (target.left + target.width) >= wizard.width + gap + SCREEN_MARGIN) {
-    return { left: target.left + target.width + gap, top: clamp(target.top, SCREEN_MARGIN, maxTop) };
-  }
-  if (target.left >= wizard.width + gap + SCREEN_MARGIN) {
-    return { left: target.left - wizard.width - gap, top: clamp(target.top, SCREEN_MARGIN, maxTop) };
-  }
-  return {
-    left: clamp(window.innerWidth - wizard.width - SCREEN_MARGIN, SCREEN_MARGIN, maxLeft),
-    top: clamp(window.innerHeight - wizard.height - SCREEN_MARGIN, SCREEN_MARGIN, maxTop),
-  };
-}
-
 export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostProps) {
   const { language } = useLocalization();
   const ui = getTutorialUiCopy(language);
   const definition = useMemo(() => getTutorialDefinition(view), [view]);
   const markerRef = useRef<HTMLSpanElement>(null);
   const wizardRef = useRef<HTMLDivElement>(null);
+  const wizardTextRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLElement | null>(null);
   const highlightTargetsRef = useRef<HTMLElement[]>([]);
   const targetRecoveryUsedRef = useRef(false);
@@ -273,7 +243,7 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
   const [missingTarget, setMissingTarget] = useState(false);
   const [startBlocked, setStartBlocked] = useState(false);
   const [targetRect, setTargetRect] = useState<Rect | null>(null);
-  const [wizardPosition, setWizardPosition] = useState<Position>({ left: SCREEN_MARGIN, top: SCREEN_MARGIN });
+  const [wizardPosition, setWizardPosition] = useState<WizardPosition | null>(null);
   const phaseRef = useRef<TutorialPhase>("closed");
   const cursorRef = useRef(cursor);
 
@@ -752,8 +722,20 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
           ? current
           : nextRect
       );
-      const nextPosition = placeWizard(nextRect, wizard.getBoundingClientRect());
-      setWizardPosition((current) => (current.left === nextPosition.left && current.top === nextPosition.top ? current : nextPosition));
+      const text = wizardTextRef.current;
+      const { width, height } = wizard.getBoundingClientRect();
+      // What the text scrolls now counts too, so the size does not depend on the height given before
+      const hidden = text ? text.scrollHeight - text.clientHeight : 0;
+      const nextPosition = placeWizard(
+        nextRect,
+        { width, height: Math.ceil(height) + hidden, text: text?.scrollHeight ?? 0 },
+        { width: window.innerWidth, height: window.innerHeight }
+      );
+      setWizardPosition((current) =>
+        current?.left === nextPosition.left && current.top === nextPosition.top && current.maxHeight === nextPosition.maxHeight
+          ? current
+          : nextPosition
+      );
     };
     const scheduleUpdate = () => {
       if (updateFrame !== null) return;
@@ -766,6 +748,8 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
     update();
     const observer = new ResizeObserver(scheduleUpdate);
     highlightTargetsRef.current.forEach((target) => observer.observe(target));
+    // A longer or shorter text changes the window at the same target
+    observer.observe(wizardRef.current);
     window.addEventListener("resize", scheduleUpdate);
     window.addEventListener("scroll", scheduleUpdate, true);
     return () => {
@@ -775,7 +759,11 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
       if (updateFrame !== null) cancelAnimationFrame(updateFrame);
       if (disappearanceFrame !== null) cancelAnimationFrame(disappearanceFrame);
     };
-  }, [phase, targetRect]);
+  }, [phase, shownCursor, targetRect]);
+
+  useLayoutEffect(() => {
+    if (wizardTextRef.current) wizardTextRef.current.scrollTop = 0;
+  }, [shownCursor]);
 
   useEffect(() => {
     if (phase === "closed") return;
@@ -824,7 +812,7 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
                 ref={wizardRef}
                 aria-busy={pending}
                 className={`pp-tutorial-wizard${phase === "resume" ? " pp-tutorial-resume" : ""}${phase === "tour" && !targetRect ? " pp-tutorial-waiting" : ""}`}
-                style={phase === "tour" && targetRect ? wizardPosition : undefined}
+                style={phase === "tour" && targetRect ? (wizardPosition ?? undefined) : undefined}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="pp-tutorial-title"
@@ -887,14 +875,16 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
                   <>
                     <div className="pp-tutorial-layer-label">{layerLabel}</div>
                     <h2 id="pp-tutorial-title">{localized?.title}</h2>
-                    <p aria-live="polite">
-                      <TutorialText text={localized?.body ?? ""} />
-                    </p>
-                    {missingTarget && (
-                      <p className="pp-tutorial-unavailable" role="note">
-                        {unavailableReason?.[language] ?? ui.missingTarget}
+                    <div ref={wizardTextRef} className="pp-tutorial-text">
+                      <p aria-live="polite">
+                        <TutorialText text={localized?.body ?? ""} />
                       </p>
-                    )}
+                      {missingTarget && (
+                        <p className="pp-tutorial-unavailable" role="note">
+                          {unavailableReason?.[language] ?? ui.missingTarget}
+                        </p>
+                      )}
+                    </div>
                     {!!stepActions?.length && (
                       <div className="pp-tutorial-command-actions">
                         {stepActions.map((action) => (
