@@ -492,9 +492,15 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Update setting with immediate auto-save (for Format panel and similar UI controls)
   const updateSettingWithAutoSave = useCallback(<K extends keyof Settings>(key: K, value: Settings[K]) => {
+    // React may run the updater again for the same change (rebasing it over other pending updates).
+    // Saving again would announce the change again, which can cause the next run: an endless loop.
+    let saved: string | undefined;
     setSettings((prev) => {
       if (!prev) return null;
       const newSettings = { ...prev, [key]: value };
+      const content = JSON.stringify(newSettings);
+      if (content === saved) return newSettings;
+      saved = content;
       // Sync immediately so main process reacts to channel changes without waiting for disk persistence.
       syncSettingsToBackend(newSettings);
       // Auto-save settings immediately (matching C# behavior for format panel)
