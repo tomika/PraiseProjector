@@ -3804,6 +3804,7 @@ const AppContent: React.FC = () => {
                       editMode={isEditing && !!editedSong}
                       activeTab={editorTab}
                       onActiveTabChange={setEditorTab}
+                      onOpenChordSystemSettings={openChordSystemSettings}
                       onTextChange={handleTextChange}
                       onNotationErrorChange={setInvalidChordDraft}
                       onSongLanguageChange={handleSongLanguageChange}

@@ -32,7 +32,7 @@ interface EditorPanelProps {
   editMode?: boolean;
   activeTab?: EditorPanelTab;
   onActiveTabChange?: (tab: EditorPanelTab) => void;
-  onOpenChordSystemSettings?: () => void;
+  onOpenChordSystemSettings: () => void;
   /** Why the song cannot be edited (a list's version of it); undefined when it can. */
   editLocked?: string;
 }
