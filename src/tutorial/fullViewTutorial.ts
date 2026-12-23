@@ -1307,11 +1307,11 @@ export const fullViewTutorial: TutorialDefinition = {
             ".preview-tab-content",
             tx(
               "Kép",
-              "Válassz hátteret a vetítéshez. A {icon:fa fa-gear} gomb a Képtárat nyitja meg, ahol képeket importálhatsz. Jelölj ki ott egy vagy több képet, és saját illesztést adhatsz nekik; a többi kép a Vetítés oldalon beállított illesztést követi. A tárolt képet az illesztés nem vágja le és nem torzítja.",
+              "Válassz hátteret a vetítéshez. A {icon:fa fa-gear} gomb a Képtárat nyitja meg, ahol képeket importálhatsz. Jelölj ki ott egy vagy több képet, és saját illesztést adhatsz nekik; a többi kép a Vetítés oldalon beállított illesztést követi. A tárolt képet az illesztés nem vágja le és nem torzítja.\n\nHa olyan képet törölsz ({icon:fa fa-trash}), amelyet egy dalhoz vagy üzenethez előre beterveztél, a program törlés előtt felsorolja, honnan fog hiányozni; külön sorban azokat a dalokat, amelyeknél már csak régebbi listában szerepel.",
               "Image",
-              "Choose a background for the projection. The {icon:fa fa-gear} button opens the Image library, where you can import images. Select one or more images there to give them a fit of their own; the others follow the fit set on the Projecting page. The fit never crops or distorts the stored image."
+              "Choose a background for the projection. The {icon:fa fa-gear} button opens the Image library, where you can import images. Select one or more images there to give them a fit of their own; the others follow the fit set on the Projecting page. The fit never crops or distorts the stored image.\n\nWhen you delete ({icon:fa fa-trash}) an image planned for a song or a message, the app first lists where it will be missing, with the songs that use it only in older playlists on a line of their own."
             ),
-            { helpIcons: ["fa fa-picture-o", "fa fa-gear"], prepare: () => activatePreviewTab(1) }
+            { helpIcons: ["fa fa-picture-o", "fa fa-gear", "fa fa-trash"], prepare: () => activatePreviewTab(1) }
           ),
           s(
             "format-message",

@@ -5,6 +5,7 @@ import { useMessageBox } from "../../contexts/MessageBoxContext";
 import { imageStorageService, StoredImage, formatBytes, ImageImportOptions, ImageImportProgress } from "../../services/ImageStorage";
 import { IMAGE_FITS, type ImageFit } from "../../utils/imageFit";
 import { openPictureTransfer } from "../../services/pictureTransferBridge";
+import { deletedPicturesNote } from "../../services/pictureUses";
 import "./ImagesSettings.css";
 import SafeSlider from "../SafeSlider";
 
@@ -38,6 +39,7 @@ const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting
   const [isLoading, setIsLoading] = useState(true);
   const [storageUsage, setStorageUsage] = useState(0);
   const [isImporting, setIsImporting] = useState(false);
+  const [isCheckingUses, setIsCheckingUses] = useState(false);
   const useImportCompression = settings.importImageUseCompression ?? false;
   const useImportResize = settings.importImageUseResize ?? false;
   const importResolutionWidth = settings.importImageResolutionWidth ?? 1920;
@@ -255,20 +257,31 @@ const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting
     }
   };
 
+  /** The question with the songs and messages that would lose their planned picture. */
+  const withPictureUses = async (question: string, ids: readonly string[]) => {
+    setIsCheckingUses(true);
+    try {
+      const note = await deletedPicturesNote(new Set(ids), t);
+      return note ? `${question}\n\n${note}` : question;
+    } finally {
+      setIsCheckingUses(false);
+    }
+  };
+
   // Handle delete selected
-  const handleDeleteSelected = () => {
+  const handleDeleteSelected = async () => {
     if (selectedImages.size === 0) return;
+    const deleted = [...selectedImages];
 
     const message =
-      t("ConfirmDeleteImages")?.replace("{count}", selectedImages.size.toString()) ||
-      `Are you sure you want to delete ${selectedImages.size} image(s)?`;
+      t("ConfirmDeleteImages")?.replace("{count}", deleted.length.toString()) || `Are you sure you want to delete ${deleted.length} image(s)?`;
 
     showConfirm(
       t("Confirm") || "Confirm",
-      message,
+      await withPictureUses(message, deleted),
       async () => {
         try {
-          await imageStorageService.deleteImages(Array.from(selectedImages));
+          await imageStorageService.deleteImages(deleted);
           setSelectedImages(new Set());
           await loadImages();
         } catch (error) {
@@ -294,14 +307,17 @@ const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting
   };
 
   // Handle clear all
-  const handleClearAll = () => {
+  const handleClearAll = async () => {
     if (images.length === 0) return;
 
     const message = t("ConfirmClearAllImages");
 
     showConfirm(
       t("Confirm") || "Confirm",
-      message,
+      await withPictureUses(
+        message,
+        images.map(({ id }) => id)
+      ),
       async () => {
         try {
           await imageStorageService.clearAllImages();
@@ -569,12 +585,12 @@ const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting
                 {selectedImages.size === images.length ? t("DeselectAll") : t("SelectAll")}
               </button>
               {selectedImages.size > 0 && (
-                <button className="btn btn-sm btn-danger me-2" onClick={handleDeleteSelected}>
-                  <i className="fa fa-trash me-1"></i>
+                <button className="btn btn-sm btn-danger me-2" onClick={() => void handleDeleteSelected()} disabled={isCheckingUses}>
+                  <i className={`fa ${isCheckingUses ? "fa-spinner fa-spin" : "fa-trash"} me-1`}></i>
                   {t("DeleteSelected") || "Delete Selected"} ({selectedImages.size})
                 </button>
               )}
-              <button className="btn btn-sm btn-outline-danger" onClick={handleClearAll}>
+              <button className="btn btn-sm btn-outline-danger" onClick={() => void handleClearAll()} disabled={isCheckingUses}>
                 {t("ClearAll") || "Clear All"}
               </button>
             </>

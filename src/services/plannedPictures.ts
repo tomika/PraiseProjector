@@ -90,19 +90,39 @@ if (typeof window !== "undefined") {
 
 const readLibrary = () => (library ??= getAllImages().then((images) => images.map(({ id, fingerprints }) => ({ id, fingerprints }))));
 
+async function completeEntries(entries: LibraryEntry[]): Promise<LibraryEntry[]> {
+  for (const entry of entries) {
+    if (entry.fingerprints) continue;
+    const image = await getImage(entry.id);
+    entry.fingerprints = image ? await fingerprintsOfImage(image) : [];
+    // The interface goes on between two pictures
+    await new Promise((resolve) => setTimeout(resolve));
+  }
+  return entries;
+}
+
 /** The library with every fingerprint: the first time this reads all pictures, one after the other. */
-export const readCompleteLibrary = (): Promise<readonly LibraryEntry[]> =>
-  (completeLibrary ??= (async () => {
-    const entries = await readLibrary();
-    for (const entry of entries) {
-      if (entry.fingerprints) continue;
-      const image = await getImage(entry.id);
-      entry.fingerprints = image ? await fingerprintsOfImage(image) : [];
-      // The interface goes on between two pictures
-      await new Promise((resolve) => setTimeout(resolve));
-    }
-    return entries;
-  })());
+export const readCompleteLibrary = (): Promise<readonly LibraryEntry[]> => (completeLibrary ??= readLibrary().then(completeEntries));
+
+/** Which of these references this device finds now, but would not without the images to be deleted: another copy may stay. */
+export async function referencesLostWithout(references: readonly string[], deleted: ReadonlySet<string>): Promise<ReadonlySet<string>> {
+  if (!references.length) return new Set();
+  const pairs = readPairs();
+  const entries = await readLibrary();
+  const known = new Set(entries.map(({ id }) => id));
+  const leaving = await completeEntries(entries.filter(({ id }) => deleted.has(id)));
+  const missedAmong = (wanted: readonly string[], images: readonly LibraryEntry[]) =>
+    wanted.filter((reference) => decidePicture(reference, images).status !== "found");
+  const concerned = references.filter((reference) => {
+    const paired = pairs[reference];
+    if (paired && (paired.startsWith("ext:") || known.has(paired))) return deleted.has(paired);
+    return decidePicture(reference, leaving).status === "found";
+  });
+  // Reading the rest of the library is slow the first time, so only when the pictures read already do not decide it
+  const staying = entries.filter(({ id }) => !deleted.has(id));
+  const unsure = missedAmong(concerned, staying);
+  return new Set(unsure.length ? missedAmong(unsure, await completeEntries(staying)) : []);
+}
 
 async function findPicture(reference: string): Promise<PictureLookup> {
   const paired = readPairs()[reference];
