@@ -1242,9 +1242,9 @@ export const fullViewTutorial: TutorialDefinition = {
             "[data-tutorial-id='full-preview-message']",
             tx(
               "Üzenet",
-              "A Formátum terület Üzenet lapján megadott rövid szöveget kapcsolja a kimenetre.",
+              "A Formátum terület Üzenet lapján megadott, akár formázott szöveget kapcsolja a kimenetre.",
               "Message",
-              "Toggle the short text entered on the Message tab onto the output."
+              "Toggle the text entered on the Message tab, with its formatting, onto the output."
             ),
             { helpIcons: [IconType.MESSAGE] }
           ),
@@ -1305,11 +1305,90 @@ export const fullViewTutorial: TutorialDefinition = {
             [".message-textarea", ".preview-tab-content"],
             tx(
               "Üzenet",
-              "Itt írható be a dal helyett megjelenő rövid üzenet, amely a külön Üzenet kapcsolóval jeleníthető meg.",
+              "Ide írhatod a dal helyett megjelenő üzenetet, amelyet a külön Üzenet kapcsolóval jeleníthetsz meg. Formázott szöveget is beilleszthetsz, például szövegszerkesztőből vagy weboldalról: a félkövér, dőlt és aláhúzott részek, a felső index, a színek, a méretarányok és az igazítás megmaradnak. A betűtípust, az alapméretet és az alapszínt továbbra is a Formátum lap adja.",
               "Message",
-              "Write a short message here and show it with the separate Message toggle."
+              "Write the message shown instead of the song here, and show it with the separate Message toggle. You can also paste formatted text, for example from a word processor or a web page: bold, italic and underlined parts, superscripts, colours, relative sizes and alignment are kept. The font, base size and base colour still come from the Format tab."
             ),
             { helpIcons: ["fa fa-comment-o"], prepare: () => activatePreviewTab(2) }
+          ),
+          s(
+            "format-message-editor",
+            ["[data-tutorial-id='message-expand']", ".preview-tab-content"],
+            tx(
+              "Üzenet formázása",
+              "Az Üzenet lap jobb felső sarkában lévő {icon:fa fa-expand} gomb nagyobb ablakot nyit, ahol az üzenetet formázhatod is. Az ablakot a fejlécénél mozgathatod, a jobb alsó sarkánál átméretezheted, a {icon:fa fa-window-maximize} gombbal pedig a teljes alkalmazásra nagyíthatod. Jelöld ki a szöveget, majd válassz félkövér, dőlt vagy aláhúzott stílust, felső indexet (például versszámokhoz), méretet, színt vagy igazítást. A méret a vetítés betűméretéhez viszonyul. Ha újra a bekapcsolt igazításra kattintasz, a bekezdés visszatér a vetítés igazításához. A radír a kijelölt rész formázását törli, kijelölés nélkül az egész üzenetét. A vetített üzenet csak az OK gombra változik meg; a {icon:fa fa-play} Vetítés gomb a mentés után azonnal meg is jeleníti, és ha kell, feloldja a kimerevítést és bekapcsolja a szöveget.",
+              "Format the message",
+              "The {icon:fa fa-expand} button at the top right of the Message tab opens a larger window where you can also format the message. Move the window by its header, resize it at its lower right corner, or use {icon:fa fa-window-maximize} to fill the whole app. Select some text, then choose bold, italic, underline, superscript (for verse numbers, for example), a size, a colour or an alignment. The size is relative to the projection's font size. Click the active alignment again to return the paragraph to the projection's own alignment. The eraser clears the formatting of the selection, or of the whole message when nothing is selected. The projected message changes only when you click OK; the {icon:fa fa-play} Project button saves it and shows it at once, ending a freeze and turning the text on if necessary."
+            ),
+            {
+              helpIcons: [
+                "fa fa-expand",
+                "fa fa-window-maximize",
+                "fa fa-window-restore",
+                "fa fa-undo",
+                "fa fa-repeat",
+                "fa fa-bold",
+                "fa fa-italic",
+                "fa fa-underline",
+                "fa fa-superscript",
+                "fa fa-font",
+                "fa fa-times",
+                "fa fa-align-left",
+                "fa fa-align-center",
+                "fa fa-align-right",
+                "fa fa-eraser",
+                "fa fa-play",
+              ],
+              prepare: () => activatePreviewTab(2),
+            }
+          ),
+          s(
+            "format-message-bible",
+            ["[data-tutorial-id='message-bible']", ".preview-tab-content"],
+            tx(
+              "Igeszakasz vetítése",
+              "A {icon:fa fa-book} gombbal igeszakaszt tehetsz az üzenetbe. Először adj hozzá egy fordítást: az 1908-as Károli letölthető, más szöveget MyBible vagy MySword modulból tölthetsz be. Ezután írj be egy igehelyet (például Jn 3,16-18) vagy néhány szót, vagy válaszd ki a könyvet és a fejezetet, majd kattints az első és az utolsó versre. Ctrl+kattintással egyes verseket adhatsz hozzá vagy vehetsz ki. Beállíthatod, hogy látszódjanak-e a versszámok ({icon:fa fa-superscript}), új sorba kerüljenek-e a versek ({icon:fa fa-list-ol}). Az ablak alján azt is kiválaszthatod, hogy a vetített szöveg alatt az egész szakasz igehelye ({icon:fa fa-bookmark}), csak az éppen látható verseké ({icon:fa fa-bookmark-o}), vagy egyik se látszódjon. Fordítást a {icon:fa fa-plus} gombbal adhatsz hozzá vagy törölhetsz. A fordítások csak ezen az eszközön vannak meg.",
+              "Project a Bible passage",
+              "The {icon:fa fa-book} button puts a Bible passage into the message. Add a translation first: the Hungarian Károli Bible of 1908 can be downloaded, and other texts can be loaded from a MyBible or MySword module. Then type a reference (such as John 3:16-18) or a few words, or choose the book and chapter, and click the first and the last verse. Ctrl+click adds or removes single verses. You can choose whether verse numbers are shown ({icon:fa fa-superscript}), each verse starts a new line ({icon:fa fa-list-ol}). At the bottom of the window, also choose whether the projected text carries the reference of the whole passage ({icon:fa fa-bookmark}), only of the verses on show ({icon:fa fa-bookmark-o}), or none. Use the {icon:fa fa-plus} button to add or remove translations. The translations are kept on this device only."
+            ),
+            {
+              helpIcons: ["fa fa-book", "fa fa-superscript", "fa fa-list-ol", "fa fa-bookmark", "fa fa-bookmark-o", "fa fa-plus"],
+              prepare: () => activatePreviewTab(2),
+            }
+          ),
+          s(
+            "format-message-history",
+            ["[data-tutorial-id='message-history']", ".preview-tab-content"],
+            tx(
+              "Korábbi üzenetek",
+              "A {icon:fa fa-history} gomb a korábban használt üzeneteidet mutatja. Kattints egyre, ha újra használni vagy átírni szeretnéd. A csillaggal ({icon:fa fa-star}) megjelöltek mindig a lista elején maradnak, az × gomb törli a bejegyzést.",
+              "Recent messages",
+              "The {icon:fa fa-history} button lists the messages you have used before. Click one to use or change it again. Those marked with the star ({icon:fa fa-star}) always stay at the top of the list, and the × button removes an entry."
+            ),
+            { helpIcons: ["fa fa-history", "fa fa-star", "fa fa-times"], prepare: () => activatePreviewTab(2) }
+          ),
+          s(
+            "format-message-parts",
+            [".preview-sections-list"],
+            tx(
+              "Hosszú üzenet több részben",
+              "Ha az üzenet a beállított betűmérettel nem fér ki egyszerre, a program részekre osztja, ahogyan a dalszövegeket is. Amíg az üzenet látszik, a szakaszlista ezeket a részeket mutatja: kattintással, a billentyűkkel vagy a Vezérlők lappal ugyanúgy lépkedhetsz közöttük, mint egy dal szakaszai között. A lista fölötti sorban választhatsz: {icon:fa fa-file-text-o} az egész szöveg egyben, szükség szerint kisebb betűvel, {icon:fa fa-clone} automatikus tördelés a beállított betűmérettel, vagy {icon:fa fa-list-ol} minden vers külön. Bibliaszövegnél a {icon:fa fa-bookmark} gomb az igehelyet váltja: egész szakasz, látható versek, vagy nem látszik. A {icon:fa fa-times} gombbal visszatérhetsz a dal vetítéséhez. A szerkesztőben a {icon:fa fa-thumb-tack} jellel ellátott utolsó bekezdés, például az igehely, minden rész alatt megjelenik.",
+              "A long message in parts",
+              "When a message does not fit at once with the font size set, it is divided into parts, just like song lyrics. While the message is shown, the section list holds these parts: step through them by clicking, with the keys or on the Controls tab, just like the sections of a song. In the row above the list, choose {icon:fa fa-file-text-o} the whole text at once, with a smaller font if necessary, {icon:fa fa-clone} an automatic division at the font size set, or {icon:fa fa-list-ol} every verse on its own. For a Bible passage, the {icon:fa fa-bookmark} button switches the reference: whole passage, verses on show, or hidden. The {icon:fa fa-times} button returns to projecting the song. In the editor, a last paragraph marked with {icon:fa fa-thumb-tack}, such as the reference, appears under every part."
+            ),
+            {
+              helpIcons: [
+                "fa fa-thumb-tack",
+                "fa fa-comment-o",
+                "fa fa-file-text-o",
+                "fa fa-clone",
+                "fa fa-list-ol",
+                "fa fa-bookmark",
+                "fa fa-bookmark-o",
+                "fa fa-times",
+              ],
+              prepare: () => activatePreviewTab(2),
+            }
           ),
           s(
             "format-controls",

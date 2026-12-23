@@ -150,6 +150,13 @@ export class TextMeasurer {
     return fontSize * 1.2;
   }
 
+  /** Extent of a font above and below the baseline, by the same sample as `getLineHeight` */
+  getFontExtent(fontFamily: string, fontSize: number, bold: boolean, italic: boolean): { ascent: number; descent: number } {
+    this.ctx.font = this.buildFontString(fontFamily, fontSize, bold, italic);
+    const metrics = this.ctx.measureText("Äg");
+    return { ascent: metrics.actualBoundingBoxAscent ?? fontSize * 0.85, descent: metrics.actualBoundingBoxDescent ?? fontSize * 0.2 };
+  }
+
   /**
    * Dispose canvas
    */

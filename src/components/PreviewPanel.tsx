@@ -5,6 +5,8 @@ import { PlaylistEntry } from "../../db-common/PlaylistEntry";
 import { Song } from "../../db-common/Song";
 import { SectionGenerator, SectionItem, DisplaySettings } from "../utils/SectionGenerator";
 import { SectionRenderer, RenderSettings } from "../utils/SectionRenderer";
+import { hasReference, withoutReferences, type MessageReferenceMode } from "../../common/message-reference";
+import { samePlace } from "../utils/messageParts";
 import { useSettings } from "../hooks/useSettings";
 import { Icon, IconType } from "../services/IconService";
 import { getProjectedSong, getCurrentDisplay, useProjectedSong, updateCurrentDisplay, setProjectorRenderDims } from "../state/CurrentSongStore";
@@ -15,10 +17,22 @@ import { useTooltips } from "../localization/TooltipContext";
 import { FormatTextColourButton } from "./FormatTextColourButton";
 import { MonitorDisplay } from "../types/electron";
 import ImageSelector from "./preview/ImageSelector";
+import { rememberMessage } from "./preview/message/messageHistory";
+import { MessageListHeader, MessagePartList } from "./preview/message/MessagePartList";
+import { MessageTab } from "./preview/message/MessageTab";
+import {
+  formattedMessage,
+  isFormattedMessage,
+  messageText,
+  plainMessage,
+  type MessageDivision,
+  type MessageDocument,
+} from "../../common/message-document";
 import {
   SECTION_LIST_LOCAL_KEY_COMMANDS,
   buildSectionRepeatCounts,
   decideSectionControl,
+  getNextCheckedIndex,
   repeatGroupBounds,
   sectionRepeatTotal,
   type SectionListCommand,
@@ -107,6 +121,10 @@ interface ExtendedSectionItem extends SectionItem {
   checked: boolean;
   displayMode: SectionDisplayMode;
 }
+
+const NO_MESSAGE_PARTS: MessageDocument[] = [];
+/** Where the projection of a long message stands; `next` null = the part after the selected one. */
+const MESSAGE_START: { selected: number; next: number | null; skipped: readonly number[] } = { selected: 0, next: null, skipped: [] };
 
 interface ScreenInfo {
   left: number;
@@ -586,6 +604,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
 
     const generatorRef = useRef<SectionGenerator | null>(null);
     const rendererRef = useRef<SectionRenderer | null>(null);
+    const messageDividerRef = useRef<SectionRenderer | null>(null);
     const sectionRefs = useRef<(HTMLDivElement | null)[]>([]);
     const sectionListRef = useRef<HTMLDivElement | null>(null);
     // Set to true by keyboard navigation so the scroll effect follows next, not current.
@@ -825,6 +844,25 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
     const triggerFreezeButtonFlash = useCallback(() => triggerButtonFlash("freeze"), [triggerButtonFlash]);
     const triggerShowTextButtonFlash = useCallback(() => triggerButtonFlash("showText"), [triggerButtonFlash]);
     const triggerProjectorButtonFlash = useCallback(() => triggerButtonFlash("projector"), [triggerButtonFlash]);
+    /** Flashes what keeps a newly selected section from the projection, if anything does. */
+    const warnUnlessProjected = useCallback(() => {
+      const noProjectionTarget = !projectorEnabled && !hasConnectedClients;
+      if (!freezePreview && showText && !noProjectionTarget) return;
+      if (settings?.warningFlashInPreview) triggerFlash();
+      if (freezePreview) triggerFreezeButtonFlash();
+      if (!showText) triggerShowTextButtonFlash();
+      if (noProjectionTarget) triggerProjectorButtonFlash();
+    }, [
+      settings?.warningFlashInPreview,
+      freezePreview,
+      showText,
+      projectorEnabled,
+      hasConnectedClients,
+      triggerFlash,
+      triggerFreezeButtonFlash,
+      triggerShowTextButtonFlash,
+      triggerProjectorButtonFlash,
+    ]);
 
     useEffect(() => {
       return () => {
@@ -881,6 +919,111 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         if (fresh) setFontsEpoch((epoch) => epoch + 1);
       });
     }, [currentFontName, currentFontBold, currentFontItalic]);
+    const formattedMessageDocument = useMemo(
+      () => formattedMessage(settings?.message, settings?.messageDocument),
+      [settings?.message, settings?.messageDocument]
+    );
+    // A formatted message also needs the bold and italic faces its parts use
+    useEffect(() => {
+      if (!displayMessageEnabled || !formattedMessageDocument) return;
+      const runs = formattedMessageDocument.paragraphs.flatMap((paragraph) => paragraph.runs);
+      const loads = runs.map((run) => ensureFontLoaded(currentFontName, currentFontBold || !!run.bold, currentFontItalic || !!run.italic));
+      void Promise.all(loads).then((fresh) => {
+        if (fresh.some(Boolean)) setFontsEpoch((epoch) => epoch + 1);
+      });
+    }, [displayMessageEnabled, formattedMessageDocument, currentFontName, currentFontBold, currentFontItalic]);
+
+    const messageDivision: MessageDivision = settings?.messageDivision ?? "auto";
+    const messageReference: MessageReferenceMode = settings?.messageReference ?? "whole";
+    // A message too long for one picture is projected in parts, which take the place of the
+    // song's sections in the list while the message is shown
+    const divideMessage = useCallback(
+      (document: MessageDocument, division = messageDivision, reference = messageReference): MessageDocument[] => {
+        if (!messageDividerRef.current) messageDividerRef.current = new SectionRenderer();
+        const reducible = settings?.displayAllowFontSizeReduction ?? true;
+        const leastPoints = settings?.displayMinimumFontSize || 0;
+        const leastShare = (settings?.displayMinimumFontSizePercent || 70) / 100;
+        return messageDividerRef.current.divideMessage(
+          reference === "off" ? withoutReferences(document) : document,
+          {
+            fontFamily: currentFontName,
+            fontSize: settings?.displayFontSize || 16,
+            bold: currentFontBold,
+            italic: currentFontItalic,
+            renderWidth,
+            renderHeight,
+            marginLeft: settings?.displayBorderRect?.left || 0,
+            marginRight: settings?.displayBorderRect?.width || 0,
+            marginTop: settings?.displayBorderRect?.top || 0,
+            marginBottom: settings?.displayBorderRect?.height || 0,
+            division,
+            reference: reference === "part" ? "part" : "whole",
+            natural: contentBasedSections,
+          },
+          (size) => (reducible ? Math.max(leastPoints, size * leastShare) : size)
+        );
+      },
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- a font that has just arrived changes the measurements
+      [
+        currentFontName,
+        currentFontBold,
+        currentFontItalic,
+        fontsEpoch,
+        messageDivision,
+        messageReference,
+        contentBasedSections,
+        renderWidth,
+        renderHeight,
+        settings?.displayFontSize,
+        settings?.displayBorderRect,
+        settings?.displayAllowFontSizeReduction,
+        settings?.displayMinimumFontSize,
+        settings?.displayMinimumFontSizePercent,
+      ]
+    );
+    const countMessageParts = useCallback((document: MessageDocument) => divideMessage(document).length, [divideMessage]);
+    const shownMessage = useMemo(
+      () => formattedMessageDocument ?? plainMessage(settings?.message ?? ""),
+      [formattedMessageDocument, settings?.message]
+    );
+    const messageHasReference = useMemo(() => hasReference(shownMessage), [shownMessage]);
+    /** What is projected of a message shown whole. */
+    const projectedMessage = useMemo(() => {
+      if (messageReference !== "off" || !messageHasReference) return { text: settings?.message ?? "", document: formattedMessageDocument };
+      const document = withoutReferences(shownMessage);
+      return { text: messageText(document), document: isFormattedMessage(document) ? document : undefined };
+    }, [messageReference, messageHasReference, settings?.message, formattedMessageDocument, shownMessage]);
+    const messageParts = useMemo(() => {
+      if (!displayMessageEnabled || !showText) return NO_MESSAGE_PARTS;
+      const parts = divideMessage(shownMessage);
+      return parts.length > 1 ? parts : NO_MESSAGE_PARTS;
+    }, [displayMessageEnabled, showText, divideMessage, shownMessage]);
+    const inMessageParts = messageParts.length > 0;
+    const [messagePosition, setMessagePosition] = useState(MESSAGE_START);
+    // The text may have become shorter meanwhile
+    const messagePart = Math.min(messagePosition.selected, Math.max(0, messageParts.length - 1));
+    const messageSections = useMemo(
+      () => messageParts.map((_, index) => ({ from: index, to: index, block: 0, checked: !messagePosition.skipped.includes(index) })),
+      [messageParts, messagePosition.skipped]
+    );
+    const nextMessagePart =
+      messagePosition.next !== null && messagePosition.next < messageParts.length
+        ? messagePosition.next
+        : getNextCheckedIndex(messagePart, messageSections, messagePart);
+    /** Goes on at the text on show when the message is divided another way. */
+    const keepMessagePlace = (division: MessageDivision, reference: MessageReferenceMode) => {
+      const divided = divideMessage(shownMessage, division, reference);
+      if (divided.length === messageParts.length && division === messageDivision) return;
+      setMessagePosition({ ...MESSAGE_START, selected: inMessageParts ? samePlace(messageParts, messagePart, divided) : 0 });
+    };
+    const changeMessageDivision = (division: MessageDivision) => {
+      keepMessagePlace(division, messageReference);
+      updateSettingWithAutoSave("messageDivision", division);
+    };
+    const changeMessageReference = (reference: MessageReferenceMode) => {
+      keepMessagePlace(messageDivision, reference);
+      updateSettingWithAutoSave("messageReference", reference);
+    };
 
     // The mouse wheel over the font size box changes the size, one step per notch
     const stepFontSizeRef = useRef<(direction: number) => void>(() => undefined);
@@ -1035,6 +1178,22 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       });
     }, []);
 
+    const selectMessagePart = useCallback(
+      (index: number) => {
+        setMessagePosition((position) => ({ ...position, selected: index, next: null }));
+        warnUnlessProjected();
+      },
+      [warnUnlessProjected]
+    );
+    const toggleMessagePart = useCallback(
+      (index: number) =>
+        setMessagePosition((position) => ({
+          ...position,
+          skipped: position.skipped.includes(index) ? position.skipped.filter((item) => item !== index) : [...position.skipped, index],
+        })),
+      []
+    );
+
     /**
      * The single section-command entry: the section list keys, the Controls-tab
      * buttons and the hardware runtime all come through here. The decision is pure
@@ -1043,6 +1202,23 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
      */
     const runSectionCommand = useCallback(
       (command: SectionListCommand): boolean => {
+        if (inMessageParts) {
+          if (command === "clear-projected-selection") {
+            setDisplayMessageEnabled(false);
+            return true;
+          }
+          const decision = decideSectionControl(command, {
+            sections: messageSections,
+            selectedIndex: messagePart,
+            nextIndex: nextMessagePart,
+            repeatProgress: { sectionIndex: -1, repeatIndex: 1 },
+            repeatGroupBounds: (index) => ({ start: index, end: index, repeatTotal: 1 }),
+          });
+          if (decision?.next !== undefined) setMessagePosition((position) => ({ ...position, next: decision.next! }));
+          if (decision?.toggle !== undefined) toggleMessagePart(decision.toggle);
+          if (decision?.select) selectMessagePart(decision.select.index);
+          return true;
+        }
         const decision = decideSectionControl(command, {
           sections,
           selectedIndex: selectedSectionIndex,
@@ -1059,7 +1235,20 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         if (decision.select) selectSectionIndex(decision.select.index, decision.select.options);
         return true;
       },
-      [sections, selectedSectionIndex, nextSectionIndex, getRepeatGroupBounds, toggleSectionCheck, selectSectionIndex]
+      [
+        sections,
+        selectedSectionIndex,
+        nextSectionIndex,
+        getRepeatGroupBounds,
+        toggleSectionCheck,
+        selectSectionIndex,
+        inMessageParts,
+        messageSections,
+        messagePart,
+        nextMessagePart,
+        toggleMessagePart,
+        selectMessagePart,
+      ]
     );
 
     // Expose methods to parent component via ref
@@ -1515,8 +1704,9 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       function doRender() {
         if (!rendererRef.current) return;
 
-        const render = (renderer: SectionRenderer, text: string, lineColours?: readonly (string | undefined)[]) => {
+        const render = (renderer: SectionRenderer, text: string, lineColours?: readonly (string | undefined)[], formattedText?: MessageDocument) => {
           const renderSettings: RenderSettings = {
+            ...(formattedText ? { formattedText } : {}),
             ...(lineColours?.some(Boolean) ? { lineColours: lineColours.map((colour) => colour ?? null) } : {}),
             textColourContrast: settings?.textColourContrast,
             fontFamily: settings?.displayFontName || "Arial",
@@ -1559,6 +1749,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                 ...renderSettings,
                 // Explicitly include image-on/off in key; bgImage signature is tracked separately.
                 showImage,
+                // A picture drawn before its font arrived shows the fallback font
+                fontsEpoch,
               },
               backgroundSignature,
             });
@@ -1582,8 +1774,9 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
 
         // If message display is enabled, render message instead of section
         if (displayMessageEnabled) {
-          const messageText = showText ? settings?.message || "" : "";
-          render(rendererRef.current, messageText);
+          const part = messageParts[messagePart];
+          if (part) render(rendererRef.current, messageText(part), undefined, part);
+          else render(rendererRef.current, showText ? projectedMessage.text : "", undefined, showText ? projectedMessage.document : undefined);
           return;
         }
 
@@ -1605,6 +1798,10 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       settings,
       bgImage,
       displayMessageEnabled,
+      projectedMessage,
+      messageParts,
+      messagePart,
+      fontsEpoch,
       freezePreview,
       showText,
       showImage,
@@ -1627,25 +1824,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         return;
       }
 
-      const noProjectionTarget = !projectorEnabled && !hasConnectedClients;
-      if (selectedSectionIndex >= 0 && (freezePreview || !showText || noProjectionTarget)) {
-        if (settings?.warningFlashInPreview) triggerFlash();
-        if (freezePreview) triggerFreezeButtonFlash();
-        if (!showText) triggerShowTextButtonFlash();
-        if (noProjectionTarget) triggerProjectorButtonFlash();
-      }
-    }, [
-      selectedSectionIndex,
-      settings?.warningFlashInPreview,
-      freezePreview,
-      showText,
-      projectorEnabled,
-      hasConnectedClients,
-      triggerFlash,
-      triggerFreezeButtonFlash,
-      triggerShowTextButtonFlash,
-      triggerProjectorButtonFlash,
-    ]);
+      if (selectedSectionIndex >= 0) warnUnlessProjected();
+    }, [selectedSectionIndex, warnUnlessProjected]);
 
     const handleSectionClick = (index: number) => {
       selectSectionIndex(index, { advanceRepeat: selectedSectionIndex === index });
@@ -1673,7 +1853,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         const action = (row.command as { action: string }).action;
         if (action === "settings-profile") return getVisibleSettingsProfiles().length > 1 ? "yes" : "no";
         if (!SECTION_CONTROL_COMMANDS.includes(action as SectionControlCommand)) return "no";
-        return sections.length > 0 ? "yes" : "no";
+        return inMessageParts || sections.length > 0 ? "yes" : "no";
       },
       execute: (row) => {
         const command = row.command as FullViewCommand;
@@ -2109,17 +2289,24 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
           );
         case "message":
           return (
-            <div className="tab-pane-content">
-              <textarea
-                className="form-control message-textarea"
-                placeholder={t("EnterMessagePlaceholder")}
-                value={settings?.message || ""}
-                onChange={(e) => updateSettingWithAutoSave("message", e.target.value)}
-                onFocus={(e) => {
-                  lastFocusedElementRef.current = e.target as HTMLElement;
-                }}
-              ></textarea>
-            </div>
+            <MessageTab
+              onFocus={(element) => {
+                lastFocusedElementRef.current = element;
+              }}
+              countParts={countMessageParts}
+              onSaved={(project) => {
+                setMessagePosition(MESSAGE_START);
+                if (project) {
+                  // Nothing may hold the message back that this panel can switch
+                  setDisplayMessageEnabled(true);
+                  setFreezePreview(false);
+                  if (!showText) toggleButton(false, setShowText, "showTextInPreview");
+                  if (!projectorEnabled && !hasConnectedClients) triggerProjectorButtonFlash();
+                  // The keys step through the parts from here
+                  requestAnimationFrame(() => sectionListRef.current?.focus());
+                }
+              }}
+            />
           );
         case "controls":
           return (
@@ -2452,6 +2639,17 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       sectionList.style.setProperty("--section-preview-font-family", cssFontFamily(settings?.displayFontName || "Arial"));
     }, [settings?.displayFontName]);
 
+    // Match C# SectionListBox.PreviewFont and Format properties logic
+    // C# line 134-143: PreviewFont uses display font with format button states
+    // C# line 148-158: Format includes StringFormat with alignment (line 2387-2399)
+    const sectionTextClassName = `section-text${
+      settings?.previewFontInSections
+        ? ` section-text-preview section-text-align-${settings.displayFontAlign || "center"}${
+            settings?.displayFontBold ? " section-text-bold" : ""
+          }${settings?.displayFontItalic ? " section-text-italic" : ""}${settings?.displayFontUnderline ? " section-text-underline" : ""}`
+        : ""
+    }`;
+
     return (
       <div className="d-flex flex-column h-100" ref={panelGroupRef}>
         <PanelGroup
@@ -2473,8 +2671,36 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
               <div className={`flex-grow-1 preview-sections-container ${remoteHighlightActive ? "remote-controlled" : ""}`}>
                 {/* Remote control indicator overlay - matching C# SectionListBox.Remote */}
                 {remoteHighlightActive && <img src={remoteIndicatorOverlaySrc} alt="" className="remote-indicator-overlay" aria-hidden="true" />}
+                {displayMessageEnabled && (
+                  <MessageListHeader
+                    parts={messageParts}
+                    selected={messagePart}
+                    division={messageDivision}
+                    onDivisionChange={(division) => {
+                      changeMessageDivision(division);
+                      sectionListRef.current?.focus();
+                    }}
+                    reference={messageHasReference ? messageReference : null}
+                    onReferenceChange={(reference) => {
+                      changeMessageReference(reference);
+                      sectionListRef.current?.focus();
+                    }}
+                    onClose={() => toggleButton(true, setDisplayMessageEnabled)}
+                  />
+                )}
                 <div ref={sectionListRef} className="list-group preview-sections-list" tabIndex={0} onKeyDown={handleSectionListKeyDown}>
-                  {sections.length === 0 ? (
+                  {inMessageParts ? (
+                    <MessagePartList
+                      parts={messageParts}
+                      selected={messagePart}
+                      next={nextMessagePart}
+                      checked={messageSections.map(({ checked }) => checked)}
+                      textClassName={sectionTextClassName}
+                      tooltip={tt("message_part_list")}
+                      onSelect={selectMessagePart}
+                      onToggle={toggleMessagePart}
+                    />
+                  ) : sections.length === 0 ? (
                     <div className="text-muted text-center p-3">{t("NoSongSelected")}</div>
                   ) : (
                     sections.map((section, index) => {
@@ -2497,19 +2723,6 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                           : section.text;
 
                       const hasTypeColor = section.type >= 1 && section.type <= 3;
-
-                      // Match C# SectionListBox.PreviewFont and Format properties logic
-                      // C# line 134-143: PreviewFont uses display font with format button states
-                      // C# line 148-158: Format includes StringFormat with alignment (line 2387-2399)
-                      const sectionTextClassName = `section-text${
-                        settings?.previewFontInSections
-                          ? ` section-text-preview section-text-align-${settings.displayFontAlign || "center"}${
-                              settings?.displayFontBold ? " section-text-bold" : ""
-                            }${settings?.displayFontItalic ? " section-text-italic" : ""}${
-                              settings?.displayFontUnderline ? " section-text-underline" : ""
-                            }`
-                          : ""
-                      }`;
 
                       return (
                         <div
@@ -2656,14 +2869,18 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                     className={`btn ${displayMessageEnabled ? "btn-light btn-active" : "btn-light"}`}
                     data-tutorial-id="full-preview-message"
                     aria-label={tl("display_message")}
-                    onClick={() =>
+                    onClick={() => {
+                      if (!displayMessageEnabled) {
+                        setMessagePosition(MESSAGE_START);
+                        rememberMessage(settings?.message ?? "", formattedMessageDocument);
+                      }
                       toggleButton(
                         displayMessageEnabled,
                         setDisplayMessageEnabled,
                         undefined,
                         activeTab === "message" ? lastFocusedElementRef.current : undefined
-                      )
-                    }
+                      );
+                    }}
                   >
                     <Icon type={IconType.MESSAGE} />
                   </button>

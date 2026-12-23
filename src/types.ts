@@ -5,6 +5,8 @@ import type { ClientViewInputProfile } from "../common/client-view-input";
 import type { HardwareInputSettings } from "../common/hardware-input";
 import type { ScoreDefaults } from "../common/score-settings";
 import type { SongMetaLayout } from "../common/meta-layout-setting";
+import type { MessageDivision, MessageDocument } from "../common/message-document";
+import type { MessageReferenceMode } from "../common/message-reference";
 import type { InstructionsColourRailSide } from "../common/instructions-colour-rail-side";
 import type { PrintSettings } from "./services/printSettings";
 
@@ -43,6 +45,12 @@ export interface Settings {
   textBorderColor: string;
   textBorderWidth: number;
   message: string;
+  /** Formatting of `message`; counts only while its text is the same (`formattedMessage`). */
+  messageDocument?: MessageDocument;
+  /** Absent = "auto". */
+  messageDivision?: MessageDivision;
+  /** Absent = "whole". */
+  messageReference?: MessageReferenceMode;
 
   useNonSplittingWords: boolean;
   realSectionPreview: boolean;

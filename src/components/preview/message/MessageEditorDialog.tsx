@@ -1,0 +1,206 @@
+import React, { useCallback, useDeferredValue, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { sameMessage, type MessageDivision, type MessageDocument } from "../../../../common/message-document";
+import { hasReference, type MessageReferenceMode } from "../../../../common/message-reference";
+import { cssFontFamily } from "../../../../common/system-fonts";
+import { readableTextColour } from "../../../../chordpro/text-colour";
+import { useMessageBox } from "../../../contexts/MessageBoxContext";
+import { useLocalization, type StringKey } from "../../../localization/LocalizationContext";
+import { useTooltips } from "../../../localization/TooltipContext";
+import type { Settings } from "../../../types";
+import { BiblePanel, type PassageOffer } from "./BiblePanel";
+import type { MessageEditorController, MessageEditorState } from "./messageEditorController";
+import { MessageDivisionSwitch } from "./MessageDivisionSwitch";
+import { MessageEditorWindow } from "./MessageEditorWindow";
+import { MessageHistoryPanel } from "./MessageHistoryPanel";
+import { MessageReferenceSelect } from "./MessageReferenceControls";
+import { MessageRichEditor } from "./MessageRichEditor";
+import { MessageToolbar } from "./MessageToolbar";
+
+export type MessageEditorPane = "text" | "bible" | "history";
+
+interface MessageEditorDialogProps {
+  value: MessageDocument;
+  settings: Settings | null;
+  /** What the window was opened for. */
+  initialPane: MessageEditorPane;
+  /** How many pictures a message takes. */
+  countParts: (document: MessageDocument) => number;
+  division: MessageDivision;
+  onDivisionChange: (division: MessageDivision) => void;
+  reference: MessageReferenceMode;
+  onReferenceChange: (mode: MessageReferenceMode) => void;
+  /** The projection changes only with this, not while the text is being edited. */
+  onSave: (document: MessageDocument, project: boolean) => void;
+  onClose: () => void;
+}
+
+const PANES: readonly { pane: MessageEditorPane; icon: string; label: StringKey }[] = [
+  { pane: "text", icon: "fa-pencil", label: "MessagePaneText" },
+  { pane: "bible", icon: "fa-book", label: "MessagePaneBible" },
+  { pane: "history", icon: "fa-history", label: "MessagePaneHistory" },
+];
+const NO_STATE: MessageEditorState = { marks: {}, align: undefined, repeat: false, canUndo: false, canRedo: false, empty: false };
+
+/**
+ * The large message editor: Bible and earlier messages at the side, the text beside them. In a
+ * narrow window one of the three is shown at a time.
+ */
+export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
+  value,
+  settings,
+  initialPane,
+  countParts,
+  division,
+  onDivisionChange,
+  reference,
+  onReferenceChange,
+  onSave,
+  onClose,
+}) => {
+  const { t } = useLocalization();
+  const { tt } = useTooltips();
+  const { showConfirm } = useMessageBox();
+  const titleId = useId();
+  const editor = useRef<MessageEditorController | null>(null);
+  const [draft, setDraft] = useState(value);
+  const [state, setState] = useState(NO_STATE);
+  const [pane, setPane] = useState(initialPane);
+  /** What stands beside the text on a wide screen. */
+  const [side, setSide] = useState<Exclude<MessageEditorPane, "text">>(initialPane === "history" ? "history" : "bible");
+
+  const background = settings?.backgroundColor || "#000000";
+  const contrast = settings?.textColourContrast;
+  const shownColour = useCallback((colour: string) => readableTextColour(colour, background, false, contrast) ?? colour, [background, contrast]);
+  // The text as it was last put here whole. While nobody has changed it, a passage selected in the
+  // Bible is what the user means, also without having pressed its button.
+  const [baseline, setBaseline] = useState(value);
+  const [offer, setOffer] = useState<PassageOffer | null>(null);
+  const passage = offer && sameMessage(draft, baseline) && !sameMessage(draft, offer.document) ? offer : null;
+  const result = passage?.document ?? draft;
+  const counted = useDeferredValue(result);
+  const parts = useMemo(() => countParts(counted), [countParts, counted]);
+
+  const showPane = (next: MessageEditorPane) => {
+    setPane(next);
+    if (next !== "text") setSide(next);
+  };
+  const close = () => {
+    if (sameMessage(draft, value)) onClose();
+    else showConfirm(t("UnsavedChanges"), t("AskDiscardChanges"), onClose);
+  };
+  const save = (project: boolean) => {
+    onSave(result, project);
+    onClose();
+  };
+  const replace = (document: MessageDocument) => {
+    editor.current?.replaceAll(document);
+    setBaseline(document);
+    setPane("text");
+  };
+
+  return createPortal(
+    <div className="modal-backdrop show message-editor-backdrop">
+      <div
+        className="modal d-block"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        }}
+      >
+        <MessageEditorWindow titleId={titleId} title={t("MessageEditorTitle")} onClose={close}>
+          <div className="message-editor-layout" data-pane={pane}>
+            <div className="message-panes" role="tablist">
+              {PANES.map(({ pane: target, icon, label }) => (
+                <button
+                  key={target}
+                  type="button"
+                  role="tab"
+                  data-pane={target}
+                  data-tutorial-id={`message-pane-${target}`}
+                  data-beside={side === target || undefined}
+                  aria-selected={pane === target || side === target}
+                  onClick={() => showPane(target)}
+                >
+                  <i className={`fa ${icon}`} />
+                  {t(label)}
+                </button>
+              ))}
+            </div>
+            <div className="message-side" data-tutorial-id="message-side">
+              {side === "bible" ? (
+                <BiblePanel
+                  autoFocus={initialPane === "bible"}
+                  onInsert={(document) => {
+                    editor.current?.insert(document);
+                    setPane("text");
+                  }}
+                  onReplace={replace}
+                  onOffer={setOffer}
+                />
+              ) : (
+                <MessageHistoryPanel onChoose={replace} />
+              )}
+            </div>
+            <div className="message-main">
+              <MessageToolbar editor={editor} state={state} shownColour={shownColour} />
+              <MessageRichEditor
+                ref={editor}
+                value={draft}
+                onChange={setDraft}
+                onState={setState}
+                shownColour={shownColour}
+                label={t("Message")}
+                placeholder={t("EnterMessagePlaceholder")}
+                className={`message-editor-surface${reference === "off" ? " message-references-off" : ""}`}
+                style={{
+                  backgroundColor: background,
+                  color: settings?.textColor || "#FFFFFF",
+                  fontFamily: `${cssFontFamily(settings?.displayFontName || "Arial")}, sans-serif`,
+                  fontWeight: settings?.displayFontBold ? "bold" : "normal",
+                  fontStyle: settings?.displayFontItalic ? "italic" : "normal",
+                  textDecoration: settings?.displayFontUnderline ? "underline" : "none",
+                  textAlign: settings?.displayFontAlign || "center",
+                }}
+                autoFocus={initialPane === "text"}
+              />
+            </div>
+          </div>
+          <div className="modal-footer message-editor-footer">
+            <div className="message-parts-info">
+              <MessageDivisionSwitch labels division={division} onChange={onDivisionChange} />
+              {hasReference(result) && <MessageReferenceSelect mode={reference} onChange={onReferenceChange} />}
+              <span>
+                {passage && `${t("MessageUsesPassage").replace("{reference}", passage.reference)} `}
+                {(passage || !state.empty) && parts > 1 && t("MessagePartsInfo").replace("{count}", String(parts))}
+              </span>
+            </div>
+            <button type="button" className="message-button" onClick={close}>
+              {t("Cancel")}
+            </button>
+            <button type="button" className="message-button" onClick={() => save(false)}>
+              {t("OK")}
+            </button>
+            <button
+              type="button"
+              className="message-button message-button-primary"
+              data-tutorial-id="message-project"
+              title={tt("message_project")}
+              disabled={state.empty && !passage}
+              onClick={() => save(true)}
+            >
+              <i className="fa fa-play" />
+              {t("MessageProject")}
+            </button>
+          </div>
+        </MessageEditorWindow>
+      </div>
+    </div>,
+    document.body
+  );
+};

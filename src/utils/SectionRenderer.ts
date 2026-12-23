@@ -2,8 +2,13 @@ import { readableTextColour } from "../../chordpro/text-colour";
 import { TextMeasurer } from "./TextMeasurer";
 import { cssFontFamily } from "../../common/system-fonts";
 import { qrCodeCacheService } from "../services/QRCodeCacheService";
+import type { MessageDocument } from "../../common/message-document";
+import { layoutMessage, type MessageFontMeasurer, type MessageFragment, type MessageLayout } from "./messageLayout";
+import { divideMessage, type MessagePartsInput } from "./messageParts";
 
 export interface RenderSettings {
+  /** The text with formatting of its own (a formatted message); drawn instead of the plain text. */
+  formattedText?: MessageDocument;
   lineColours?: (string | null)[];
   /** Contrast the line colours are moved to (`textColourContrast`); omitted = the saved one. */
   textColourContrast?: number;
@@ -43,6 +48,8 @@ export interface RenderSettings {
   webServerPort?: number;
 }
 
+type RenderArea = Pick<RenderSettings, "renderWidth" | "renderHeight" | "marginLeft" | "marginRight" | "marginTop" | "marginBottom">;
+
 export class SectionRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -74,7 +81,9 @@ export class SectionRenderer {
 
     // Draw text if provided
     if (text && text.trim() !== "") {
-      this.drawText(text, settings, bgImage ? "#171717" : undefined);
+      const colourBackdrop = bgImage ? "#171717" : undefined;
+      if (settings.formattedText) this.drawFormattedText(settings.formattedText, settings, colourBackdrop);
+      else this.drawText(text, settings, colourBackdrop);
     }
 
     // add QR code if enabled (for web display section)
@@ -348,16 +357,19 @@ export class SectionRenderer {
   /**
    * Calculates the render rectangle with margins applied
    */
-  private calculateRenderRect(settings: RenderSettings): {
+  private calculateRenderRect(settings: RenderArea): {
     x: number;
     y: number;
     width: number;
     height: number;
   } {
-    const x = Math.floor((this.canvas.width * settings.marginLeft) / 100);
-    const y = Math.floor((this.canvas.height * settings.marginTop) / 100);
-    const width = this.canvas.width - Math.floor((this.canvas.width * (settings.marginLeft + settings.marginRight)) / 100);
-    const height = this.canvas.height - Math.floor((this.canvas.height * (settings.marginTop + settings.marginBottom)) / 100);
+    // The canvas has this size only once a picture has been drawn
+    const canvasWidth = Math.trunc(settings.renderWidth);
+    const canvasHeight = Math.trunc(settings.renderHeight);
+    const x = Math.floor((canvasWidth * settings.marginLeft) / 100);
+    const y = Math.floor((canvasHeight * settings.marginTop) / 100);
+    const width = canvasWidth - Math.floor((canvasWidth * (settings.marginLeft + settings.marginRight)) / 100);
+    const height = canvasHeight - Math.floor((canvasHeight * (settings.marginTop + settings.marginBottom)) / 100);
 
     return { x, y, width, height };
   }
@@ -613,7 +625,16 @@ export class SectionRenderer {
     const paint = (pass: "fill" | "stroke" | "backdrop", fallback: string) =>
       this.drawMultilineText(wrappedText, x, y, renderRect.width, settings.fontFamily, fontSize, settings.bold, settings.italic, pass, fallback);
     if (colourBackdrop && colours.some(Boolean)) paint("backdrop", colourBackdrop);
+    this.paintText(settings, paint);
 
+    // Draw underline if enabled
+    if (settings.underline) {
+      this.drawUnderline(wrappedText, x, y, renderRect.width, settings.fontFamily, fontSize, settings.bold, settings.italic, settings.textColor);
+    }
+  }
+
+  /** The layers of a text: shadow, outline, then the letters themselves. */
+  private paintText(settings: RenderSettings, paint: (pass: "fill" | "stroke", fallback: string) => void): void {
     // Draw shadow first (if enabled)
     if (settings.textShadowEnabled) {
       this.ctx.save();
@@ -639,11 +660,108 @@ export class SectionRenderer {
 
     // Draw text fill
     paint("fill", settings.textColor);
+  }
 
-    // Draw underline if enabled
-    if (settings.underline) {
-      this.drawUnderline(wrappedText, x, y, renderRect.width, settings.fontFamily, fontSize, settings.bold, settings.italic, settings.textColor);
+  private messageMeasurer(fontFamily: string): MessageFontMeasurer {
+    // A long message is laid out again for each of its parts, with the same words
+    const widths = new Map<string, number>();
+    return {
+      width: (text, font) => {
+        const key = `${font.size}|${font.bold}|${font.italic}|${text}`;
+        let width = widths.get(key);
+        if (width === undefined) {
+          ({ width } = this.textMeasurer.measureText(text, fontFamily, font.size, font.bold, font.italic));
+          widths.set(key, width);
+        }
+        return width;
+      },
+      extent: (font) => this.textMeasurer.getFontExtent(fontFamily, font.size, font.bold, font.italic),
+    };
+  }
+
+  /** The parts a message is projected in, one picture each; `minimumFontSize` is in pixels of the picture. */
+  divideMessage(
+    document: MessageDocument,
+    settings: RenderArea &
+      Pick<RenderSettings, "fontFamily" | "fontSize" | "bold" | "italic"> &
+      Pick<MessagePartsInput, "division" | "reference" | "natural">,
+    minimumFontSize: (fontSize: number) => number
+  ): MessageDocument[] {
+    const { width, height } = this.calculateRenderRect(settings);
+    const size = SectionRenderer.calculateActualFontSize(settings.fontSize, settings.renderWidth, settings.renderHeight);
+    const font = { size, bold: settings.bold, italic: settings.italic };
+    const minimumScale = minimumFontSize(size) / size;
+    return divideMessage(
+      document,
+      { font, width, height, minimumScale, division: settings.division, reference: settings.reference, natural: settings.natural },
+      this.messageMeasurer(settings.fontFamily)
+    );
+  }
+
+  /**
+   * Draws a text with formatting of its own. The size is reduced like that of a plain text
+   * (`drawText`), all its parts in proportion.
+   */
+  private drawFormattedText(document: MessageDocument, settings: RenderSettings, colourBackdrop?: string): void {
+    const { fontFamily, bold, italic } = settings;
+    const renderRect = this.calculateRenderRect(settings);
+    const measurer = this.messageMeasurer(fontFamily);
+    let fontSize = SectionRenderer.calculateActualFontSize(settings.fontSize, settings.renderWidth, settings.renderHeight);
+    const minFontSize = Math.max(6, Math.floor(fontSize * 0.3));
+    let layout: MessageLayout;
+    for (;;) {
+      layout = layoutMessage(document, { size: fontSize, bold, italic }, renderRect.width, measurer);
+      const fits = layout.height <= renderRect.height && !(settings.checkSectionsProjectable && layout.brokenWord);
+      if (fits || fontSize <= minFontSize) break;
+      fontSize = Math.max(minFontSize, fontSize - 1);
     }
+
+    const blockTop = renderRect.y + (renderRect.height - layout.height) / 2;
+    this.ctx.textAlign = "left";
+    this.ctx.textBaseline = "alphabetic";
+    const colours = new Map<string, string | undefined>();
+    const colourOf = ({ colour }: MessageFragment) => {
+      if (!colour) return undefined;
+      if (!colours.has(colour)) {
+        colours.set(colour, readableTextColour(colour, colourBackdrop ?? settings.bgColor, false, settings.textColourContrast));
+      }
+      return colours.get(colour);
+    };
+    const eachFragment = (draw: (fragment: MessageFragment, x: number, y: number, line: MessageLayout["lines"][number]) => void) => {
+      for (const line of layout.lines) {
+        const align = line.align ?? settings.alignment;
+        const room = renderRect.width - line.width;
+        const left = renderRect.x + (align === "right" ? room : align === "center" ? room / 2 : 0);
+        for (const fragment of line.fragments) {
+          this.ctx.font = this.buildFontString(fontFamily, fragment.font.size, fragment.font.bold, fragment.font.italic);
+          draw(fragment, left + fragment.x, blockTop + line.baseline - fragment.rise, line);
+        }
+      }
+    };
+
+    if (colourBackdrop) {
+      eachFragment((fragment, x, _y, line) => {
+        if (!fragment.colour) return;
+        const padding = fontSize * 0.15;
+        this.ctx.fillStyle = colourBackdrop;
+        this.ctx.fillRect(x - padding, blockTop + line.top, fragment.width + 2 * padding, line.height);
+      });
+    }
+    this.paintText(settings, (pass, fallback) =>
+      eachFragment((fragment, x, y) => {
+        if (pass === "stroke") this.ctx.strokeText(fragment.text, x, y);
+        else {
+          this.ctx.fillStyle = colourOf(fragment) ?? fallback;
+          this.ctx.fillText(fragment.text, x, y);
+        }
+      })
+    );
+    eachFragment((fragment, x, y) => {
+      if (!settings.underline && !fragment.underline) return;
+      const thickness = Math.max(1, fragment.font.size / 20);
+      this.ctx.fillStyle = colourOf(fragment) ?? settings.textColor;
+      this.ctx.fillRect(x, y + fragment.font.size * 0.1, fragment.width, thickness);
+    });
   }
 
   /**

@@ -256,7 +256,27 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   { key: "backgroundColor", page: "preview", label: "Projection background color", type: "color" },
   boolText("contentBasedSections", "preview", "Content based text formatting (sections split by content)"),
   boolText("projectInstructions", "preview", "Use the playlist item's instructions to build the sections"),
-  { key: "message", page: "preview", label: "Message shown on the projector (Message tab)", type: "string" },
+  {
+    key: "messageDivision",
+    page: "preview",
+    label:
+      "How the projected message is divided: whole = one picture with a smaller font if necessary, auto = as many parts as needed at the font size set, verse = every verse (or paragraph) on its own",
+    type: "enum",
+    values: ["whole", "auto", "verse"],
+  },
+  {
+    key: "messageReference",
+    page: "preview",
+    label: "The reference under a projected Bible passage: whole = of the whole passage, part = of the verses on show, off = none",
+    type: "enum",
+    values: ["whole", "part", "off"],
+  },
+  {
+    key: "message",
+    page: "preview",
+    label: "Message shown on the projector (Message tab), plain text; writing another text drops its formatting",
+    type: "string",
+  },
 ];
 
 const BY_KEY = new Map<string, SettingDescriptor>(SETTINGS_CATALOG.map((descriptor) => [descriptor.key, descriptor]));

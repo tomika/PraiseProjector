@@ -1,0 +1,100 @@
+import { formattedMessage, parseMessageDocument, plainMessage, type MessageDocument } from "../../../../common/message-document";
+
+/** The messages used lately on this device, newest first; the pinned ones stay. */
+
+export interface MessageHistoryEntry {
+  message: string;
+  document?: MessageDocument;
+  /** Time of the last use (ms). */
+  at: number;
+  pinned?: true;
+}
+
+const KEY = "pp-message-history";
+const MAX_UNPINNED = 30;
+/** A text corrected this soon takes the place of the one before the correction. */
+const REVISION_MS = 10 * 60 * 1000;
+const EVENT = "pp-message-history-changed";
+
+function isRevision(before: string, after: string): boolean {
+  const longest = Math.max(before.length, after.length);
+  const shortest = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < shortest && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < shortest - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  return start + end >= longest * 0.6;
+}
+
+/** Adds or renews an entry; a text already in the list moves to the front with its new formatting. */
+export function withMessage(entries: readonly MessageHistoryEntry[], message: string, document: MessageDocument | undefined, at: number) {
+  const text = message.replace(/\r\n?/g, "\n").trim();
+  if (!text) return [...entries];
+  const same = entries.find((entry) => entry.message.trim() === text);
+  const [latest] = entries;
+  const corrected = !same && latest && !latest.pinned && at - latest.at < REVISION_MS && isRevision(latest.message.trim(), text) ? latest : undefined;
+  const next: MessageHistoryEntry = { message, ...(document && { document }), at, ...(same?.pinned && { pinned: true }) };
+  let unpinned = 0;
+  return [next, ...entries.filter((entry) => entry !== same && entry !== corrected)].filter((entry) => entry.pinned || ++unpinned <= MAX_UNPINNED);
+}
+
+export function parseMessageHistory(stored: string | null): MessageHistoryEntry[] {
+  try {
+    const list: unknown = JSON.parse(stored ?? "[]");
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((item: Partial<MessageHistoryEntry> | null): MessageHistoryEntry[] => {
+      if (typeof item?.message !== "string" || !item.message.trim()) return [];
+      const document = parseMessageDocument(item.document);
+      return [{ message: item.message, ...(document && { document }), at: Number(item.at) || 0, ...(item.pinned === true && { pinned: true }) }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+let cachedText: string | null = null;
+let cached: MessageHistoryEntry[] = [];
+
+/** The list; the same array until it changes. */
+export function readMessageHistory(): MessageHistoryEntry[] {
+  const text = localStorage.getItem(KEY);
+  if (text !== cachedText) {
+    cachedText = text;
+    cached = parseMessageHistory(text);
+  }
+  return cached;
+}
+
+function write(entries: readonly MessageHistoryEntry[]): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(entries));
+  } catch (error) {
+    console.warn("Preview", "Message history not saved", error);
+  }
+  window.dispatchEvent(new Event(EVENT));
+}
+
+export function rememberMessage(message: string, document?: MessageDocument): void {
+  if (message.trim()) write(withMessage(readMessageHistory(), message, document, Date.now()));
+}
+
+export function toggleMessagePin(entry: MessageHistoryEntry): void {
+  write(readMessageHistory().map((item) => (item.message === entry.message ? { ...item, pinned: item.pinned ? undefined : true } : item)));
+}
+
+export function forgetMessage(entry: MessageHistoryEntry): void {
+  write(readMessageHistory().filter((item) => item.message !== entry.message));
+}
+
+export function historyDocument(entry: MessageHistoryEntry): MessageDocument {
+  return formattedMessage(entry.message, entry.document) ?? plainMessage(entry.message);
+}
+
+export function subscribeMessageHistory(listener: () => void): () => void {
+  window.addEventListener(EVENT, listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    window.removeEventListener(EVENT, listener);
+    window.removeEventListener("storage", listener);
+  };
+}

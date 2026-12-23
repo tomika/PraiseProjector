@@ -1,0 +1,925 @@
+.message-rich-editor {
+  position: relative;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  outline: none;
+}
+
+.message-rich-editor-empty::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: inherit;
+  top: 0;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.message-tab {
+  position: relative;
+  overflow: hidden;
+}
+
+/* Room for the buttons that open the larger window */
+.message-tab .message-textarea {
+  padding-right: 2.25rem;
+}
+
+.message-openers {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.message-openers button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(var(--bs-body-bg-rgb), 0.85);
+  color: var(--bs-secondary-color);
+  font-size: 0.8rem;
+}
+
+.message-openers button:hover,
+.message-openers button:focus-visible {
+  background: var(--bs-primary);
+  color: white;
+}
+
+.message-editor-backdrop.modal-backdrop.show {
+  background-color: rgba(0, 0, 0, 0.5) !important;
+  opacity: 1 !important;
+  z-index: 1060;
+}
+
+.message-editor-backdrop .modal {
+  z-index: 1061;
+}
+
+/* Bootstrap's own styles are loaded after these: a rule against one of them needs two classes */
+.message-editor-backdrop .message-editor-dialog {
+  --message-line: var(--bs-border-color);
+  /* Header and footer, as in the Settings dialog */
+  --message-chrome: #f8f9fa;
+  --message-soft: rgba(var(--bs-primary-rgb), 0.12);
+  position: absolute;
+  max-width: none;
+  margin: 0;
+}
+
+[data-theme="dark"] .message-editor-backdrop .message-editor-dialog {
+  --message-chrome: var(--pp-bg-secondary);
+}
+
+.message-editor-dialog .modal-content {
+  height: 100%;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0.3rem;
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.5);
+}
+
+.message-editor-dialog .modal-header {
+  padding: 0.3rem 0.5rem 0.3rem 0.75rem;
+  border-color: var(--message-line);
+  background: var(--message-chrome);
+}
+
+.message-editor-dialog:not([data-full]) .modal-header {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.message-editor-dialog[data-full] .modal-content {
+  border-radius: 0;
+}
+
+.message-window-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.message-window-buttons .btn-close {
+  margin: 0;
+  padding: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.message-editor-dialog .modal-title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.message-editor-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / clamp(360px, 28%, 520px) minmax(0, 1fr);
+}
+
+/* Which side panel is shown; on a narrow screen the text is one of the choices */
+.message-panes {
+  grid-area: 1 / 1;
+  display: flex;
+  gap: 2px;
+  margin: 0.75rem 0.875rem 0;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bs-secondary-bg);
+}
+
+.message-panes button {
+  flex: 1;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}
+
+.message-panes button i {
+  margin-right: 0.4rem;
+}
+
+.message-panes button[data-pane="text"] {
+  display: none;
+}
+
+.message-panes button[data-beside] {
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.message-side {
+  grid-area: 2 / 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.message-main {
+  grid-area: 1 / 2 / 3 / 3;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem 1rem 1rem;
+  border-left: 1px solid var(--message-line);
+  background: var(--bs-tertiary-bg);
+}
+
+/* Toolbar */
+.message-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 0.25rem;
+  margin-bottom: 0.625rem;
+}
+
+.message-tool-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.message-tool-group + .message-tool-group {
+  margin-left: 0.5rem;
+  padding-left: 0.5rem;
+  border-left: 1px solid var(--message-line);
+}
+
+.message-tool {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--bs-body-color);
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+.message-tool:hover:not(:disabled) {
+  background: var(--bs-secondary-bg);
+}
+
+.message-tool[aria-pressed="true"] {
+  background: var(--message-soft);
+  color: var(--bs-link-color);
+}
+
+.message-tool:disabled {
+  opacity: 0.3;
+}
+
+.message-tool-select {
+  width: auto;
+  padding: 0 0.25rem;
+}
+
+.message-tool-select option {
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+}
+
+.message-tool-colour {
+  position: relative;
+}
+
+.message-tool-colour .fa-font {
+  display: block;
+  margin-top: -4px;
+}
+
+.message-tool-colour-bar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 6px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.message-colours {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(5, 26px);
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--message-line);
+  border-radius: 10px;
+  background: var(--bs-body-bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  transform: translateX(-50%);
+}
+
+.message-colour {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.message-colour:hover {
+  transform: scale(1.12);
+}
+
+.message-colour[aria-pressed="true"] {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 2px;
+}
+
+.message-colour-none {
+  background: none;
+  color: var(--bs-secondary-color);
+}
+
+.message-colour-custom {
+  background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+
+.message-colour-custom input {
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* The text, coloured like the projection */
+.message-editor-surface {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 1.25rem 1.5rem;
+  border-radius: 10px;
+  font-size: 1.5rem;
+  line-height: 1.35;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.35);
+}
+
+.message-editor-surface:focus {
+  box-shadow:
+    inset 0 0 0 1px var(--bs-primary),
+    0 0 0 3px rgba(var(--bs-primary-rgb), 0.25);
+}
+
+.message-editor-surface [data-repeat] {
+  border-left: 3px dotted currentColor;
+  opacity: 0.85;
+}
+
+/* Side panels */
+.message-side-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 0.875rem 0.5rem;
+}
+
+.message-side-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0.25rem 0.875rem 0.875rem;
+  overflow-y: auto;
+}
+
+.message-side-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  color: var(--bs-secondary-color);
+  text-align: center;
+}
+
+.message-side-empty > i,
+.bible-manager-intro > i {
+  font-size: 2rem;
+  opacity: 0.5;
+}
+
+.message-search {
+  position: relative;
+  display: block;
+}
+
+.message-search i {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: 0.75rem;
+  color: var(--bs-secondary-color);
+  transform: translateY(-50%);
+}
+
+.message-search input {
+  width: 100%;
+  height: 38px;
+  padding-block: 0;
+  padding-inline: 2.25rem 0.625rem;
+  border: 1px solid var(--message-line);
+  border-radius: 9px;
+  outline: none;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+}
+
+.message-search input:focus {
+  border-color: var(--bs-primary);
+  box-shadow: 0 0 0 3px rgba(var(--bs-primary-rgb), 0.2);
+}
+
+.message-button {
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--message-line);
+  border-radius: 8px;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+}
+
+.message-button:hover:not(:disabled) {
+  background: var(--bs-secondary-bg);
+}
+
+.message-button-primary {
+  border-color: var(--bs-primary);
+  background: var(--bs-primary);
+  color: white;
+}
+
+.message-button-primary:hover:not(:disabled) {
+  background: var(--bs-primary);
+  filter: brightness(1.1);
+}
+
+.message-button:disabled {
+  opacity: 0.5;
+}
+
+.message-button .fa {
+  margin-right: 0.5rem;
+  font-size: 0.75em;
+}
+
+.message-editor-dialog .message-editor-footer {
+  gap: 0.5rem;
+  padding: 0.625rem 1.125rem 0.625rem 1rem;
+  border-color: var(--message-line);
+  background: var(--message-chrome);
+}
+
+.message-editor-dialog .message-editor-footer > * {
+  margin: 0;
+}
+
+.message-editor-dialog .message-editor-footer .message-parts-info {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}
+
+.message-division {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.message-reference-select {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.message-reference-select select {
+  padding: 0.25rem 0.375rem;
+  border: 1px solid var(--message-line);
+  border-radius: 7px;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+}
+
+.message-references-off [data-reference-line] {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.message-parts-info .message-division {
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bs-secondary-bg);
+}
+
+.message-parts-info .message-division button {
+  padding: 0.25rem 0.625rem;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--bs-secondary-color);
+}
+
+.message-parts-info .message-division button i {
+  margin-right: 0.4rem;
+}
+
+.message-parts-info .message-division button[aria-pressed="true"] {
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.message-editor-dialog button:focus-visible,
+.message-editor-dialog select:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 1px;
+}
+
+/* Earlier messages */
+.message-history {
+  padding-top: 0.75rem;
+  list-style: none;
+}
+
+.message-history-item {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 0.5rem;
+  padding: 0.25rem;
+  border: 1px solid var(--message-line);
+  border-radius: 10px;
+}
+
+.message-history-item:hover {
+  border-color: var(--bs-primary);
+}
+
+.message-history-item .message-tool {
+  color: var(--bs-secondary-color);
+}
+
+.message-history-item .message-tool[aria-pressed="true"] {
+  background: none;
+  color: #e6a700;
+}
+
+.message-history-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0.375rem 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--bs-body-color);
+  text-align: start;
+}
+
+.message-history-text span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.message-history-text small,
+.bible-manager small {
+  display: block;
+  color: var(--bs-secondary-color);
+}
+
+/* Bible */
+.bible-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bible-translation {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.bible-translation select {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+}
+
+.bible-translation select option {
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+}
+
+.bible-path {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 40px;
+  padding: 0.125rem 0.875rem;
+  border-block: 1px solid var(--message-line);
+  font-size: 0.875rem;
+}
+
+.bible-path > button {
+  min-width: 0;
+  padding: 0.25rem 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--bs-link-color);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bible-path > button:first-child {
+  flex: none;
+}
+
+.bible-path > button[aria-current] {
+  color: var(--bs-body-color);
+  font-weight: 600;
+}
+
+.bible-path > i {
+  color: var(--bs-secondary-color);
+}
+
+.bible-chapter-steps {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.bible-panel h6 {
+  margin: 0.75rem 0 0.5rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.bible-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 6px;
+  padding-top: 0.5rem;
+}
+
+.bible-books {
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  padding-top: 0;
+}
+
+.bible-grid button {
+  height: 36px;
+  padding: 0 2px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bs-secondary-bg);
+  color: var(--bs-body-color);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+}
+
+.bible-grid button:hover,
+.bible-grid button[aria-current] {
+  background: var(--message-soft);
+  color: var(--bs-link-color);
+}
+
+.bible-verses {
+  padding-top: 0.375rem;
+}
+
+.bible-verses > button {
+  display: block;
+  width: 100%;
+  padding: 0.375rem 0.625rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--bs-body-color);
+  line-height: 1.45;
+  text-align: start;
+}
+
+.bible-verses > button:hover {
+  background: var(--bs-secondary-bg);
+}
+
+.bible-verses > button[aria-pressed="true"] {
+  border-radius: 0;
+  background: var(--message-soft);
+  box-shadow: inset 3px 0 0 var(--bs-primary);
+}
+
+.bible-verses sup {
+  color: var(--bs-link-color);
+  font-weight: 600;
+}
+
+.bible-verses b {
+  display: block;
+  color: var(--bs-link-color);
+  font-size: 0.8125rem;
+}
+
+.bible-verses mark {
+  padding: 0;
+  background: rgba(255, 193, 7, 0.35);
+  color: inherit;
+}
+
+.bible-verses em {
+  opacity: 0.6;
+}
+
+.bible-actions {
+  padding: 0.5rem 0.875rem 0.75rem;
+  border-top: 1px solid var(--message-line);
+}
+
+.bible-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.bible-actions-row b {
+  flex: 1;
+  min-width: 0;
+}
+
+.bible-actions-row .message-button {
+  flex: 1;
+  margin-top: 0.375rem;
+  padding-inline: 0.5rem;
+}
+
+.bible-hint {
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  border-top: 1px solid var(--message-line);
+  color: var(--bs-secondary-color);
+  font-size: 0.8125rem;
+}
+
+.bible-manager {
+  padding-top: 0.75rem;
+}
+
+.bible-manager-intro {
+  padding: 1rem 0.5rem;
+  color: var(--bs-secondary-color);
+  text-align: center;
+}
+
+.bible-manager-intro p {
+  margin: 0.75rem 0 0;
+}
+
+.bible-manager-card {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  margin-bottom: 0.5rem;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--message-line);
+  border-radius: 10px;
+  background: none;
+  color: var(--bs-body-color);
+  text-align: start;
+}
+
+.bible-manager-card:hover:not(:disabled) {
+  border-color: var(--bs-primary);
+  background: var(--message-soft);
+}
+
+.bible-manager-card > i {
+  width: 1.5rem;
+  color: var(--bs-link-color);
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.bible-manager-error {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--bs-danger-bg-subtle);
+  color: var(--bs-danger-text-emphasis);
+  font-size: 0.875rem;
+}
+
+.bible-manager-note {
+  margin: 0.75rem 0.25rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.8125rem;
+}
+
+.bible-manager-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bible-manager-list li {
+  display: flex;
+  align-items: center;
+  padding: 0.375rem 0.25rem;
+  border-top: 1px solid var(--message-line);
+}
+
+.bible-manager-list li > span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The parts of the message in the section list */
+.message-parts-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.125rem 0.25rem 0.125rem 0.625rem;
+  border-bottom: 1px solid var(--bs-border-color);
+  background: var(--bs-secondary-bg);
+  color: var(--bs-body-color);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.message-parts-head span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-parts-head button {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+}
+
+.message-parts-head button:hover {
+  background: rgba(128, 128, 128, 0.3);
+}
+
+/* No reference: the bookmark is crossed out */
+.message-reference-button[data-mode="off"] {
+  position: relative;
+}
+
+.message-reference-button[data-mode="off"]::after {
+  content: "";
+  position: absolute;
+  inset: 4px 12px;
+  border-left: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.message-parts-head button[aria-pressed="true"] {
+  background: rgba(var(--bs-primary-rgb), 0.25);
+  color: var(--bs-link-color);
+}
+
+/* One pane at a time */
+.message-editor-dialog[data-narrow] .message-editor-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.message-editor-dialog[data-narrow] .message-panes button[data-pane="text"] {
+  display: block;
+}
+
+.message-editor-dialog[data-narrow] .message-panes button[data-beside] {
+  background: none;
+  color: var(--bs-secondary-color);
+  font-weight: normal;
+  box-shadow: none;
+}
+
+.message-editor-dialog[data-narrow] .message-editor-layout[data-pane="text"] .message-panes button[data-pane="text"],
+.message-editor-dialog[data-narrow] .message-editor-layout[data-pane="bible"] .message-panes button[data-pane="bible"],
+.message-editor-dialog[data-narrow] .message-editor-layout[data-pane="history"] .message-panes button[data-pane="history"] {
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.message-editor-dialog[data-narrow] .message-main {
+  grid-area: 2 / 1;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.625rem 0.625rem;
+  border-left: 0;
+}
+
+.message-editor-dialog[data-narrow] .message-editor-layout[data-pane="text"] .message-side,
+.message-editor-dialog[data-narrow] .message-editor-layout:not([data-pane="text"]) .message-main {
+  display: none;
+}
+
+.message-editor-dialog[data-narrow] .message-tool-group + .message-tool-group {
+  margin-left: 0.25rem;
+  padding-left: 0.25rem;
+}
+
+.message-editor-dialog[data-narrow] .message-editor-surface {
+  padding: 0.75rem;
+  font-size: 1.25rem;
+}
+
+.message-editor-dialog[data-narrow] .message-editor-footer .message-parts-info {
+  flex-basis: 100%;
+}
+
+.message-editor-dialog[data-narrow] .message-editor-footer .message-button {
+  flex: 1;
+  padding-inline: 0.5rem;
+}
