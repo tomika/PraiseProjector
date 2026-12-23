@@ -9,7 +9,7 @@ import { CHORDFORMAT_ROMAN_MASK, CHORDFORMAT_SIMPLIFIED, CHORDFORMAT_SUBSCRIPT }
 import { createAbcChordNotation, usesRomanAbcChords } from "./abc-chord-notation";
 import { ChordProAbc, type ChordProChord, type ChordProDocument, type ChordProLine, type ChordSystem } from "../chordpro_base";
 import type { ChordProDirectiveStyles, ChordProDisplayProperties } from "../chordpro_styles";
-import { safeMetaAlignment } from "../layout/meta-alignment";
+import { pinnedTitleShift, safeMetaAlignment } from "../layout/meta-alignment";
 import {
   commentChipInset,
   layoutSong,
@@ -1959,14 +1959,19 @@ export class DomSongRenderer {
     const state = this.viewportTitleState;
     if (!row || !state) return;
     const viewportWidth = this.viewportTitleGeometry?.width ?? this.lastViewportWidth;
-    const rootOffset = this.viewportTitleGeometry?.rootOffset ?? Math.max(0, (viewportWidth - state.compositeWidth) / 2);
     const availableWidth = Math.max(1, viewportWidth - 2 * state.margin);
+    const align = safeMetaAlignment(state.requestedAlign, state.measuredWidth, availableWidth);
+    const centred = Math.max(0, (viewportWidth - state.compositeWidth) / 2);
+    // Hosts centre the song by themselves, except while it is edited
+    const pinned = this.root.classList.contains("chp-dom-editing");
+    const rootOffset =
+      this.viewportTitleGeometry?.rootOffset ?? (pinned ? pinnedTitleShift(align, state.measuredWidth, availableWidth, centred) : centred);
     row.style.position = "relative";
     // Metadata follows the centered song; the viewport title cancels that
     // inset as well as the host's outer centering translation.
     row.style.left = `${-rootOffset - state.songOffsetX}px`;
     row.style.width = `${availableWidth}px`;
-    row.style.textAlign = safeMetaAlignment(state.requestedAlign, state.measuredWidth, availableWidth);
+    row.style.textAlign = align;
   }
 
   /**
