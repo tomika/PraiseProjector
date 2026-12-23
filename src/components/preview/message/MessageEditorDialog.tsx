@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useId, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { messageText, sameMessage, type MessageDivision, type MessageDocument } from "../../../../common/message-document";
 import { messagePictures } from "../../../../common/message-pictures";
@@ -13,6 +13,7 @@ import { useTooltips } from "../../../localization/TooltipContext";
 import type { Settings } from "../../../types";
 import { BiblePanel, type PassageOffer } from "./BiblePanel";
 import type { MessageEditorController, MessageEditorState } from "./messageEditorController";
+import type { MessageEditorSession } from "./messageEditorSession";
 import { MessageDivisionSwitch } from "./MessageDivisionSwitch";
 import { MessageEditorWindow } from "./MessageEditorWindow";
 import { MessageHistoryPanel } from "./MessageHistoryPanel";
@@ -28,6 +29,12 @@ interface MessageEditorDialogProps {
   settings: Settings | null;
   /** What the window was opened for. */
   initialPane: MessageEditorPane;
+  /** The text being edited when the window had to be built anew. */
+  resumed?: MessageEditorSession["text"];
+  /** What is needed to go on in a window built anew. */
+  onProgress?: (session: MessageEditorSession) => void;
+  /** The pane the tutorial is explaining, which keeps the focus itself. */
+  tutorialPane: MessageEditorPane | null;
   /** How many pictures a message takes. */
   countParts: (document: MessageDocument) => number;
   division: MessageDivision;
@@ -54,6 +61,9 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
   value,
   settings,
   initialPane,
+  resumed,
+  onProgress,
+  tutorialPane,
   countParts,
   division,
   onDivisionChange,
@@ -67,7 +77,13 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
   const { showConfirm } = useMessageBox();
   const titleId = useId();
   const editor = useRef<MessageEditorController | null>(null);
-  const [draft, setDraft] = useState(value);
+  const modal = useRef<HTMLDivElement>(null);
+  // The keys (Escape) have to reach the window also where no field of it takes the focus
+  const focusAtOpening = useRef(!tutorialPane);
+  useEffect(() => {
+    if (focusAtOpening.current && !modal.current?.contains(document.activeElement)) modal.current?.focus();
+  }, []);
+  const [draft, setDraft] = useState(resumed?.draft ?? value);
   const [state, setState] = useState(NO_STATE);
   const [pane, setPane] = useState(initialPane);
   /** What stands beside the text on a wide screen. */
@@ -78,7 +94,8 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
   const shownColour = useCallback((colour: string) => readableTextColour(colour, background, false, contrast) ?? colour, [background, contrast]);
   // The text as it was last put here whole. While nobody has changed it, a passage selected in the
   // Bible is what the user means, also without having pressed its button.
-  const [baseline, setBaseline] = useState(value);
+  const [baseline, setBaseline] = useState(resumed?.baseline ?? value);
+  useEffect(() => onProgress?.({ pane, text: { draft, baseline } }), [onProgress, pane, draft, baseline]);
   const [offer, setOffer] = useState<PassageOffer | null>(null);
   const passage = offer && sameMessage(draft, baseline) && !sameMessage(draft, offer.document) ? offer : null;
   const result = passage?.document ?? draft;
@@ -96,6 +113,11 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
     setPane(next);
     if (next !== "text") setSide(next);
   };
+  const [followedPane, setFollowedPane] = useState(tutorialPane);
+  if (tutorialPane !== followedPane) {
+    setFollowedPane(tutorialPane);
+    if (tutorialPane) showPane(tutorialPane);
+  }
   const close = () => {
     if (sameMessage(draft, value)) onClose();
     else showConfirm(t("UnsavedChanges"), t("AskDiscardChanges"), onClose);
@@ -117,6 +139,8 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
+        ref={modal}
         onKeyDown={(event) => {
           if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
           event.preventDefault();
@@ -146,7 +170,7 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
             <div className="message-side" data-tutorial-id="message-side">
               {side === "bible" ? (
                 <BiblePanel
-                  autoFocus={initialPane === "bible"}
+                  autoFocus={!tutorialPane && initialPane === "bible"}
                   onInsert={(document) => {
                     editor.current?.insert(document);
                     setPane("text");
@@ -195,13 +219,14 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
                   backgroundColor: background,
                   backgroundImage: picture ? `url("${picture.dataUrl}")` : undefined,
                   color: settings?.textColor || "#FFFFFF",
-                  fontFamily: `${cssFontFamily(settings?.displayFontName || "Arial")}, sans-serif`,
+                  // No other family after it: a missing font is replaced here as in the projection
+                  fontFamily: cssFontFamily(settings?.displayFontName || "Arial"),
                   fontWeight: settings?.displayFontBold ? "bold" : "normal",
                   fontStyle: settings?.displayFontItalic ? "italic" : "normal",
                   textDecoration: settings?.displayFontUnderline ? "underline" : "none",
                   textAlign: settings?.displayFontAlign || "center",
                 }}
-                autoFocus={initialPane === "text"}
+                autoFocus={!tutorialPane && initialPane === "text"}
               />
             </div>
           </div>

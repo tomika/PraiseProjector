@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { formattedMessage, isFormattedMessage, messageText, plainMessage, type MessageDocument } from "../../../../common/message-document";
 import { readableTextColour } from "../../../../chordpro/text-colour";
 import { useTheme } from "../../../contexts/ThemeContext";
@@ -6,8 +6,10 @@ import { useSettings } from "../../../hooks/useSettings";
 import { useLocalization } from "../../../localization/LocalizationContext";
 import { useTooltips, type TooltipKey } from "../../../localization/TooltipContext";
 import { MessageEditorDialog, type MessageEditorPane } from "./MessageEditorDialog";
+import { keepMessageEditorSession, messageEditorSession, type MessageEditorSession } from "./messageEditorSession";
 import { rememberMessage } from "./messageHistory";
 import { MessageRichEditor } from "./MessageRichEditor";
+import { subscribeTutorialMessagePane, tutorialMessagePane } from "./tutorialMessageEditor";
 
 interface MessageTabProps {
   onFocus: (element: HTMLElement) => void;
@@ -28,7 +30,13 @@ export const MessageTab: React.FC<MessageTabProps> = ({ onFocus, countParts, onS
   const { t } = useLocalization();
   const { tt, tl } = useTooltips();
   const { theme } = useTheme();
-  const [opened, setOpened] = useState<MessageEditorPane | null>(null);
+  const [session, setSession] = useState(messageEditorSession);
+  const changeSession = (next: MessageEditorSession | null) => {
+    keepMessageEditorSession(next);
+    setSession(next);
+  };
+  const tutorialPane = useSyncExternalStore(subscribeTutorialMessagePane, tutorialMessagePane);
+  const shown = session?.pane ?? tutorialPane;
   const message = settings?.message ?? "";
   const stored = settings?.messageDocument;
   const document = useMemo(() => formattedMessage(message, stored) ?? plainMessage(message), [message, stored]);
@@ -62,16 +70,26 @@ export const MessageTab: React.FC<MessageTabProps> = ({ onFocus, countParts, onS
       />
       <div className="message-openers">
         {OPENERS.map(({ pane, icon, tooltip, tutorialId }) => (
-          <button key={pane} type="button" data-tutorial-id={tutorialId} title={tt(tooltip)} aria-label={tl(tooltip)} onClick={() => setOpened(pane)}>
+          <button
+            key={pane}
+            type="button"
+            data-tutorial-id={tutorialId}
+            title={tt(tooltip)}
+            aria-label={tl(tooltip)}
+            onClick={() => changeSession({ pane })}
+          >
             <i className={`fa ${icon}`} />
           </button>
         ))}
       </div>
-      {opened && (
+      {shown && (
         <MessageEditorDialog
           value={document}
           settings={settings}
-          initialPane={opened}
+          initialPane={shown}
+          resumed={session?.text}
+          onProgress={session ? keepMessageEditorSession : undefined}
+          tutorialPane={tutorialPane}
           countParts={countParts}
           division={settings?.messageDivision ?? "auto"}
           onDivisionChange={(division) => updateSettingWithAutoSave("messageDivision", division)}
@@ -84,7 +102,7 @@ export const MessageTab: React.FC<MessageTabProps> = ({ onFocus, countParts, onS
             save(next);
             onSaved(project);
           }}
-          onClose={() => setOpened(null)}
+          onClose={() => changeSession(null)}
         />
       )}
     </div>

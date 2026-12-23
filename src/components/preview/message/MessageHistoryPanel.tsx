@@ -2,7 +2,7 @@ import React, { useMemo, useState, useSyncExternalStore } from "react";
 import type { MessageDocument } from "../../../../common/message-document";
 import { bibleSearchKey } from "../../../../common/bible";
 import type { PlannedPicture } from "../../../../common/image-fingerprint";
-import { pictureOfMessage } from "../../../../common/message-pictures";
+import { messagePictures } from "../../../../common/message-pictures";
 import { usePlannedPictures } from "../../../hooks/usePlannedPictures";
 import { useLocalization } from "../../../localization/LocalizationContext";
 import { useTooltips } from "../../../localization/TooltipContext";
@@ -33,11 +33,11 @@ export const MessageHistoryPanel: React.FC<MessageHistoryPanelProps> = ({ onChoo
   }, [entries, query]);
 
   const pictures = useMemo(
-    () => new Map(entries.flatMap((entry) => (entry.document ? [[entry.message, pictureOfMessage(historyDocument(entry))] as const] : []))),
+    () => new Map(entries.flatMap((entry) => (entry.document ? [[entry.message, messagePictures(historyDocument(entry))] as const] : []))),
     [entries]
   );
   const lookups = usePlannedPictures(
-    [...pictures.values()].flatMap((picture) => picture?.reference ?? []),
+    [...pictures.values()].flatMap((planned) => planned.map(({ reference }) => reference)),
     false
   );
 
@@ -94,9 +94,13 @@ export const MessageHistoryPanel: React.FC<MessageHistoryPanelProps> = ({ onChoo
       )}
       <ul className="message-side-scroll message-history">
         {shown.map((entry) => {
-          const picture = pictures.get(entry.message);
-          const lookup = picture && lookups.get(picture.reference)?.lookup;
-          const lost = !!lookup && lookup.status !== "found";
+          const planned = pictures.get(entry.message) ?? [];
+          const missing = planned.find(({ reference }) => {
+            const lookup = lookups.get(reference)?.lookup;
+            return !!lookup && lookup.status !== "found";
+          });
+          const lost = !!missing;
+          const picture = missing ?? planned[0];
           return (
             <li key={entry.message} className="message-history-item">
               <button

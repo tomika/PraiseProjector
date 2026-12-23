@@ -1,4 +1,4 @@
-import type { TutorialCleanup, TutorialDetailSurface, TutorialView } from "./tutorialTypes";
+import type { TutorialCleanup, TutorialDetailSurface, TutorialStep, TutorialView } from "./tutorialTypes";
 
 /** Opens an application surface (e.g. a dialog) for a step's details; the returned cleanup closes it again. */
 export type TutorialDetailSurfaceOpener = (surface: TutorialDetailSurface) => void | TutorialCleanup;
@@ -14,6 +14,18 @@ export function registerTutorialDetailSurfaceOpener(view: TutorialView, opener: 
   return () => {
     if (openers.get(view) === opener) openers.delete(view);
   };
+}
+
+/**
+ * The surface the last of these steps (a primary step, its detail and a detail of that) is shown on.
+ * One of the primary step stands in for its preparation; one of a detail opens over the prepared application.
+ */
+export function detailSurfaceOf([primary, detail, subDetail]: readonly TutorialStep[]): {
+  surface?: TutorialDetailSurface;
+  replacesPrepare: boolean;
+} {
+  const surface = detail && primary.detailSurface;
+  return surface ? { surface, replacesPrepare: true } : { surface: subDetail && detail.detailSurface, replacesPrepare: false };
 }
 
 /** Open a detail surface of the given view. Returns its cleanup, or nothing if no opener is registered or it declined. */

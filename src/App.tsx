@@ -136,6 +136,7 @@ import { shouldSuppressCloudNetworkToast, suppressCloudNetworkToast } from "./ut
 import { shouldUsePagingLayoutForOrientation } from "./utils/viewLayout";
 import { TutorialHost } from "./tutorial/TutorialHost";
 import { registerTutorialDetailSurfaceOpener } from "./tutorial/tutorialDetailSurfaces";
+import { openTutorialMessageEditor } from "./components/preview/message/tutorialMessageEditor";
 import { requestTutorialContinueWhenUnblocked, requestVisibleTutorialStart } from "./tutorial/tutorialEvents";
 import type { TutorialCommand, TutorialDetailSurface } from "./tutorial/tutorialTypes";
 import { PullRefreshSpinner } from "./shared/PullRefreshSpinner";
@@ -3557,6 +3558,7 @@ const AppContent: React.FC = () => {
           setShowSessionsForm(true);
           return () => setShowSessionsForm(false);
         }
+        if (surface === "message-editor") return openTutorialMessageEditor();
       }),
     []
   );

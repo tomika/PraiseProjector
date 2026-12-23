@@ -18,20 +18,19 @@
 }
 
 .message-tab {
-  position: relative;
+  display: flex;
+  gap: 0.25rem;
   overflow: hidden;
 }
 
-/* Room for the buttons that open the larger window */
 .message-tab .message-textarea {
-  padding-right: 2.25rem;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
+/* The buttons that open the larger window, beside the text so that they leave its scrollbar free */
 .message-openers {
-  position: absolute;
-  top: 0.25rem;
-  right: 0.25rem;
-  z-index: 1;
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1018,6 +1017,11 @@
 .message-editor-dialog[data-narrow] .message-tool-group + .message-tool-group {
   margin-left: 0.25rem;
   padding-left: 0.25rem;
+}
+
+/* The palette takes the middle of the toolbar: beside its button it would reach over the edge */
+.message-editor-dialog[data-narrow] .message-tool-colour {
+  position: static;
 }
 
 .message-editor-dialog[data-narrow] .message-editor-surface {

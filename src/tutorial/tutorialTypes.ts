@@ -2,7 +2,7 @@ import type { Language } from "../localization/LocalizationContext";
 import type { IconType } from "../services/IconService";
 
 export type TutorialView = "full" | "client";
-export type TutorialDetailSurface = "sessions";
+export type TutorialDetailSurface = "sessions" | "message-editor";
 
 export interface TutorialText {
   title: string;
@@ -51,7 +51,7 @@ export interface TutorialStep {
    * the shown step is about to open.
    */
   prepare?: (activeStep: TutorialStep) => void | TutorialCleanup;
-  /** Application surface kept open while visiting this step's details. */
+  /** Application surface kept open while visiting this step's details; also on a detail with details of its own. */
   detailSurface?: TutorialDetailSurface;
   /** Further steps behind the Details button: allowed on primary steps and on their details. */
   details?: readonly TutorialStep[];

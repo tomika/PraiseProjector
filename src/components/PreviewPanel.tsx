@@ -20,6 +20,7 @@ import { FormatTextColourButton } from "./FormatTextColourButton";
 import { MonitorDisplay } from "../types/electron";
 import ImageSelector from "./preview/ImageSelector";
 import { ownPicture, pictureAt, picturesOfInstructions, type PlannedPicture } from "../../chordpro/instruction-pictures";
+import { keptState, useKeepState } from "../hooks/useKeepState";
 import { usePlannedPictures } from "../hooks/usePlannedPictures";
 import { referToPicture } from "../services/plannedPictures";
 import { rememberMessage } from "./preview/message/messageHistory";
@@ -271,8 +272,10 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
     const [contentBasedSections, setContentBasedSections] = useState(settings?.contentBasedSections ?? true);
     const [projectInstructions, setProjectInstructions] = useState(settings?.projectInstructions ?? false);
     const [remoteHighlightControlEnabled, setRemoteHighlightControlEnabled] = useState(settings?.remoteHighlightControlEnabled ?? true);
-    const [displayMessageEnabled, setDisplayMessageEnabled] = useState(false);
-    const [freezePreview, setFreezePreview] = useState(false);
+    const [displayMessageEnabled, setDisplayMessageEnabled] = useState(() => keptState("preview-message", false));
+    useKeepState("preview-message", displayMessageEnabled);
+    const [freezePreview, setFreezePreview] = useState(() => keptState("preview-freeze", false));
+    useKeepState("preview-freeze", freezePreview);
     const [showText, setShowText] = useState(settings?.showTextInPreview ?? true);
     const [showImage, setShowImage] = useState(settings?.showImageInPreview ?? true);
 
@@ -541,7 +544,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
     }, [renderWidth, renderHeight]);
 
     // Preview canvas state
-    const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
+    const [previewDataUrl, setPreviewDataUrl] = useState(() => keptState<string | null>("preview-picture", null));
+    useKeepState("preview-picture", previewDataUrl);
     const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null);
     const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
     const [selectedImageFit, setSelectedImageFit] = useState<ImageFit | undefined>(undefined);
@@ -1025,7 +1029,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       return parts.length > 1 ? parts : NO_MESSAGE_PARTS;
     }, [displayMessageEnabled, showText, divideMessage, shownMessage]);
     const inMessageParts = messageParts.length > 0;
-    const [messagePosition, setMessagePosition] = useState(MESSAGE_START);
+    const [messagePosition, setMessagePosition] = useState(() => keptState("preview-message-position", MESSAGE_START));
+    useKeepState("preview-message-position", messagePosition);
     // The text may have become shorter meanwhile
     const messagePart = Math.min(messagePosition.selected, Math.max(0, messageParts.length - 1));
     const messageSections = useMemo(
@@ -1304,11 +1309,12 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
      */
     const runSectionCommand = useCallback(
       (command: SectionListCommand): boolean => {
+        // The message stands before the song, also when it is one picture
+        if (displayMessageEnabled && command === "clear-projected-selection") {
+          setDisplayMessageEnabled(false);
+          return true;
+        }
         if (inMessageParts) {
-          if (command === "clear-projected-selection") {
-            setDisplayMessageEnabled(false);
-            return true;
-          }
           const decision = decideSectionControl(command, {
             sections: messageSections,
             selectedIndex: messagePart,
@@ -1344,6 +1350,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         getRepeatGroupBounds,
         toggleSectionCheck,
         selectSectionIndex,
+        displayMessageEnabled,
         inMessageParts,
         messageSections,
         messagePart,

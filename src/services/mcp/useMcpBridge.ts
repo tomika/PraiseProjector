@@ -34,7 +34,7 @@ import enStrings from "../../localization/strings.en.json";
 import huStrings from "../../localization/strings.hu.json";
 import { getCurrentDisplay } from "../../state/CurrentSongStore";
 import type { Settings } from "../../types";
-import { openTutorialDetailSurface } from "../../tutorial/tutorialDetailSurfaces";
+import { detailSurfaceOf, openTutorialDetailSurface } from "../../tutorial/tutorialDetailSurfaces";
 import { getLocalNetworkAddresses } from "../hostDevicePpd";
 import { getWebServerInterface, isWebServerRuntimeAvailable } from "../webServerBridge";
 import { chordStatus, gridChords, importerChord, importerConventions, knownChordTypes } from "./appChords";
@@ -123,9 +123,9 @@ async function spotlight(targetId: string): Promise<McpShowResult> {
   // instead of running the primary step's own preparation.
   const [primary, ...details] = found.steps;
   const activeStep = found.steps[found.steps.length - 1];
-  const detailSurface = details.length ? primary.detailSurface : undefined;
-  if (detailSurface) keep(openTutorialDetailSurface(view, detailSurface));
-  else keep(primary.prepare?.(activeStep));
+  const { surface, replacesPrepare } = detailSurfaceOf(found.steps);
+  if (!replacesPrepare) keep(primary.prepare?.(activeStep));
+  if (surface) keep(openTutorialDetailSurface(view, surface));
   for (const step of details) keep(step.prepare?.(activeStep));
   // The preparation switches panels through React state, and a surface can be
   // a lazily loaded dialog: wait for the render, then poll briefly for the target.

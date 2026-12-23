@@ -11,7 +11,7 @@ import {
   type TutorialStartDetail,
 } from "./tutorialEvents";
 import { getTutorialDefinition } from "./tutorialDefinitions";
-import { openTutorialDetailSurface } from "./tutorialDetailSurfaces";
+import { detailSurfaceOf, openTutorialDetailSurface } from "./tutorialDetailSurfaces";
 import {
   firstBranchCursor,
   firstDetailCursor,
@@ -322,7 +322,11 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
   const pending = phase === "tour" && shownCursor !== cursor;
   const localized = shownResolved?.step.text[language];
   const activeStepId = phase === "tour" ? resolved?.step.id : undefined;
-  const detailSurface = phase === "tour" && cursor?.detailId && !cursor.branchId ? resolved?.primary.detailSurface : undefined;
+  const { surface: detailSurface, replacesPrepare } = detailSurfaceOf(
+    phase === "tour" && resolved && resolved.detailIndex !== null && !resolved.branch
+      ? [resolved.primary, ...(resolved.parentDetail ? [resolved.parentDetail] : []), resolved.step]
+      : []
+  );
 
   // The surface stays open while the cursor moves between the primary step's
   // details and closes when the tour leaves them (or ends).
@@ -660,7 +664,7 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
         show(null, false);
         return;
       }
-      if (!detailSurface) registerCleanup(resolved.primary.prepare?.(resolved.step));
+      if (!replacesPrepare) registerCleanup(resolved.primary.prepare?.(resolved.step));
       await nextFrame();
       if (cancelled) return;
       if (resolved.parentDetail) registerCleanup(resolved.parentDetail.prepare?.(resolved.step));
@@ -687,7 +691,7 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
       targetAbort.abort();
       cleanupPreparedStep();
     };
-  }, [cleanupPreparedStep, cursor, definition, detailSurface, phase, resolved]);
+  }, [cleanupPreparedStep, cursor, definition, phase, replacesPrepare, resolved]);
 
   // A step without a visible target keeps its text, centered and without a
   // spotlight, next to a note on why the control is missing; the user moves on
