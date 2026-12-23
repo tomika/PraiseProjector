@@ -127,6 +127,7 @@
   "message_close": "Vissza a dal vetítéséhez",
   "message_history_use": "A szerkesztett üzenet cseréje erre",
   "message_history_picture": "Háttérkép ehhez az üzenethez",
+  "message_history_transfer": "Üzenetek és képeik átvitele másik gépre",
   "message_history_back": "Vissza a korábbi üzenetekhez",
   "message_history_pin": "Megtartás a lista elején",
   "message_history_remove": "Törlés a korábbi üzenetek közül",

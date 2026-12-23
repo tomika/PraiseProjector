@@ -59,6 +59,34 @@ export function withMessage(
   return [next, ...entries.filter((entry) => entry !== same && entry !== corrected)].filter((entry) => entry.pinned || ++unpinned <= limit);
 }
 
+export interface MessageHistoryMerge {
+  /** Messages new in the list. */
+  readonly messagesAdded: number;
+  /** New ones too old for the limit of the list. */
+  readonly messagesLeftOut: number;
+}
+
+/** Puts the messages of another device among these: the later use of a text wins, a star of either stays. */
+export function mergeMessageHistories(
+  entries: readonly MessageHistoryEntry[],
+  incoming: readonly MessageHistoryEntry[],
+  limit: number
+): MessageHistoryMerge & { entries: MessageHistoryEntry[] } {
+  const keyOf = ({ message }: MessageHistoryEntry) => message.trim();
+  const merged = new Map(entries.map((entry) => [keyOf(entry), entry]));
+  for (const entry of incoming) {
+    const own = merged.get(keyOf(entry));
+    const { pinned: _, ...latest } = own && own.at > entry.at ? own : entry;
+    merged.set(keyOf(entry), { ...latest, ...((own?.pinned || entry.pinned) && { pinned: true }) });
+  }
+  let unpinned = 0;
+  const kept = [...merged.values()].sort((a, b) => b.at - a.at).filter((entry) => entry.pinned || ++unpinned <= limit);
+  const before = new Set(entries.map(keyOf));
+  const fresh = new Set(incoming.map(keyOf).filter((key) => !before.has(key)));
+  const messagesAdded = kept.filter((entry) => fresh.has(keyOf(entry))).length;
+  return { entries: kept, messagesAdded, messagesLeftOut: fresh.size - messagesAdded };
+}
+
 export function parseMessageHistory(stored: string | null): MessageHistoryEntry[] {
   try {
     const list: unknown = JSON.parse(stored ?? "[]");
@@ -86,19 +114,32 @@ export function readMessageHistory(): MessageHistoryEntry[] {
   return cached;
 }
 
-function write(entries: readonly MessageHistoryEntry[]): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(entries));
-  } catch (error) {
-    console.warn("Preview", "Message history not saved", error);
-  }
+function store(entries: readonly MessageHistoryEntry[]): void {
+  localStorage.setItem(KEY, JSON.stringify(entries));
   window.dispatchEvent(new Event(EVENT));
 }
 
+function write(entries: readonly MessageHistoryEntry[]): void {
+  try {
+    store(entries);
+  } catch (error) {
+    console.warn("Preview", "Message history not saved", error);
+  }
+}
+
+const storedLimit = () => messageHistoryLimit(readPersistedSettings().messageHistoryLimit);
+
 export function rememberMessage(message: string, document?: MessageDocument): void {
   if (!message.trim()) return;
-  const limit = messageHistoryLimit(readPersistedSettings().messageHistoryLimit);
-  write(withMessage(readMessageHistory(), message, document, Date.now(), limit));
+  write(withMessage(readMessageHistory(), message, document, Date.now(), storedLimit()));
+}
+
+/** Throws when the list cannot be stored. */
+export function mergeIntoMessageHistory(incoming: readonly MessageHistoryEntry[]): MessageHistoryMerge {
+  if (!incoming.length) return { messagesAdded: 0, messagesLeftOut: 0 };
+  const { entries, ...result } = mergeMessageHistories(readMessageHistory(), incoming, storedLimit());
+  store(entries);
+  return result;
 }
 
 export function toggleMessagePin(entry: MessageHistoryEntry): void {

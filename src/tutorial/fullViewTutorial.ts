@@ -1381,6 +1381,17 @@ export const fullViewTutorial: TutorialDefinition = {
             }
           ),
           s(
+            "picture-transfer",
+            ".preview-tab-content",
+            tx(
+              "Háttérképek átvitele másik gépre",
+              "A dalok és az üzenetek csak hivatkoznak a háttérképekre, maguk a képek nem kerülnek fel a szerverre. Az {icon:fa fa-exchange} Átvitel ablakban fájlba mentheted őket, a másik gépen pedig ugyanitt nyithatod meg a fájlt. Az ablakot a Képtárból ({icon:fa fa-gear}), az üzenetszerkesztő alsó gombsorából (a korábbi üzenetek mellett), vagy a lejátszási lista helyi menüjéből nyithatod meg, ha a listában van tervezett háttérkép.\n\nBárhonnan nyitod, ugyanazt kínálja: az aktuális lista háttérképeit, a korábbi üzeneteket a képeikkel együtt, és a Képtár összes vagy kiválasztott képét. Csak az tér el, hogy mi van előre bejelölve. Betöltéskor kimarad, ami már megvan a gépen, a dalok és az üzenetek pedig maguktól megtalálják a képeiket. A fájl egy zip, más programmal is megnyitható.",
+              "Taking background pictures to another device",
+              "Songs and messages only refer to the background pictures; the pictures themselves are not uploaded to the server. The {icon:fa fa-exchange} Transfer window saves them to a file, which you can open in the same window on the other device. You can open it from the Image library ({icon:fa fa-gear}), from the bottom row of the message editor (beside the recent messages), or from the context menu of the playlist when the list has planned pictures.\n\nIt offers the same from everywhere: the background pictures of the current playlist, the recent messages with their pictures, and all or some images of the library. Only what is ticked at first differs. Loading leaves out what the device already has, and the songs and messages find their pictures by themselves. The file is a zip that other programs can open too."
+            ),
+            { helpIcons: ["fa fa-exchange", "fa fa-gear"], prepare: () => activatePreviewTab(1) }
+          ),
+          s(
             "format-message-history",
             ["[data-tutorial-id='message-history']", ".preview-tab-content"],
             tx(

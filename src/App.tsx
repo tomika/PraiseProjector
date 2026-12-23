@@ -9,6 +9,7 @@ import EditorPanel, { EditorPanelTab } from "./components/EditorPanel";
 import Toolbar from "./components/Toolbar";
 import MessageBox from "./components/MessageBox";
 import { ShareDialogHost } from "./components/ShareDialog";
+import { PictureTransferHost } from "./components/PictureTransferDialog";
 import { useWindowWidth } from "./hooks/useWindowWidth";
 import { useOrientation } from "./hooks/useOrientation";
 import ResizeHandle from "./components/ResizeHandle";
@@ -621,6 +622,7 @@ const AppContent: React.FC = () => {
     if (ppdLeaderModeActive && watchedPlaylist?.items.length) void fetchHostListSongVersions(watchedPlaylist.items);
   }, [ppdLeaderModeActive, watchedPlaylist]);
   const previewPanelRef = useRef<PreviewPanelMethods>(null);
+  const getListInstructions = useCallback(() => (leftPanelRef.current?.getCurrentPlaylist().items ?? []).map(({ instructions }) => instructions), []);
   const syncDeclinedAtRef = useRef<number | null>(null);
   const leftPanelRef = useRef<LeftPanelMethods>(null);
   const editorPanelRef = useRef<EditorPanel>(null);
@@ -3603,6 +3605,7 @@ const AppContent: React.FC = () => {
       <ResponsiveFontSizeManager />
       <UpdateNotification />
       <ShareDialogHost />
+      <PictureTransferHost getListInstructions={getListInstructions} />
       <DndProvider backend={HTML5Backend}>
         <div className="container-fluid vh-100 d-flex flex-column pp-app-shell p-1">
           {/* Paging mode layout (mobile portrait) - show/hide with CSS to preserve state */}

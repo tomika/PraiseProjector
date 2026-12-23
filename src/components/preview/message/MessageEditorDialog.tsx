@@ -6,6 +6,7 @@ import { referenceModes, type MessageReferenceMode } from "../../../../common/me
 import { cssFontFamily } from "../../../../common/system-fonts";
 import { readableTextColour } from "../../../../chordpro/text-colour";
 import { usePlannedPictures } from "../../../hooks/usePlannedPictures";
+import { openPictureTransfer } from "../../../services/pictureTransferBridge";
 import { useMessageBox } from "../../../contexts/MessageBoxContext";
 import { useLocalization, type StringKey } from "../../../localization/LocalizationContext";
 import { useTooltips } from "../../../localization/TooltipContext";
@@ -62,7 +63,7 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
   onClose,
 }) => {
   const { t } = useLocalization();
-  const { tt } = useTooltips();
+  const { tt, tl } = useTooltips();
   const { showConfirm } = useMessageBox();
   const titleId = useId();
   const editor = useRef<MessageEditorController | null>(null);
@@ -213,6 +214,21 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
                 {(passage || !state.empty) && parts > 1 && t("MessagePartsInfo").replace("{count}", String(parts))}
               </span>
             </div>
+            {side === "history" && (
+              <button
+                type="button"
+                className="message-button message-history-transfer"
+                data-tutorial-id="message-history-transfer"
+                // Only one pane shows in a narrow window
+                data-pane={pane}
+                title={tt("message_history_transfer")}
+                aria-label={tl("message_history_transfer")}
+                onClick={() => void openPictureTransfer({ take: "messages" })}
+              >
+                <i className="fa fa-exchange" />
+                <span>{t("PictureTransferButton")}</span>
+              </button>
+            )}
             <button type="button" className="message-button" onClick={close}>
               {t("Cancel")}
             </button>

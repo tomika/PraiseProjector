@@ -170,7 +170,7 @@ function computeFingerprints(image: HTMLImageElement): string[] {
 /**
  * Dispatch event to notify components that image storage has changed
  */
-function dispatchImagesChanged(): void {
+export function notifyImagesChanged(): void {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("pp-images-changed"));
   }
@@ -218,13 +218,21 @@ export async function importImage(file: File, options?: ImageImportOptions): Pro
     await imageStorage.setItem(image.id, image);
     console.info("ImageStorage", `Imported image: ${image.name} (${image.id})`);
 
-    dispatchImagesChanged();
+    notifyImagesChanged();
 
     return image;
   } catch (error) {
     console.error("ImageStorage", `Failed to import image: ${file.name}`, error);
     throw error;
   }
+}
+
+/** Keeps a picture as it is, for an importer of its own that calls `notifyImagesChanged` at the end. Throws when it cannot be shown or stored. */
+export async function storeImage(picture: Omit<StoredImage, "id" | "width" | "height">): Promise<StoredImage> {
+  const { width, height } = await loadImageFromDataUrl(picture.dataUrl);
+  const image: StoredImage = { ...picture, id: generateImageId(), width, height };
+  await imageStorage.setItem(image.id, image);
+  return image;
 }
 
 /**
@@ -274,6 +282,15 @@ export async function getAllImages(): Promise<StoredImage[]> {
     console.error("ImageStorage", "Failed to get all images", error);
     return [];
   }
+}
+
+/** What is known of the stored images without the pictures themselves. */
+export async function listImages(): Promise<Pick<StoredImage, "id" | "name" | "size" | "mimeType" | "dateAdded">[]> {
+  const list: Pick<StoredImage, "id" | "name" | "size" | "mimeType" | "dateAdded">[] = [];
+  await imageStorage.iterate<StoredImage, void>(({ id, name, size, mimeType, dateAdded }) => {
+    list.push({ id, name, size, mimeType, dateAdded });
+  });
+  return list.sort((a, b) => b.dateAdded - a.dateAdded);
 }
 
 /**
@@ -326,7 +343,7 @@ export async function setImagesFit(ids: readonly string[], fit: ImageFit | undef
       await imageStorage.setItem<StoredImage>(id, fit ? { ...rest, fit } : rest);
     }
   } finally {
-    dispatchImagesChanged();
+    notifyImagesChanged();
   }
 }
 
@@ -337,7 +354,7 @@ export async function deleteImage(id: string): Promise<void> {
   try {
     await imageStorage.removeItem(id);
     console.info("ImageStorage", `Deleted image: ${id}`);
-    dispatchImagesChanged();
+    notifyImagesChanged();
   } catch (error) {
     console.error("ImageStorage", `Failed to delete image: ${id}`, error);
     throw error;
@@ -360,7 +377,7 @@ export async function clearAllImages(): Promise<void> {
   try {
     await imageStorage.clear();
     console.info("ImageStorage", "Cleared all images");
-    dispatchImagesChanged();
+    notifyImagesChanged();
   } catch (error) {
     console.error("ImageStorage", "Failed to clear all images", error);
     throw error;

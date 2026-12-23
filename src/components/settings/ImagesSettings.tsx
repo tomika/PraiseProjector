@@ -4,6 +4,7 @@ import { useLocalization } from "../../localization/LocalizationContext";
 import { useMessageBox } from "../../contexts/MessageBoxContext";
 import { imageStorageService, StoredImage, formatBytes, ImageImportOptions, ImageImportProgress } from "../../services/ImageStorage";
 import { IMAGE_FITS, type ImageFit } from "../../utils/imageFit";
+import { openPictureTransfer } from "../../services/pictureTransferBridge";
 import "./ImagesSettings.css";
 import SafeSlider from "../SafeSlider";
 
@@ -552,6 +553,15 @@ const ImagesSettings: React.FC<ImagesSettingsProps> = ({ settings, updateSetting
           >
             <i className="fa fa-folder-open me-1"></i>
             {t("ImportFolder") || "Import Folder"}
+          </button>
+          <button
+            className="btn btn-sm btn-outline-primary me-2"
+            data-tutorial-id="images-transfer"
+            onClick={() => void openPictureTransfer({ take: "library", images: [...selectedImages] }).then(loadImages)}
+            disabled={isImporting}
+          >
+            <i className="fa fa-exchange me-1"></i>
+            {t("PictureTransferButton")}
           </button>
           {images.length > 0 && (
             <>

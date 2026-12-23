@@ -1631,7 +1631,7 @@ ipcMain.handle("save-database-file", async (_event, payload: { data: ArrayBuffer
     // Offer the file's own type (.ppdb, .ppmigrate, .ppl, .json) so the name is kept as given.
     const extension = path.extname(defaultPath).slice(1).toLowerCase() || "ppdb";
     const result = await dialog.showSaveDialog({
-      title: "Export Database",
+      title: extension === "ppdb" ? "Export Database" : "Save File",
       defaultPath,
       filters: [
         { name: extension === "ppdb" ? "PraiseProjector Database" : `${extension.toUpperCase()} file`, extensions: [extension] },

@@ -126,6 +126,7 @@
   "message_close": "Back to projecting the song",
   "message_history_use": "Replace the edited message with this one",
   "message_history_picture": "Background picture for this message",
+  "message_history_transfer": "Transfer messages and their pictures to another device",
   "message_history_back": "Back to the recent messages",
   "message_history_pin": "Keep at the top of the list",
   "message_history_remove": "Remove from the recent messages",

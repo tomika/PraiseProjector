@@ -1033,3 +1033,13 @@
   flex: 1;
   padding-inline: 0.5rem;
 }
+
+.message-editor-dialog[data-narrow] .message-editor-footer .message-history-transfer {
+  flex: none;
+  padding-inline: 0.75rem;
+}
+
+.message-editor-dialog[data-narrow] .message-history-transfer span,
+.message-editor-dialog[data-narrow] .message-history-transfer:not([data-pane="history"]) {
+  display: none;
+}

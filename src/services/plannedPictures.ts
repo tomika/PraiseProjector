@@ -54,6 +54,24 @@ export function pairPicture(reference: string, id: string): void {
   forgetLookups();
 }
 
+/** The references this picture stands for because it was paired with them. */
+export function pairedReferences(id: string): string[] {
+  return Object.entries(readPairs()).flatMap(([reference, paired]) => (paired === id ? [reference] : []));
+}
+
+/** Pairs references with pictures brought from another device, where this one would not find a picture for them. */
+export function pairMissingReferences(references: ReadonlyMap<string, string>, library: readonly LibraryEntry[]): void {
+  const pairs = readPairs();
+  const missing = [...references].filter(([reference]) => {
+    const paired = pairs[reference];
+    if (paired && (paired.startsWith("ext:") || library.some(({ id }) => id === paired))) return false;
+    return decidePicture(reference, library).status !== "found";
+  });
+  if (!missing.length) return;
+  localStorage.setItem(PAIRS_KEY, JSON.stringify({ ...pairs, ...Object.fromEntries(missing) }));
+  forgetLookups();
+}
+
 let library: Promise<LibraryEntry[]> | undefined;
 let completeLibrary: Promise<LibraryEntry[]> | undefined;
 const lookups = new Map<string, Promise<PictureLookup>>();
@@ -73,7 +91,7 @@ if (typeof window !== "undefined") {
 const readLibrary = () => (library ??= getAllImages().then((images) => images.map(({ id, fingerprints }) => ({ id, fingerprints }))));
 
 /** The library with every fingerprint: the first time this reads all pictures, one after the other. */
-const readCompleteLibrary = () =>
+export const readCompleteLibrary = (): Promise<readonly LibraryEntry[]> =>
   (completeLibrary ??= (async () => {
     const entries = await readLibrary();
     for (const entry of entries) {

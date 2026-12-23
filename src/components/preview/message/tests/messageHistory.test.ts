@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { messageDocument, plainMessage } from "../../../../../common/message-document";
-import { messageHistoryLimit, parseMessageHistory, withEntryPicture, withMessage, type MessageHistoryEntry } from "../messageHistory";
+import {
+  mergeMessageHistories,
+  messageHistoryLimit,
+  parseMessageHistory,
+  withEntryPicture,
+  withMessage,
+  type MessageHistoryEntry,
+} from "../messageHistory";
 
 test("the newest message comes first, a known one only moves", () => {
   let list: MessageHistoryEntry[] = [];
@@ -37,6 +44,35 @@ test("the limit can be set, a lower one takes the oldest messages", () => {
   );
   assert.equal(list.filter((entry) => entry.pinned).length, 15);
   assert.deepEqual([undefined, null, NaN, "50", 0, 70, 1000].map(messageHistoryLimit), [30, 30, 30, 30, 10, 70, 200]);
+});
+
+test("the messages of another device are merged by text", () => {
+  const picture = { reference: `1${"a".repeat(70)}`, name: "a.jpg" };
+  const document = messageDocument([{ runs: [{ picture, text: "közös" }] }]);
+  const own: MessageHistoryEntry[] = [
+    { message: "saját", at: 50 },
+    { message: "közös", at: 40, pinned: true },
+    { message: "frissebb", at: 30 },
+  ];
+  const incoming: MessageHistoryEntry[] = [
+    { message: "új", at: 45 },
+    { message: "közös\n", at: 40, document },
+    { message: "frissebb", at: 20, document, pinned: true },
+    { message: "régi", at: 1 },
+    { message: "régi, de fontos", at: 0, pinned: true },
+  ];
+  assert.deepEqual(mergeMessageHistories(own, incoming, 2), {
+    entries: [
+      { message: "saját", at: 50 },
+      { message: "új", at: 45 },
+      { message: "közös\n", at: 40, document, pinned: true },
+      { message: "frissebb", at: 30, pinned: true },
+      { message: "régi, de fontos", at: 0, pinned: true },
+    ],
+    messagesAdded: 2,
+    messagesLeftOut: 1,
+  });
+  assert.deepEqual(mergeMessageHistories(own, own, 30), { entries: own, messagesAdded: 0, messagesLeftOut: 0 });
 });
 
 test("a text corrected soon after takes the place of the wrong one", () => {

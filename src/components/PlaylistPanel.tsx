@@ -16,6 +16,7 @@ import { getAssetPath } from "../utils/assetPath";
 import { hasInstructionTextColours } from "../../chordpro/chordpro_instructions";
 import { picturesOfInstructions } from "../../chordpro/instruction-pictures";
 import { usePlannedPictures } from "../hooks/usePlannedPictures";
+import { openPictureTransfer } from "../services/pictureTransferBridge";
 import {
   PlaylistEntry as PlaylistEntryData,
   SongPreference as SongPreferenceData,
@@ -2810,6 +2811,14 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
         ]
       : [];
 
+    const hasPictures = !!contextMenu && currentPlaylist.items.some(({ instructions }) => picturesOfInstructions(instructions).length > 0);
+    const pictureItems: ContextMenuItem[] = hasPictures
+      ? [
+          { separator: true, label: "", value: "__separator_pictures" },
+          { label: t("PlaylistTransferPictures"), value: "transfer_pictures", iconClass: "fa fa-exchange" },
+        ]
+      : [];
+
     // The entry's song versions (PlaylistEntry.rev): just above the share item.
     const songVersionItems: ContextMenuItem[] = [
       // Accepting the current version is the comparison's own action: one must see what one accepts.
@@ -2909,6 +2918,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
             ...loadSaveItems,
             ...viewItems,
             ...songVersionItems,
+            ...pictureItems,
             ...shareItems,
           ]
         : [
@@ -2922,6 +2932,7 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
             ...undoRedoItems,
             ...loadSaveItems,
             ...viewItems,
+            ...pictureItems,
             ...shareItems,
           ];
 
@@ -3168,6 +3179,9 @@ class PlaylistPanel extends React.Component<PlaylistPanelProps, PlaylistPanelSta
                       break;
                     case "show_key":
                       this.props.updatePlaylistViewSetting("fullViewPlaylistShowKey", !showKey);
+                      break;
+                    case "transfer_pictures":
+                      void openPictureTransfer({ take: "playlist" });
                       break;
                     case "share_playlist":
                       this.handleSharePlaylist();
