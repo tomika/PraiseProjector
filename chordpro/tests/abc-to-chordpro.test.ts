@@ -609,6 +609,17 @@ test("the instruction editor source and preview share the expanded selectable pa
   assert.ok(editor.createInstructionsRendererInput("source", null, 0).displayRevision > beforeReset, "reset must also invalidate the DOM");
 });
 
+test("a score without a label or lyrics stays in the instruction list being edited", () => {
+  const document = new ChordProDocument(
+    getChordSystem("G"),
+    "{start_of_chorus}\n[G]Ref\n{end_of_chorus}\n{start_of_abc}\nX:1\nK:C\nCDEF|\n{end_of_abc}"
+  );
+  const instructions = new Instructions();
+  instructions.parse(Instructions.defaultsFor(document), document.expandAbc());
+  instructions.expandAbcSections(document.expandAbc());
+  assert.equal(instructions.format(), "chorus\nabc");
+});
+
 test("expanding legacy score instructions preserves sequence, transpose, comments and ordinary sections", () => {
   const { document } = score();
   const original = document.generateDocument();

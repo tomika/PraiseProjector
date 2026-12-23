@@ -352,7 +352,13 @@ export class Instructions {
         if (!previous || previous.abcSource !== line.abcSource || previous.getSectionInfo() !== info) parts.push(info);
         previous = line;
       }
-      if (!parts.length || parts.length * item.multiplier > 1000 || (parts.length === 1 && parts[0].instructionName() === item.value)) {
+      if (
+        !parts.length ||
+        parts.length * item.multiplier > 1000 ||
+        (parts.length === 1 && parts[0].instructionName() === item.value) ||
+        // An unlabelled score without lyrics has no part to name: only the whole one can be asked for
+        parts.some((part) => !part.instructionName())
+      ) {
         // Preserve unusually large aggregate repeats without allocating an
         // unbounded number of editor controls from one imported instruction.
         items.push(item);
