@@ -1127,7 +1127,7 @@
   "PictureTransferLost": "Background pictures missing on this device: {names}. If another device has them, save them to a file there and open it here.",
   "PictureTransferMessages": "Recent messages with their pictures",
   "PictureTransferPinned": "Starred",
-  "PictureTransferSummary": "{pictures} pictures ({size}), {messages} messages in all",
+  "PictureTransferSummary": "In all: pictures: {pictures} ({size}), messages: {messages}",
   "PictureTransferCollecting": "Finding the pictures…",
   "PictureTransferSave": "Save to file…",
   "PictureTransferImport": "Load from another device",

@@ -91,7 +91,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       scoreDefaults: createDefaultScoreDefaults(),
       displayBorderRect: { left: 0, top: 0, width: 0, height: 0 },
       // Display/Preview settings (matching C# Settings.settings defaults)
-      displayFontName: "Time New Roman",
+      displayFontName: "Times New Roman",
       displayFontSize: 16,
       displayFontAlign: "center",
       displayFontBold: false,
@@ -277,6 +277,8 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         // Merge defaults with loaded settings so new settings get their default values
         const loaded = loadedSettings as Partial<Settings>;
         const merged = { ...defaultSettings, ...loaded };
+        // The default was misspelt up to 2.0.115
+        if (merged.displayFontName === "Time New Roman") merged.displayFontName = "Times New Roman";
         merged.editorChordSystem = loaded.editorChordSystem === "S" ? "S" : "G";
         merged.instructionsColourRailSide = normalizeInstructionsColourRailSide(loaded.instructionsColourRailSide);
         merged.textColourContrast = normalizeTextColourContrast(loaded.textColourContrast);

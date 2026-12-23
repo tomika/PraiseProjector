@@ -62,8 +62,8 @@ interface Box {
   readonly height: number;
 }
 
-/** The share each pixel from `start` on has in the `count` equal fields of a length. */
-function shares(start: number, length: number, count: number): { field: number; share: number }[][] {
+/** The share each pixel has in the `count` equal fields of a length. */
+function shares(length: number, count: number): { field: number; share: number }[][] {
   const size = length / count;
   return Array.from({ length }, (_, index) => {
     const parts: { field: number; share: number }[] = [];
@@ -83,8 +83,8 @@ function averages({ data, width }: ImagePixels, box: Box): [Float64Array, Float6
     new Float64Array(GRID * GRID),
     new Float64Array(GRID * GRID),
   ];
-  const columns = shares(box.x, box.width, GRID);
-  const rows = shares(box.y, box.height, GRID);
+  const columns = shares(box.width, GRID);
+  const rows = shares(box.height, GRID);
   const red = new Float64Array(GRID);
   const green = new Float64Array(GRID);
   const blue = new Float64Array(GRID);

@@ -102,8 +102,8 @@ const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, 
     const ofLibrary = takeLibrary ? images.filter(({ id }) => !onlyChosen || chosen.has(id)) : [];
     setSelection(null);
     selectPlannedPictures(planned).then(
-      ({ pictures, lost }) => {
-        if (current) setSelection({ lost, pictures: new Map([...ofLibrary.map(({ id }) => [id, []] as const), ...pictures]) });
+      ({ pictures, ...others }) => {
+        if (current) setSelection({ ...others, pictures: new Map([...ofLibrary.map(({ id }) => [id, []] as const), ...pictures]) });
       },
       (error: unknown) => console.error("PictureTransfer", "Pictures not collected", error)
     );
@@ -202,7 +202,7 @@ const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, 
       }
     });
 
-  const size = images.reduce((sum, image) => sum + (selection?.pictures.has(image.id) ? image.size : 0), 0);
+  const size = images.reduce((sum, image) => sum + (selection?.pictures.has(image.id) ? image.size : 0), selection?.folderBytes ?? 0);
   const nothing = !!selection && selection.pictures.size === 0 && messages.length === 0;
 
   return createPortal(

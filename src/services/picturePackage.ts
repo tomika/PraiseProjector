@@ -33,19 +33,29 @@ export interface PictureSelection {
   readonly pictures: ReadonlyMap<string, readonly string[]>;
   /** The names of the planned pictures this device does not have. */
   readonly lost: readonly string[];
+  /** The size of those that stand in the picture folder, not in the library. */
+  readonly folderBytes: number;
 }
 
 /** This device's own copies of planned pictures. */
 export async function selectPlannedPictures(planned: readonly PlannedPicture[]): Promise<PictureSelection> {
   const pictures = new Map<string, string[]>();
   const lost: string[] = [];
+  let folderBytes = 0;
   for (const { reference, name } of new Map(planned.map((picture) => [picture.reference, picture])).values()) {
     const lookup = await lookUpPicture(reference);
-    if (lookup.status === "found") pictures.set(lookup.id, [...(pictures.get(lookup.id) ?? []), reference]);
-    else lost.push(name);
+    if (lookup.status !== "found") {
+      lost.push(name);
+      continue;
+    }
+    if (lookup.id.startsWith("ext:") && !pictures.has(lookup.id)) folderBytes += dataUrlBytes((await loadPicture(lookup.id))?.dataUrl);
+    pictures.set(lookup.id, [...(pictures.get(lookup.id) ?? []), reference]);
   }
-  return { pictures, lost };
+  return { pictures, lost, folderBytes };
 }
+
+/** About how large the file in a base64 data URL is. */
+const dataUrlBytes = (dataUrl = ""): number => Math.floor(((dataUrl.length - dataUrl.indexOf(",") - 1) * 3) / 4);
 
 function bytesOfDataUrl(dataUrl: string): { bytes: Uint8Array; mimeType: string } {
   const comma = dataUrl.indexOf(",");
