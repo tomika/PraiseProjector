@@ -2,9 +2,11 @@ import type { PlannedPicture, InstructionPictureHost, InstructionPictureTarget, 
 import { ownPicture, pictureFor } from "./instruction-pictures";
 import type { SectionPass } from "./chordpro_instructions";
 
-/** The button of a picture and the room kept around it (rem). */
+/** The button of a picture, and the least it is shrunk to where there is little room (rem). */
 const MARK_WIDTH_REM = 2.1;
 const MARK_HEIGHT_REM = 1.35;
+const MIN_WIDTH_REM = 1.4;
+const MIN_HEIGHT_REM = 0.85;
 const GAP_PX = 4;
 const HOST_CLASS = "instructions-picture-host";
 /** On the host when no title stands above the song: the whole song's picture needs a line of its own. */
@@ -12,32 +14,59 @@ const UNTITLED_CLASS = "instructions-picture-host-untitled";
 
 /** One time a section sounds, as Preview draws it (any common coordinates). */
 export interface PictureMarkBlock {
+  /** The section's rows, without the space before them, which `outerTop` includes. */
   readonly top: number;
   readonly bottom: number;
-  /** Where the label lane ends; the text, or a score using the lane too, starts after it. */
+  readonly outerTop: number;
+  /** The label lane, up to the text or a score using the lane too. */
+  readonly laneLeft: number;
   readonly laneRight: number;
   /** The label's text; absent when the section shows none. */
   readonly tag?: { readonly left: number; readonly top: number; readonly bottom: number };
-  /** The first line's text, for a section without a label. */
-  readonly line: { readonly top: number; readonly bottom: number };
+}
+
+export interface PictureMarkSize {
+  readonly width: number;
+  readonly height: number;
+  readonly minWidth: number;
+  readonly minHeight: number;
+  readonly gap: number;
 }
 
 /**
- * Where a section's picture goes: under its label when the section has room
- * for it there, otherwise before the label; without a label, before the first line.
+ * Where a section's picture goes: in the label lane at the middle of the
+ * section, but never over its label. A section too low for that has it before
+ * the label, or above it where the label fills the lane. `lack` is how much
+ * wider the room left of the lane (`gutter`) has to be, 0 as a rule.
  */
-export function placePictureMark(block: PictureMarkBlock, size: { width: number; height: number; gap: number }) {
-  const { tag, line, laneRight, top, bottom } = block;
-  // A low section never lets its button reach into the next one
+export function placePictureMark(block: PictureMarkBlock, size: PictureMarkSize, gutter = 0) {
+  const { tag, laneLeft, laneRight, top, bottom, outerTop } = block;
+  const left = laneLeft - gutter;
+  const inLane = (from: number, to: number, middle: number) => {
+    const height = Math.min(size.height, to - from);
+    const width = Math.max(size.minWidth, Math.min(size.width, laneRight - left));
+    return {
+      left: laneRight - width,
+      top: Math.max(from, Math.min(middle - height / 2, to - height)),
+      width,
+      height,
+      lack: Math.max(0, width - (laneRight - left)),
+    };
+  };
+  const middle = (top + bottom) / 2;
+  if (!tag) return inLane(top, bottom, middle);
+  const under = tag.bottom + size.gap / 2;
+  if (bottom - under >= size.minHeight) return inLane(under, bottom, middle);
+  const room = tag.left - size.gap - left;
+  if (room < size.minWidth && tag.top - outerTop >= size.minHeight) return inLane(outerTop, tag.top, tag.top);
+  const width = Math.max(size.minWidth, Math.min(size.width, room));
   const height = Math.min(size.height, bottom - top);
-  const under = tag && tag.bottom + size.gap / 2;
-  if (under !== undefined && under + height <= bottom) return { left: laneRight - size.width, top: under, height };
-  const beside = tag ?? line;
-  const centred = (beside.top + beside.bottom - height) / 2;
   return {
-    left: (tag ? tag.left - size.gap : laneRight) - size.width,
-    top: Math.max(top, Math.min(centred, bottom - height)),
+    left: tag.left - size.gap - width,
+    top: Math.max(top, Math.min((tag.top + tag.bottom - height) / 2, bottom - height)),
+    width,
     height,
+    lack: Math.max(0, width - room),
   };
 }
 
@@ -54,7 +83,7 @@ interface MarksOptions {
   label: (name: string) => string;
 }
 
-/** The buttons of the planned pictures over Preview: the whole song's before the title, a section's at its label. */
+/** The buttons of the planned pictures over Preview: the whole song's before the title, a section's under its label. */
 export function bindInstructionsPictureMarks({ host, song, pictures, uses, passes, onRemove, label }: MarksOptions) {
   const doc = host.ownerDocument;
   const win = doc.defaultView!;
@@ -67,6 +96,8 @@ export function bindInstructionsPictureMarks({ host, song, pictures, uses, passe
 
   const buttons = new Map<string, { node: HTMLButtonElement; target: InstructionPictureTarget; drawn?: string }>();
   let frame = 0;
+  /** Room made left of the song. It only grows: making it may wrap the text, which must not take it back. */
+  let gutter = 0;
 
   const isLost = (picture: PlannedPicture) => /^(?:missing|unsure)$/.test(pictures.view(picture).state);
 
@@ -138,44 +169,58 @@ export function bindInstructionsPictureMarks({ host, song, pictures, uses, passe
     const line = first.querySelector(":scope > .chp-dom-line");
     if (!lane || !line) return undefined;
     const lineBox = line.getBoundingClientRect();
+    const laneBox = lane.getBoundingClientRect();
     const text = lane.querySelector(".chp-dom-tag-text")?.getBoundingClientRect();
-    // The lyrics stand at the bottom of the first line, under its chords
-    const lyrics = parseFloat(win.getComputedStyle(lane).lineHeight) || lineBox.height;
-    const lyricsTop = lane.getBoundingClientRect().top + (parseFloat(win.getComputedStyle(lane).paddingTop) || 0);
     return {
       top: lineBox.top,
       bottom: nodes[nodes.length - 1].getBoundingClientRect().bottom,
-      laneRight: Math.min(lane.getBoundingClientRect().right, lineBox.left),
+      outerTop: first.getBoundingClientRect().top,
+      laneLeft: laneBox.left,
+      laneRight: Math.min(laneBox.right, lineBox.left),
       ...(text?.width ? { tag: text } : {}),
-      line: { top: lyricsTop, bottom: lyricsTop + lyrics },
     };
+  }
+
+  /** The title gives way to the picture before it, the song under it does not. */
+  function placeTitle(row: HTMLElement, left: number, width: number) {
+    row.style.transform = "";
+    const box = textBox(row);
+    const shift = Math.max(0, left + width + 2 * GAP_PX - box.left);
+    if (shift) row.style.transform = `translateX(${shift}px)`;
+    return { left: box.left + shift - 2 * GAP_PX - width, middle: (box.top + box.bottom) / 2 };
   }
 
   function paint() {
     const current = uses();
     const { list, counts } = passes();
     const rem = parseFloat(win.getComputedStyle(doc.documentElement).fontSize) || 16;
-    const size = { width: MARK_WIDTH_REM * rem, height: MARK_HEIGHT_REM * rem, gap: GAP_PX };
-    const titleRow = song.querySelector(".chp-dom-meta-row");
+    const size = {
+      width: MARK_WIDTH_REM * rem,
+      height: MARK_HEIGHT_REM * rem,
+      minWidth: MIN_WIDTH_REM * rem,
+      minHeight: MIN_HEIGHT_REM * rem,
+      gap: GAP_PX,
+    };
+    const titleRow = song.querySelector<HTMLElement>(".chp-dom-meta-row");
     host.classList.toggle(UNTITLED_CLASS, !titleRow);
     const origin = layer.getBoundingClientRect();
     const used = new Set<string>();
-    const put = (key: string, node: HTMLElement, place: { left: number; top: number; height: number }) => {
+    const put = (key: string, node: HTMLElement, place: { left: number; top: number; width: number; height: number }) => {
       used.add(key);
-      // A label wider than its lane must not push the button out of the pane
-      node.style.left = `${Math.max(0, place.left - origin.left)}px`;
+      node.style.left = `${place.left - origin.left}px`;
       node.style.top = `${place.top - origin.top}px`;
-      node.style.width = `${size.width}px`;
+      node.style.width = `${place.width}px`;
       node.style.height = `${place.height}px`;
     };
 
     const ofSong = ownPicture(current, "");
-    const title = titleRow && textBox(titleRow);
+    const title = titleRow && placeTitle(titleRow, origin.left, size.width);
     put("song", mark("song", { section: "", passes: 0 }, ofSong, true), {
-      left: title ? title.left - 2 * GAP_PX - size.width : origin.left,
-      top: title ? (title.top + title.bottom - size.height) / 2 : origin.top + GAP_PX,
-      height: size.height,
+      ...size,
+      left: title ? title.left : origin.left,
+      top: title ? title.middle - size.height / 2 : origin.top + GAP_PX,
     });
+    let lack = 0;
     for (const [index, nodes] of blocks()) {
       const place = list[index];
       // Without a name the section could not be told from the whole song
@@ -185,7 +230,9 @@ export function bindInstructionsPictureMarks({ host, song, pictures, uses, passe
       const ofPass = ownPicture(current, section, pass);
       const target = { section, passes: counts.get(section.toLocaleLowerCase()) ?? 0, ...(ofPass ? { pass } : {}) };
       const own = !!(ofPass ?? ownPicture(current, section));
-      put(String(index), mark(String(index), target, pictureFor(current, section, pass), own), placePictureMark(block, size));
+      const position = placePictureMark(block, size, gutter);
+      lack = Math.max(lack, position.lack);
+      put(String(index), mark(String(index), target, pictureFor(current, section, pass), own), position);
     }
     for (const [key, { node }] of buttons) {
       if (used.has(key)) continue;
@@ -193,6 +240,8 @@ export function bindInstructionsPictureMarks({ host, song, pictures, uses, passe
       buttons.delete(key);
     }
     paintUnplaced(current, counts);
+    // The song moves then, and the resize observer has everything placed again
+    if (lack >= 1) host.style.setProperty("--instructions-picture-gutter", `${(gutter += Math.ceil(lack))}px`);
   }
 
   /** Under the song: the pictures whose section, or time of it, does not sound. */
@@ -250,6 +299,7 @@ export function bindInstructionsPictureMarks({ host, song, pictures, uses, passe
       layer.remove();
       unplaced.remove();
       host.classList.remove(HOST_CLASS, UNTITLED_CLASS);
+      host.style.removeProperty("--instructions-picture-gutter");
     },
   };
 }

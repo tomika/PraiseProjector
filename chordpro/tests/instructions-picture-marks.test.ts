@@ -5,17 +5,33 @@ import { Instructions } from "../chordpro_instructions";
 import { placePictureMark } from "../instructions-picture-marks";
 import { projectDisplaySequence } from "../render/display-plan";
 
-const size = { width: 30, height: 20, gap: 4 };
+const size = { width: 30, height: 20, minWidth: 20, minHeight: 12, gap: 4 };
 const tag = { left: 50, top: 18, bottom: 34 };
-const line = { top: 18, bottom: 34 };
+const lane = { top: 0, outerTop: 0, laneLeft: 0, laneRight: 100 };
 
-test("a section's picture stands under its label, or before it where there is no room", () => {
-  assert.deepEqual(placePictureMark({ top: 0, bottom: 72, laneRight: 100, tag, line }, size), { left: 70, top: 36, height: 20 });
-  assert.deepEqual(placePictureMark({ top: 0, bottom: 36, laneRight: 100, tag, line }, size), { left: 16, top: 16, height: 20 });
-  // Without a label: before the first line's text, however many lines follow
-  assert.deepEqual(placePictureMark({ top: 0, bottom: 72, laneRight: 100, line }, size), { left: 70, top: 16, height: 20 });
-  // A row lower than the button makes it lower
-  assert.deepEqual(placePictureMark({ top: 20, bottom: 35, laneRight: 100, line: { top: 20, bottom: 35 } }, size), { left: 70, top: 20, height: 15 });
+test("a section's picture stands in the middle of the section, but never over its label", () => {
+  assert.deepEqual(placePictureMark({ ...lane, bottom: 200, tag }, size), { left: 70, top: 90, width: 30, height: 20, lack: 0 });
+  assert.deepEqual(placePictureMark({ ...lane, bottom: 72, tag }, size), { left: 70, top: 36, width: 30, height: 20, lack: 0 });
+  assert.deepEqual(placePictureMark({ ...lane, bottom: 200 }, size), { left: 70, top: 90, width: 30, height: 20, lack: 0 });
+  assert.deepEqual(placePictureMark({ ...lane, bottom: 15 }, size), { left: 70, top: 0, width: 30, height: 15, lack: 0 });
+});
+
+test("a low section's picture stands before its label, or above it where the label fills the lane", () => {
+  assert.deepEqual(placePictureMark({ ...lane, bottom: 36, tag }, size), { left: 16, top: 16, width: 30, height: 20, lack: 0 });
+  assert.deepEqual(placePictureMark({ ...lane, bottom: 36, tag: { ...tag, left: 28 } }, size), { left: 0, top: 16, width: 24, height: 20, lack: 0 });
+  assert.deepEqual(placePictureMark({ ...lane, bottom: 36, tag: { ...tag, left: 2 } }, size), { left: 70, top: 0, width: 30, height: 18, lack: 0 });
+});
+
+test("only a lane without any room asks for more", () => {
+  const low = { ...lane, bottom: 16, tag: { left: 2, top: 0, bottom: 16 } };
+  const { lack } = placePictureMark(low, size);
+  assert.equal(lack, 22);
+  assert.deepEqual(placePictureMark(low, size, lack), { left: -22, top: 0, width: 20, height: 16, lack: 0 });
+  const unlabelled = { ...lane, laneRight: 0, bottom: 72 };
+  assert.equal(placePictureMark(unlabelled, size).lack, 20);
+  assert.equal(placePictureMark(unlabelled, size, 20).lack, 0);
+  // A narrow lane makes the button narrower first
+  assert.deepEqual(placePictureMark({ ...lane, laneRight: 24, bottom: 72 }, size), { left: 0, top: 26, width: 24, height: 20, lack: 0 });
 });
 
 test("the passes of the sections are numbered like Preview's rows", () => {

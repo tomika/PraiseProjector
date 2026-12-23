@@ -676,14 +676,18 @@
 
 /* ── Pictures planned for the projection: buttons over Preview (only where the host has the image library) ── */
 
-/* Room for the buttons before the title, the labels and the scores; the colour rail keeps its own. */
+/* The song stays where it is without the buttons: room is made only when the label lane has none at all. */
 #ies-preview.instructions-picture-host {
   position: relative;
-  padding-inline-start: 2.5rem;
+  padding-inline-start: calc(0.5em + var(--instructions-picture-gutter, 0px));
 }
 
-#ies-preview.instructions-picture-host.instructions-colour-host:not(.instructions-colour-host-right) {
-  padding-inline-start: 4.5rem;
+#ies-preview.instructions-picture-host.instructions-colour-host {
+  padding-inline-start: calc(2rem + var(--instructions-picture-gutter, 0px));
+}
+
+#ies-preview.instructions-picture-host.instructions-colour-host-right {
+  padding-inline-start: var(--instructions-picture-gutter, 0px);
 }
 
 #ies-preview.instructions-picture-host-untitled {
@@ -697,7 +701,7 @@
 }
 
 .instructions-colour-host:not(.instructions-colour-host-right) > .instructions-picture-marks {
-  inset-inline-start: 2.2rem;
+  inset-inline-start: 2rem;
 }
 
 .instructions-picture-marks,
