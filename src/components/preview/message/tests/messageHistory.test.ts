@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { messageDocument, plainMessage } from "../../../../../common/message-document";
-import { parseMessageHistory, withEntryPicture, withMessage, type MessageHistoryEntry } from "../messageHistory";
+import { messageHistoryLimit, parseMessageHistory, withEntryPicture, withMessage, type MessageHistoryEntry } from "../messageHistory";
 
 test("the newest message comes first, a known one only moves", () => {
   let list: MessageHistoryEntry[] = [];
@@ -23,6 +23,20 @@ test("the list is limited, but a pinned message stays", () => {
   assert.equal(list[0].message, "50");
   assert.equal(list[30].message, "fontos");
   assert.equal(withMessage(list, "fontos", undefined, 60)[0].pinned, true);
+});
+
+test("the limit can be set, a lower one takes the oldest messages", () => {
+  const pinned = Array.from({ length: 15 }, (_, i): MessageHistoryEntry => ({ message: `fontos ${i}`, at: 0, pinned: true }));
+  let list = pinned;
+  for (let i = 1; i <= 50; i++) list = withMessage(list, `${i}`, undefined, i, 40);
+  assert.equal(list.length, 55);
+  list = withMessage(list, "51", undefined, 51, 10);
+  assert.deepEqual(
+    list.filter((entry) => !entry.pinned).map(({ message }) => message),
+    ["51", "50", "49", "48", "47", "46", "45", "44", "43", "42"]
+  );
+  assert.equal(list.filter((entry) => entry.pinned).length, 15);
+  assert.deepEqual([undefined, null, NaN, "50", 0, 70, 1000].map(messageHistoryLimit), [30, 30, 30, 30, 10, 70, 200]);
 });
 
 test("a text corrected soon after takes the place of the wrong one", () => {

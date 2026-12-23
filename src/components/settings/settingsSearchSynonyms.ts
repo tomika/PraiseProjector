@@ -29,6 +29,10 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
       hu: ["üzenet háttérképe", "kép az üzenethez", "korábbi üzenetek képe"],
       en: ["message background", "picture for the message", "message history picture"],
     },
+    messageHistoryLimit: {
+      hu: ["üzenetelőzmények", "hány üzenet", "csillagozott üzenetek"],
+      en: ["message history", "how many messages", "starred messages"],
+    },
     textBandOpacity: {
       hu: ["szöveg háttere", "átlátszó szövegháttér", "fekete csík a szöveg mögött"],
       en: ["text background", "transparent text background", "black band behind the text"],

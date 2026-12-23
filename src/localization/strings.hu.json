@@ -682,6 +682,8 @@
   "SettingsTextBandOpacityDescription": "0%: a kép teljesen látszik a szöveg mögött. Nagyobb értéknél sötét (sötét szövegszínnél világos) sáv segíti az olvasást a sorok mögött.",
   "SettingsKeepMessagePicture": "Háttérkép tárolása az üzenettel",
   "SettingsKeepMessagePictureDescription": "Az üzenet vetítése közben a Kép lapon választott háttér az üzenethez tartozik, és vele együtt kerül a korábbi üzenetek közé. A dalok háttere nem változik. Kikapcsolva a választott kép a szokásos háttér lesz.",
+  "SettingsMessageHistoryLimit": "Korábbi üzenetek száma",
+  "SettingsMessageHistoryLimitDescription": "Ennyi korábbi üzenet marad meg ezen az eszközön; a csillaggal megjelöltek ezen felül mind megmaradnak. Ha csökkented, a legrégebbiek a következő üzenet mentésekor törlődnek.",
   "ChpAbcRawChordNotationIssue": "Ellenőrizd a(z) {line}. sor akkordját: {token}.",
   "ChpAbcRawGermanNotation": "ABC-forrás német akkordjelöléssel (H / B)",
   "ChpAbcRawStandardNotation": "ABC-forrás szabványos akkordjelöléssel (B / Bb)",

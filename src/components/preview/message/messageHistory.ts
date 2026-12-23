@@ -1,6 +1,7 @@
 import type { PlannedPicture } from "../../../../common/image-fingerprint";
 import { formattedMessage, isFormattedMessage, parseMessageDocument, plainMessage, type MessageDocument } from "../../../../common/message-document";
 import { setMessagePicture } from "../../../../common/message-pictures";
+import { readPersistedSettings } from "../../../services/settingsStore";
 
 /** The messages used lately on this device, newest first; the pinned ones stay. */
 
@@ -13,7 +14,10 @@ export interface MessageHistoryEntry {
 }
 
 const KEY = "pp-message-history";
-const MAX_UNPINNED = 30;
+/** `Settings.messageHistoryLimit`: how many messages are kept beside the pinned ones. */
+export const DEFAULT_MESSAGE_HISTORY_LIMIT = 30;
+export const MESSAGE_HISTORY_LIMIT_MIN = 10;
+export const MESSAGE_HISTORY_LIMIT_MAX = 200;
 /** A text corrected this soon takes the place of the one before the correction. */
 const REVISION_MS = 10 * 60 * 1000;
 const EVENT = "pp-message-history-changed";
@@ -28,8 +32,23 @@ function isRevision(before: string, after: string): boolean {
   return start + end >= longest * 0.6;
 }
 
-/** Adds or renews an entry; a text already in the list moves to the front with its new formatting. */
-export function withMessage(entries: readonly MessageHistoryEntry[], message: string, document: MessageDocument | undefined, at: number) {
+/** A stored limit as a usable number. */
+export function messageHistoryLimit(stored: unknown): number {
+  if (typeof stored !== "number" || !Number.isFinite(stored)) return DEFAULT_MESSAGE_HISTORY_LIMIT;
+  return Math.min(MESSAGE_HISTORY_LIMIT_MAX, Math.max(MESSAGE_HISTORY_LIMIT_MIN, Math.round(stored)));
+}
+
+/**
+ * Adds or renews an entry; a text already in the list moves to the front with its new formatting.
+ * The oldest ones above `limit` go, the pinned ones do not count.
+ */
+export function withMessage(
+  entries: readonly MessageHistoryEntry[],
+  message: string,
+  document: MessageDocument | undefined,
+  at: number,
+  limit = DEFAULT_MESSAGE_HISTORY_LIMIT
+) {
   const text = message.replace(/\r\n?/g, "\n").trim();
   if (!text) return [...entries];
   const same = entries.find((entry) => entry.message.trim() === text);
@@ -37,7 +56,7 @@ export function withMessage(entries: readonly MessageHistoryEntry[], message: st
   const corrected = !same && latest && !latest.pinned && at - latest.at < REVISION_MS && isRevision(latest.message.trim(), text) ? latest : undefined;
   const next: MessageHistoryEntry = { message, ...(document && { document }), at, ...(same?.pinned && { pinned: true }) };
   let unpinned = 0;
-  return [next, ...entries.filter((entry) => entry !== same && entry !== corrected)].filter((entry) => entry.pinned || ++unpinned <= MAX_UNPINNED);
+  return [next, ...entries.filter((entry) => entry !== same && entry !== corrected)].filter((entry) => entry.pinned || ++unpinned <= limit);
 }
 
 export function parseMessageHistory(stored: string | null): MessageHistoryEntry[] {
@@ -77,7 +96,9 @@ function write(entries: readonly MessageHistoryEntry[]): void {
 }
 
 export function rememberMessage(message: string, document?: MessageDocument): void {
-  if (message.trim()) write(withMessage(readMessageHistory(), message, document, Date.now()));
+  if (!message.trim()) return;
+  const limit = messageHistoryLimit(readPersistedSettings().messageHistoryLimit);
+  write(withMessage(readMessageHistory(), message, document, Date.now(), limit));
 }
 
 export function toggleMessagePin(entry: MessageHistoryEntry): void {

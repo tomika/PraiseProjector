@@ -34,6 +34,7 @@ import { DEFAULT_INSTRUCTIONS_COLOUR_RAIL_SIDE, normalizeInstructionsColourRailS
 import { DEFAULT_TEXT_COLOUR_CONTRAST, normalizeTextColourContrast } from "../../common/text-colour-contrast";
 import { normalizeChordTransitionSettings } from "../../common/chord-transition-settings";
 import { DEFAULT_SONG_LANGUAGE, DEFAULT_SONG_LANGUAGE_FILTER, normalizeSongLanguage, normalizeSongLanguageFilter } from "../../common/song-language";
+import { DEFAULT_MESSAGE_HISTORY_LIMIT } from "../components/preview/message/messageHistory";
 
 const storeApi = {
   loadSettings: async (): Promise<Settings> => {
@@ -230,6 +231,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       textColourContrast: DEFAULT_TEXT_COLOUR_CONTRAST,
       textBandOpacity: 0,
       keepMessagePicture: false,
+      messageHistoryLimit: DEFAULT_MESSAGE_HISTORY_LIMIT,
       displayMonitorId: "",
       previewPanelCollapseMode: "expanded",
       syncDeclineTimeoutMinutes: 15,

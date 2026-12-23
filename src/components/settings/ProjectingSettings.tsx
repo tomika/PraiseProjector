@@ -11,6 +11,7 @@ import {
 import { readableTextColour, textColourPalette } from "../../../chordpro/text-colour";
 import "./ProjectingSettings.css";
 import SafeSlider from "../SafeSlider";
+import { MESSAGE_HISTORY_LIMIT_MAX, MESSAGE_HISTORY_LIMIT_MIN } from "../preview/message/messageHistory";
 
 const MAX_MARGIN_SUM = 95;
 
@@ -648,6 +649,21 @@ const ProjectingSettings: React.FC<ProjectingSettingsProps> = ({ settings, updat
                 {t("SettingsKeepMessagePicture")}
               </label>
               <small className="form-text text-muted d-block">{t("SettingsKeepMessagePictureDescription")}</small>
+            </div>
+            <div className="form-group my-3" data-tutorial-id="settings-message-history-limit">
+              <label htmlFor="messageHistoryLimit">
+                {t("SettingsMessageHistoryLimit")}: {settings.messageHistoryLimit}
+              </label>
+              <SafeSlider
+                className="form-range"
+                id="messageHistoryLimit"
+                min={MESSAGE_HISTORY_LIMIT_MIN}
+                max={MESSAGE_HISTORY_LIMIT_MAX}
+                step={10}
+                value={settings.messageHistoryLimit}
+                onChange={(e) => updateSetting("messageHistoryLimit", parseInt(e.target.value, 10))}
+              />
+              <small className="form-text text-muted d-block">{t("SettingsMessageHistoryLimitDescription")}</small>
             </div>
             <div className="form-group my-3" data-tutorial-id="settings-text-band">
               <label htmlFor="textBandOpacity">

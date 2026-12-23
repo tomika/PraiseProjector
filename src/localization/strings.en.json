@@ -685,6 +685,8 @@
   "SettingsTextBandOpacityDescription": "0%: the picture shows fully behind the text. With higher values a dark band (a light one for a dark text colour) behind the lines makes them easier to read.",
   "SettingsKeepMessagePicture": "Keep the background picture with the message",
   "SettingsKeepMessagePictureDescription": "A background chosen on the Image tab while the message is projected belongs to the message and is kept with it among the recent messages. The background of the songs does not change. When this is off, the picture chosen becomes the usual background.",
+  "SettingsMessageHistoryLimit": "Number of recent messages",
+  "SettingsMessageHistoryLimitDescription": "This many earlier messages are kept on this device; those marked with the star are all kept in addition. After lowering it, the oldest ones are deleted when the next message is saved.",
   "ChordNotationConversionError": "Check the notation on line {line}: {token}. Fix it before saving or switching views.",
   "ChordNotationPasteError": "The notation in the pasted text could not be converted on line {line}: {token}.",
   "ChordNotationFallback": "The chord on line {line} prevents switching notation in this editor: {token}.",

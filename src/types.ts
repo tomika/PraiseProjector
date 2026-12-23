@@ -238,6 +238,8 @@ export interface Settings {
   textBandOpacity: number;
   /** A background chosen while the message is projected belongs to the message and is kept with it in the history. */
   keepMessagePicture: boolean;
+  /** How many messages the history of this device keeps beside the pinned ones. */
+  messageHistoryLimit: number;
 
   // Projector/Display settings
   displayMonitorId: string; // ID of selected monitor for projection
