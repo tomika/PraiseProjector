@@ -201,6 +201,8 @@ export interface DisplayOccurrence {
   /** Canvas-compatible instruction item index, used by highlight/section grouping. */
   readonly instructedSectionIndex?: number;
   readonly instructionColourRow?: number;
+  /** Instructions editor's Preview: which time in the whole order a section sounds (`Instructions.sectionPasses`). */
+  readonly instructionPass?: number;
   readonly kind: DisplayLineKind;
   /** Effective key used to format the chords in this occurrence. */
   readonly key?: string;
@@ -1374,6 +1376,7 @@ export function buildDisplayPlan(options: BuildDisplayPlanOptions): DisplayPlan 
       gridRuns: chordRuns ? buildGridRuns(id, line, options, actualKey) : [],
       suppressChords,
       instructionColourRow: projected.instructionColourRow,
+      instructionPass: projected.instructionPass,
       instructionsAdapter: (() => {
         const adapter = instructionsAdapterForLine(line, options.instructionsPane);
         return adapter && projected.instructionPass !== undefined

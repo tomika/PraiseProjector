@@ -42,6 +42,8 @@ export interface InstructionPictureTarget {
   readonly section: string;
   /** How many times the section sounds in the instructions. */
   readonly passes: number;
+  /** The time clicked on, when it has a picture of its own. */
+  readonly pass?: number;
 }
 
 /** Lines the app keeps its own data in; one of a newer version is kept as it is and never shown. */

@@ -674,55 +674,104 @@
   cursor: pointer;
 }
 
-/* ── Pictures planned for the projection (only where the host has the image library) ── */
+/* ── Pictures planned for the projection: buttons over Preview (only where the host has the image library) ── */
 
-.instructions-line .picture {
-  right: 4em;
-  top: 50%;
-  width: auto;
-  min-width: 1.9em;
-  height: 1.15em;
-  gap: 1px;
-  overflow: hidden;
-  transform: translateY(-50%);
+/* Room for the buttons before the title, the labels and the scores; the colour rail keeps its own. */
+#ies-preview.instructions-picture-host {
+  position: relative;
+  padding-inline-start: 2.5rem;
 }
 
-.instructions-line .picture > img {
-  width: 1.9em;
+#ies-preview.instructions-picture-host.instructions-colour-host:not(.instructions-colour-host-right) {
+  padding-inline-start: 4.5rem;
+}
+
+#ies-preview.instructions-picture-host-untitled {
+  padding-top: 2rem;
+}
+
+.instructions-picture-marks {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0.2rem;
+}
+
+.instructions-colour-host:not(.instructions-colour-host-right) > .instructions-picture-marks {
+  inset-inline-start: 2.2rem;
+}
+
+.instructions-picture-marks,
+.instructions-pictures-unplaced {
+  color: #212529;
+}
+
+.instructions-editor-dialog.dark .instructions-picture-marks,
+.instructions-editor-dialog.dark .instructions-pictures-unplaced {
+  color: #e9e9e9;
+}
+
+.instructions-picture-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+button.instructions-picture-mark {
+  position: absolute;
+  cursor: pointer;
+}
+
+.instructions-picture-mark > img {
+  width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.instructions-line .picture > i {
-  font-size: 0.75em;
-  padding: 0 0.2em;
-}
-
-/* Given for the whole song, not for this section. */
-.instructions-line .picture > .inherited {
-  opacity: 0.45;
-}
-
-.instructions-line .picture > .none {
-  opacity: 0.35;
-}
-
-.instructions-line .picture > .fa-exclamation-triangle {
+.instructions-picture-mark > .fa-exclamation-triangle {
   color: #c47f00;
 }
 
-/* The buttons stand over the text's end otherwise. */
-.instructions-line:has(> .picture) > .instructions-content {
-  margin-right: 6.5em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* Given for the whole song, not for this section. */
+.instructions-picture-mark[data-shows="inherited"] {
+  border-style: dashed;
+  opacity: 0.45;
 }
 
-.instructions-song-picture {
-  margin-bottom: 0.4em;
+.instructions-picture-mark[data-shows="none"] {
+  border-style: dashed;
+  opacity: 0.5;
 }
 
-.instructions-unplaced-picture {
-  opacity: 0.75;
+.instructions-picture-mark:hover,
+.instructions-picture-mark:focus-visible {
+  opacity: 1;
+}
+
+.instructions-pictures-unplaced > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  opacity: 0.8;
+}
+
+.instructions-pictures-unplaced .instructions-picture-mark {
+  flex: none;
+  width: 2.1rem;
+  height: 1.35rem;
+}
+
+.instructions-picture-remove {
+  border: 0;
+  background: transparent;
+  color: inherit;
 }

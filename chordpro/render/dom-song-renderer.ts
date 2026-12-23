@@ -1653,6 +1653,7 @@ export class DomSongRenderer {
       occurrenceNode.dataset.occurrenceId = occurrence.id;
       const instructionsAdapter = occurrence.instructionsAdapter;
       if (instructionsAdapter) occurrenceNode.dataset.instructionsSection = instructionsAdapter.section;
+      if (occurrence.instructionPass !== undefined) occurrenceNode.dataset.instructionPass = String(occurrence.instructionPass);
       occurrenceNode.style.height = `${occurrenceLayout.height}px`;
 
       const tagNode = this.doc.createElement("div");

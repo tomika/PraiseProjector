@@ -71,6 +71,12 @@ export function hasInstructionTextColours(text: string): boolean {
   return ranges.some(({ colour }) => textColourToHex(colour) !== undefined);
 }
 
+/** One time a section sounds: its name, and which time it is (1-based). */
+export interface SectionPass {
+  readonly section: string;
+  readonly pass: number;
+}
+
 /** One occurrence of a section that an instruction item shows (see `Instructions.itemOccurrences`). */
 export type SectionOccurrence = {
   /** Index among the section's distinct occurrences (`Instructions.sectionBlocks`). */
@@ -147,6 +153,23 @@ export class Instructions {
       (a.transpose ?? 0) === (b.transpose ?? 0) &&
       sameColours(a.lineColours, b.lineColours)
     );
+  }
+
+  /** The sections as they sound one after the other, numbered like the display plan's
+   *  `instructionPass`, and how many times each (by its lower-case name) sounds. */
+  sectionPasses(doc: ChordProDocument): { list: SectionPass[]; counts: Map<string, number> } {
+    const counts = new Map<string, number>();
+    const list = Instructions.itemOccurrences(doc, this.items).flatMap((blocks, index) => {
+      if (!blocks?.length) return [];
+      const item = this.items[index];
+      const section = item.info?.instructionName() ?? item.value;
+      const key = section.toLocaleLowerCase();
+      const before = counts.get(key) ?? 0;
+      const multiplier = item.multiplier ?? 1;
+      counts.set(key, before + multiplier);
+      return Array.from({ length: Math.min(multiplier, maxColourPasses) }, (_, time) => ({ section, pass: before + time + 1 }));
+    });
+    return { list, counts };
   }
 
   private colourPasses(doc: ChordProDocument) {

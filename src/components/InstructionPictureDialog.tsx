@@ -43,7 +43,7 @@ const Candidates: React.FC<{ ids: readonly string[]; label: string; onChoose: (i
 const InstructionPictureDialog: React.FC<InstructionPictureDialogProps> = ({ target, uses, pictures, onSet, onClose }) => {
   const { t } = useLocalization();
   const { section, passes } = target;
-  const [pass, setPass] = useState(0);
+  const [pass, setPass] = useState(target.pass ?? 0);
   const own = ownPicture(uses, section, pass);
   const inherited = own ? undefined : pictureFor(uses, section, pass);
   const [pairOnly, setPairOnly] = useState(true);

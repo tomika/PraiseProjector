@@ -17,14 +17,8 @@ import { ChordSelector } from "./chord_selector";
 import { Instrument, playChord } from "./midi";
 import { parseTransitionInstruction } from "./transition-instruction";
 import { bindInstructionsColourRail } from "./instructions-colour-rail";
-import {
-  ownPicture,
-  pictureFor,
-  withPicture,
-  type InstructionPictureHost,
-  type InstructionPictureTarget,
-  type PlannedPicture,
-} from "./instruction-pictures";
+import { withPicture, type InstructionPictureHost, type PlannedPicture } from "./instruction-pictures";
+import { bindInstructionsPictureMarks } from "./instructions-picture-marks";
 import type { AbcWysiwygEditor } from "./abc_editor";
 import type { NoteTimingEvent, SynthOptions, TimingCallbacks, TuneObject, TuneObjectArray } from "abcjs";
 import { abcjs, isAbcjsLoaded, loadAbcjs } from "./abcjs-lazy";
@@ -7270,8 +7264,8 @@ export class ChordProEditor extends ChordDrawer {
   }
 
   private instructionPictureHost: InstructionPictureHost | null = null;
-  /** Redraw the pictures in the instruction list, leaving its rows and a note being typed alone. */
-  private instructionPictureUpdaters: (() => void)[] = [];
+  /** Redraws the picture buttons of Preview (instructions-picture-marks.ts). */
+  private instructionPictureUpdater: (() => void) | null = null;
 
   /** Lets pictures be planned in the instructions editor; without a host they are only kept. */
   setInstructionPictureHost(host: InstructionPictureHost | null) {
@@ -7279,7 +7273,7 @@ export class ChordProEditor extends ChordDrawer {
   }
 
   refreshInstructionPictures() {
-    for (const update of this.instructionPictureUpdaters) update();
+    this.instructionPictureUpdater?.();
   }
 
   setInstructionPicture(section: string, pass: number, picture: PlannedPicture | null) {
@@ -7289,108 +7283,8 @@ export class ChordProEditor extends ChordDrawer {
     this.refreshInstructionPictures();
   }
 
-  /** A small button with the pictures shown at a place of the song. */
-  private addInstructionPictureButton(
-    parent: HTMLElement,
-    host: InstructionPictureHost,
-    target: InstructionPictureTarget,
-    pictures: () => { picture: PlannedPicture; own: boolean }[]
-  ) {
-    const button = createDivElement({ className: "picture", classList: ["button"], parent });
-    button.tabIndex = 0;
-    button.setAttribute("role", "button");
-    button.dataset.instructionsPicture = target.section;
-    button.onclick = (event) => {
-      event.stopPropagation();
-      event.preventDefault();
-      host.edit(target);
-    };
-    button.onkeydown = (event) => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      event.stopPropagation();
-      host.edit(target);
-    };
-    const update = () => {
-      button.replaceChildren();
-      const notes: string[] = [];
-      const shown = pictures();
-      for (const { picture, own } of shown) {
-        const { src, state } = host.view(picture);
-        const lost = state === "missing" || state === "unsure";
-        const part = button.ownerDocument.createElement(src ? "img" : "i");
-        if (part instanceof HTMLImageElement) {
-          part.src = src!;
-          part.alt = "";
-          part.draggable = false;
-        } else part.className = lost ? "fa fa-exclamation-triangle" : "fa fa-image";
-        part.classList.toggle("inherited", !own);
-        button.appendChild(part);
-        const note = lost ? this.localize(state === "missing" ? "Missing" : "Unsure", "InstructionsPicture") : "";
-        notes.push([picture.name, note].filter(Boolean).join(" – "));
-      }
-      if (!shown.length) button.appendChild(button.ownerDocument.createElement("i")).className = "fa fa-image none";
-      const title = [this.localize("Choose", "InstructionsPicture"), ...notes].join("\n");
-      button.title = title;
-      button.setAttribute("aria-label", title);
-    };
-    update();
-    this.instructionPictureUpdaters.push(update);
-  }
-
-  /** The row of the whole song's picture, above the list. */
-  private addSongPictureRow(instructionsEditor: HTMLElement, host: InstructionPictureHost, instructions: Instructions) {
-    const row = createDivElement({ className: "instructions-line", classList: ["instructions-song-picture"], parent: instructionsEditor });
-    createDivElement({ className: "instructions-content", innerText: this.localize("Song", "InstructionsPicture"), parent: row });
-    this.addInstructionPictureButton(row, host, { section: "", passes: 0 }, () => {
-      const picture = ownPicture(instructions.pictures, "");
-      return picture ? [{ picture, own: true }] : [];
-    });
-  }
-
-  /** Below the list: the pictures whose section, or time of it, the list does not have. */
-  private addUnplacedPictures(
-    instructionsEditor: HTMLElement,
-    host: InstructionPictureHost,
-    instructions: Instructions,
-    passes: Map<string, number>
-  ) {
-    const rows = createDivElement({ parent: instructionsEditor });
-    const update = () => {
-      rows.replaceChildren();
-      for (const { section, pass, picture } of instructions.pictures) {
-        const count = passes.get(section.toLocaleLowerCase()) ?? 0;
-        if (!section || (count > 0 && pass <= count)) continue;
-        const { src, state } = host.view(picture);
-        const row = createDivElement({ className: "instructions-line", classList: ["instructions-unplaced-picture"], parent: rows });
-        const name = section + (pass ? ` (${pass}.)` : "");
-        createDivElement({ className: "instructions-content", innerText: name, parent: row });
-        row.title = [picture.name, this.localize("Unplaced", "InstructionsPicture")].filter(Boolean).join("\n");
-        const thumbnail = createDivElement({ className: "picture", classList: ["button"], parent: row });
-        const part = thumbnail.appendChild(row.ownerDocument.createElement(src ? "img" : "i"));
-        if (part instanceof HTMLImageElement) {
-          part.src = src!;
-          part.alt = "";
-        } else part.className = state === "loading" ? "fa fa-image" : "fa fa-exclamation-triangle";
-        const remove = createDivElement({ className: "minus", classList: ["button"], innerText: "🗑", parent: row });
-        remove.style.background = "transparent";
-        remove.title = this.localize("Remove", "InstructionsPicture");
-        remove.setAttribute("role", "button");
-        remove.setAttribute("aria-label", remove.title);
-        remove.onclick = (event) => {
-          event.stopPropagation();
-          event.preventDefault();
-          this.setInstructionPicture(section, pass, null);
-        };
-      }
-    };
-    update();
-    this.instructionPictureUpdaters.push(update);
-  }
-
   private buildInstructions(instructionsEditor: HTMLElement, onChange?: (current: Instructions) => void) {
     instructionsEditor.replaceChildren();
-    this.instructionPictureUpdaters = [];
 
     if (!this.chordPro) return;
     const document = this.getInstructionsDocument()!;
@@ -7401,9 +7295,6 @@ export class ChordProEditor extends ChordDrawer {
     }
     const instructions = (this.instructions ??= new Instructions());
     let transitionKey: string | undefined;
-    const pictureHost = this.instructionPictureHost;
-    /** How many times each section sounded up to the row being built. */
-    const passes = new Map<string, number>();
 
     const normalizeExistingItemsKeeping = (protectedItem?: InstructionItem) => {
       if (!protectedItem) {
@@ -7485,30 +7376,6 @@ export class ChordProEditor extends ChordDrawer {
 
       if (item.multiplier != null) {
         div.classList.add("instructions-section");
-
-        if (pictureHost) {
-          const section = item.info?.instructionName() ?? item.value;
-          const key = section.toLocaleLowerCase();
-          const first = (passes.get(key) ?? 0) + 1;
-          const last = first + item.multiplier - 1;
-          passes.set(key, last);
-          const target: InstructionPictureTarget = {
-            section,
-            get passes() {
-              return passes.get(key) ?? 0;
-            },
-          };
-          this.addInstructionPictureButton(div, pictureHost, target, () => {
-            const shown: { picture: PlannedPicture; own: boolean }[] = [];
-            const uses = instructions.pictures;
-            for (let pass = first; pass <= last && shown.length < 3; ++pass) {
-              const picture = pictureFor(uses, section, pass);
-              if (!picture || shown.some((entry) => entry.picture.reference === picture.reference)) continue;
-              shown.push({ picture, own: !!(ownPicture(uses, section, pass) ?? ownPicture(uses, section)) });
-            }
-            return shown;
-          });
-        }
 
         const plus = createDivElement({ className: "plus", classList: ["button"], innerText: "+", parent: div });
         plus.onclick = (e) => {
@@ -7661,7 +7528,6 @@ export class ChordProEditor extends ChordDrawer {
       event.preventDefault();
     };
 
-    if (pictureHost) this.addSongPictureRow(instructionsEditor, pictureHost, instructions);
     for (const item of instructions.items) createDiv(item);
     addInsertDiv(() => {
       instructions.add({ value: "" });
@@ -7669,12 +7535,10 @@ export class ChordProEditor extends ChordDrawer {
       const nc = instructionsEditor.querySelector(`[id='${instructionsEditor.id}.ppc-${instructions.items.length - 1}']`) as HTMLElement;
       if (nc) nc.focus();
     });
-    if (pictureHost) {
-      this.addUnplacedPictures(instructionsEditor, pictureHost, instructions, passes);
-      pictureHost.changed(instructions.pictures);
-    }
+    this.instructionPictureHost?.changed(instructions.pictures);
 
     if (onChange) onChange(instructions);
+    this.refreshInstructionPictures();
   }
 
   private lockInstructionsInteractions(root: HTMLElement, delayMs = 350) {
@@ -7821,6 +7685,25 @@ export class ChordProEditor extends ChordDrawer {
               label: (name) => this.localize(name, "InstructionsColour"),
             })
           );
+          if (this.instructionPictureHost) {
+            const marks = bindInstructionsPictureMarks({
+              host: previewDiv,
+              song: previewRenderer.element,
+              pictures: this.instructionPictureHost,
+              uses: () => this.instructions?.pictures ?? [],
+              passes: () => {
+                const document = this.getInstructionsDocument();
+                return document && this.instructions ? this.instructions.sectionPasses(document) : { list: [], counts: new Map() };
+              },
+              onRemove: (section, pass) => this.setInstructionPicture(section, pass, null),
+              label: (name) => this.localize(name, "InstructionsPicture"),
+            });
+            this.instructionPictureUpdater = marks.refresh;
+            paneListenerCleanups.push(() => {
+              this.instructionPictureUpdater = null;
+              marks.dispose();
+            });
+          }
         }
       }
     };
