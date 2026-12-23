@@ -1710,6 +1710,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
             ...(formattedText ? { formattedText } : {}),
             ...(lineColours?.some(Boolean) ? { lineColours: lineColours.map((colour) => colour ?? null) } : {}),
             textColourContrast: settings?.textColourContrast,
+            textBandOpacity: settings?.textBandOpacity,
             fontFamily: settings?.displayFontName || "Arial",
             fontSize: settings?.displayFontSize || 16,
             bold: settings?.displayFontBold ?? false,

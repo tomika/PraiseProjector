@@ -180,6 +180,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
     min: TEXT_COLOUR_CONTRAST_MIN,
     max: TEXT_COLOUR_CONTRAST_MAX,
   },
+  { key: "textBandOpacity", page: "projecting", labelKey: "SettingsTextBandOpacity", type: "number", min: 0, max: 1 },
   bool("displayTextShadowEnabled", "projecting", "SettingsTextShadowEnabled"),
   bool("qrCodeInPreview", "projecting", "SettingsQRCodeVisible"),
   int("qrCodeSizePercent", "projecting", "SettingsQRCodeSize", 5, 50),

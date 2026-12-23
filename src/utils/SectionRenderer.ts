@@ -1,4 +1,4 @@
-import { readableTextColour } from "../../chordpro/text-colour";
+import { isLightColour, readableTextColour } from "../../chordpro/text-colour";
 import { TextMeasurer } from "./TextMeasurer";
 import { cssFontFamily } from "../../common/system-fonts";
 import { qrCodeCacheService } from "../services/QRCodeCacheService";
@@ -12,6 +12,8 @@ export interface RenderSettings {
   lineColours?: (string | null)[];
   /** Contrast the line colours are moved to (`textColourContrast`); omitted = the saved one. */
   textColourContrast?: number;
+  /** How opaque the band behind the text is over a background picture (0–1; omitted = none). */
+  textBandOpacity?: number;
   fontFamily: string;
   fontSize: number;
   bold: boolean;
@@ -81,7 +83,9 @@ export class SectionRenderer {
 
     // Draw text if provided
     if (text && text.trim() !== "") {
-      const colourBackdrop = bgImage ? "#171717" : undefined;
+      // What is behind the text is not known over a picture: as with the text colour, the user's choice, it is
+      // taken to be dark for a light text and light for a dark one
+      const colourBackdrop = bgImage ? (isLightColour(settings.textColor) ? "#171717" : "#e8e8e8") : undefined;
       if (settings.formattedText) this.drawFormattedText(settings.formattedText, settings, colourBackdrop);
       else this.drawText(text, settings, colourBackdrop);
     }
@@ -256,18 +260,24 @@ export class SectionRenderer {
         } else if (paint === "fill") {
           this.ctx.fillStyle = colour ?? fallback;
           this.ctx.fillText(trimmedLine, x, currentY, maxWidth);
-        } else if (colour) {
+        } else {
           const align = this.ctx.textAlign;
           const width = Math.min(maxWidth, this.ctx.measureText(trimmedLine).width);
           const left = align === "right" ? x - width : align === "center" ? x - width / 2 : x;
           const padding = fontSize * 0.15;
           this.ctx.fillStyle = fallback;
-          this.ctx.fillRect(left - padding, currentY - lineHeight / 2, width + 2 * padding, lineHeight);
+          this.fillBand(left - padding, currentY - lineHeight / 2, width + 2 * padding, lineHeight);
         }
       }
       // Move to next line - this is where line spacing happens
       currentY += lineHeight;
     }
+  }
+
+  /** Whole pixels: the half transparent bands of neighbouring lines neither overlap nor leave a gap. */
+  private fillBand(x: number, y: number, width: number, height: number): void {
+    const [left, top] = [Math.round(x), Math.round(y)];
+    this.ctx.fillRect(left, top, Math.round(x + width) - left, Math.round(y + height) - top);
   }
 
   /**
@@ -624,7 +634,12 @@ export class SectionRenderer {
     const wrappedText = this.wrapText(text, settings.fontFamily, fontSize, settings.bold, settings.italic, renderRect.width, colours);
     const paint = (pass: "fill" | "stroke" | "backdrop", fallback: string) =>
       this.drawMultilineText(wrappedText, x, y, renderRect.width, settings.fontFamily, fontSize, settings.bold, settings.italic, pass, fallback);
-    if (colourBackdrop && colours.some(Boolean)) paint("backdrop", colourBackdrop);
+    if (colourBackdrop && settings.textBandOpacity) {
+      this.ctx.save();
+      this.ctx.globalAlpha = Math.min(1, settings.textBandOpacity);
+      paint("backdrop", colourBackdrop);
+      this.ctx.restore();
+    }
     this.paintText(settings, paint);
 
     // Draw underline if enabled
@@ -727,25 +742,30 @@ export class SectionRenderer {
       }
       return colours.get(colour);
     };
-    const eachFragment = (draw: (fragment: MessageFragment, x: number, y: number, line: MessageLayout["lines"][number]) => void) => {
+    const leftOf = (line: MessageLayout["lines"][number]) => {
+      const align = line.align ?? settings.alignment;
+      const room = renderRect.width - line.width;
+      return renderRect.x + (align === "right" ? room : align === "center" ? room / 2 : 0);
+    };
+    const eachFragment = (draw: (fragment: MessageFragment, x: number, y: number) => void) => {
       for (const line of layout.lines) {
-        const align = line.align ?? settings.alignment;
-        const room = renderRect.width - line.width;
-        const left = renderRect.x + (align === "right" ? room : align === "center" ? room / 2 : 0);
+        const left = leftOf(line);
         for (const fragment of line.fragments) {
           this.ctx.font = this.buildFontString(fontFamily, fragment.font.size, fragment.font.bold, fragment.font.italic);
-          draw(fragment, left + fragment.x, blockTop + line.baseline - fragment.rise, line);
+          draw(fragment, left + fragment.x, blockTop + line.baseline - fragment.rise);
         }
       }
     };
 
-    if (colourBackdrop) {
-      eachFragment((fragment, x, _y, line) => {
-        if (!fragment.colour) return;
-        const padding = fontSize * 0.15;
-        this.ctx.fillStyle = colourBackdrop;
-        this.ctx.fillRect(x - padding, blockTop + line.top, fragment.width + 2 * padding, line.height);
-      });
+    if (colourBackdrop && settings.textBandOpacity) {
+      this.ctx.save();
+      this.ctx.globalAlpha = Math.min(1, settings.textBandOpacity);
+      this.ctx.fillStyle = colourBackdrop;
+      const padding = fontSize * 0.15;
+      for (const line of layout.lines) {
+        if (line.width > 0) this.fillBand(leftOf(line) - padding, blockTop + line.top, line.width + 2 * padding, line.height);
+      }
+      this.ctx.restore();
     }
     this.paintText(settings, (pass, fallback) =>
       eachFragment((fragment, x, y) => {

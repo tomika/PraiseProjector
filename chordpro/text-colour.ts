@@ -138,6 +138,12 @@ function contrast(foreground: Rgb, background: Rgb): number {
   return Math.max(a, b) / Math.min(a, b);
 }
 
+/** Whether black is easier to read on the colour than white. */
+export function isLightColour(value: string): boolean {
+  const rgb = parseColour(value);
+  return !!rgb && contrast(rgb, black) > contrast(rgb, white);
+}
+
 type Lab = readonly [number, number, number];
 
 const toLinear = (channel: number) => {

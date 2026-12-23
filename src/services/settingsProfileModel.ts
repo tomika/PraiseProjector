@@ -112,6 +112,7 @@ export const OPTIONAL_PROFILE_KEYS = [
   "displayFontUnderline",
   "displayTextShadowEnabled",
   "projectionUseSongColours",
+  "textBandOpacity",
   "displayTextShadowOffset",
   "displayTextShadowBlur",
   "displayTextShadowColor",

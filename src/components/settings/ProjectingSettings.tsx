@@ -636,6 +636,21 @@ const ProjectingSettings: React.FC<ProjectingSettingsProps> = ({ settings, updat
               />
               <span className="form-check-label">{t("UseSongTextColours")}</span>
             </label>
+            <div className="form-group my-3" data-tutorial-id="settings-text-band">
+              <label htmlFor="textBandOpacity">
+                {t("SettingsTextBandOpacity")}: {Math.round(settings.textBandOpacity * 100)}%
+              </label>
+              <SafeSlider
+                className="form-range"
+                id="textBandOpacity"
+                min={0}
+                max={100}
+                step={5}
+                value={Math.round(settings.textBandOpacity * 100)}
+                onChange={(e) => updateSetting("textBandOpacity", parseInt(e.target.value, 10) / 100)}
+              />
+              <small className="form-text text-muted d-block">{t("SettingsTextBandOpacityDescription")}</small>
+            </div>
             <div className="form-check">
               <input
                 className="form-check-input"

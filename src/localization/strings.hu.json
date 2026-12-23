@@ -676,6 +676,8 @@
   "SettingsInstructionsColourRailSideDescription": "Ezen a sávon húzással színezheted az instrukciók dalszövegsorait. Alapból nem látszik: válassz oldalt, hogy megjelenjen. A teljes nézetben és a kliensnézetben is érvényes.",
   "SettingsTextColourContrast": "Szövegszínek kontrasztja",
   "SettingsTextColourContrastDescription": "A dal és az instrukciók színeit a program az árnyalatuk megtartásával addig világosítja vagy sötétíti, amíg el nem érik ezt a kontrasztot a háttérrel szemben. Nagyobb értéknél jobban olvashatók, de közelebb kerülnek a sima szöveg színéhez. A vetítésre, a kliensnézetre, a szerkesztőre és a nyomtatásra is érvényes. A sávok a nyolc felajánlott színt mutatják fekete és fehér háttéren. Ez a beállítás a színek kliens nézetben történő megjelenítésére is hatással van.",
+  "SettingsTextBandOpacity": "Sáv a szöveg mögött, képre vetítve",
+  "SettingsTextBandOpacityDescription": "0%: a kép teljesen látszik a szöveg mögött. Nagyobb értéknél sötét (sötét szövegszínnél világos) sáv segíti az olvasást a sorok mögött.",
   "ChpAbcRawChordNotationIssue": "Ellenőrizd a(z) {line}. sor akkordját: {token}.",
   "ChpAbcRawGermanNotation": "ABC-forrás német akkordjelöléssel (H / B)",
   "ChpAbcRawStandardNotation": "ABC-forrás szabványos akkordjelöléssel (B / Bb)",

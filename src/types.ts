@@ -232,6 +232,8 @@ export interface Settings {
   instructionsColourRailSide: InstructionsColourRailSide;
   /** Contrast ratio (3–12) song and instruction text colours are moved to against their background, in every view. */
   textColourContrast: number;
+  /** Projection: opacity (0–1) of the band behind the text over a background picture. */
+  textBandOpacity: number;
 
   // Projector/Display settings
   displayMonitorId: string; // ID of selected monitor for projection

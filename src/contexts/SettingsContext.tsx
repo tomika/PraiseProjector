@@ -227,6 +227,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       editorChordSystem: "G",
       instructionsColourRailSide: DEFAULT_INSTRUCTIONS_COLOUR_RAIL_SIDE,
       textColourContrast: DEFAULT_TEXT_COLOUR_CONTRAST,
+      textBandOpacity: 0,
       displayMonitorId: "",
       previewPanelCollapseMode: "expanded",
       syncDeclineTimeoutMinutes: 15,
