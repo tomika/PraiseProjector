@@ -1,0 +1,30 @@
+.planned-picture-backdrop.modal-backdrop.show {
+  background-color: rgba(0, 0, 0, 0.5) !important;
+  opacity: 1 !important;
+  z-index: 1062;
+}
+
+.planned-picture-backdrop .modal {
+  z-index: 1063;
+}
+
+.planned-picture-busy {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.planned-picture-candidates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.planned-picture-candidates img {
+  display: block;
+  width: 9rem;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  margin-bottom: 0.25rem;
+}

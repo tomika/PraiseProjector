@@ -1,14 +1,17 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { MESSAGE_SIZES, type MessageAlign } from "../../../../common/message-document";
 import { textColourPalette } from "../../../../chordpro/text-colour";
 import { useLocalization } from "../../../localization/LocalizationContext";
 import { useTooltips, type TooltipKey } from "../../../localization/TooltipContext";
 import type { MessageEditorController, MessageEditorState } from "./messageEditorController";
+import { usePopover } from "./usePopover";
 
 interface MessageToolbarProps {
   editor: React.RefObject<MessageEditorController | null>;
   state: MessageEditorState;
   shownColour: (colour: string) => string;
+  /** The button of the background picture. */
+  picture: React.ReactNode;
 }
 
 const ALIGNMENTS: readonly { align: MessageAlign; tooltip: TooltipKey }[] = [
@@ -19,21 +22,18 @@ const ALIGNMENTS: readonly { align: MessageAlign; tooltip: TooltipKey }[] = [
 /** A custom colour starts from here. */
 const DEFAULT_COLOUR = "#ffd700";
 
-export const MessageToolbar: React.FC<MessageToolbarProps> = ({ editor, state, shownColour }) => {
+export const MessageToolbar: React.FC<MessageToolbarProps> = ({ editor, state, shownColour, picture }) => {
   const { t } = useLocalization();
   const { tt, tl } = useTooltips();
   const [coloursOpen, setColoursOpen] = useState(false);
   const coloursRef = useRef<HTMLDivElement>(null);
   const { marks } = state;
 
-  useEffect(() => {
-    if (!coloursOpen) return;
-    const closeOutside = (event: PointerEvent) => {
-      if (!coloursRef.current?.contains(event.target as Node)) setColoursOpen(false);
-    };
-    document.addEventListener("pointerdown", closeOutside, true);
-    return () => document.removeEventListener("pointerdown", closeOutside, true);
-  }, [coloursOpen]);
+  const closeColours = (backToText: boolean) => {
+    setColoursOpen(false);
+    if (backToText) editor.current?.focus();
+  };
+  usePopover(coloursOpen, coloursRef, closeColours);
 
   const tool = (tooltip: TooltipKey, icon: string, run: () => void, options: { active?: boolean; disabled?: boolean } = {}) => (
     <button
@@ -57,8 +57,7 @@ export const MessageToolbar: React.FC<MessageToolbarProps> = ({ editor, state, s
     tool(tooltip, `fa-${mark}`, () => editor.current?.toggle(mark), { active: !!marks[mark] });
   const setColour = (colour: string | null) => {
     editor.current?.applyMarks({ colour }, "colour");
-    setColoursOpen(false);
-    editor.current?.focus();
+    closeColours(true);
   };
 
   return (
@@ -91,16 +90,7 @@ export const MessageToolbar: React.FC<MessageToolbarProps> = ({ editor, state, s
             </option>
           ))}
         </select>
-        <div
-          className="message-tool-colour"
-          ref={coloursRef}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape" || !coloursOpen) return;
-            event.stopPropagation();
-            setColoursOpen(false);
-            editor.current?.focus();
-          }}
-        >
+        <div className="message-tool-colour" ref={coloursRef}>
           <button
             type="button"
             className="message-tool"
@@ -149,6 +139,7 @@ export const MessageToolbar: React.FC<MessageToolbarProps> = ({ editor, state, s
           )}
         </div>
       </div>
+      <div className="message-tool-group">{picture}</div>
       <div className="message-tool-group">
         {ALIGNMENTS.map(({ align, tooltip }) => (
           <React.Fragment key={align}>

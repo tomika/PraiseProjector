@@ -6,6 +6,7 @@
 import type { ChordSystemCode } from "../../../common/pp-types";
 import { ChordProDocument, ChordProSectionInfo, getChordSystem } from "../../../chordpro/chordpro_base";
 import { InstructionItem, Instructions } from "../../../chordpro/chordpro_instructions";
+import { isInstructionData } from "../../../chordpro/instruction-pictures";
 import { Song } from "../../../db-common/Song";
 import type { McpInstructionAnalysis, McpInstructionLine, McpSongSection, McpSongStructure } from "./types";
 
@@ -85,6 +86,7 @@ export function analyzeInstructions(text: string, system: string, instructions: 
     item?.info && item.multiplier != null ? { section: item.info.instructionName(), repeat: item.multiplier, transpose: item.transpose ?? 0 } : null;
   const lines = instructions.split(/\r?\n/).map((line): McpInstructionLine => {
     if (!line.trim()) return { line, kind: "empty" };
+    if (isInstructionData(line.trim())) return { line, kind: "data" };
     const section = asSection(read(line).items[0]);
     if (!section) return { line, kind: "note" };
     // The parser's own reading of the written name (spacing, modifiers): anything else

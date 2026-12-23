@@ -131,6 +131,19 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ settings, updateSetti
             </select>
             <small className="form-text text-muted">{t("SettingsInstructionsColourRailSideDescription")}</small>
           </div>
+          <div className="form-check mb-3" data-tutorial-id="settings-instructions-picture-editing">
+            <input
+              className="form-check-input"
+              type="checkbox"
+              id="instructionsPictureEditing"
+              checked={settings.instructionsPictureEditing}
+              onChange={(e) => updateSetting("instructionsPictureEditing", e.target.checked)}
+            />
+            <label className="form-check-label" htmlFor="instructionsPictureEditing">
+              {t("SettingsInstructionsPictureEditing")}
+            </label>
+            <small className="form-text text-muted d-block">{t("SettingsInstructionsPictureEditingDescription")}</small>
+          </div>
           <div className="form-check">
             <input
               className="form-check-input"

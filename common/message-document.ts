@@ -8,6 +8,8 @@
  * Positions are offsets into the plain text, where a paragraph break is one character.
  */
 
+import { isImageFingerprint, type PlannedPicture } from "./image-fingerprint";
+
 export type MessageAlign = "left" | "center" | "right";
 
 /** Formatting on top of the projection's own font settings. */
@@ -22,6 +24,8 @@ export type MessageMarks = {
   size?: number;
   /** No look: the Bible verse the text belongs to (see message-reference.ts). */
   verse?: string;
+  /** No look: the picture behind the text when it is projected (see message-pictures.ts). */
+  picture?: PlannedPicture;
 };
 
 export type MessageRun = MessageMarks & { text: string };
@@ -97,11 +101,22 @@ export function marksOf(source: MessageMarks): MessageMarks {
   if (source.colour) marks.colour = source.colour;
   if (source.size && source.size !== 1) marks.size = source.size;
   if (source.verse) marks.verse = source.verse;
+  if (source.picture) marks.picture = source.picture;
   return marks;
 }
 
+function samePicture(a: PlannedPicture | undefined, b: PlannedPicture | undefined): boolean {
+  return a?.reference === b?.reference && a?.name === b?.name;
+}
+
 function sameMarks(a: MessageMarks, b: MessageMarks): boolean {
-  return FLAGS.every((flag) => !!a[flag] === !!b[flag]) && a.colour === b.colour && (a.size ?? 1) === (b.size ?? 1) && a.verse === b.verse;
+  return (
+    FLAGS.every((flag) => !!a[flag] === !!b[flag]) &&
+    a.colour === b.colour &&
+    (a.size ?? 1) === (b.size ?? 1) &&
+    a.verse === b.verse &&
+    samePicture(a.picture, b.picture)
+  );
 }
 
 function patchMarks(marks: MessageMarks, patch: MessageMarksPatch): MessageMarks {
@@ -193,6 +208,8 @@ export function parseMessageMarks(value: unknown): MessageMarks {
   if (HEX_COLOUR.test(colour)) marks.colour = colour;
   if (typeof source.size === "number") marks.size = nearestMessageSize(source.size);
   if (typeof source.verse === "string") marks.verse = source.verse;
+  const { reference, name } = (source.picture && typeof source.picture === "object" ? source.picture : {}) as Record<string, unknown>;
+  if (typeof reference === "string" && isImageFingerprint(reference)) marks.picture = { reference, name: typeof name === "string" ? name : "" };
   return marksOf(marks);
 }
 
@@ -348,6 +365,7 @@ export function messageMarksAt(document: MessageDocument, from: number, to: numb
           if (common.colour !== marks.colour) delete common.colour;
           if (common.size !== marks.size) delete common.size;
           if (common.verse !== marks.verse) delete common.verse;
+          if (!samePicture(common.picture, marks.picture)) delete common.picture;
         }
       }
       at = end;

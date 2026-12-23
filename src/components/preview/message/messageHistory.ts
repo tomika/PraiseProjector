@@ -1,4 +1,6 @@
-import { formattedMessage, parseMessageDocument, plainMessage, type MessageDocument } from "../../../../common/message-document";
+import type { PlannedPicture } from "../../../../common/image-fingerprint";
+import { formattedMessage, isFormattedMessage, parseMessageDocument, plainMessage, type MessageDocument } from "../../../../common/message-document";
+import { setMessagePicture } from "../../../../common/message-pictures";
 
 /** The messages used lately on this device, newest first; the pinned ones stay. */
 
@@ -88,6 +90,16 @@ export function forgetMessage(entry: MessageHistoryEntry): void {
 
 export function historyDocument(entry: MessageHistoryEntry): MessageDocument {
   return formattedMessage(entry.message, entry.document) ?? plainMessage(entry.message);
+}
+
+/** The entry with this background picture behind all of its text, or with none. */
+export function withEntryPicture({ document: _, ...entry }: MessageHistoryEntry, document: MessageDocument, picture: PlannedPicture | null) {
+  const next = setMessagePicture(document, picture);
+  return isFormattedMessage(next) ? { ...entry, document: next } : entry;
+}
+
+export function setHistoryPicture(entry: MessageHistoryEntry, picture: PlannedPicture | null): void {
+  write(readMessageHistory().map((item) => (item.message === entry.message ? withEntryPicture(item, historyDocument(item), picture) : item)));
 }
 
 export function subscribeMessageHistory(listener: () => void): () => void {

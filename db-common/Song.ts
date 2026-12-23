@@ -10,6 +10,7 @@ import { analyzeDocumentKeys, projectedKeyName } from "../chordpro/key-analysis"
 import { projectDisplaySequence } from "../chordpro/render/display-plan";
 import type { AbcRange } from "../common/pp-types";
 import { Instructions, type SectionOccurrence } from "../chordpro/chordpro_instructions";
+import type { SectionPlace } from "../chordpro/instruction-pictures";
 import { normalizeSongLanguage, DEFAULT_SONG_LANGUAGE } from "../common/song-language";
 import { songRev } from "../common/song-rev";
 
@@ -69,6 +70,8 @@ export class Song {
     public instructedMultiplier?: number;
     /** Zero-based pass through a repeat already expanded into projection rows. */
     public projectionRepeat?: { index: number; total: number };
+    /** Which time the section sounds, for the picture planned for it; set by `ProjectionSections()`. */
+    public place?: SectionPlace;
     public sourceSignature?: string;
     public abcRange?: AbcRange;
     public sourceRows?: { from: number; to: number; abcRange?: AbcRange; textColour?: string }[];
@@ -599,7 +602,7 @@ export class Song {
 
     const list = new Instructions();
     list.parse(source, this.doc);
-    if (list.hasOnlyAnnotations) return this.Sections;
+    if (list.hasOnlyAnnotations) return this.sectionsInOrder();
     const occurrences = Instructions.itemOccurrences(this.doc, list.items);
     for (let i = 0; i < list.items.length; ++i) {
       const item = list.items[i];
@@ -612,12 +615,13 @@ export class Song {
       const key = item.info.instructionName().toLocaleLowerCase();
       const ss = this._sectionsMap.get(key);
       if (!ss) continue;
-      for (const { section: s, multiplier } of Song.occurrenceSections(ss, occurrences[i], item.multiplier)) {
+      for (const { section: s, multiplier, pass, step } of Song.occurrenceSections(ss, occurrences[i], item.multiplier)) {
         // Clone the cached Section so we can stamp instruction metadata
         // without mutating the shared canonical instance.
         const clone = new Song.Section(s.text, s.from, s.to, s.block, s.type, s.tag);
         clone.instructedIndex = i;
         clone.instructedMultiplier = multiplier;
+        clone.place = { name: item.info.instructionName(), pass, step };
         clone.sourceSignature = s.sourceSignature;
         sections.push(clone);
       }
@@ -633,25 +637,34 @@ export class Song {
     sections: InstanceType<typeof Song.Section>[],
     occurrences: readonly SectionOccurrence[] | null | undefined,
     itemMultiplier: number
-  ): { section: InstanceType<typeof Song.Section>; multiplier: number }[] {
-    const shown: { section: InstanceType<typeof Song.Section>; multiplier: number }[] = [];
-    for (const { lines, multiplier } of occurrences ?? [])
+  ): { section: InstanceType<typeof Song.Section>; multiplier: number; pass: number; step: number }[] {
+    const shown: ReturnType<typeof Song.occurrenceSections> = [];
+    for (const { lines, multiplier, pass, step } of occurrences ?? [])
       for (const line of lines) {
         const section = sections.find((s) => line.sourceLineNumber >= s.from && line.sourceLineNumber < s.to);
-        if (section && !shown.some((entry) => entry.section === section)) shown.push({ section, multiplier });
+        if (section && !shown.some((entry) => entry.section === section)) shown.push({ section, multiplier, pass, step });
       }
-    return shown.length ? shown : sections.map((section) => ({ section, multiplier: itemMultiplier }));
+    return shown.length ? shown : sections.map((section) => ({ section, multiplier: itemMultiplier, pass: occurrences?.[0]?.pass ?? 1, step: 1 }));
+  }
+
+  /** The song's own sections in the order of its text, each with its place. */
+  private sectionsInOrder(): InstanceType<typeof Song.Section>[] {
+    const placeOf = Instructions.placesInOrder();
+    const places = new Map(this.doc.lines.map((line) => [line.sourceLineNumber, placeOf(line)] as const));
+    for (const section of this._sections) section.place = places.get(section.from);
+    return this._sections;
   }
 
   /** Project the same readonly ABC expansion and instruction indices as clients.
    * Stored lyrics/search sections and the saved ABC text stay source based. */
   public ProjectionSections(instructions?: string, useTextColours = false, colourInstructions = instructions): InstanceType<typeof Song.Section>[] {
     const hasAbc = this.doc.lines.some((line) => line instanceof ChordProAbc);
-    if (!hasAbc && !useTextColours) return instructions === undefined ? this.Sections : this.InstructedSections(instructions);
+    const ownSections = () => (instructions === undefined ? this.sectionsInOrder() : this.InstructedSections(instructions));
+    if (!hasAbc && !useTextColours) return ownSections();
     const list = colourInstructions?.trim() ? new Instructions() : null;
     if (list) list.parse(colourInstructions!, this.doc);
     const hasColours = useTextColours && (this.doc.textColours().size > 0 || list?.hasColourRanges || !!list?.items.some((item) => item.textColour));
-    if (!hasAbc && !hasColours) return instructions === undefined ? this.Sections : this.InstructedSections(instructions);
+    if (!hasAbc && !hasColours) return ownSections();
     const sequence = projectDisplaySequence({
       document: this.doc,
       readOnly: true,
@@ -664,7 +677,9 @@ export class Song {
     const aggregateRepeats = new Map<number, number>();
     let previousKey: string | undefined;
     let block = 0;
-    for (const { line, instructionIndex, item, textColour } of sequence.lines) {
+    const placeOf = Instructions.placesInOrder();
+    for (const { line, instructionIndex, item, textColour, occurrence } of sequence.lines) {
+      const place = item?.info && occurrence ? { name: item.info.instructionName(), pass: occurrence.pass, step: occurrence.step } : placeOf(line);
       if (instructionIndex != null && item?.info?.name === "start_of_abc" && item.multiplier != null && item.multiplier > 1)
         aggregateRepeats.set(instructionIndex, item.multiplier);
       const info = line.getSectionInfo();
@@ -698,7 +713,8 @@ export class Song {
                 : Song.SectionType.unknown);
         section = new Song.Section("", from, to, block++, type, authoredSection?.tag ?? info.instructionName());
         section.instructedIndex = instructionIndex;
-        section.instructedMultiplier = item?.multiplier;
+        section.instructedMultiplier = occurrence?.multiplier ?? item?.multiplier;
+        section.place = place;
         section.abcRange = abcRange && { ...abcRange };
         section.sourceRows = [];
         sections.push(section);

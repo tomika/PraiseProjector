@@ -230,10 +230,14 @@ export interface Settings {
   editorChordSystem: "G" | "S";
   /** The instructions editor's colour rail: on the left (default) or right edge of Preview. */
   instructionsColourRailSide: InstructionsColourRailSide;
+  /** The instructions editor offers background pictures for the song and its sections. */
+  instructionsPictureEditing: boolean;
   /** Contrast ratio (3–12) song and instruction text colours are moved to against their background, in every view. */
   textColourContrast: number;
   /** Projection: opacity (0–1) of the band behind the text over a background picture. */
   textBandOpacity: number;
+  /** A background chosen while the message is projected belongs to the message and is kept with it in the history. */
+  keepMessagePicture: boolean;
 
   // Projector/Display settings
   displayMonitorId: string; // ID of selected monitor for projection

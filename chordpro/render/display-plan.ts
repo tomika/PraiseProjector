@@ -15,7 +15,7 @@ import {
   ChordSystem,
   fixChordProText,
 } from "../chordpro_base";
-import { Instructions, isInstructionColourLine, lazyAbcExpansion, type InstructionItem } from "../chordpro_instructions";
+import { Instructions, isInstructionColourLine, lazyAbcExpansion, type InstructionItem, type SectionOccurrence } from "../chordpro_instructions";
 import {
   localizeTransitionChord,
   parseTransitionInstruction,
@@ -464,6 +464,8 @@ export interface ProjectedLine {
   readonly textColour?: string;
   readonly instructionColourRow?: number;
   readonly instructionPass?: number;
+  /** The occurrence of the instructed section the row belongs to. */
+  readonly occurrence?: SectionOccurrence;
   readonly role: DisplayOccurrenceRole;
   /**
    * An authored comment's section reference, previewed in its place
@@ -692,7 +694,8 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
 
     if (!repeat || options.instructionsMode === "FULL") {
       const blocks = options.colourEditing ? Instructions.expandedColourPasses(shown, item.multiplier) : shown;
-      blocks.forEach(({ index, lines: blockLines, multiplier }) => {
+      blocks.forEach((occurrence) => {
+        const { index, lines: blockLines, multiplier } = occurrence;
         let firstLine: ProjectedLine | null = null;
         let row = 0;
         const instructionPass = options.colourEditing ? pass++ : undefined;
@@ -710,6 +713,7 @@ function projectInstructedSequence(options: ProjectDisplaySequenceOptions, instr
             role: "section",
             textColour: colour,
             instructionPass,
+            occurrence,
             instructionColourRow: eligible && options.colourEditing ? colourRow++ : undefined,
           };
           firstLine ??= projected;

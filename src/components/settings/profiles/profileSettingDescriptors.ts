@@ -158,6 +158,7 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
       { value: "right", label: "SettingsInstructionsColourRailRight" },
     ],
   },
+  bool("instructionsPictureEditing", "editor", "SettingsInstructionsPictureEditing"),
   bool("hideChordsInReadonlyEditor", "editor", "SettingsHideChordsInEditor"),
   {
     key: "metaLayoutInReadonlyEditor",
@@ -311,6 +312,7 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
     step: TEXT_COLOUR_CONTRAST_STEP,
   },
   bool("projectionUseSongColours", "projection", "UseSongTextColours"),
+  bool("keepMessagePicture", "projection", "SettingsKeepMessagePicture"),
   { key: "textBandOpacity", group: "projection", label: "SettingsTextBandOpacity", kind: "number", min: 0, max: 1, step: 0.05 },
   { key: "displayTextShadowOffset", group: "projection", label: "SettingsTextShadowOffset", kind: "number", min: 0, max: 50 },
   { key: "displayTextShadowBlur", group: "projection", label: "SettingsTextShadowBlur", kind: "number", min: 0, max: 50 },

@@ -14,6 +14,8 @@ import {
 } from "../../chordpro/playlist-version-refresh";
 import { getAssetPath } from "../utils/assetPath";
 import { hasInstructionTextColours } from "../../chordpro/chordpro_instructions";
+import { picturesOfInstructions } from "../../chordpro/instruction-pictures";
+import { usePlannedPictures } from "../hooks/usePlannedPictures";
 import {
   PlaylistEntry as PlaylistEntryData,
   SongPreference as SongPreferenceData,
@@ -3266,6 +3268,21 @@ const PlaylistItemRow: React.FC<{
   const [editValue, setEditValue] = React.useState(title);
   const [isInstructionsHovered, setIsInstructionsHovered] = React.useState(false);
   const instructionsHaveColours = React.useMemo(() => hasInstructionTextColours(instructions), [instructions]);
+  const { t } = useLocalization();
+  const plannedPictures = React.useMemo(() => picturesOfInstructions(instructions).map(({ picture }) => picture), [instructions]);
+  const pictureStates = usePlannedPictures(
+    plannedPictures.map(({ reference }) => reference),
+    false
+  );
+  const lostPictures = [
+    ...new Set(
+      plannedPictures.flatMap(({ reference, name }) => {
+        const state = pictureStates.get(reference);
+        return state && state.lookup.status !== "found" ? [name] : [];
+      })
+    ),
+  ];
+  const lostPicturesText = t("PlaylistPicturesLost").replace("{names}", lostPictures.join(", "));
   const instructionIcon = instructionsHaveColours
     ? IconType.CHECKBOX_CHECKED_COLOURED
     : instructions
@@ -3280,7 +3297,6 @@ const PlaylistItemRow: React.FC<{
   const significantMoveRef = React.useRef(false);
   const suppressClickUntilRef = React.useRef(0);
   const suppressContextMenuUntilRef = React.useRef(0);
-  const { t } = useLocalization();
   const { tt } = useTooltips();
 
   const clearLongPressTimer = React.useCallback(() => {
@@ -3614,6 +3630,7 @@ const PlaylistItemRow: React.FC<{
                 <Icon type={instructionIcon} />
               </span>
             )}
+            {lostPictures.length > 0 && <i className="fa fa-exclamation-triangle playlist-picture-warning" title={lostPicturesText}></i>}
           </td>
           {}
         </>

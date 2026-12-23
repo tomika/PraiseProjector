@@ -896,3 +896,66 @@
     background-color: rgba(255, 179, 71, 0.4);
   }
 }
+
+/* The picture of a row, or its sign: behind the text, taking no room from it */
+.section-picture,
+.section-picture-mark {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.section-item > .d-flex {
+  position: relative;
+  z-index: 1;
+}
+
+.section-picture {
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  /* The colour of the row still tells its state */
+  opacity: 0.45;
+}
+
+/* Dark text on a light row needs a fainter picture and full contrast */
+:root:not([data-theme="dark"]) .section-item:not(.active) > .section-picture {
+  opacity: 0.35;
+}
+
+:root:not([data-theme="dark"]) .section-item:not(.active) > .section-picture + .d-flex {
+  color: black;
+}
+
+.section-picture-mark {
+  top: 50%;
+  right: 0.4rem;
+  transform: translateY(-50%);
+  font-size: 1.75em;
+  line-height: 1;
+  opacity: 0.22;
+}
+
+.section-picture-mark.fa-exclamation-triangle {
+  color: #e08e00;
+  opacity: 0.6;
+}
+
+.planned-picture-bar .form-select {
+  flex: none;
+  width: auto;
+}
+
+.planned-picture-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem;
+  font-size: 0.85em;
+}
+
+.planned-picture-bar > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

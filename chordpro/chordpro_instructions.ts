@@ -5,6 +5,7 @@
 
 import { ChordProAbc, ChordProDocument, ChordProLine, ChordProSectionInfo } from "./chordpro_base";
 import { isAbcjsLoaded } from "./abcjs-lazy";
+import { formatInstructionPictures, isInstructionData, readInstructionPictures, type PictureUse, type SectionPlace } from "./instruction-pictures";
 import { parseTransitionInstruction, splitInstructionLines, type TransitionInstruction } from "./transition-instruction";
 import { parseTextColourInstruction, textColourToHex, TextColourState, type TextColourDirective } from "./text-colour";
 
@@ -77,6 +78,9 @@ export type SectionOccurrence = {
   readonly lines: readonly ChordProLine[];
   /** How many times the item plays this occurrence. */
   readonly multiplier: number;
+  /** Which time the section's name sounds (1-based), and how many times further each repeat is. */
+  readonly pass: number;
+  readonly step: number;
 };
 
 export const INSTRUCTION_TRANSPOSE_MIN = -11;
@@ -111,6 +115,10 @@ export class Instructions {
   private colourDocument?: ChordProDocument;
   private rawColours: readonly (string | undefined)[] = [];
   private pendingColourRanges: readonly InstructionColourRange[] = [];
+  /** The pictures planned for the projection (instruction-pictures.ts). */
+  pictures: readonly PictureUse[] = [];
+  /** The app's data lines this version does not know, kept as they are. */
+  private unknownData: readonly string[] = [];
 
   get hasOnlyTransitionAnnotations(): boolean {
     const nonempty = this.items.filter((item) => item.value.trim());
@@ -119,7 +127,8 @@ export class Instructions {
 
   get hasOnlyAnnotations(): boolean {
     const items = this.items.filter((item) => item.value.trim());
-    return (items.length > 0 || this.hasColourRanges) && items.every((item) => item.textColour || parseTransitionInstruction(item.value));
+    const hasData = this.hasColourRanges || this.pictures.length > 0 || this.unknownData.length > 0;
+    return (items.length > 0 || hasData) && items.every((item) => item.textColour || parseTransitionInstruction(item.value));
   }
 
   textColours(): readonly (string | undefined)[] {
@@ -408,6 +417,20 @@ export class Instructions {
     return [...distinct.values()];
   }
 
+  /** Tells the place of each line of a document read in its own order (its n-th block of the name). */
+  static placesInOrder(): (line: ChordProLine) => SectionPlace {
+    const passes = new Map<string, number>();
+    let previous: ChordProSectionInfo | undefined;
+    return (line) => {
+      const info = line.getSectionInfo();
+      const name = info.instructionName();
+      const key = name.toLocaleLowerCase();
+      if (info.key !== previous?.key || line.startsSection === info.name) passes.set(key, (passes.get(key) ?? 0) + 1);
+      previous = info;
+      return { name, pass: passes.get(key) ?? 1, step: 1 };
+    };
+  }
+
   /**
    * The occurrences each item shows, null for a free-text item. The n-th mention of
    * a section shows its n-th occurrence ({@link sectionBlocks}), wrapping around, and
@@ -430,7 +453,13 @@ export class Instructions {
       const shown: SectionOccurrence[] = [];
       for (let i = 0; i < Math.min(count, blocks.length); ++i) {
         const index = (first + i) % blocks.length;
-        shown.push({ index, lines: blocks[index], multiplier: Math.floor((count - 1 - i) / blocks.length) + 1 });
+        shown.push({
+          index,
+          lines: blocks[index],
+          multiplier: Math.floor((count - 1 - i) / blocks.length) + 1,
+          pass: first + i + 1,
+          step: blocks.length,
+        });
       }
       return shown;
     });
@@ -445,6 +474,8 @@ export class Instructions {
     });
     const ranges = this.colourRanges();
     if (ranges.length) lines.push(colourRangePrefix + JSON.stringify(ranges.map(({ from, to, colour }) => [from, to, colour])));
+    if (this.pictures.length) lines.push(formatInstructionPictures(this.pictures));
+    lines.push(...this.unknownData);
     return lines.join("\n");
   }
   /**
@@ -551,13 +582,20 @@ export class Instructions {
     this.items.splice(0, this.items.length);
     this.rawColours = [];
     this.pendingColourRanges = [];
+    this.pictures = [];
+    const unknownData: string[] = [];
     this.colourDocument = doc;
     const abcExpansion = lazyAbcExpansion(doc);
     for (const line of splitInstructionLines(data)) {
-      const ranges = readColourRanges(line.trim());
+      const data = line.trim();
+      const ranges = readColourRanges(data);
+      const pictures = ranges ? undefined : readInstructionPictures(data);
       if (ranges) this.pendingColourRanges = ranges;
+      else if (pictures) this.pictures = pictures;
+      else if (isInstructionData(data)) unknownData.push(data);
       else this.items.push(Instructions.parseItem(line, doc, abcExpansion));
     }
+    this.unknownData = unknownData;
     if (this.pendingColourRanges.length && (isAbcjsLoaded() || !doc.lines.some((line) => line instanceof ChordProAbc))) {
       this.colourDocument = abcExpansion();
       this.bindColourRanges(this.colourDocument, this.pendingColourRanges);

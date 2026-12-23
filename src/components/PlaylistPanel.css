@@ -138,6 +138,14 @@
   background-color: #e9ecef;
 }
 
+.playlist-picture-warning {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  font-size: 0.7em;
+  color: #c47f00;
+}
+
 .playlist-table .instructions-icon {
   display: inline-block;
   transition: opacity 0.2s;

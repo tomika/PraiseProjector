@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { messageDocument } from "../../../../../common/message-document";
-import { parseMessageHistory, withMessage, type MessageHistoryEntry } from "../messageHistory";
+import { messageDocument, plainMessage } from "../../../../../common/message-document";
+import { parseMessageHistory, withEntryPicture, withMessage, type MessageHistoryEntry } from "../messageHistory";
 
 test("the newest message comes first, a known one only moves", () => {
   let list: MessageHistoryEntry[] = [];
@@ -39,4 +39,13 @@ test("a text corrected soon after takes the place of the wrong one", () => {
 test("a damaged stored list gives what can be read", () => {
   assert.deepEqual(parseMessageHistory("{"), []);
   assert.deepEqual(parseMessageHistory('[null, 3, {"message": ""}, {"message": "a", "at": "x", "document": 5}]'), [{ message: "a", at: 0 }]);
+});
+
+test("an earlier message can be given a picture and lose it", () => {
+  const picture = { reference: `1${"a".repeat(70)}`, name: "a.jpg" };
+  const entry: MessageHistoryEntry = { message: "egy", at: 1, pinned: true };
+  const pictured = withEntryPicture(entry, plainMessage("egy"), picture);
+  assert.deepEqual(pictured, { ...entry, document: messageDocument([{ runs: [{ picture, text: "egy" }] }]) });
+  assert.deepEqual(parseMessageHistory(JSON.stringify([pictured])), [pictured]);
+  assert.deepEqual(withEntryPicture(pictured, plainMessage("egy", { picture }), null), entry);
 });

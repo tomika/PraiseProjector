@@ -16,6 +16,8 @@ interface MessagePartListProps {
   tooltip?: string;
   onSelect: (index: number) => void;
   onToggle: (index: number) => void;
+  /** What stands behind the text of the row. */
+  background: (part: MessageDocument) => React.ReactNode;
 }
 
 interface MessageListHeaderProps {
@@ -59,7 +61,17 @@ export const MessageListHeader: React.FC<MessageListHeaderProps> = ({
 };
 
 /** The parts of a long message in the section list, in place of the song's sections while it is projected. */
-export const MessagePartList: React.FC<MessagePartListProps> = ({ parts, selected, next, checked, textClassName, tooltip, onSelect, onToggle }) => {
+export const MessagePartList: React.FC<MessagePartListProps> = ({
+  parts,
+  selected,
+  next,
+  checked,
+  textClassName,
+  tooltip,
+  onSelect,
+  onToggle,
+  background,
+}) => {
   const { t } = useLocalization();
   const items = useRef<(HTMLDivElement | null)[]>([]);
   useEffect(() => {
@@ -88,6 +100,7 @@ export const MessagePartList: React.FC<MessagePartListProps> = ({ parts, selecte
             title={tooltip}
             onClick={() => onSelect(index)}
           >
+            {background(part)}
             <div className="d-flex align-items-start">
               <input
                 type="checkbox"

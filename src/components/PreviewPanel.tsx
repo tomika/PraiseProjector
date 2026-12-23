@@ -5,6 +5,7 @@ import { PlaylistEntry } from "../../db-common/PlaylistEntry";
 import { Song } from "../../db-common/Song";
 import { SectionGenerator, SectionItem, DisplaySettings } from "../utils/SectionGenerator";
 import { SectionRenderer, RenderSettings } from "../utils/SectionRenderer";
+import { messagePictures, pictureOfMessage, setMessagePicture } from "../../common/message-pictures";
 import { referenceModes, withoutReferences, type MessageReferenceMode } from "../../common/message-reference";
 import { samePlace } from "../utils/messageParts";
 import { projectedImageFit, type ImageFit } from "../utils/imageFit";
@@ -18,6 +19,9 @@ import { useTooltips } from "../localization/TooltipContext";
 import { FormatTextColourButton } from "./FormatTextColourButton";
 import { MonitorDisplay } from "../types/electron";
 import ImageSelector from "./preview/ImageSelector";
+import { ownPicture, pictureAt, picturesOfInstructions, type PlannedPicture } from "../../chordpro/instruction-pictures";
+import { usePlannedPictures } from "../hooks/usePlannedPictures";
+import { referToPicture } from "../services/plannedPictures";
 import { rememberMessage } from "./preview/message/messageHistory";
 import { MessageListHeader, MessagePartList } from "./preview/message/MessagePartList";
 import { MessageTab } from "./preview/message/MessageTab";
@@ -26,6 +30,7 @@ import {
   isFormattedMessage,
   messageText,
   plainMessage,
+  sameMessage,
   type MessageDivision,
   type MessageDocument,
 } from "../../common/message-document";
@@ -1082,6 +1087,82 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       }
     }, [selectedSectionIndex, sections]);
 
+    // The pictures planned in the item's instructions and in the message; one chosen by hand meanwhile stays until the plan changes
+    const plannedInstructions = selectedPlaylistItem?.instructions ?? "";
+    const pictureUses = useMemo(() => picturesOfInstructions(plannedInstructions), [plannedInstructions]);
+    const plannedForMessage = useMemo(() => messagePictures(shownMessage), [shownMessage]);
+    const plannedPictures = usePlannedPictures(
+      [...pictureUses.map(({ picture }) => picture), ...plannedForMessage].map(({ reference }) => reference),
+      true
+    );
+    const songPlanKey = `${projectedSong?.Id ?? ""} ${plannedInstructions}`;
+    const [songPlanOverridden, setSongPlanOverridden] = useState<string | null>(null);
+    useEffect(() => setSongPlanOverridden(null), [songPlanKey]);
+    const messagePlanKey = plannedForMessage.map(({ reference }) => reference).join(" ");
+    const [messagePlanOverridden, setMessagePlanOverridden] = useState<string | null>(null);
+    useEffect(() => setMessagePlanOverridden(null), [messagePlanKey, displayMessageEnabled]);
+    const hasPicturePlan = displayMessageEnabled ? plannedForMessage.length > 0 : pictureUses.length > 0;
+    const planOverridden = hasPicturePlan && (displayMessageEnabled ? messagePlanOverridden === messagePlanKey : songPlanOverridden === songPlanKey);
+    const overridePlan = (override: boolean) => {
+      if (displayMessageEnabled) setMessagePlanOverridden(override ? messagePlanKey : null);
+      else setSongPlanOverridden(override ? songPlanKey : null);
+    };
+    const selectedSection = sections[selectedSectionIndex];
+    const plannedPicture = planOverridden
+      ? undefined
+      : displayMessageEnabled
+        ? pictureOfMessage(messageParts[messagePart] ?? shownMessage)
+        : selectedSection && pictureAt(pictureUses, selectedSection.place, selectedSection.projectionRepeat?.index ?? selectedRepeatIndex - 1);
+    const plannedImage = plannedPicture && plannedPictures.get(plannedPicture.reference)?.picture;
+    const shownImage = plannedImage?.image ?? bgImage;
+    const shownImageId = plannedImage?.id ?? selectedImageId;
+    const shownImageFit = plannedImage ? plannedImage.fit : selectedImageFit;
+    const songPicture = ownPicture(pictureUses, "");
+    const isPictureLost = (reference: string) => {
+      const state = plannedPictures.get(reference);
+      return !!state && !state.picture;
+    };
+    /** What stands behind the text of a list row: the picture itself in the real slide preview, otherwise a faint sign of it. */
+    const rowPictureLayer = (picture: PlannedPicture | undefined, telling: boolean) => {
+      if (!picture) return null;
+      const lost = isPictureLost(picture.reference);
+      const thumbnail = settings?.realSectionPreview && showImage && plannedPictures.get(picture.reference)?.picture?.thumbnail;
+      if (thumbnail) return <span className="section-picture" style={{ backgroundImage: `url("${thumbnail}")` }} aria-hidden="true" />;
+      // The same picture behind every row is only marked when it is missing
+      if (!telling && !lost) return null;
+      return (
+        <i
+          className={`section-picture-mark fa ${lost ? "fa-exclamation-triangle" : "fa-image"}`}
+          role="img"
+          aria-label={t(lost ? "PlannedPictureLost" : "PlannedPictureShown").replace("{name}", picture.name)}
+        />
+      );
+    };
+    // A background chosen while the message is on can belong to the message, kept with it in the history
+    const choosesMessagePicture = displayMessageEnabled && !!settings?.keepMessagePicture && !!settings.message?.trim();
+    const [chosenForPart, setChosenForPart] = useState<boolean | null>(null);
+    // Pictures already given to the parts are not to be replaced all at once by mistake
+    const pictureForPart = chosenForPart ?? plannedForMessage.length > 1;
+    const latestMessage = useRef(shownMessage);
+    latestMessage.current = shownMessage;
+    const chooseMessagePicture = async (imageId: string | null) => {
+      const message = shownMessage;
+      const picture = imageId ? await referToPicture(imageId) : null;
+      if (imageId && !picture) {
+        showMessage(t("InstructionPictureTitle"), t("InstructionPictureUnreadable"));
+        return;
+      }
+      // The text has been rewritten meanwhile
+      if (!sameMessage(latestMessage.current, message)) return;
+      const next = setMessagePicture(message, picture, pictureForPart && inMessageParts ? { parts: messageParts, index: messagePart } : undefined);
+      // The text on show stays on show, although the message may be divided another way now
+      if (inMessageParts) setMessagePosition({ ...MESSAGE_START, selected: samePlace(messageParts, messagePart, divideMessage(next)) });
+      const formatting = isFormattedMessage(next) ? next : undefined;
+      setMessagePlanOverridden(null);
+      updateSettingWithAutoSave("messageDocument", formatting);
+      rememberMessage(messageText(next), formatting);
+    };
+
     const getSectionRepeatTotal = useCallback(
       (section: SectionItem): number => sectionRepeatTotal(section, sectionRepeatCounts),
       [sectionRepeatCounts]
@@ -1752,7 +1833,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
             marginRight: settings?.displayBorderRect?.width || 0,
             marginTop: settings?.displayBorderRect?.top || 0,
             marginBottom: settings?.displayBorderRect?.height || 0,
-            backgroundImageFit: projectedImageFit(settings?.backgroundImageFit || "touchInner", selectedImageFit),
+            backgroundImageFit: projectedImageFit(settings?.backgroundImageFit || "touchInner", shownImageFit),
             checkSectionsProjectable: settings?.checkSectionsProjectable || false,
             qrCodeUrl: qrCodeUrl,
             qrCodeX: liveQrX,
@@ -1763,13 +1844,13 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
           updateCurrentDisplay({ message: text });
 
           try {
-            const backgroundSignature = showImage ? getBackgroundImageSignature(selectedImageId, bgImage) : "none";
+            const backgroundSignature = showImage ? getBackgroundImageSignature(shownImageId, shownImage) : "none";
 
             const cacheKey = projectedImageCacheService.buildCacheKey({
               text,
               renderSettingsSnapshot: {
                 ...renderSettings,
-                // Explicitly include image-on/off in key; bgImage signature is tracked separately.
+                // Explicitly include image-on/off in key; the picture's signature is tracked separately.
                 showImage,
                 // A picture drawn before its font arrived shows the fallback font
                 fontsEpoch,
@@ -1781,7 +1862,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
             const cacheBudget = projectedImageCacheBudget(settings?.projectedImageCacheMode ?? "auto", renderWidth, renderHeight);
             const renderToPng = () => {
               const startedAt = performance.now();
-              const result = renderer.renderSection(text, renderSettings, showImage ? bgImage : null).toDataURL("image/png");
+              const result = renderer.renderSection(text, renderSettings, showImage ? shownImage : null).toDataURL("image/png");
               recordProjectionRenderDuration(performance.now() - startedAt);
               return result;
             };
@@ -1818,7 +1899,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       selectedSectionIndex,
       sections,
       settings,
-      bgImage,
+      shownImage,
       displayMessageEnabled,
       projectedMessage,
       messageParts,
@@ -1834,8 +1915,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       qrDragPos,
       liveQrX,
       liveQrY,
-      selectedImageId,
-      selectedImageFit,
+      shownImageId,
+      shownImageFit,
     ]);
 
     // Flash only when section selection changes (not when toggling text/projector settings)
@@ -2289,10 +2370,52 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         case "image":
           return (
             <div className="tab-pane-content">
+              {(planOverridden || plannedPicture || choosesMessagePicture) && (
+                <div className="planned-picture-bar" data-tutorial-id="planned-picture-bar">
+                  <span>
+                    {planOverridden
+                      ? t("PlannedPictureOverridden")
+                      : plannedPicture
+                        ? t(isPictureLost(plannedPicture.reference) ? "PlannedPictureLost" : "PlannedPictureShown").replace(
+                            "{name}",
+                            plannedPicture.name
+                          )
+                        : t("MessagePictureHint")}
+                  </span>
+                  {choosesMessagePicture && inMessageParts && (
+                    <select
+                      className="form-select form-select-sm"
+                      data-tutorial-id="message-picture-scope"
+                      aria-label={t("MessagePictureScope")}
+                      value={pictureForPart ? "part" : "message"}
+                      onChange={(event) => setChosenForPart(event.target.value === "part")}
+                    >
+                      <option value="message">{t("MessagePictureWhole")}</option>
+                      <option value="part">{t("MessagePicturePart")}</option>
+                    </select>
+                  )}
+                  {planOverridden && (
+                    <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => overridePlan(false)}>
+                      {t("PlannedPictureRestore")}
+                    </button>
+                  )}
+                </div>
+              )}
               <ImageSelector
-                selectedImageId={selectedImageId}
+                // Only a picture of the message itself is marked while one can be chosen for it
+                selectedImageId={choosesMessagePicture ? (plannedImage?.id ?? null) : shownImageId}
                 onOpenImageSettings={() => onSettingsClick?.("images")}
                 onSelectImage={(imageId, dataUrl, fit) => {
+                  if (choosesMessagePicture) {
+                    void chooseMessagePicture(imageId);
+                    sectionListRef.current?.focus();
+                    return;
+                  }
+                  if (plannedImage) {
+                    overridePlan(true);
+                    // Leaving the planned picture brings the usual background back
+                    if (!imageId) return;
+                  }
                   // Clear current image immediately to prevent stale-image cache collisions during async load.
                   setBgImage(null);
                   setSelectedImageId(imageId);
@@ -2724,6 +2847,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                       tooltip={tt("message_part_list")}
                       onSelect={selectMessagePart}
                       onToggle={toggleMessagePart}
+                      background={(part) => rowPictureLayer(planOverridden ? undefined : pictureOfMessage(part), plannedForMessage.length > 1)}
                     />
                   ) : sections.length === 0 ? (
                     <div className="text-muted text-center p-3">{t("NoSongSelected")}</div>
@@ -2748,6 +2872,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                           : section.text;
 
                       const hasTypeColor = section.type >= 1 && section.type <= 3;
+                      const rowPicture = planOverridden ? undefined : pictureAt(pictureUses, section.place, repeatIndex - 1);
 
                       return (
                         <div
@@ -2764,6 +2889,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                           }}
                           title={tt("sectionlist")}
                         >
+                          {rowPictureLayer(rowPicture, rowPicture?.reference !== songPicture?.reference)}
                           <div className="d-flex align-items-start">
                             <input
                               type="checkbox"

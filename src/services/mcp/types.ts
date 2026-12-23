@@ -259,7 +259,8 @@ export interface McpSongStructure {
 /** One line of an instruction text as the app reads it. */
 export type McpInstructionLine =
   /** `exact`: the line names this section; false: it fell back to a section of the same base name. */
-  { line: string; kind: "section"; section: string; repeat: number; transpose: number; exact: boolean } | { line: string; kind: "note" | "empty" };
+  | { line: string; kind: "section"; section: string; repeat: number; transpose: number; exact: boolean }
+  | { line: string; kind: "note" | "empty" | "data" };
 
 export interface McpInstructionAnalysis {
   lines: McpInstructionLine[];

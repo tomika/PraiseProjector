@@ -1,9 +1,19 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Song } from "../../db-common/Song";
 import type { ChordSystemCode } from "../../chordpro/chordpro_base";
 import { useTooltips } from "../localization/TooltipContext";
 import { useLocalization, StringKey } from "../localization/LocalizationContext";
 import InstructionsEditor from "../shared/InstructionsEditor";
+import {
+  picturesOfInstructions,
+  type InstructionPictureHost,
+  type InstructionPictureTarget,
+  type PictureUse,
+  type PlannedPicture,
+} from "../../chordpro/instruction-pictures";
+import { useSettings } from "../hooks/useSettings";
+import { usePlannedPictures } from "../hooks/usePlannedPictures";
+import InstructionPictureDialog from "./InstructionPictureDialog";
 
 interface InstructionsEditorFormProps {
   song: Song;
@@ -35,10 +45,33 @@ function useDataThemeDark(): boolean {
 const InstructionsEditorForm: React.FC<InstructionsEditorFormProps> = ({ song, initialInstructions, isInProfile, onSave, onClose }) => {
   const { tt } = useTooltips();
   const { t } = useLocalization();
+  const { settings } = useSettings();
   const isDark = useDataThemeDark();
+  const [uses, setUses] = useState<readonly PictureUse[]>(() => picturesOfInstructions(initialInstructions));
+  const pictures = usePlannedPictures(
+    uses.map(({ picture }) => picture.reference),
+    true
+  );
+  const [target, setTarget] = useState<{ place: InstructionPictureTarget; set: (pass: number, picture: PlannedPicture | null) => void } | null>(null);
+  const view = useCallback<InstructionPictureHost["view"]>(
+    ({ reference }) => {
+      const state = pictures.get(reference);
+      return { src: state?.picture?.thumbnail, state: state?.lookup.status ?? "loading" };
+    },
+    [pictures]
+  );
+  const pictureSupport = useMemo(
+    () => ({
+      view,
+      changed: setUses,
+      edit: (place: InstructionPictureTarget, set: (pass: number, picture: PlannedPicture | null) => void) => setTarget({ place, set }),
+    }),
+    [view]
+  );
 
-  return (
+  const editor = (
     <InstructionsEditor
+      pictures={settings?.instructionsPictureEditing ? pictureSupport : undefined}
       variant="desktop"
       songData={{ text: song.Text, system: (song.System || "G") as ChordSystemCode, language: song.Language }}
       initialInstructions={initialInstructions}
@@ -75,6 +108,14 @@ const InstructionsEditorForm: React.FC<InstructionsEditorFormProps> = ({ song, i
       onSave={onSave}
       onClose={onClose}
     />
+  );
+  return (
+    <>
+      {editor}
+      {target && (
+        <InstructionPictureDialog target={target.place} uses={uses} pictures={pictures} onSet={target.set} onClose={() => setTarget(null)} />
+      )}
+    </>
   );
 };
 

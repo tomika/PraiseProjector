@@ -636,6 +636,19 @@ const ProjectingSettings: React.FC<ProjectingSettingsProps> = ({ settings, updat
               />
               <span className="form-check-label">{t("UseSongTextColours")}</span>
             </label>
+            <div className="form-check mt-2" data-tutorial-id="settings-keep-message-picture">
+              <input
+                className="form-check-input"
+                type="checkbox"
+                id="keepMessagePicture"
+                checked={settings.keepMessagePicture}
+                onChange={(event) => updateSetting("keepMessagePicture", event.target.checked)}
+              />
+              <label className="form-check-label" htmlFor="keepMessagePicture">
+                {t("SettingsKeepMessagePicture")}
+              </label>
+              <small className="form-text text-muted d-block">{t("SettingsKeepMessagePictureDescription")}</small>
+            </div>
             <div className="form-group my-3" data-tutorial-id="settings-text-band">
               <label htmlFor="textBandOpacity">
                 {t("SettingsTextBandOpacity")}: {Math.round(settings.textBandOpacity * 100)}%

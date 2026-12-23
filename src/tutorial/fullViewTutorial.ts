@@ -561,6 +561,19 @@ export const fullViewTutorial: TutorialDefinition = {
             }
           ),
           s(
+            "playlist-instruction-pictures",
+            ".playlist-items-container",
+            tx(
+              "Képek a szakaszokhoz",
+              "Ezt a funkciót a Beállítások → Általános oldalon, a Háttérképek választása az instrukciószerkesztőben kapcsolóval teheted elérhetővé. Az instrukciószerkesztő középső paneljén előre kijelölheted, melyik kép legyen a vetítés háttere. A lista tetején a Teljes dal sor {icon:fa fa-image} gombja az egész dal képét adja meg, a szakaszok gombja pedig az adott szakaszét. A szakasz képe minden elhangzásakor megjelenik; ha a szakasz többször szerepel, az ablakban külön képet is adhatsz például csak a harmadik alkalomnak. A halványan látszó kép a teljes dalé.\n\nVetítéskor a program magától váltja a képeket, ha a háttérkép be van kapcsolva. A szakaszlistán a sor hátterében halvány {icon:fa fa-image} jelzi a saját képpel rendelkező szakaszokat; bekapcsolt Valós dia előnézetnél maga a kép látszik ott. Ha közben kézzel választasz hátteret a Kép lapon, az marad érvényben a dal végéig, vagy amíg a Vissza a tervhez gombra nem kattintasz.\n\nA képek nem kerülnek fel a felhőbe: az instrukció csak azt tárolja, miről ismerhető fel a kép. A program a másik gépen megkeresi a saját képtárában, akkor is, ha ott más méretben vagy tömörítéssel van meg. Ha nem találja, {icon:fa fa-exclamation-triangle} jelenik meg a műsortárban, a szakaszlistán és a szerkesztőben, és a szokásos háttér látszik. Kattints a szerkesztőben a jelre, és válaszd ki a megfelelő képet; a választás alapból csak azon a gépen érvényes.",
+              "Pictures for the sections",
+              "Turn this feature on in Settings → General with Choose background pictures in the instructions editor. In the centre pane of the instructions editor you can plan which picture is the background of the projection. The {icon:fa fa-image} button of the Whole song row at the top gives the picture of the whole song, the button of a section that of the section. A section's picture shows every time the section comes; when it comes more than once, the window lets you give another picture to, for example, only the third time. A faint picture is that of the whole song.\n\nThe projection changes the pictures by itself while the background image is turned on. In the section list a faint {icon:fa fa-image} behind the row marks the sections with a picture of their own; with the real slide preview turned on, the picture itself is shown there. If you choose a background by hand on the Image tab meanwhile, it stays until the end of the song, or until you click Back to the plan.\n\nThe pictures are not uploaded to the cloud: the instructions only keep what a picture is recognized by. On another computer the app looks for it in that computer's own image library, even if it is stored there in another size or compression. When it is not found, {icon:fa fa-exclamation-triangle} appears in the playlist, in the section list and in the editor, and the usual background is shown. Click the mark in the editor and choose the right picture; by default your choice counts on that computer only."
+            ),
+            {
+              helpIcons: ["fa fa-image", "fa fa-exclamation-triangle"],
+            }
+          ),
+          s(
             "playlist-score-instructions",
             ".playlist-items-container",
             tx(
@@ -1343,6 +1356,17 @@ export const fullViewTutorial: TutorialDefinition = {
             }
           ),
           s(
+            "format-message-picture",
+            ".preview-tab-content",
+            tx(
+              "Kép az üzenethez",
+              "Az üzenetek saját háttérképet is kaphatnak. A nagyobb szerkesztőablak eszköztárán, a szövegszín mellett lévő {icon:fa fa-image} gombbal választhatsz képet az egész üzenethez, vagy eltávolíthatod róla. Vetítés közben a Kép lapon is megteheted, ha a Beállítások → Vetítés oldalon bekapcsolod a Háttérkép tárolása az üzenettel beállítást. A kép az üzenettel együtt a korábbi üzenetek közé is bekerül, a dalok háttere pedig nem változik. Ha újra a kijelölt képre kattintasz, az üzenet elveszíti a képét.\n\nHa az üzenet több részben jelenik meg, a képek fölött választhatod ki, hogy a kép az egész üzenethez vagy csak az éppen látható részhez tartozzon. Az Egyben beállításnál csak az első kép látszik. A szakaszlistán a sorok hátterében halvány {icon:fa fa-image} jelzi a saját képet, {icon:fa fa-exclamation-triangle} pedig azt, ha a kép nincs meg ezen a gépen. Ha a Valós dia előnézet be van kapcsolva a Beállítások → Szakaszok oldalon, a sorok hátterében maga a kép látszik.",
+              "A picture for the message",
+              "Messages can have a background picture of their own. With the {icon:fa fa-image} button next to the text colour in the toolbar of the larger editor window you can choose a picture for the whole message or remove it. You can also do this on the Image tab while the message is projected, if you turn on Keep the background picture with the message in Settings → Projecting. The picture is also kept with the message among the recent ones, and the background of the songs does not change. Click the selected picture again to take it away from the message.\n\nWhen the message is shown in several parts, you can choose above the pictures whether the picture is for the whole message or only for the part on show. With the Whole setting only the first picture is shown. In the section list a faint {icon:fa fa-image} behind a row marks a picture of its own, and {icon:fa fa-exclamation-triangle} a picture that is not on this device. With the real slide preview turned on in Settings → Sections, the picture itself is shown behind the rows."
+            ),
+            { helpIcons: ["fa fa-image", "fa fa-exclamation-triangle"], prepare: () => activatePreviewTab(1) }
+          ),
+          s(
             "format-message-bible",
             ["[data-tutorial-id='message-bible']", ".preview-tab-content"],
             tx(
@@ -1361,11 +1385,14 @@ export const fullViewTutorial: TutorialDefinition = {
             ["[data-tutorial-id='message-history']", ".preview-tab-content"],
             tx(
               "Korábbi üzenetek",
-              "A {icon:fa fa-history} gomb a korábban használt üzeneteidet mutatja. Kattints egyre, ha újra használni vagy átírni szeretnéd. A csillaggal ({icon:fa fa-star}) megjelöltek mindig a lista elején maradnak, az × gomb törli a bejegyzést.",
+              "A {icon:fa fa-history} gomb a korábban használt üzeneteidet mutatja. Kattints egyre, ha újra használni vagy átírni szeretnéd. A csillaggal ({icon:fa fa-star}) megjelöltek mindig a lista elején maradnak, az × gomb törli a bejegyzést. A {icon:fa fa-image} gombbal háttérképet adhatsz egy korábbi üzenetnek, vagy eltávolíthatod róla; a gomb szürke, amíg az üzenetnek nincs képe, és {icon:fa fa-exclamation-triangle} látszik a helyén, ha a kép nincs meg ezen a gépen.",
               "Recent messages",
-              "The {icon:fa fa-history} button lists the messages you have used before. Click one to use or change it again. Those marked with the star ({icon:fa fa-star}) always stay at the top of the list, and the × button removes an entry."
+              "The {icon:fa fa-history} button lists the messages you have used before. Click one to use or change it again. Those marked with the star ({icon:fa fa-star}) always stay at the top of the list, and the × button removes an entry. The {icon:fa fa-image} button gives an earlier message a background picture or takes it away; the button is grey while the message has no picture, and {icon:fa fa-exclamation-triangle} takes its place when the picture is not on this device."
             ),
-            { helpIcons: ["fa fa-history", "fa fa-star", "fa fa-times"], prepare: () => activatePreviewTab(2) }
+            {
+              helpIcons: ["fa fa-history", "fa fa-star", "fa fa-times", "fa fa-image", "fa fa-exclamation-triangle"],
+              prepare: () => activatePreviewTab(2),
+            }
           ),
           s(
             "format-message-parts",

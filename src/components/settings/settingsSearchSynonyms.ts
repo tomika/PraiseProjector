@@ -21,6 +21,14 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
       hu: ["balkezes", "jobbkezes", "színezősáv", "sorok színezése", "instrukciók színezése"],
       en: ["left-handed", "right-handed", "colour bar", "colour lyrics", "colour instructions"],
     },
+    instructionsPictureEditing: {
+      hu: ["képek az instrukciókban", "háttérkép szakaszonként", "vetített kép tervezése"],
+      en: ["pictures in the instructions", "background picture per section", "plan pictures"],
+    },
+    keepMessagePicture: {
+      hu: ["üzenet háttérképe", "kép az üzenethez", "korábbi üzenetek képe"],
+      en: ["message background", "picture for the message", "message history picture"],
+    },
     textBandOpacity: {
       hu: ["szöveg háttere", "átlátszó szövegháttér", "fekete csík a szöveg mögött"],
       en: ["text background", "transparent text background", "black band behind the text"],

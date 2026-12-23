@@ -1,9 +1,11 @@
 import React, { useCallback, useDeferredValue, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { sameMessage, type MessageDivision, type MessageDocument } from "../../../../common/message-document";
+import { messageText, sameMessage, type MessageDivision, type MessageDocument } from "../../../../common/message-document";
+import { messagePictures } from "../../../../common/message-pictures";
 import { referenceModes, type MessageReferenceMode } from "../../../../common/message-reference";
 import { cssFontFamily } from "../../../../common/system-fonts";
 import { readableTextColour } from "../../../../chordpro/text-colour";
+import { usePlannedPictures } from "../../../hooks/usePlannedPictures";
 import { useMessageBox } from "../../../contexts/MessageBoxContext";
 import { useLocalization, type StringKey } from "../../../localization/LocalizationContext";
 import { useTooltips } from "../../../localization/TooltipContext";
@@ -13,6 +15,7 @@ import type { MessageEditorController, MessageEditorState } from "./messageEdito
 import { MessageDivisionSwitch } from "./MessageDivisionSwitch";
 import { MessageEditorWindow } from "./MessageEditorWindow";
 import { MessageHistoryPanel } from "./MessageHistoryPanel";
+import { MessagePictureButton } from "./MessagePictureButton";
 import { MessageReferenceSelect } from "./MessageReferenceControls";
 import { MessageRichEditor } from "./MessageRichEditor";
 import { MessageToolbar } from "./MessageToolbar";
@@ -80,6 +83,12 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
   const result = passage?.document ?? draft;
   const counted = useDeferredValue(result);
   const allowedReferences = useMemo(() => referenceModes(result), [result]);
+  const pictures = usePlannedPictures(
+    messagePictures(draft).map(({ reference }) => reference),
+    true
+  );
+  // The text is edited on the picture it will be projected with
+  const picture = state.marks.picture && pictures.get(state.marks.picture.reference)?.picture;
   const parts = useMemo(() => countParts(counted), [countParts, counted]);
 
   const showPane = (next: MessageEditorPane) => {
@@ -145,11 +154,33 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
                   onOffer={setOffer}
                 />
               ) : (
-                <MessageHistoryPanel onChoose={replace} />
+                <MessageHistoryPanel
+                  onChoose={replace}
+                  onPicture={(message, chosen) => {
+                    // The message being edited is kept again when it is saved, with the picture it has here
+                    if (messageText(draft).trim() === message.trim()) editor.current?.setPicture(chosen);
+                  }}
+                />
               )}
             </div>
             <div className="message-main">
-              <MessageToolbar editor={editor} state={state} shownColour={shownColour} />
+              <MessageToolbar
+                editor={editor}
+                state={state}
+                shownColour={shownColour}
+                picture={
+                  <MessagePictureButton
+                    editor={editor}
+                    document={draft}
+                    pictures={pictures}
+                    disabled={state.empty && !passage}
+                    onOpen={() => {
+                      // The passage selected in the Bible is what the picture will be for
+                      if (passage) replace(passage.document);
+                    }}
+                  />
+                }
+              />
               <MessageRichEditor
                 ref={editor}
                 value={draft}
@@ -161,6 +192,7 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
                 className={`message-editor-surface${reference === "off" ? " message-references-off" : ""}`}
                 style={{
                   backgroundColor: background,
+                  backgroundImage: picture ? `url("${picture.dataUrl}")` : undefined,
                   color: settings?.textColor || "#FFFFFF",
                   fontFamily: `${cssFontFamily(settings?.displayFontName || "Arial")}, sans-serif`,
                   fontWeight: settings?.displayFontBold ? "bold" : "normal",

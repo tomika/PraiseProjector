@@ -18,6 +18,8 @@ import {
   type MessageParagraph,
   type MessageParagraphStyle,
 } from "../../../../common/message-document";
+import type { PlannedPicture } from "../../../../common/image-fingerprint";
+import { keepCommonPicture, setMessagePicture, withPicture } from "../../../../common/message-pictures";
 import { followReferences } from "../../../../common/message-reference";
 import { readMessage, renderMessage, selectMessage } from "./messageEditorDom";
 import { messageFromHtml, messageToHtml } from "./messageHtml";
@@ -167,6 +169,17 @@ export class MessageEditorController {
     this.commit(styleMessage(this.document, ...this.range(), style), this.selection, "style");
   }
 
+  /** The background picture of the whole message; null takes it away. */
+  setPicture(picture: PlannedPicture | null): void {
+    this.pending = null;
+    this.commit(setMessagePicture(this.document, picture), this.selection, "picture");
+  }
+
+  /** Text put into the range takes the picture of its surroundings, unless it has one of its own. */
+  private adopt(insert: MessageDocument, from: number, to: number): MessageDocument {
+    return keepCommonPicture(this.document, withPicture(insert, messageMarksAt(this.document, from, to).picture));
+  }
+
   /** Puts a message at the caret, on lines of its own; what it repeats goes to the end of the text. */
   insert(document: MessageDocument): void {
     this.takeSelection();
@@ -175,7 +188,8 @@ export class MessageEditorController {
     const own = paragraphs.length - [...paragraphs].reverse().findIndex(({ repeat }) => !repeat);
     const end = own > paragraphs.length ? 0 : messageLength({ version: 1, paragraphs: paragraphs.slice(0, own) });
     const [from, to] = this.range().map((offset) => Math.min(offset, end));
-    const [body, repeated] = [false, true].map((repeat) => document.paragraphs.filter((item) => !!item.repeat === repeat));
+    const adopted = this.adopt(document, from, to);
+    const [body, repeated] = [false, true].map((repeat) => adopted.paragraphs.filter((item) => !!item.repeat === repeat));
     const text = messageText(this.document);
     const lineBefore = from > 0 && text[from - 1] !== "\n";
     const lineAfter = to < text.length && text[to] !== "\n";
@@ -303,7 +317,7 @@ export class MessageEditorController {
 
   private replace(from: number, to: number, insert: MessageDocument, kind: string): void {
     const caret = from + messageLength(insert);
-    const document = replaceInMessage(this.document, from, to, insert);
+    const document = replaceInMessage(this.document, from, to, this.adopt(insert, from, to));
     this.pending = null;
     this.commit(document, { anchor: caret, focus: caret }, kind);
   }
@@ -378,7 +392,7 @@ export class MessageEditorController {
 
   /** Reads back what the browser changed by itself. */
   private readonly handleInput = (): void => {
-    const { document: read } = readMessage(this.root);
+    const read = keepCommonPicture(this.document, readMessage(this.root).document);
     this.syncSelection();
     // While an input method composes, the DOM stays as it is
     const document = this.composition ? read : this.follow(read);
@@ -409,7 +423,7 @@ export class MessageEditorController {
       document = formatMessage(document, started.from, started.from + inserted, all);
     }
     this.pending = null;
-    document = this.follow(document);
+    document = this.follow(keepCommonPicture(this.document, document));
     const changed = !sameMessage(document, this.document);
     if (changed) this.remember("typing");
     this.document = document;

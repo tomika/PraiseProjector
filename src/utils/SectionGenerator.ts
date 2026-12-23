@@ -1,6 +1,7 @@
 import { TextMeasurer, TextSplitter } from "./TextMeasurer";
 import { Song } from "../../db-common/Song";
 import type { AbcRange } from "../../common/pp-types";
+import type { SectionPlace } from "../../chordpro/instruction-pictures";
 
 /**
  * Section item for display list (port of C# SectionListBox.Item)
@@ -25,6 +26,8 @@ export interface SectionItem {
   instructedIndex?: number;
   instructedMultiplier?: number;
   instructedSignature?: string;
+  /** Which time the section sounds, for the picture planned for it. */
+  place?: SectionPlace;
 }
 
 /**
@@ -331,6 +334,7 @@ export class SectionGenerator {
           section.instructedMultiplier = s.instructedMultiplier;
           section.projectionRepeat = s.projectionRepeat;
           section.instructedSignature = s.sourceSignature;
+          section.place = s.place;
         }
 
         // Expand repeated parts only when the section truly splits into
@@ -362,6 +366,7 @@ export class SectionGenerator {
           instructedIndex: s.instructedIndex,
           instructedMultiplier: s.instructedMultiplier,
           instructedSignature: s.sourceSignature,
+          place: s.place,
           abcRange: s.abcRange,
           projectionRepeat: s.projectionRepeat,
         });

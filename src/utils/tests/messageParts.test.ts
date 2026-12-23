@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { messageDocument, messageText, plainMessage, type MessageDivision } from "../../../common/message-document";
+import { formatMessage, messageDocument, messageText, plainMessage, type MessageDivision } from "../../../common/message-document";
 import { verseMark } from "../../../common/message-reference";
 import type { MessageFontMeasurer } from "../messageLayout";
 import { divideMessage, samePlace } from "../messageParts";
@@ -138,4 +138,12 @@ test("the reference under a part names its verses, and verses divide a text with
     [1, 2, 3, 4].map((verse) => `aaaa\nJn 3,${verse} (K)\nown`)
   );
   assert.deepEqual(text("part", "auto", 9), [messageText(document)]);
+});
+
+test("another picture behind the text starts another part, a message kept whole stays in one", () => {
+  const picture = { reference: `1${"a".repeat(70)}`, name: "a.jpg" };
+  const message = formatMessage(plainMessage("egy\nkét\nhár"), 4, 7, { picture });
+  assert.deepEqual(divide(message, 10, 5), ["egy", "két", "hár"]);
+  assert.deepEqual(divide(message, 10, 5, { division: "verse" }), ["egy", "két", "hár"]);
+  assert.deepEqual(divide(message, 10, 5, { division: "whole" }), ["egy\nkét\nhár"]);
 });

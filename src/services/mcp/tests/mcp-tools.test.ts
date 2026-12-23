@@ -1119,6 +1119,12 @@ test("instructions: the song's sections and own order, a text checked line by li
   );
   assert.equal(own.warnings, undefined);
 
+  const withData = (await call("check_instructions", { songId: "i1", instructions: "Verse 1\n# pp-later/1 {}" })).value as {
+    normalized: string;
+    warnings?: string[];
+  };
+  assert.deepEqual([withData.normalized, withData.warnings], ["Verse 1\n# pp-later/1 {}", undefined]);
+
   const checked = (await call("check_instructions", { songId: "i1", instructions: "verse  1\nChorus\nChorus +2\nlassan\nVerse 3 2x", transpose: 2 }))
     .value as {
     order: ({ section: string; repeat: number; transpose: number; key?: string } | { note: string })[];

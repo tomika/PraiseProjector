@@ -72,6 +72,7 @@ export const OPTIONAL_PROFILE_KEYS = [
   // Editor
   "editorChordSystem",
   "instructionsColourRailSide",
+  "instructionsPictureEditing",
   // Text colours in every view
   "textColourContrast",
   "hideChordsInReadonlyEditor",
@@ -113,6 +114,7 @@ export const OPTIONAL_PROFILE_KEYS = [
   "displayTextShadowEnabled",
   "projectionUseSongColours",
   "textBandOpacity",
+  "keepMessagePicture",
   "displayTextShadowOffset",
   "displayTextShadowBlur",
   "displayTextShadowColor",

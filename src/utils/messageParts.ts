@@ -7,6 +7,7 @@ import {
   type MessageRun,
 } from "../../common/message-document";
 import { referenceForVerses, verseChanges, versesOf, type MessageReferenceMode } from "../../common/message-reference";
+import { byPicture } from "../../common/message-pictures";
 import { layoutMessage, type MessageFont, type MessageFontMeasurer, type MessageLayout } from "./messageLayout";
 
 /** Divides a message too long for one picture into parts projected one after the other (pure). */
@@ -150,13 +151,15 @@ export function divideMessage(document: MessageDocument, input: MessagePartsInpu
   // Divided with the font size set, like a song; a whole message only when even the smallest font cannot hold it
   const partSize = division === "whole" ? smallest : font.size;
   const layoutPart = (part: MessageDocument, maxHeight: number) => layout(part, maxHeight, partSize);
-  if (division !== "verse" && layoutPart(document, height).height <= height) return [document];
 
   let bodyLength = document.paragraphs.length;
   while (bodyLength > 0 && document.paragraphs[bodyLength - 1].repeat) bodyLength--;
   const repeated = document.paragraphs.slice(bodyLength);
   const body = trimmed({ version: 1, paragraphs: document.paragraphs.slice(0, bodyLength) });
   if (messageLength(body) === 0) return [document];
+  // Another picture behind the text needs a part of its own, unless the message is to stay in one
+  const pictured = division === "whole" ? [body] : byPicture(body).map(trimmed);
+  if (division !== "verse" && pictured.length === 1 && layoutPart(document, height).height <= height) return [document];
   const repeatedHeight = repeated.length > 0 ? layoutPart({ version: 1, paragraphs: repeated }, height).height : 0;
   // A long repeated text must not take the room from the message itself
   const room = Math.max(height - repeatedHeight, height * 0.4);
@@ -184,8 +187,8 @@ export function divideMessage(document: MessageDocument, input: MessagePartsInpu
     }
     return best.parts;
   };
-  if (division !== "verse") return filled(body).map(withRepeated);
-  return byVerse(body).flatMap((verse) => (fits(withRepeated(verse)) ? [withRepeated(verse)] : filled(verse).map(withRepeated)));
+  if (division !== "verse") return pictured.flatMap(filled).map(withRepeated);
+  return pictured.flatMap(byVerse).flatMap((verse) => (fits(withRepeated(verse)) ? [withRepeated(verse)] : filled(verse).map(withRepeated)));
 }
 
 /** The part that shows the text the selected one begins with, after the message has been divided another way. */

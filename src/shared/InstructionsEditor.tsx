@@ -20,6 +20,7 @@ import type { SongData } from "../../common/pp-types";
 import type { ChordSystemCode } from "../../chordpro/chordpro_base";
 import { getChordSystem } from "../../chordpro/chordpro_base";
 import { ChordProEditor } from "../../chordpro/chordpro_editor";
+import type { InstructionPictureHost, InstructionPictureTarget, PlannedPicture } from "../../chordpro/instruction-pictures";
 import { routeTouchEventsToMouse } from "../../common/utils";
 import { ensureChordProAssets } from "../utils/loadChordProAssets";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
@@ -53,6 +54,14 @@ interface CollapseStrings {
   hideLabel: string;
 }
 
+/** Lets the user plan pictures for the projection; only a host with the image library can offer it. */
+export interface InstructionPictureSupport extends Pick<InstructionPictureHost, "changed"> {
+  /** A new function whenever a picture's state changed. */
+  view: InstructionPictureHost["view"];
+  /** `set` gives the pass of the target (0: every time) a picture, or with null takes its own away. */
+  edit: (target: InstructionPictureTarget, set: (pass: number, picture: PlannedPicture | null) => void) => void;
+}
+
 export interface InstructionsEditorProps {
   /** Selects the CSS skin: desktop base styling or the client-view reskin. */
   variant: "desktop" | "cv";
@@ -78,6 +87,8 @@ export interface InstructionsEditorProps {
 
   action: ActionConfig;
 
+  pictures?: InstructionPictureSupport;
+
   onSave: (instructions: string, storeInProfile: boolean) => void | Promise<void>;
   onClose: () => void;
 }
@@ -96,6 +107,7 @@ export function InstructionsEditor({
   collapse,
   storeInProfile,
   action,
+  pictures,
   onSave,
   onClose,
 }: InstructionsEditorProps) {
@@ -127,6 +139,15 @@ export function InstructionsEditor({
   useEffect(() => {
     localeHandlerRef.current = localeHandler;
   }, [localeHandler]);
+
+  const picturesRef = useRef(pictures);
+  const viewPicture = pictures?.view;
+  useEffect(() => {
+    picturesRef.current = pictures;
+  }, [pictures]);
+  useEffect(() => {
+    if (viewPicture) editorRef.current?.refreshInstructionPictures();
+  }, [viewPicture]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -171,6 +192,13 @@ export function InstructionsEditor({
     );
     editor.darkMode(isDark);
     if (localeHandlerRef.current) editor.installLocaleHandler(localeHandlerRef.current);
+    if (picturesRef.current) {
+      editor.setInstructionPictureHost({
+        view: (picture) => picturesRef.current?.view(picture) ?? { state: "loading" },
+        changed: (uses) => picturesRef.current?.changed(uses),
+        edit: (target) => picturesRef.current?.edit(target, (pass, picture) => editor.setInstructionPicture(target.section, pass, picture)),
+      });
+    }
     editorRef.current = editor;
 
     touchCleanupRef.current = routeTouchEventsToMouse(panes, { preventDefault: false, stopPropagation: false });
