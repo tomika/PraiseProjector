@@ -2,6 +2,7 @@ import localforage from "localforage";
 import type { BibleInfo, BibleText } from "../../../common/bible";
 import { sha256Hex } from "../../../common/sha256";
 import { PRAISEPROJECTOR_WEBSITE_URL } from "../../../common/site-urls";
+import { parseBibleCatalog, type BibleDownload } from "./bibleCatalog";
 import { readBibleModules } from "./bibleModule";
 
 /**
@@ -69,8 +70,8 @@ export async function importBibles(bytes: Uint8Array, fileName: string): Promise
   await readInstalled();
   const infos: BibleInfo[] = [];
   for (const bible of bibles) {
-    const { id, abbreviation, title, language, rightToLeft } = bible;
-    const info: BibleInfo = { id, abbreviation, title, language, rightToLeft };
+    const { books: _books, ...info } = bible;
+    const { id } = info;
     // The text first: an entry in the list must always open
     await store.setItem(TEXT + id, bible);
     await store.setItem(INFO + id, info);
@@ -81,35 +82,27 @@ export async function importBibles(bytes: Uint8Array, fileName: string): Promise
   return infos;
 }
 
-export interface BibleDownload {
-  readonly id: string;
-  readonly title: string;
-  readonly file: string;
-  readonly size: number;
-  readonly sha256: string;
-}
-
-/** Public domain texts offered from the project's own site. */
-export const BIBLE_DOWNLOADS: readonly BibleDownload[] = [
-  {
-    id: "karoli",
-    title: "Károli Gáspár, 1908",
-    file: "karoli-1908.zip",
-    size: 1953040,
-    sha256: "3593124646aac94e6391da2228ebec02d95bfa2559855f177aa677c2caaa3255",
-  },
-];
-
 export class BibleDownloadError extends Error {
   constructor(readonly reason: "network" | "integrity") {
     super(reason);
   }
 }
 
+const DOWNLOAD_FOLDER = `${PRAISEPROJECTOR_WEBSITE_URL}/bibles/`;
+
+/** What the project's site offers now. */
+export async function fetchBibleCatalog(signal?: AbortSignal): Promise<BibleDownload[]> {
+  const response = await fetch(`${DOWNLOAD_FOLDER}catalog.json`, { signal, credentials: "omit" });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const catalog = parseBibleCatalog(await response.json());
+  if (!catalog) throw new Error("Not a catalog");
+  return catalog;
+}
+
 export async function downloadBible(download: BibleDownload, signal?: AbortSignal): Promise<BibleInfo[]> {
   let bytes: Uint8Array;
   try {
-    const response = await fetch(`${PRAISEPROJECTOR_WEBSITE_URL}/bibles/${download.file}`, { signal, credentials: "omit" });
+    const response = await fetch(DOWNLOAD_FOLDER + download.file, { signal, credentials: "omit" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     bytes = new Uint8Array(await response.arrayBuffer());
   } catch (error) {

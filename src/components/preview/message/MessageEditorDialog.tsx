@@ -1,7 +1,7 @@
 import React, { useCallback, useDeferredValue, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { sameMessage, type MessageDivision, type MessageDocument } from "../../../../common/message-document";
-import { hasReference, type MessageReferenceMode } from "../../../../common/message-reference";
+import { referenceModes, type MessageReferenceMode } from "../../../../common/message-reference";
 import { cssFontFamily } from "../../../../common/system-fonts";
 import { readableTextColour } from "../../../../chordpro/text-colour";
 import { useMessageBox } from "../../../contexts/MessageBoxContext";
@@ -79,6 +79,7 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
   const passage = offer && sameMessage(draft, baseline) && !sameMessage(draft, offer.document) ? offer : null;
   const result = passage?.document ?? draft;
   const counted = useDeferredValue(result);
+  const allowedReferences = useMemo(() => referenceModes(result), [result]);
   const parts = useMemo(() => countParts(counted), [countParts, counted]);
 
   const showPane = (next: MessageEditorPane) => {
@@ -174,7 +175,7 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
           <div className="modal-footer message-editor-footer">
             <div className="message-parts-info">
               <MessageDivisionSwitch labels division={division} onChange={onDivisionChange} />
-              {hasReference(result) && <MessageReferenceSelect mode={reference} onChange={onReferenceChange} />}
+              {allowedReferences.length > 0 && <MessageReferenceSelect mode={reference} modes={allowedReferences} onChange={onReferenceChange} />}
               <span>
                 {passage && `${t("MessageUsesPassage").replace("{reference}", passage.reference)} `}
                 {(passage || !state.empty) && parts > 1 && t("MessagePartsInfo").replace("{count}", String(parts))}

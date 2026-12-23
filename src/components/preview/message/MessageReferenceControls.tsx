@@ -1,10 +1,12 @@
 import React from "react";
-import { MESSAGE_REFERENCES, type MessageReferenceMode } from "../../../../common/message-reference";
+import type { MessageReferenceMode } from "../../../../common/message-reference";
 import { useLocalization, type StringKey } from "../../../localization/LocalizationContext";
 import { useTooltips, type TooltipKey } from "../../../localization/TooltipContext";
 
 interface MessageReferenceProps {
   mode: MessageReferenceMode;
+  /** What the message allows (`referenceModes`). */
+  modes: readonly MessageReferenceMode[];
   onChange: (mode: MessageReferenceMode) => void;
 }
 
@@ -14,17 +16,22 @@ const MODES: Record<MessageReferenceMode, { icon: string; label: StringKey; tool
   off: { icon: "fa-bookmark-o", label: "MessageReferenceOff", tooltip: "message_reference_off" },
 };
 
+/** With the reference required, "off" shows it like "whole". */
+const shownMode = (mode: MessageReferenceMode, modes: readonly MessageReferenceMode[]) => (modes.includes(mode) ? mode : "whole");
+
 /** Steps through what the reference under a Bible passage names. */
-export const MessageReferenceButton: React.FC<MessageReferenceProps> = ({ mode, onChange }) => {
+export const MessageReferenceButton: React.FC<MessageReferenceProps> = ({ mode, modes, onChange }) => {
   const { tt, tl } = useTooltips();
-  const { icon, tooltip } = MODES[mode];
-  const next = MESSAGE_REFERENCES[(MESSAGE_REFERENCES.indexOf(mode) + 1) % MESSAGE_REFERENCES.length];
+  const shown = shownMode(mode, modes);
+  const next = modes[(modes.indexOf(shown) + 1) % modes.length];
+  const { icon } = MODES[shown];
+  const tooltip = shown === "part" && !modes.includes("off") ? "message_reference_part_required" : MODES[shown].tooltip;
   return (
     <button
       type="button"
       className="message-reference-button"
       data-tutorial-id="message-reference"
-      data-mode={mode}
+      data-mode={shown}
       title={tt(tooltip)}
       aria-label={tl(tooltip)}
       onClick={() => onChange(next)}
@@ -35,19 +42,20 @@ export const MessageReferenceButton: React.FC<MessageReferenceProps> = ({ mode, 
 };
 
 /** The same choice with its names. */
-export const MessageReferenceSelect: React.FC<MessageReferenceProps> = ({ mode, onChange }) => {
+export const MessageReferenceSelect: React.FC<MessageReferenceProps> = ({ mode, modes, onChange }) => {
+  const shown = shownMode(mode, modes);
   const { t } = useLocalization();
   const { tt, tl } = useTooltips();
   return (
     <label className="message-reference-select" data-tutorial-id="message-reference-select">
-      <i className={`fa ${MODES[mode].icon}`} />
+      <i className={`fa ${MODES[shown].icon}`} />
       <select
         title={tt("message_reference")}
         aria-label={tl("message_reference")}
-        value={mode}
+        value={shown}
         onChange={(event) => onChange(event.target.value as MessageReferenceMode)}
       >
-        {MESSAGE_REFERENCES.map((choice) => (
+        {modes.map((choice) => (
           <option key={choice} value={choice}>
             {t(MODES[choice].label)}
           </option>

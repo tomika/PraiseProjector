@@ -1,6 +1,6 @@
 import { bibleBookNames } from "./bible-books";
 import type { MessageDocument, MessageParagraph, MessageRun, VersePosition, VerseRange } from "./message-document";
-import { formatVerseRanges, verseMark } from "./message-reference";
+import { formatVerseRanges, verseMark, verseWords } from "./message-reference";
 
 export type { VersePosition, VerseRange };
 
@@ -14,6 +14,10 @@ export interface BibleInfo {
   /** Two-letter code, or "" when the module does not say. */
   readonly language: string;
   readonly rightToLeft: boolean;
+  /** What the module says about its source and rights (plain text). */
+  readonly rights?: string;
+  /** Its licence asks for naming the source: the reference under a projected passage always shows. */
+  readonly referenceRequired?: true;
 }
 
 export interface BibleBook {
@@ -192,6 +196,9 @@ export interface PassageOptions {
   verseLines: boolean;
 }
 
+/** How a passage is referred to once its words have been changed, in the language of the Bible. */
+const ADAPTED: Record<string, string> = { hu: "{} alapján", en: "based on {}", de: "nach {}", ro: "după {}", sk: "podľa {}" };
+
 /**
  * The passage as a message, with its reference under it (whether and how that is shown is a setting).
  * A single verse carries no number, its reference says it.
@@ -219,9 +226,12 @@ export function passageMessage(bible: BibleText, passage: BiblePassage, options:
   if (book && verses.length > 0) {
     const text = formatBibleReference(bible, passage);
     const english = bible.language === "en" && { english: true as const };
+    const required = bible.referenceRequired && { required: true as const };
+    const originals = Object.fromEntries(verses.map(({ chapter: at, verse, text: words }) => [`${at}/${verse}`, verseWords(words)]));
+    const adapted = ADAPTED[bible.language] ?? "cf. {}";
     paragraphs.push({
       repeat: true,
-      reference: { text, book: book.short, source, ...english, ranges: [...passage.ranges] },
+      reference: { text, book: book.short, source, ...english, ...required, ranges: [...passage.ranges], originals, adapted },
       runs: [{ italic: true, size: 0.6, text: `${text} (${bible.abbreviation})` }],
     });
   }

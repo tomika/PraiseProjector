@@ -87,6 +87,7 @@ export const appHelpSources: HelpSources = {
     message_division_verse: ["fa fa-list-ol"],
     message_reference_whole: ["fa fa-bookmark"],
     message_reference_part: ["fa fa-bookmark-o"],
+    message_reference_part_required: ["fa fa-bookmark-o"],
     message_reference_off: ["fa fa-bookmark-o"],
     message_close: ["fa fa-times"],
     message_history_pin: ["fa fa-star"],

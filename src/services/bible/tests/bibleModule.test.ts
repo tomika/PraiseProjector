@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { zipSync } from "fflate";
+import { sha256Hex } from "../../../../common/sha256";
 import { BibleModuleError, cleanMyBibleVerse, cleanMySwordVerse, readBibleModules } from "../bibleModule";
+import { parseBibleCatalog } from "../bibleCatalog";
 import { SqliteReader } from "../sqliteReader";
 
 // Writes the test databases; Node before 22.13 has it only behind a flag
@@ -121,4 +123,53 @@ test("files that hold no Bible are refused with the reason", withSqlite, () => {
 test("markup is removed with the content that is no verse text", () => {
   assert.equal(cleanMyBibleVerse("<pb/>Egy<br/>kettő<t>három</t> <n>jegyzet</n>, &amp; <i>négy</i><m>V-1</m><h>Cím</h>"), "Egy kettő három, & négy");
   assert.equal(cleanMySwordVerse("Isten<WG2316> <FI>az<Fi> <FR>Úr<Fr><RF>x<Rf>.<CL>"), "Isten az Úr.");
+});
+
+test("a module's rights are plain lines, and it may require its reference", withSqlite, () => {
+  const read = (info: Record<string, string>) => {
+    const bytes = databaseFile((database) => {
+      database.exec("CREATE TABLE info (name TEXT, value TEXT); CREATE TABLE verses (book_number, chapter, verse, text)");
+      for (const [name, value] of Object.entries(info)) database.prepare("INSERT INTO info VALUES (?, ?)").run(name, value);
+      database.prepare("INSERT INTO verses VALUES (?, ?, ?, ?)").run(500, 1, 1, "<h>Heading</h><pb/>In the beginning");
+    });
+    return readBibleModules(bytes, "T.SQLite3")[0];
+  };
+  const own = read({ detailed_info: "<style>b{}</style><b>Title</b><br/>© A &amp; B <p>CC</p>", reference_required: "true" });
+  assert.equal(own.rights, "Title\n© A & B\nCC");
+  assert.equal(own.referenceRequired, true);
+  assert.equal(own.books[0].chapters[0][0], "In the beginning");
+  const other = read({ description: "x" });
+  assert.equal("rights" in other || "referenceRequired" in other, false);
+});
+
+/** The packages of the closed repository around this one. */
+const PACKAGES = join(process.cwd(), "..", "www", "html", "bibles");
+
+test("the packages on the site match their catalog and can be read", { skip: existsSync(PACKAGES) ? false : "not in this repository" }, () => {
+  const catalog: unknown = JSON.parse(readFileSync(join(PACKAGES, "catalog.json"), "utf8"));
+  const offered = parseBibleCatalog(catalog)!;
+  assert.equal(offered.length, (catalog as { bibles: unknown[] }).bibles.length);
+  const read = offered.map((download) => {
+    const bytes = new Uint8Array(readFileSync(join(PACKAGES, download.file)));
+    assert.equal(bytes.length, download.size, download.id);
+    assert.equal(sha256Hex(bytes), download.sha256, download.id);
+    const [bible, ...others] = readBibleModules(bytes, download.file);
+    assert.equal(others.length, 0);
+    assert.equal(bible.id, download.id);
+    assert.ok(bible.rights, download.id);
+    const verse = (book: number, chapter: number, at: number) => bible.books.find(({ number }) => number === book)?.chapters[chapter - 1][at - 1];
+    return {
+      id: bible.id,
+      books: bible.books.length,
+      required: !!bible.referenceRequired,
+      john: verse(500, 3, 16)!.slice(0, 24),
+      psalm: verse(230, 23, 1),
+    };
+  });
+  assert.deepEqual(read, [
+    { id: "karoli", books: 66, required: false, john: "Mert úgy szerette Isten ", psalm: read[0].psalm },
+    { id: "neiv", books: 27, required: true, john: "Mert úgy szerette Isten ", psalm: undefined },
+    { id: "kjv", books: 66, required: false, john: "For God so loved the wor", psalm: "The LORD is my shepherd; I shall not want." },
+    { id: "web", books: 66, required: false, john: "For God so loved the wor", psalm: "The LORD is my shepherd; I shall lack nothing." },
+  ]);
 });

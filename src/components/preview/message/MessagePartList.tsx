@@ -24,8 +24,9 @@ interface MessageListHeaderProps {
   selected: number;
   division: MessageDivision;
   onDivisionChange: (division: MessageDivision) => void;
-  /** null: the message has no Bible reference. */
-  reference: MessageReferenceMode | null;
+  reference: MessageReferenceMode;
+  /** The choices the message leaves; none: it has no Bible reference. */
+  referenceModes: readonly MessageReferenceMode[];
   onReferenceChange: (mode: MessageReferenceMode) => void;
   /** Back to the song. */
   onClose: () => void;
@@ -38,6 +39,7 @@ export const MessageListHeader: React.FC<MessageListHeaderProps> = ({
   division,
   onDivisionChange,
   reference,
+  referenceModes,
   onReferenceChange,
   onClose,
 }) => {
@@ -47,7 +49,7 @@ export const MessageListHeader: React.FC<MessageListHeaderProps> = ({
     <div className="message-parts-head" data-tutorial-id="message-parts-head">
       <i className="fa fa-comment-o" />
       <span>{parts.length > 0 ? `${t("MessageParts")} · ${selected + 1}/${parts.length}` : t("Message")}</span>
-      {reference && <MessageReferenceButton mode={reference} onChange={onReferenceChange} />}
+      {referenceModes.length > 0 && <MessageReferenceButton mode={reference} modes={referenceModes} onChange={onReferenceChange} />}
       <MessageDivisionSwitch division={division} onChange={onDivisionChange} />
       <button type="button" data-tutorial-id="message-parts-close" title={tt("message_close")} aria-label={tl("message_close")} onClick={onClose}>
         <i className="fa fa-times" />

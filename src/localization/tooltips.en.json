@@ -120,6 +120,7 @@
   "message_reference": "What the reference under a Bible passage names: the whole passage, only the verses on show, or nothing",
   "message_reference_whole": "The reference names the whole passage. Click to name only the verses on show.",
   "message_reference_part": "The reference names the verses on show. Click to hide it.",
+  "message_reference_part_required": "The reference names the verses on show. Click to name the whole passage. It cannot be turned off for this translation.",
   "message_reference_off": "The reference is hidden. Click to name the whole passage.",
   "message_close": "Back to projecting the song",
   "message_history_use": "Replace the edited message with this one",

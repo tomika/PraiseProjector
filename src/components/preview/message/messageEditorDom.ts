@@ -28,7 +28,7 @@ export function renderMessage(root: HTMLElement, document: MessageDocument, show
       }
       if (repeat) block.dataset.repeat = "true";
       if (reference) block.dataset.reference = JSON.stringify(reference);
-      if (referenceOf(paragraph)) block.dataset.referenceLine = "true";
+      if (referenceOf(paragraph)) block.dataset.referenceLine = reference?.required ? "required" : "true";
       if (runs.length === 0) block.append(dom.createElement("br"));
       for (const { text, ...marks } of runs) {
         if (Object.keys(marks).length === 0) {

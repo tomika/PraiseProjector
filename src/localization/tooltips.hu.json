@@ -121,6 +121,7 @@
   "message_reference": "Mit mutasson az igehely a bibliaszöveg alatt: az egész szakaszt, csak az éppen látható verseket, vagy ne látszódjon",
   "message_reference_whole": "Az igehely az egész szakaszt jelöli. Kattints, hogy csak az éppen látható verseket jelölje.",
   "message_reference_part": "Az igehely az éppen látható verseket jelöli. Kattints, hogy ne látszódjon.",
+  "message_reference_part_required": "Az igehely az éppen látható verseket jelöli. Kattints, hogy az egész szakaszt jelölje. Ennél a fordításnál nem kapcsolható ki.",
   "message_reference_off": "Az igehely nem látszik. Kattints, hogy az egész szakaszt jelölje.",
   "message_close": "Vissza a dal vetítéséhez",
   "message_history_use": "A szerkesztett üzenet cseréje erre",

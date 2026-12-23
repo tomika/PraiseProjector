@@ -6,7 +6,7 @@ import {
   type MessageParagraph,
   type MessageRun,
 } from "../../common/message-document";
-import { referenceForVerses, versesOf, type MessageReferenceMode } from "../../common/message-reference";
+import { referenceForVerses, verseChanges, versesOf, type MessageReferenceMode } from "../../common/message-reference";
 import { layoutMessage, type MessageFont, type MessageFontMeasurer, type MessageLayout } from "./messageLayout";
 
 /** Divides a message too long for one picture into parts projected one after the other (pure). */
@@ -162,10 +162,13 @@ export function divideMessage(document: MessageDocument, input: MessagePartsInpu
   const room = Math.max(height - repeatedHeight, height * 0.4);
   // A passage none of whose verses can be told apart keeps its reference as it is
   const sources = versesOf(body);
+  const changes = verseChanges(document);
   const repeatedUnder = (part: MessageDocument) => {
     if (reference === "whole") return repeated;
     const verses = versesOf(part);
-    return repeated.flatMap((item) => (item.reference && !sources.has(item.reference.source) ? item : (referenceForVerses(item, verses) ?? [])));
+    return repeated.flatMap((item) =>
+      item.reference && !sources.has(item.reference.source) ? item : (referenceForVerses(item, verses, changes) ?? [])
+    );
   };
   const withRepeated = (part: MessageDocument): MessageDocument => ({ version: 1, paragraphs: [...part.paragraphs, ...repeatedUnder(part)] });
 

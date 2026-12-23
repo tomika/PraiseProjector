@@ -34,6 +34,19 @@ function plainText(marked: string): string {
     .trim();
 }
 
+const MAX_RIGHTS_LENGTH = 5000;
+
+/** The module's description of itself as plain lines. */
+function rightsText(marked: string): string {
+  return marked
+    .replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, "")
+    .split(/<br\s*\/?>|<\/?(?:p|div|li|h\d)\b[^<>]*>|\n/i)
+    .map(plainText)
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, MAX_RIGHTS_LENGTH);
+}
+
 /** Verse text without Strong's numbers, morphology, footnotes, notes and embedded headings. */
 export function cleanMyBibleVerse(marked: string): string {
   return plainText(marked.replace(/<(S|m|f|n|h)>[\s\S]*?<\/\1>/g, "").replace(/<(?:br|pb|t)\s*\/?>/gi, " "));
@@ -111,12 +124,16 @@ function readDatabase(bytes: Uint8Array, ...names: string[]): BibleText | null {
       }
     );
     if (books.length === 0) return null;
+    const rights = rightsText(info.get("detailed_info") ?? "");
     return {
       id: abbreviation.toLowerCase(),
       abbreviation,
       title: info.get("description") || abbreviation,
       language: (info.get("language") ?? "").toLowerCase(),
       rightToLeft: isTrue(info.get("right_to_left")),
+      ...(rights && { rights }),
+      // Not of MyBible: our own modules say so (scripts/bibles)
+      ...(isTrue(info.get("reference_required")) && { referenceRequired: true }),
       books,
     };
   }

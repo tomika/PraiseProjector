@@ -15,8 +15,10 @@ import {
   type MessageDocument,
   type MessageMarks,
   type MessageMarksPatch,
+  type MessageParagraph,
   type MessageParagraphStyle,
 } from "../../../../common/message-document";
+import { followReferences } from "../../../../common/message-reference";
 import { readMessage, renderMessage, selectMessage } from "./messageEditorDom";
 import { messageFromHtml, messageToHtml } from "./messageHtml";
 
@@ -63,6 +65,8 @@ export class MessageEditorController {
   private undoStack: HistoryEntry[] = [];
   private redoStack: HistoryEntry[] = [];
   private lastEdit = { kind: "", time: 0 };
+  /** References whose passage has been taken out of the text; it may be pasted back. */
+  private lost: MessageParagraph[] = [];
   private composition: { from: number; length: number } | null = null;
 
   constructor(
@@ -107,6 +111,7 @@ export class MessageEditorController {
   setDocument(document: MessageDocument): void {
     if (sameMessage(document, this.document) || this.composition) return;
     this.document = document;
+    this.lost = [];
     this.undoStack = [];
     this.redoStack = [];
     this.lastEdit = { kind: "", time: 0 };
@@ -257,7 +262,18 @@ export class MessageEditorController {
     if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
   }
 
-  private commit(document: MessageDocument, selection: Selection, kind: string): void {
+  /** The references say what has become of their passages. */
+  private follow(document: MessageDocument): MessageDocument {
+    const followed = followReferences(document, this.lost);
+    this.lost = followed.lost;
+    return followed.document;
+  }
+
+  private commit(edited: MessageDocument, selected: Selection, kind: string): void {
+    const document = this.follow(edited);
+    // Only what stands behind the text changes with it
+    const end = messageLength(document);
+    const selection = { anchor: Math.min(selected.anchor, end), focus: Math.min(selected.focus, end) };
     if (sameMessage(document, this.document)) {
       this.selection = selection;
       this.draw();
@@ -362,9 +378,11 @@ export class MessageEditorController {
 
   /** Reads back what the browser changed by itself. */
   private readonly handleInput = (): void => {
-    const { document } = readMessage(this.root);
+    const { document: read } = readMessage(this.root);
     this.syncSelection();
-    if (sameMessage(document, this.document)) return;
+    // While an input method composes, the DOM stays as it is
+    const document = this.composition ? read : this.follow(read);
+    if (sameMessage(read, this.document)) return;
     this.remember(this.composition ? "typing" : "native");
     this.document = document;
     if (!this.composition) this.draw();
@@ -391,6 +409,7 @@ export class MessageEditorController {
       document = formatMessage(document, started.from, started.from + inserted, all);
     }
     this.pending = null;
+    document = this.follow(document);
     const changed = !sameMessage(document, this.document);
     if (changed) this.remember("typing");
     this.document = document;

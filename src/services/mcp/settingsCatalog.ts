@@ -267,7 +267,8 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   {
     key: "messageReference",
     page: "preview",
-    label: "The reference under a projected Bible passage: whole = of the whole passage, part = of the verses on show, off = none",
+    label:
+      "The reference under a projected Bible passage: whole = of the whole passage, part = of the verses on show, off = none (a translation whose licence asks for the source keeps it)",
     type: "enum",
     values: ["whole", "part", "off"],
   },

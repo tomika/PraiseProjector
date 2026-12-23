@@ -466,7 +466,7 @@
   color: var(--bs-body-color);
 }
 
-.message-references-off [data-reference-line] {
+.message-references-off [data-reference-line="true"] {
   opacity: 0.4;
   text-decoration: line-through;
 }
@@ -811,6 +811,34 @@
 .bible-manager-list li > span {
   flex: 1;
   min-width: 0;
+}
+
+.bible-manager-catalog {
+  margin-bottom: 0.5rem;
+  padding: 0.5rem 0.25rem;
+  color: var(--bs-secondary-color);
+  font-size: 0.875rem;
+}
+
+.bible-manager-notice {
+  margin-top: 0.125rem;
+}
+
+.bible-manager-rights {
+  margin-top: 0.125rem;
+  font-size: 0.8125rem;
+}
+
+.bible-manager-rights summary {
+  color: var(--bs-link-color);
+  cursor: pointer;
+}
+
+.bible-manager-rights p {
+  margin: 0.25rem 0 0.5rem;
+  color: var(--bs-secondary-color);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 /* The parts of the message in the section list */

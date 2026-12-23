@@ -43,16 +43,24 @@ export type VerseRange = {
   readonly to: VersePosition;
 };
 
-/** The Bible passage a paragraph names; it counts only while the paragraph holds its text. */
+/** The Bible passage a paragraph names; it counts only while the paragraph holds the reference. */
 export type MessageReference = {
-  /** The reference as written: "Jn 3,16–18". */
+  /** The reference of the whole passage: "Jn 3,16–18". */
   text: string;
+  /** How it is written now, when the passage has been shortened or reworded since. */
+  shown?: string;
   /** The book as written there. */
   book: string;
   /** What the verse marks of the passage begin with. */
   source: string;
   english?: true;
+  /** The licence of the text asks for it, so it cannot be left out. */
+  required?: true;
   ranges: VerseRange[];
+  /** The words of every verse as they were taken over, by "chapter/verse" in their order. */
+  originals?: Record<string, string>;
+  /** How a reworded passage is referred to: "{} alapján". */
+  adapted?: string;
 };
 
 export type MessageParagraphStyle = {
@@ -191,7 +199,7 @@ export function parseMessageMarks(value: unknown): MessageMarks {
 /** Reads a stored reference; undefined when it is none. */
 export function parseMessageReference(value: unknown): MessageReference | undefined {
   if (!value || typeof value !== "object") return undefined;
-  const { text, book, source, english, ranges } = value as Record<string, unknown>;
+  const { text, shown, book, source, english, required, ranges, originals, adapted } = value as Record<string, unknown>;
   if (typeof text !== "string" || !text || typeof book !== "string" || typeof source !== "string" || !Array.isArray(ranges)) return undefined;
   const position = (item: unknown): VersePosition | null => {
     const { chapter, verse } = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
@@ -202,7 +210,20 @@ export function parseMessageReference(value: unknown): MessageReference | undefi
     const [first, last] = [position(from), position(to)];
     return first && last ? [{ from: first, to: last }] : [];
   });
-  return { text, book, source, ...(english === true && { english }), ranges: read };
+  const words = Object.entries(originals && typeof originals === "object" ? originals : {}).filter(
+    (entry): entry is [string, string] => typeof entry[1] === "string"
+  );
+  return {
+    text,
+    ...(typeof shown === "string" && shown && { shown }),
+    book,
+    source,
+    ...(english === true && { english }),
+    ...(required === true && { required }),
+    ranges: read,
+    ...(words.length > 0 && { originals: Object.fromEntries(words) }),
+    ...(typeof adapted === "string" && adapted.includes("{}") && { adapted }),
+  };
 }
 
 /** Reads a stored document; undefined when it is none. */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { messageText, replaceInMessage, plainMessage, type MessageDocument, type MessageParagraph } from "../message-document";
-import { hasReference, referenceForVerses, verseMark, versesOf, withoutReferences } from "../message-reference";
+import { messageText, parseMessageDocument, replaceInMessage, plainMessage, type MessageDocument, type MessageParagraph } from "../message-document";
+import { hasReference, referenceForVerses, referenceModes, verseMark, versesOf, withoutReferences } from "../message-reference";
 
 const at = (chapter: number, verse: number) => ({ chapter, verse });
 const reference: MessageParagraph = {
@@ -49,4 +49,17 @@ test("a reference can be left out; a line rewritten to something else is none an
   assert.equal(rewritten.paragraphs[1].reference, reference.reference);
   assert.equal(hasReference(rewritten), false);
   assert.equal(withoutReferences(rewritten), rewritten);
+});
+
+test("a reference the licence of the text asks for cannot be left out", () => {
+  const required: MessageParagraph = { ...reference, reference: { ...reference.reference!, required: true } };
+  const document: MessageDocument = { version: 1, paragraphs: [...verses([3, 16]).paragraphs, required] };
+  assert.equal(withoutReferences(document), document);
+  assert.deepEqual(referenceModes(document), ["whole", "part"]);
+  assert.deepEqual(parseMessageDocument(JSON.parse(JSON.stringify(document))), document);
+
+  const mixed: MessageDocument = { version: 1, paragraphs: [...document.paragraphs, reference] };
+  assert.deepEqual(withoutReferences(mixed), document);
+  assert.deepEqual(referenceModes(mixed), ["whole", "part", "off"]);
+  assert.deepEqual(referenceModes(plainMessage("a")), []);
 });

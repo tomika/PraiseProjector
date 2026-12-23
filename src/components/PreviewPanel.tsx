@@ -5,7 +5,7 @@ import { PlaylistEntry } from "../../db-common/PlaylistEntry";
 import { Song } from "../../db-common/Song";
 import { SectionGenerator, SectionItem, DisplaySettings } from "../utils/SectionGenerator";
 import { SectionRenderer, RenderSettings } from "../utils/SectionRenderer";
-import { hasReference, withoutReferences, type MessageReferenceMode } from "../../common/message-reference";
+import { referenceModes, withoutReferences, type MessageReferenceMode } from "../../common/message-reference";
 import { samePlace } from "../utils/messageParts";
 import { useSettings } from "../hooks/useSettings";
 import { Icon, IconType } from "../services/IconService";
@@ -986,13 +986,14 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       () => formattedMessageDocument ?? plainMessage(settings?.message ?? ""),
       [formattedMessageDocument, settings?.message]
     );
-    const messageHasReference = useMemo(() => hasReference(shownMessage), [shownMessage]);
+    const messageReferenceModes = useMemo(() => referenceModes(shownMessage), [shownMessage]);
+    const leavesReferencesOut = messageReference === "off" && messageReferenceModes.includes("off");
     /** What is projected of a message shown whole. */
     const projectedMessage = useMemo(() => {
-      if (messageReference !== "off" || !messageHasReference) return { text: settings?.message ?? "", document: formattedMessageDocument };
+      if (!leavesReferencesOut) return { text: settings?.message ?? "", document: formattedMessageDocument };
       const document = withoutReferences(shownMessage);
       return { text: messageText(document), document: isFormattedMessage(document) ? document : undefined };
-    }, [messageReference, messageHasReference, settings?.message, formattedMessageDocument, shownMessage]);
+    }, [leavesReferencesOut, settings?.message, formattedMessageDocument, shownMessage]);
     const messageParts = useMemo(() => {
       if (!displayMessageEnabled || !showText) return NO_MESSAGE_PARTS;
       const parts = divideMessage(shownMessage);
@@ -2680,7 +2681,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                       changeMessageDivision(division);
                       sectionListRef.current?.focus();
                     }}
-                    reference={messageHasReference ? messageReference : null}
+                    reference={messageReference}
+                    referenceModes={messageReferenceModes}
                     onReferenceChange={(reference) => {
                       changeMessageReference(reference);
                       sectionListRef.current?.focus();
