@@ -228,7 +228,7 @@ export interface Settings {
 
   // Chord system for new songs (G = German/Hungarian, S = Standard/English)
   editorChordSystem: "G" | "S";
-  /** The instructions editor's colour rail: on the left (default) or right edge of Preview. */
+  /** The instructions editor's colour rail: none (default), or on the left or right edge of Preview. */
   instructionsColourRailSide: InstructionsColourRailSide;
   /** The instructions editor offers background pictures for the song and its sections. */
   instructionsPictureEditing: boolean;
@@ -238,6 +238,8 @@ export interface Settings {
   textBandOpacity: number;
   /** A background chosen while the message is projected belongs to the message and is kept with it in the history. */
   keepMessagePicture: boolean;
+  /** A background chosen while a playlist song is projected is kept for its section in the item's instructions. */
+  keepSectionPicture: boolean;
   /** How many messages the history of this device keeps beside the pinned ones. */
   messageHistoryLimit: number;
 

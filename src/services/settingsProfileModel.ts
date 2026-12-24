@@ -115,6 +115,7 @@ export const OPTIONAL_PROFILE_KEYS = [
   "projectionUseSongColours",
   "textBandOpacity",
   "keepMessagePicture",
+  "keepSectionPicture",
   "displayTextShadowOffset",
   "displayTextShadowBlur",
   "displayTextShadowColor",

@@ -15,11 +15,13 @@ import { getProjectedSong, getCurrentDisplay, useProjectedSong, updateCurrentDis
 import { useMessageBox } from "../contexts/MessageBoxContext";
 import { useUpdate } from "../contexts/UpdateContext";
 import { useLocalization } from "../localization/LocalizationContext";
-import { useTooltips } from "../localization/TooltipContext";
+import { useTooltips, type TooltipKey } from "../localization/TooltipContext";
 import { FormatTextColourButton } from "./FormatTextColourButton";
 import { MonitorDisplay } from "../types/electron";
 import ImageSelector from "./preview/ImageSelector";
-import { ownPicture, pictureAt, picturesOfInstructions, type PlannedPicture } from "../../chordpro/instruction-pictures";
+import { ownPicture, passesOf, pictureAt, picturesOfInstructions, pictureUseFor, type PlannedPicture } from "../../chordpro/instruction-pictures";
+import { Instructions } from "../../chordpro/chordpro_instructions";
+import { ChordProDocument, getChordSystem } from "../../chordpro/chordpro_base";
 import { keptState, useKeepState } from "../hooks/useKeepState";
 import { usePlannedPictures } from "../hooks/usePlannedPictures";
 import { referToPicture } from "../services/plannedPictures";
@@ -84,6 +86,10 @@ interface PreviewPanelProps {
   selectedPlaylistItem: PlaylistEntry | null;
   /** The selected item's row: one song may be listed more than once. */
   selectedPlaylistIndex?: number;
+  /** The selected item's instructions: the item itself is changed in place, which no render would notice. */
+  selectedInstructions?: string;
+  /** Stores the selected item's changed instructions; absent when the list shown is not this user's. */
+  onItemInstructionsChange?: (songId: string, index: number, instructions: string) => void;
   editorRef?: React.RefObject<{ highlightSectionInEditor: (from: number, to: number, abcRange?: AbcRange) => void } | null>;
   enableHighlight?: boolean;
   currentSongText?: string;
@@ -128,6 +134,9 @@ interface ExtendedSectionItem extends SectionItem {
   checked: boolean;
   displayMode: SectionDisplayMode;
 }
+
+/** What a picture chosen for the instructions is for: the section every time or only this time, or the whole song. */
+type SectionPictureScope = "section" | "pass" | "song";
 
 const NO_MESSAGE_PARTS: MessageDocument[] = [];
 /** Where the projection of a long message stands; `next` null = the part after the selected one. */
@@ -209,6 +218,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
     {
       selectedPlaylistItem,
       selectedPlaylistIndex = -1,
+      selectedInstructions = "",
+      onItemInstructionsChange,
       editorRef,
       enableHighlight = true,
       currentSongText = "",
@@ -1093,14 +1104,13 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
     }, [selectedSectionIndex, sections]);
 
     // The pictures planned in the item's instructions and in the message; one chosen by hand meanwhile stays until the plan changes
-    const plannedInstructions = selectedPlaylistItem?.instructions ?? "";
-    const pictureUses = useMemo(() => picturesOfInstructions(plannedInstructions), [plannedInstructions]);
+    const pictureUses = useMemo(() => picturesOfInstructions(selectedInstructions), [selectedInstructions]);
     const plannedForMessage = useMemo(() => messagePictures(shownMessage), [shownMessage]);
     const plannedPictures = usePlannedPictures(
       [...pictureUses.map(({ picture }) => picture), ...plannedForMessage].map(({ reference }) => reference),
       true
     );
-    const songPlanKey = `${projectedSong?.Id ?? ""} ${plannedInstructions}`;
+    const songPlanKey = `${projectedSong?.Id ?? ""} ${selectedInstructions}`;
     const [songPlanOverridden, setSongPlanOverridden] = useState(() => keptState<string | null>("preview-song-plan-overridden", null));
     useKeepState("preview-song-plan-overridden", songPlanOverridden);
     // Another plan ends it for good, also when the first one comes back
@@ -1150,10 +1160,18 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
     const choosesMessagePicture = displayMessageEnabled && !!settings?.keepMessagePicture && !!settings.message?.trim();
     const [chosenForPart, setChosenForPart] = useState<boolean | null>(null);
     // Pictures already given to the parts are not to be replaced all at once by mistake
-    const pictureForPart = chosenForPart ?? plannedForMessage.length > 1;
+    const partPicturesDiffer =
+      inMessageParts && messageParts.some((part) => pictureOfMessage(part)?.reference !== pictureOfMessage(messageParts[0])?.reference);
+    const pictureForPart = chosenForPart ?? partPicturesDiffer;
     const latestMessage = useRef(shownMessage);
     latestMessage.current = shownMessage;
-    const chooseMessagePicture = async (imageId: string | null) => {
+    // Taking away the picture just given to the part on show leaves those of the others, which may be the same
+    const givenToPart = useRef<{ next: MessageDocument; previous: MessageDocument; index: number } | null>(null);
+    const justGiven = (message: MessageDocument) => {
+      const given = givenToPart.current;
+      return given && given.index === messagePart && sameMessage(given.next, message) ? given : null;
+    };
+    const chooseMessagePicture = async (imageId: string | null, forPart = pictureForPart) => {
       const message = shownMessage;
       const picture = imageId ? await referToPicture(imageId) : null;
       if (imageId && !picture) {
@@ -1162,9 +1180,14 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       }
       // The text has been rewritten meanwhile
       if (!sameMessage(latestMessage.current, message)) return;
-      const next = setMessagePicture(message, picture, pictureForPart && inMessageParts ? { parts: messageParts, index: messagePart } : undefined);
+      const part = forPart && inMessageParts ? { parts: messageParts, index: messagePart } : undefined;
+      const next = (!picture && part && justGiven(message)?.previous) || setMessagePicture(message, picture, part);
       // The text on show stays on show, although the message may be divided another way now
-      if (inMessageParts) setMessagePosition({ ...MESSAGE_START, selected: samePlace(messageParts, messagePart, divideMessage(next)) });
+      const divided = divideMessage(next);
+      const selected = inMessageParts ? samePlace(messageParts, messagePart, divided) : 0;
+      // The same parts keep the ones left out and the one chosen as next
+      if (inMessageParts) setMessagePosition((position) => ({ ...(divided.length === messageParts.length ? position : MESSAGE_START), selected }));
+      givenToPart.current = picture && part && !plannedPicture ? { next, previous: message, index: selected } : null;
       const formatting = isFormattedMessage(next) ? next : undefined;
       setMessagePlanOverridden(null);
       updateSettingWithAutoSave("messageDocument", formatting);
@@ -1175,6 +1198,91 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       (section: SectionItem): number => sectionRepeatTotal(section, sectionRepeatCounts),
       [sectionRepeatCounts]
     );
+
+    // A background chosen while a song of the playlist is on can belong to its section, kept in the item's instructions
+    const sectionPlace = selectedSection?.place;
+    const canKeepSectionPicture =
+      !displayMessageEnabled &&
+      !!onItemInstructionsChange &&
+      !!sectionPlace?.name &&
+      !!projectedSong &&
+      selectedPlaylistItem?.songId === projectedSong.Id;
+    const choosesSectionPicture = canKeepSectionPicture && !!settings?.keepSectionPicture;
+    const sectionPass = sectionPlace
+      ? sectionPlace.pass + (selectedSection.projectionRepeat?.index ?? selectedRepeatIndex - 1) * sectionPlace.step
+      : 0;
+    const sectionPasses =
+      choosesSectionPicture && sectionPlace
+        ? passesOf(sections, sectionPlace.name, (section) => section.projectionRepeat?.total ?? getSectionRepeatTotal(section))
+        : 0;
+    // The choice of what the picture is for counts at the place it was made for; elsewhere the picture on show decides
+    const sectionPictureKey = `${projectedSong?.Id ?? ""} ${selectedPlaylistIndex} ${sectionPlace?.name ?? ""} ${sectionPass}`;
+    const [sectionPictureChoice, setSectionPictureChoice] = useState<{ key: string; scope: SectionPictureScope } | null>(null);
+    // The section's picture would not show at a pass that has its own
+    const usualPictureScope: SectionPictureScope = ownPicture(pictureUses, sectionPlace?.name ?? "", sectionPass) ? "pass" : "section";
+    const sectionPictureScope = sectionPictureChoice?.key === sectionPictureKey ? sectionPictureChoice.scope : usualPictureScope;
+    const pictureTarget = {
+      section: sectionPictureScope === "song" ? "" : (sectionPlace?.name ?? ""),
+      pass: sectionPictureScope === "pass" ? sectionPass : 0,
+    };
+    const targetPicture = choosesSectionPicture && !planOverridden ? ownPicture(pictureUses, pictureTarget.section, pictureTarget.pass) : undefined;
+    const keepingPicture = useRef(false);
+    const latestPlaylistRow = useRef({ item: selectedPlaylistItem, index: selectedPlaylistIndex });
+    latestPlaylistRow.current = { item: selectedPlaylistItem, index: selectedPlaylistIndex };
+    const chooseSectionPicture = async (imageId: string | null, { section, pass }: { section: string; pass: number } = pictureTarget) => {
+      if (!projectedSong || !selectedPlaylistItem) return;
+      const index = selectedPlaylistIndex;
+      const picture = imageId ? await referToPicture(imageId) : null;
+      if (imageId && !picture) {
+        showMessage(t("InstructionPictureTitle"), t("InstructionPictureUnreadable"));
+        return;
+      }
+      // Another row has been selected meanwhile; the instructions are the latest ones
+      const { item, index: latestIndex } = latestPlaylistRow.current;
+      if (item?.songId !== projectedSong.Id || latestIndex !== index) return;
+      const document = new ChordProDocument(getChordSystem(projectedSong.System), projectedSong.Text);
+      setSongPlanOverridden(null);
+      onItemInstructionsChange?.(item.songId, index, Instructions.withPicture(item.instructions ?? "", document, section, pass, picture));
+    };
+
+    // While choosing a background does not keep it, a button on the preview does, or takes the one kept away
+    const pictureOwner =
+      // A planned picture still being looked up or missing on this device is not to be replaced by the usual background
+      freezePreview || !showImage || !shownImage || !shownImageId || (plannedPicture && !plannedImage)
+        ? null
+        : displayMessageEnabled
+          ? settings?.message?.trim() && !settings.keepMessagePicture
+            ? "message"
+            : null
+          : canKeepSectionPicture && !settings?.keepSectionPicture
+            ? "section"
+            : null;
+    const keptPictureUse = plannedImage && !displayMessageEnabled ? pictureUseFor(pictureUses, sectionPlace?.name, sectionPass) : undefined;
+    const pictureButtonTip: TooltipKey =
+      pictureOwner === "message"
+        ? plannedImage
+          ? "picture_stored_message"
+          : "picture_store_message"
+        : plannedImage
+          ? keptPictureUse?.section
+            ? "picture_stored_section"
+            : "picture_stored_song"
+          : "picture_store_section";
+    const handlePictureButton = async () => {
+      if (keepingPicture.current) return;
+      keepingPicture.current = true;
+      try {
+        const imageId = plannedImage ? null : shownImageId;
+        if (pictureOwner === "message") await chooseMessagePicture(imageId, partPicturesDiffer || (!imageId && !!justGiven(shownMessage)));
+        else
+          await chooseSectionPicture(
+            imageId,
+            keptPictureUse ?? { section: sectionPlace?.name ?? "", pass: usualPictureScope === "pass" ? sectionPass : 0 }
+          );
+      } finally {
+        keepingPicture.current = false;
+      }
+    };
 
     const getRepeatGroupBounds = useCallback(
       (index: number) => repeatGroupBounds(sections, sectionRepeatCounts, index),
@@ -2380,7 +2488,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         case "image":
           return (
             <div className="tab-pane-content">
-              {(planOverridden || plannedPicture || choosesMessagePicture) && (
+              {(planOverridden || plannedPicture || choosesMessagePicture || choosesSectionPicture) && (
                 <div className="planned-picture-bar" data-tutorial-id="planned-picture-bar">
                   <span>
                     {planOverridden
@@ -2390,8 +2498,23 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                             "{name}",
                             plannedPicture.name
                           )
-                        : t("MessagePictureHint")}
+                        : t(choosesSectionPicture ? "SectionPictureHint" : "MessagePictureHint")}
                   </span>
+                  {choosesSectionPicture && (
+                    <select
+                      className="form-select form-select-sm"
+                      data-tutorial-id="section-picture-scope"
+                      aria-label={t("MessagePictureScope")}
+                      value={sectionPictureScope}
+                      onChange={(event) => setSectionPictureChoice({ key: sectionPictureKey, scope: event.target.value as SectionPictureScope })}
+                    >
+                      <option value="section">{t("SectionPictureEveryTime")}</option>
+                      {(sectionPasses > 1 || usualPictureScope === "pass") && (
+                        <option value="pass">{t("InstructionPictureOnlyTime").replace("{n}", String(sectionPass))}</option>
+                      )}
+                      <option value="song">{t("SectionPictureSong")}</option>
+                    </select>
+                  )}
                   {choosesMessagePicture && inMessageParts && (
                     <select
                       className="form-select form-select-sm"
@@ -2412,16 +2535,22 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                 </div>
               )}
               <ImageSelector
-                // Only a picture of the message itself is marked while one can be chosen for it
-                selectedImageId={choosesMessagePicture ? (plannedImage?.id ?? null) : shownImageId}
+                // Only a picture of the message or the place itself is marked while one can be chosen for it
+                selectedImageId={
+                  choosesSectionPicture
+                    ? ((targetPicture && plannedPictures.get(targetPicture.reference)?.picture?.id) ?? null)
+                    : choosesMessagePicture
+                      ? (plannedImage?.id ?? null)
+                      : shownImageId
+                }
                 onOpenImageSettings={() => onSettingsClick?.("images")}
                 onSelectImage={(imageId, dataUrl, fit) => {
-                  if (choosesMessagePicture) {
-                    void chooseMessagePicture(imageId);
+                  if (choosesMessagePicture || choosesSectionPicture) {
+                    void (choosesMessagePicture ? chooseMessagePicture(imageId) : chooseSectionPicture(imageId));
                     sectionListRef.current?.focus();
                     return;
                   }
-                  if (plannedImage) {
+                  if (plannedImage || (plannedPicture && imageId)) {
                     overridePlan(true);
                     // Leaving the planned picture brings the usual background back
                     if (!imageId) return;
@@ -3120,6 +3249,25 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                       title={!settings?.qrCodeInPreview && qrRawUrl ? tt("preview_no_qrcode") : undefined}
                     >
                       <img src={previewDataUrl} alt={t("SectionPreview")} className="preview-display-image" />
+                      {pictureOwner && (
+                        <button
+                          type="button"
+                          className="preview-picture-button"
+                          data-tutorial-id="preview-picture-button"
+                          data-stored={!!plannedImage}
+                          aria-pressed={!!plannedImage}
+                          aria-label={tl(pictureButtonTip)}
+                          title={tt(pictureButtonTip)}
+                          onClick={(event) => {
+                            // The preview itself switches the QR code
+                            event.stopPropagation();
+                            // The second click of a double one would undo the first
+                            if (event.detail < 2) void handlePictureButton();
+                          }}
+                        >
+                          <img src={`${import.meta.env.BASE_URL}images/picture-store${plannedImage ? "d" : ""}.svg`} alt="" />
+                        </button>
+                      )}
                       {settings?.qrCodeInPreview && qrCodeUrl && (
                         <div
                           ref={qrOverlayRef}

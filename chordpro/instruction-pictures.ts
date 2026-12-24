@@ -100,14 +100,30 @@ export function ownPicture(uses: readonly PictureUse[], section: string, pass = 
   return uses.find((use) => use.pass === pass && sameSection(use.section, section))?.picture;
 }
 
+/** Where the picture in effect is given: at this pass, else at the section, else at the whole song. */
+export function pictureUseFor(uses: readonly PictureUse[], section?: string, pass?: number): PictureUse | undefined {
+  const given = (section: string, pass: number) => uses.find((use) => use.pass === pass && sameSection(use.section, section));
+  return (section ? ((pass ? given(section, pass) : undefined) ?? given(section, 0)) : undefined) ?? given("", 0);
+}
+
 /** The picture in effect: that of this pass, else of the section, else of the whole song. */
 export function pictureFor(uses: readonly PictureUse[], section?: string, pass?: number): PlannedPicture | undefined {
-  const ofSection = section ? ((pass ? ownPicture(uses, section, pass) : undefined) ?? ownPicture(uses, section)) : undefined;
-  return ofSection ?? ownPicture(uses, "");
+  return pictureUseFor(uses, section, pass)?.picture;
 }
 
 export function pictureAt(uses: readonly PictureUse[], place: SectionPlace | undefined, repeat = 0): PlannedPicture | undefined {
   return pictureFor(uses, place?.name, place && place.pass + repeat * place.step);
+}
+
+/** How many times the section of this name sounds in the shown order; `times` tells how often a shown section is repeated. */
+export function passesOf<T extends { readonly place?: SectionPlace }>(sections: readonly T[], name: string, times: (section: T) => number): number {
+  return sections.reduce(
+    (most, section) =>
+      section.place && sameSection(section.place.name, name)
+        ? Math.max(most, section.place.pass + (Math.max(1, times(section)) - 1) * section.place.step)
+        : most,
+    0
+  );
 }
 
 /** Gives a place a picture, or with null takes its own one away. */

@@ -650,6 +650,19 @@ const ProjectingSettings: React.FC<ProjectingSettingsProps> = ({ settings, updat
               </label>
               <small className="form-text text-muted d-block">{t("SettingsKeepMessagePictureDescription")}</small>
             </div>
+            <div className="form-check mt-2" data-tutorial-id="settings-keep-section-picture">
+              <input
+                className="form-check-input"
+                type="checkbox"
+                id="keepSectionPicture"
+                checked={settings.keepSectionPicture}
+                onChange={(event) => updateSetting("keepSectionPicture", event.target.checked)}
+              />
+              <label className="form-check-label" htmlFor="keepSectionPicture">
+                {t("SettingsKeepSectionPicture")}
+              </label>
+              <small className="form-text text-muted d-block">{t("SettingsKeepSectionPictureDescription")}</small>
+            </div>
             <div className="form-group my-3" data-tutorial-id="settings-message-history-limit">
               <label htmlFor="messageHistoryLimit">
                 {t("SettingsMessageHistoryLimit")}: {settings.messageHistoryLimit}

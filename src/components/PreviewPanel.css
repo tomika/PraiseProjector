@@ -432,6 +432,51 @@
   user-select: none;
 }
 
+/* Keeps the background on show for the message or the section, or forgets it */
+.preview-picture-button {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.3rem;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 0.4rem;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+.preview-picture-button img {
+  width: 100%;
+  height: 100%;
+}
+
+.preview-picture-button:hover {
+  background: #ffffff;
+}
+
+/* With a mouse it shows only while the pointer is over the preview */
+@media (hover: hover) and (pointer: fine) {
+  .preview-picture-button {
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0.2rem;
+    opacity: 0;
+    transition: opacity 0.12s linear;
+  }
+
+  .preview-display-container:hover .preview-picture-button,
+  .preview-picture-button:focus-visible,
+  body[data-pp-tutorial-step="preview-picture"] .preview-picture-button {
+    opacity: 1;
+  }
+}
+
 .preview-image-wrapper-hidden {
   visibility: hidden;
 }
@@ -944,10 +989,12 @@
 .planned-picture-bar .form-select {
   flex: none;
   width: auto;
+  max-width: 100%;
 }
 
 .planned-picture-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
@@ -956,6 +1003,7 @@
 }
 
 .planned-picture-bar > span {
+  flex: 1 1 10rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }

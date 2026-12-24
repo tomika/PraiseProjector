@@ -5,7 +5,16 @@
 
 import { ChordProAbc, ChordProDocument, ChordProLine, ChordProSectionInfo } from "./chordpro_base";
 import { isAbcjsLoaded } from "./abcjs-lazy";
-import { formatInstructionPictures, isInstructionData, readInstructionPictures, type PictureUse, type SectionPlace } from "./instruction-pictures";
+import {
+  formatInstructionPictures,
+  isInstructionData,
+  picturesOfInstructions,
+  readInstructionPictures,
+  withPicture,
+  type PictureUse,
+  type PlannedPicture,
+  type SectionPlace,
+} from "./instruction-pictures";
 import { parseTransitionInstruction, splitInstructionLines, type TransitionInstruction } from "./transition-instruction";
 import { parseTextColourInstruction, textColourToHex, TextColourState, type TextColourDirective } from "./text-colour";
 
@@ -605,6 +614,21 @@ export class Instructions {
       }
     }
     return lines.join("\n");
+  }
+
+  /**
+   * An instruction text with a place given another picture, or with null none; its other
+   * lines stay as they are. Without instructions the song's default ones are written out
+   * beside the picture: a line of pictures alone would mean the song's own order, and
+   * versions that do not know the line would show no section. They go with the last picture.
+   */
+  static withPicture(text: string, doc: ChordProDocument, section: string, pass: number, picture: PlannedPicture | null): string {
+    const uses = withPicture(picturesOfInstructions(text), section, pass, picture);
+    const defaults = Instructions.defaultsFor(doc);
+    const lines = splitInstructionLines(text.trim() ? text : defaults).filter((line) => !readInstructionPictures(line.trim()));
+    if (uses.length) return [...lines, formatInstructionPictures(uses)].join("\n");
+    const rest = lines.join("\n");
+    return rest.trim() === defaults.trim() ? "" : rest;
   }
 
   parse(data: string, doc: ChordProDocument) {

@@ -313,6 +313,7 @@ export const PROFILE_SETTING_DESCRIPTORS: readonly ProfileSettingDescriptor[] = 
   },
   bool("projectionUseSongColours", "projection", "UseSongTextColours"),
   bool("keepMessagePicture", "projection", "SettingsKeepMessagePicture"),
+  bool("keepSectionPicture", "projection", "SettingsKeepSectionPicture"),
   { key: "textBandOpacity", group: "projection", label: "SettingsTextBandOpacity", kind: "number", min: 0, max: 1, step: 0.05 },
   { key: "displayTextShadowOffset", group: "projection", label: "SettingsTextShadowOffset", kind: "number", min: 0, max: 50 },
   { key: "displayTextShadowBlur", group: "projection", label: "SettingsTextShadowBlur", kind: "number", min: 0, max: 50 },

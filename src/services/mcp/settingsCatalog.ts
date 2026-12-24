@@ -183,6 +183,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
     max: TEXT_COLOUR_CONTRAST_MAX,
   },
   bool("keepMessagePicture", "projecting", "SettingsKeepMessagePicture"),
+  bool("keepSectionPicture", "projecting", "SettingsKeepSectionPicture"),
   int("messageHistoryLimit", "projecting", "SettingsMessageHistoryLimit", MESSAGE_HISTORY_LIMIT_MIN, MESSAGE_HISTORY_LIMIT_MAX),
   { key: "textBandOpacity", page: "projecting", labelKey: "SettingsTextBandOpacity", type: "number", min: 0, max: 1 },
   bool("displayTextShadowEnabled", "projecting", "SettingsTextShadowEnabled"),

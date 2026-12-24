@@ -6,8 +6,10 @@ import { Instructions } from "../chordpro_instructions";
 import {
   formatInstructionPictures,
   ownPicture,
+  passesOf,
   pictureAt,
   pictureFor,
+  pictureUseFor,
   picturesOfInstructions,
   readInstructionPictures,
   withPicture,
@@ -71,6 +73,10 @@ test("a pass comes before its section, a section before the song", () => {
   assert.equal(pictureAt(uses, { name: "Chorus", pass: 1, step: 1 }, 2), night);
   assert.equal(pictureAt(uses, { name: "Chorus", pass: 1, step: 2 }, 1), night);
   assert.equal(pictureAt(uses, undefined), sea);
+  assert.deepEqual(
+    [pictureUseFor(uses, "chorus", 3), pictureUseFor(uses, "chorus", 2), pictureUseFor(uses, "Bridge", 1), pictureUseFor(uses.slice(1), "Bridge", 1)],
+    [uses[2], uses[1], uses[0], undefined]
+  );
 });
 
 test("a place is given another picture or none", () => {
@@ -107,6 +113,42 @@ test("pictures alone leave the song in its own order", () => {
       song.ProjectionSections().map((section) => section.text.trim())
     );
   }
+});
+
+const order = (text: string, instructions: string) =>
+  new Song(text, "G").ProjectionSections(instructions).map((section) => [section.text.trim(), section.instructedIndex, section.instructedMultiplier]);
+
+test("a picture given to a song without instructions keeps its default order and takes it away again", () => {
+  // The comment repeats the chorus, so the default order is not that of the text
+  const text = `${TEXT}\n{comment: Chorus}`;
+  assert.equal(order(text, "").length, 5);
+  const chosen = Instructions.withPicture("", documentOf(text), "chorus", 2, hills);
+  assert.deepEqual(picturesOfInstructions(chosen), planned(["chorus", 2, hills]));
+  assert.deepEqual(order(text, chosen), order(text, ""));
+  const both = Instructions.withPicture(chosen, documentOf(text), "", 0, sea);
+  assert.deepEqual(picturesOfInstructions(both), planned(["chorus", 2, hills], ["", 0, sea]));
+  const one = Instructions.withPicture(both, documentOf(text), "Chorus", 2, null);
+  assert.deepEqual(picturesOfInstructions(one), planned(["", 0, sea]));
+  assert.equal(Instructions.withPicture(one, documentOf(text), "", 0, null), "");
+});
+
+test("a picture leaves the other lines of the instructions alone", () => {
+  const text = 'Verse 1\n softly\nChorus 2x\n# pp-later/3 {"a":1}';
+  const chosen = Instructions.withPicture(text, documentOf(), "Verse 1", 0, night);
+  assert.equal(chosen, `${text}\n${formatInstructionPictures(planned(["Verse 1", 0, night]))}`);
+  const changed = Instructions.withPicture(chosen, documentOf(), "verse 1", 0, sea);
+  assert.deepEqual(picturesOfInstructions(changed), planned(["verse 1", 0, sea]));
+  assert.equal(Instructions.withPicture(changed, documentOf(), "Verse 1", 0, null), text);
+});
+
+test("a section's passes are counted over the whole order", () => {
+  const passes = (text: string, instructions: string | undefined, name: string) =>
+    passesOf(new Song(text, "G").ProjectionSections(instructions), name, (section) => section.instructedMultiplier ?? 1);
+  assert.equal(passes(TEXT, undefined, "Chorus"), 1);
+  assert.equal(passes(TEXT, "Verse 1\nChorus 2x\nVerse 2\nChorus", "chorus"), 3);
+  assert.equal(passes(TEXT, "Verse 1", "chorus"), 0);
+  const verses = "{start_of_verse}\n[C]One\n{end_of_verse}\n{start_of_verse}\n[C]Two\n{end_of_verse}";
+  assert.equal(passes(verses, "verse 3x", "verse"), 3);
 });
 
 type Place = [name: string | undefined, pass: number | undefined, step: number | undefined, repeats: number | undefined];

@@ -231,6 +231,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       textColourContrast: DEFAULT_TEXT_COLOUR_CONTRAST,
       textBandOpacity: 0,
       keepMessagePicture: false,
+      keepSectionPicture: false,
       messageHistoryLimit: DEFAULT_MESSAGE_HISTORY_LIMIT,
       displayMonitorId: "",
       previewPanelCollapseMode: "expanded",

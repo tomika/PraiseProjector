@@ -1322,6 +1322,32 @@ const AppContent: React.FC = () => {
     setSelectedSectionIndex(index);
   }, []);
 
+  // A picture chosen in PreviewPanel for a section: only the item's instructions change, so what is
+  // projected stays where it is (a selection change would start the song again).
+  const handleItemInstructionsChange = useCallback((songId: string, row: number, instructions: string) => {
+    const panel = leftPanelRef.current;
+    const items = panel?.getCurrentPlaylist().items;
+    const index = resolvePlaylistIndex(items, songId, row);
+    if (!panel || !items || index < 0) return;
+    const edited = items.map((item) => item.toJSON());
+    edited[index].instructions = instructions;
+    // The leader's preference follows by the same rule as a transposition in the playlist
+    const storesPreference = !!selectedLeaderRef.current && settingsRef.current?.leaderProfileUpdateMode !== "leaderPageOnly";
+    void panel
+      .applyPlaylistEdit(
+        edited,
+        items.map((_, i) => i),
+        storesPreference ? [index] : []
+      )
+      .then(() => {
+        const item = panel.getCurrentPlaylist().items[index];
+        setPlaylistSelection((selection) =>
+          item?.songId === songId && selection?.index === index && selection.item?.songId === songId ? { ...selection, item } : selection
+        );
+      })
+      .catch((error) => console.error("App", "Storing a section's picture failed", error));
+  }, []);
+
   // Get original song text from database (single source of truth)
   // For new songs (not yet in DB), returns "" so any typed content is detected as a change.
   const getOriginalSongText = useCallback((): string | undefined => {
@@ -3718,6 +3744,8 @@ const AppContent: React.FC = () => {
                     editorRef={editorPanelRef}
                     selectedPlaylistItem={selectedPlaylistItem}
                     selectedPlaylistIndex={selectedPlaylistIndex}
+                    selectedInstructions={selectedPlaylistItem?.instructions}
+                    onItemInstructionsChange={watchedPlaylist ? undefined : handleItemInstructionsChange}
                     enableHighlight={projectedSong?.Id === editedSong?.Id}
                     currentSongText={currentSongText}
                     remoteHighlightActive={!!remoteHighlightController || remoteHighlightActivityActive}
@@ -3837,6 +3865,8 @@ const AppContent: React.FC = () => {
                   editorRef={editorPanelRef}
                   selectedPlaylistItem={selectedPlaylistItem}
                   selectedPlaylistIndex={selectedPlaylistIndex}
+                  selectedInstructions={selectedPlaylistItem?.instructions}
+                  onItemInstructionsChange={watchedPlaylist ? undefined : handleItemInstructionsChange}
                   enableHighlight={projectedSong?.Id === editedSong?.Id}
                   currentSongText={currentSongText}
                   remoteHighlightActive={!!remoteHighlightController || remoteHighlightActivityActive}

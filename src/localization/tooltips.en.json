@@ -100,6 +100,11 @@
 
   "preview_no_qrcode": "Click to show a QR code on the projected display.\nViewers can scan it with their phone\nto follow along on their own screen.",
   "preview_qrcode": "Drag to move · Scroll to resize · Click to hide",
+  "picture_store_section": "Keep the background picture with the section in the instructions",
+  "picture_store_message": "Keep the background picture with the message",
+  "picture_stored_section": "This background picture is kept with the section in the instructions. Click to take it away.",
+  "picture_stored_song": "This background picture is kept with the whole song in the instructions. Click to take it away.",
+  "picture_stored_message": "This background picture is kept with the message. Click to take it away.",
   "message_expand": "Edit the message in a larger window with text formatting",
   "message_undo": "Undo (Ctrl+Z)",
   "message_redo": "Redo (Ctrl+Y)",
