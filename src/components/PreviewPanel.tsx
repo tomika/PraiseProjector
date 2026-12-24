@@ -3255,7 +3255,6 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                           className="preview-picture-button"
                           data-tutorial-id="preview-picture-button"
                           data-stored={!!plannedImage}
-                          aria-pressed={!!plannedImage}
                           aria-label={tl(pictureButtonTip)}
                           title={tt(pictureButtonTip)}
                           onClick={(event) => {
@@ -3267,7 +3266,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                             sectionListRef.current?.focus();
                           }}
                         >
-                          <img src={`${import.meta.env.BASE_URL}images/picture-store${plannedImage ? "d" : ""}.svg`} alt="" />
+                          <img src={`${import.meta.env.BASE_URL}images/picture-${plannedImage ? "remove" : "store"}.svg`} alt="" />
                         </button>
                       )}
                       {settings?.qrCodeInPreview && qrCodeUrl && (

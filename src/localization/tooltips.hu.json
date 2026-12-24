@@ -102,9 +102,9 @@
   "preview_qrcode": "Húzással mozgatható · Görgővel átméretezhető · Kattintással elrejthető",
   "picture_store_section": "Háttérkép tárolása a szakaszhoz az instrukciókban",
   "picture_store_message": "Háttérkép tárolása az üzenettel",
-  "picture_stored_section": "Ez a háttérkép a szakaszhoz van tárolva az instrukciókban. Kattints rá, ha már ne tartozzon hozzá.",
-  "picture_stored_song": "Ez a háttérkép az egész dalhoz van tárolva az instrukciókban. Kattints rá, ha már ne tartozzon hozzá.",
-  "picture_stored_message": "Ez a háttérkép az üzenettel együtt van tárolva. Kattints rá, ha már ne tartozzon hozzá.",
+  "picture_stored_section": "Ez a háttérkép a szakaszhoz van tárolva az instrukciókban. Kattints rá, ha le szeretnéd venni; a képtárban megmarad.",
+  "picture_stored_song": "Ez a háttérkép az egész dalhoz van tárolva az instrukciókban. Kattints rá, ha le szeretnéd venni; a képtárban megmarad.",
+  "picture_stored_message": "Ez a háttérkép az üzenettel együtt van tárolva. Kattints rá, ha le szeretnéd venni; a képtárban megmarad.",
 
   "message_expand": "Az üzenet szerkesztése nagyobb ablakban, szövegformázással",
   "message_undo": "Visszavonás (Ctrl+Z)",
