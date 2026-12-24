@@ -32,6 +32,22 @@ function isRevision(before: string, after: string): boolean {
   return start + end >= longest * 0.6;
 }
 
+/**
+ * What makes two messages the same: their letters and numbers. Case, accents, blanks and
+ * punctuation do not count, except that numbers stay apart ("Jn 1,12" is not "Jn 11,2").
+ */
+export function messageKey(message: string): string {
+  const words: readonly string[] =
+    message
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+  const key = words.map((word, i) => (i > 0 && /\p{N}$/u.test(words[i - 1]) && /^\p{N}/u.test(word) ? " " : "") + word).join("");
+  // Only signs: they are the message
+  return key || message.trim();
+}
+
 /** A stored limit as a usable number. */
 export function messageHistoryLimit(stored: unknown): number {
   if (typeof stored !== "number" || !Number.isFinite(stored)) return DEFAULT_MESSAGE_HISTORY_LIMIT;
@@ -39,7 +55,7 @@ export function messageHistoryLimit(stored: unknown): number {
 }
 
 /**
- * Adds or renews an entry; a text already in the list moves to the front with its new formatting.
+ * Adds or renews an entry; it takes the place of those with the same text (`messageKey`), with its new wording and formatting.
  * The oldest ones above `limit` go, the pinned ones do not count.
  */
 export function withMessage(
@@ -51,12 +67,14 @@ export function withMessage(
 ) {
   const text = message.replace(/\r\n?/g, "\n").trim();
   if (!text) return [...entries];
-  const same = entries.find((entry) => entry.message.trim() === text);
+  const key = messageKey(text);
+  const same = new Set(entries.filter((entry) => messageKey(entry.message) === key));
   const [latest] = entries;
-  const corrected = !same && latest && !latest.pinned && at - latest.at < REVISION_MS && isRevision(latest.message.trim(), text) ? latest : undefined;
-  const next: MessageHistoryEntry = { message, ...(document && { document }), at, ...(same?.pinned && { pinned: true }) };
+  const corrected =
+    !same.size && latest && !latest.pinned && at - latest.at < REVISION_MS && isRevision(latest.message.trim(), text) ? latest : undefined;
+  const next: MessageHistoryEntry = { message, ...(document && { document }), at, ...([...same].some(({ pinned }) => pinned) && { pinned: true }) };
   let unpinned = 0;
-  return [next, ...entries.filter((entry) => entry !== same && entry !== corrected)].filter((entry) => entry.pinned || ++unpinned <= limit);
+  return [next, ...entries.filter((entry) => !same.has(entry) && entry !== corrected)].filter((entry) => entry.pinned || ++unpinned <= limit);
 }
 
 export interface MessageHistoryMerge {
@@ -72,13 +90,15 @@ export function mergeMessageHistories(
   incoming: readonly MessageHistoryEntry[],
   limit: number
 ): MessageHistoryMerge & { entries: MessageHistoryEntry[] } {
-  const keyOf = ({ message }: MessageHistoryEntry) => message.trim();
-  const merged = new Map(entries.map((entry) => [keyOf(entry), entry]));
-  for (const entry of incoming) {
-    const own = merged.get(keyOf(entry));
-    const { pinned: _, ...latest } = own && own.at > entry.at ? own : entry;
-    merged.set(keyOf(entry), { ...latest, ...((own?.pinned || entry.pinned) && { pinned: true }) });
-  }
+  const keyOf = ({ message }: MessageHistoryEntry) => messageKey(message);
+  const merged = new Map<string, MessageHistoryEntry>();
+  const add = (entry: MessageHistoryEntry, stays: (known: MessageHistoryEntry) => boolean) => {
+    const known = merged.get(keyOf(entry));
+    const { pinned: _, ...latest } = known && stays(known) ? known : entry;
+    merged.set(keyOf(entry), { ...latest, ...((known?.pinned || entry.pinned) && { pinned: true }) });
+  };
+  for (const entry of entries) add(entry, (known) => known.at >= entry.at);
+  for (const entry of incoming) add(entry, (known) => known.at > entry.at);
   let unpinned = 0;
   const kept = [...merged.values()].sort((a, b) => b.at - a.at).filter((entry) => entry.pinned || ++unpinned <= limit);
   const before = new Set(entries.map(keyOf));

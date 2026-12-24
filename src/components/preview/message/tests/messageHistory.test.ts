@@ -4,6 +4,7 @@ import { messageDocument, plainMessage } from "../../../../../common/message-doc
 import {
   mergeMessageHistories,
   messageHistoryLimit,
+  messageKey,
   parseMessageHistory,
   withEntryPicture,
   withMessage,
@@ -21,6 +22,28 @@ test("the newest message comes first, a known one only moves", () => {
     { message: "kettő", at: 2 },
   ]);
   assert.deepEqual(withMessage(list, " \n", undefined, 4), list);
+});
+
+test("case, accents, blanks and punctuation make no other message", () => {
+  const same = ["Isten hozott, kedves vendégek!", "isten  hozott\nkedves vendegek", "ISTEN HOZOTT – KEDVES VENDÉGEK…", "Istenhozott kedves vendégek"];
+  assert.equal(new Set(same.map(messageKey)).size, 1);
+  assert.equal(messageKey("Kezdés: 10:30"), messageKey("kezdes 10.30!"));
+  assert.notEqual(messageKey("Jn 1,12"), messageKey("Jn 11,2"));
+  assert.notEqual(messageKey("Jn 3,16"), messageKey("Jn 3,17"));
+  assert.notEqual(messageKey("Добро пожаловать"), messageKey("До свидания"));
+  assert.notEqual(messageKey("♥"), messageKey("…"));
+  assert.equal(messageKey(" a|b "), "ab");
+
+  let list: MessageHistoryEntry[] = [
+    { message: "Más üzenet", at: 3 },
+    { message: "Isten hozott", at: 2 },
+    { message: "ISTEN HOZOTT!", at: 1, pinned: true },
+  ];
+  list = withMessage(list, "Isten hozott!", undefined, 9_000_000);
+  assert.deepEqual(list, [
+    { message: "Isten hozott!", at: 9_000_000, pinned: true },
+    { message: "Más üzenet", at: 3 },
+  ]);
 });
 
 test("the list is limited, but a pinned message stays", () => {
@@ -73,6 +96,15 @@ test("the messages of another device are merged by text", () => {
     messagesLeftOut: 1,
   });
   assert.deepEqual(mergeMessageHistories(own, own, 30), { entries: own, messagesAdded: 0, messagesLeftOut: 0 });
+  assert.deepEqual(mergeMessageHistories([...own, { message: "Saját.", at: 5, pinned: true }], [{ message: "KÖZÖS", at: 60 }], 30), {
+    entries: [
+      { message: "KÖZÖS", at: 60, pinned: true },
+      { message: "saját", at: 50, pinned: true },
+      { message: "frissebb", at: 30 },
+    ],
+    messagesAdded: 0,
+    messagesLeftOut: 0,
+  });
 });
 
 test("a text corrected soon after takes the place of the wrong one", () => {
