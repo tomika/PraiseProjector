@@ -3263,6 +3263,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                             event.stopPropagation();
                             // The second click of a double one would undo the first
                             if (event.detail < 2) void handlePictureButton();
+                            // The keys go on stepping the projection
+                            sectionListRef.current?.focus();
                           }}
                         >
                           <img src={`${import.meta.env.BASE_URL}images/picture-store${plannedImage ? "d" : ""}.svg`} alt="" />
