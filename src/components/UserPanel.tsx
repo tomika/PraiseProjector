@@ -540,7 +540,8 @@ const UserPanel: React.FC<UserPanelProps> = ({
                   {t("MenuSyncDatabase")}
                   {localChangeCount || remoteChangeCount ? (
                     <span className="sync-menu-item-version-indicator" aria-hidden="true">
-                      🗘
+                      {localChangeCount ? "↑" : ""}
+                      {remoteChangeCount ? "↓" : ""}
                     </span>
                   ) : null}
                 </button>
