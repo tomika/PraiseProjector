@@ -15,9 +15,6 @@
   flex: 0 0 auto; /* Do not grow, do not shrink */
   width: 2.5rem;
   max-width: 2.5rem;
-  min-height: 0;
-  overflow: hidden auto;
-  scrollbar-width: thin;
   background-color: transparent;
 }
 
@@ -25,18 +22,10 @@
   display: block;
   width: 100%;
   max-width: 2.5rem;
+  height: 2.5rem;
+  max-height: 2.5rem;
   margin-bottom: var(--spacing-xs);
   padding: var(--spacing-xs);
-}
-
-/* A low window makes the buttons lower first, then the column scrolls */
-.playlist-buttons.btn-group-vertical > .btn {
-  flex: 0 1 2.5rem;
-  min-height: 2rem;
-}
-
-.playlist-buttons .btn > * {
-  max-height: 100%;
 }
 
 /* Keep default button state transparent; hover/active/disabled can style themselves */
