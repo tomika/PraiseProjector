@@ -7,6 +7,7 @@ import { Database } from "../../db-common/Database";
 import { PendingSongState } from "../../common/pp-types";
 import { useLocalization, StringKey } from "../localization/LocalizationContext";
 import ChordProEditor from "./ChordProEditor/ChordProEditor";
+import { useCompareScrollSync } from "./useCompareScrollSync";
 import "./CompareDialog.css";
 
 // Result type for Import mode decisions
@@ -98,6 +99,9 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const autoCollapsedForDiffRef = useRef(false);
   const preDiffCollapseStateRef = useRef<{ leftCollapsed: boolean; rightCollapsed: boolean } | null>(null);
+  // Scrolling one panel keeps the matching lines of the others beside it.
+  const compareViewRef = useRef<HTMLDivElement>(null);
+  useCompareScrollSync(compareViewRef);
 
   // For History mode: track selected indices for left and right panels
   const [leftVersionIndex, setLeftVersionIndex] = useState(0);
@@ -364,9 +368,9 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
               : t("SimilarSongInDatabase"));
 
     return (
-      <div className={`compare-view ${showDiffActive ? "compare-view-with-diff" : ""}`}>
+      <div ref={compareViewRef} className={`compare-view ${showDiffActive ? "compare-view-with-diff" : ""}`}>
         {/* Left panel - Original/Local version */}
-        <div className={`compare-panel${leftCollapsed ? " compare-panel-collapsed" : ""}`}>
+        <div data-compare-panel="left" className={`compare-panel${leftCollapsed ? " compare-panel-collapsed" : ""}`}>
           <div className="compare-panel-header">
             {isHistoryMode && !leftCollapsed ? (
               renderHistoryVersionSelector(leftVersionIndex, setLeftVersionIndex, t("LeftVersion"))
@@ -412,7 +416,7 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
 
         {/* Middle panel - Diff view for both WYSIWYG and code mode */}
         {showDiffActive && (
-          <div className="compare-panel diff-panel">
+          <div data-compare-panel="diff" className="compare-panel diff-panel">
             <label>{t("Differences")}</label>
             {showCode ? (
               <div className="compare-code-diff-compact" aria-label={t("CompareCodeDifferences")}>
@@ -437,7 +441,7 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
         )}
 
         {/* Right panel - Compared/Server version */}
-        <div className={`compare-panel${rightCollapsed ? " compare-panel-collapsed" : ""}`}>
+        <div data-compare-panel="right" className={`compare-panel${rightCollapsed ? " compare-panel-collapsed" : ""}`}>
           <div className="compare-panel-header">
             <button
               className="btn btn-sm compare-panel-collapse-btn"
