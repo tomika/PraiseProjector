@@ -355,9 +355,9 @@ export const clientViewTutorial: TutorialDefinition = {
             ["#fsdiv", "#mainToolbar"],
             tx(
               "Teljes képernyő",
-              "Váltás teljes képernyős és ablakos megjelenítés között.",
+              "Váltás teljes képernyős és ablakos megjelenítés között. Ha androidos eszközöd kameraszigete zavar, a teljes nézetben a Beállítások → Általános lapon kapcsold be a Kamerasziget kikerülése beállítást.",
               "Full screen",
-              "Switch between full-screen and windowed display."
+              "Switch between full-screen and windowed display. If the camera cutout of your Android device is in the way, turn on Keep clear of the camera cutout in full view under Settings → General."
             ),
             { helpIcons: ["images/fullscreen.svg", "images/restore.svg"] }
           ),

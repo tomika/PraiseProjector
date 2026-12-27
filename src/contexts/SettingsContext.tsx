@@ -121,6 +121,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       sectionSelByEditorDblclk: false,
       keepAwake: false,
       fullscreen: false,
+      avoidDisplayCutout: false,
       disableHardwareAccelerationOnStartup: false,
       suggestTutorialAtStartup: true,
       showTooltips: true,

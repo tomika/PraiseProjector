@@ -972,6 +972,8 @@
   "SettingsNotificationTestSent": "Az FCM tesztértesítés elküldve.",
   "SettingsNotificationTestUnavailable": "Ehhez az eszközhöz nem található aktív FCM-regisztráció.",
   "SettingsFullscreen": "Teljes képernyő",
+  "SettingsAvoidDisplayCutout": "Kamerasziget kikerülése",
+  "SettingsAvoidDisplayCutoutDescription": "Teljes képernyőn és fekvő helyzetben az alkalmazás üresen hagyja a kamera melletti sávot. Kikapcsolva a teljes kijelzőt használja, ilyenkor a kamera a tartalom egy kis részét eltakarhatja.",
   "SettingsDisableHardwareAccelerationOnStartup": "Hardveres gyorsítás kikapcsolása indításkor (Electron)",
   "SettingsDisableHardwareAccelerationOnStartupHint": "Ha az alkalmazás néha megakad teljes képernyőn, érdemes bekapcsolni ezt, majd újraindítani az alkalmazást.",
   "PerformanceAutomaticOptimization": "Automatikus optimalizálás",

@@ -68,6 +68,8 @@ export interface Settings {
   sectionSelByEditorDblclk: boolean;
   keepAwake: boolean;
   fullscreen: boolean;
+  /** Android: leave the strip beside the camera cutout empty (`hostDevice.setAvoidDisplayCutout`). */
+  avoidDisplayCutout: boolean;
   disableHardwareAccelerationOnStartup: boolean;
   suggestTutorialAtStartup: boolean;
   showTooltips: boolean;

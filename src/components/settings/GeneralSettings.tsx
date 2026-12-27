@@ -170,6 +170,21 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ settings, updateSetti
               </label>
             </div>
           )}
+          {window.hostDevice?.canAvoidDisplayCutout?.() && (
+            <div className="form-check mb-3">
+              <input
+                className="form-check-input"
+                type="checkbox"
+                id="avoidDisplayCutout"
+                checked={settings.avoidDisplayCutout}
+                onChange={(e) => updateSetting("avoidDisplayCutout", e.target.checked)}
+              />
+              <label className="form-check-label" htmlFor="avoidDisplayCutout">
+                {t("SettingsAvoidDisplayCutout")}
+              </label>
+              <small className="form-text text-muted d-block">{t("SettingsAvoidDisplayCutoutDescription")}</small>
+            </div>
+          )}
           <div className="form-check">
             <input
               className="form-check-input"

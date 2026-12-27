@@ -13,6 +13,7 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
     songLanguageFilter: { hu: ["dalszűrés nyelv szerint"], en: ["filter songs by language"] },
     keepAwake: { hu: ["ne aludjon el", "képernyő ébren tartása"], en: ["prevent sleep", "keep screen on"] },
     fullscreen: { hu: ["teljes képernyős mód"], en: ["full screen"] },
+    avoidDisplayCutout: { hu: ["kamerakivágás", "kameralyuk", "notch"], en: ["notch", "punch hole", "camera island"] },
     editorChordSystem: {
       hu: ["német akkordok", "nemzetközi akkordok", "akkordrendszer"],
       en: ["German chords", "international chords", "chord system"],

@@ -50,6 +50,7 @@ function syncHostSettings(settings: Settings): void {
   if (!host) return;
   try {
     host.keepScreenOn?.(!!settings.keepAwake);
+    host.setAvoidDisplayCutout?.(!!settings.avoidDisplayCutout);
   } catch {
     /* best-effort: host bridges may not implement every method */
   }

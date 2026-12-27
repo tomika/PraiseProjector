@@ -972,6 +972,8 @@
   "SettingsNotificationTestSent": "The FCM test notification was sent.",
   "SettingsNotificationTestUnavailable": "No active FCM registration was found for this device.",
   "SettingsFullscreen": "Fullscreen",
+  "SettingsAvoidDisplayCutout": "Keep clear of the camera cutout",
+  "SettingsAvoidDisplayCutoutDescription": "In full screen and in landscape the app leaves the strip beside the camera empty. While this is off it uses the whole screen, and the camera may cover a small part of the content.",
   "SettingsDisableHardwareAccelerationOnStartup": "Disable hardware acceleration on startup (Electron)",
   "SettingsDisableHardwareAccelerationOnStartupHint": "If the app occasionally hangs in fullscreen, try enabling this and restart the app.",
   "PerformanceAutomaticOptimization": "Automatic optimization",

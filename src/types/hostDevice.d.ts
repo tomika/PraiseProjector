@@ -16,6 +16,10 @@ export interface ElectronHostDevice {
   goHome?: () => void | Promise<void>;
   setFullScreen?: (fs?: boolean) => boolean | Promise<boolean>;
   isFullScreen?: () => boolean | Promise<boolean>;
+  /** Android: whether the device has a camera cutout the app can keep clear of. Missing on hosts without the option. */
+  canAvoidDisplayCutout?: () => boolean;
+  /** Android: keep the app's windows clear of the camera cutout (off until called). */
+  setAvoidDisplayCutout?: (enabled: boolean) => void;
   /** Android: bottom gesture area overlapping the WebView, in CSS pixels. Changes emit `pp-bottom-gesture-inset-change`. */
   getBottomGestureInset?: () => number;
   dialog?: (message: string, title: string, positiveLabel: string, negativeLabel: string) => void | Promise<void>;
