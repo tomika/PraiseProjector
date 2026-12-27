@@ -15,6 +15,6 @@
   z-index: 1051;
 }
 
-.modal-dialog {
+.auth-dialog-backdrop .modal-dialog {
   max-width: 400px;
 }
