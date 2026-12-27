@@ -5,6 +5,7 @@
  * REST-backed context; only the page that loads it differs.
  */
 
+import "../../polyfills";
 import "../ui/client-view.css";
 import "../../assets/fonts/bundled-fonts.css";
 import { disableDefaultZoom } from "../../utils/disableDefaultZoom";
