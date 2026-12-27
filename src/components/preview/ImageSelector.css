@@ -157,11 +157,11 @@
   object-fit: cover;
 }
 
-/* At the bottom, since the buttons stand over the top corners */
+/* At the bottom middle: the buttons stand over the list's corners, and any picture can be scrolled under them */
 .image-selector-item .selection-check {
   position: absolute;
   bottom: 2px;
-  right: 2px;
+  left: calc(50% - 9px);
   width: 18px;
   height: 18px;
   background: var(--bs-primary);
