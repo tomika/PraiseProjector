@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { diffWords } from "diff";
 import { Song, SongChange } from "../../db-common/Song";
@@ -102,6 +102,21 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
   // Scrolling one panel keeps the matching lines of the others beside it.
   const compareViewRef = useRef<HTMLDivElement>(null);
   useCompareScrollSync(compareViewRef);
+
+  // Esc is the × button, except while something is typed or a window stands over this one.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("input:not([readonly]), textarea:not([readonly]), [contenteditable='true']")) return;
+      const top = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+      if (!top || !top.closest(".compare-dialog-backdrop")) return;
+      event.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   // For History mode: track selected indices for left and right panels
   const [leftVersionIndex, setLeftVersionIndex] = useState(0);
