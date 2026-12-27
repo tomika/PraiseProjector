@@ -4,6 +4,7 @@ import { Leader } from "../../db-common/Leader";
 import { Database } from "../../db-common/Database";
 import { useSettings } from "../hooks/useSettings";
 import { getWebServerInterface } from "../services/webServerBridge";
+import { NO_LEADER_SELECTION, selectLeaderAutomatically } from "../services/leaderSelection";
 
 /** A leader the user selected; a new object on every selection that changed the leader. */
 export interface LeaderChoice {
@@ -57,9 +58,7 @@ export const LeaderProvider: React.FC<LeaderProviderProps> = ({ children }) => {
   useEffect(() => {
     selectedLeaderIdRef.current = selectedLeader?.id ?? null;
   }, [selectedLeader]);
-  // Track the previous leaders list length to detect when it genuinely changes
-  // (e.g. after sync or database switch), vs just re-running the effect.
-  const prevLeadersCountRef = React.useRef<number | null>(null);
+  const automaticSelectionRef = useRef(NO_LEADER_SELECTION);
   // Load leaders from database - re-run when user changes (database switches)
   useEffect(() => {
     let dbCleanup: (() => void) | undefined;
@@ -70,25 +69,16 @@ export const LeaderProvider: React.FC<LeaderProviderProps> = ({ children }) => {
       if (!isMounted) return;
       // Clone to create new array reference so React detects changes
       const leaders = db.getAllLeaders().slice();
-      const prevCount = prevLeadersCountRef.current;
-      const leadersListChanged = prevCount === null || prevCount !== leaders.length;
-      prevLeadersCountRef.current = leaders.length;
       setAllLeaders(leaders);
 
       // Restore selected leader from settings
       if (settings?.selectedLeader) {
-        const leader = db.getLeaderById(settings.selectedLeader) || db.getLeaderByName(settings.selectedLeader);
-        if (leader) {
-          setSelectedLeader(leader);
-        } else {
-          setSelectedLeader(null);
-        }
-      } else if (leaders.length === 1 && leadersListChanged) {
-        // Auto-select only when leaders list was just populated/changed
-        // (not when the user explicitly cleared their selection)
-        setSelectedLeader(leaders[0]);
+        automaticSelectionRef.current = NO_LEADER_SELECTION;
+        setSelectedLeader(db.getLeaderById(settings.selectedLeader) || db.getLeaderByName(settings.selectedLeader) || null);
       } else {
-        setSelectedLeader(null);
+        const automatic = selectLeaderAutomatically(leaders, automaticSelectionRef.current);
+        automaticSelectionRef.current = automatic.state;
+        setSelectedLeader(automatic.leader);
       }
     };
 
@@ -107,15 +97,8 @@ export const LeaderProvider: React.FC<LeaderProviderProps> = ({ children }) => {
       dbCleanup?.();
       // Subscribe to new database and reload
       subscribeToDb();
-      // Reset ref so auto-select can fire for the new database
-      prevLeadersCountRef.current = null;
-      loadLeaders();
-    };
-
-    // Handler for leaders changed event (from settings dialog)
-    const handleLeadersChanged = () => {
-      // Reset ref so auto-select can fire if leaders were added/removed
-      prevLeadersCountRef.current = null;
+      // Another database has its own leaders to select from
+      automaticSelectionRef.current = NO_LEADER_SELECTION;
       loadLeaders();
     };
 
@@ -126,13 +109,13 @@ export const LeaderProvider: React.FC<LeaderProviderProps> = ({ children }) => {
     // Listen for database switch events
     window.addEventListener("pp-database-switched", handleDatabaseSwitched);
     // Listen for leaders changed events (from settings)
-    window.addEventListener("pp-leaders-changed", handleLeadersChanged);
+    window.addEventListener("pp-leaders-changed", loadLeaders);
 
     return () => {
       isMounted = false;
       dbCleanup?.();
       window.removeEventListener("pp-database-switched", handleDatabaseSwitched);
-      window.removeEventListener("pp-leaders-changed", handleLeadersChanged);
+      window.removeEventListener("pp-leaders-changed", loadLeaders);
     };
   }, [settings?.selectedLeader]); // Only depend on settings, not user - we handle user change via pp-database-switched event
 
@@ -152,6 +135,7 @@ export const LeaderProvider: React.FC<LeaderProviderProps> = ({ children }) => {
         setSelectedLeader(leader || null);
         updateSettingWithAutoSave("selectedLeader", leaderId);
       } else {
+        automaticSelectionRef.current = { automatic: null, cleared: selectedLeaderIdRef.current ?? automaticSelectionRef.current.cleared };
         selectedLeaderIdRef.current = null;
         setSelectedLeader(null);
         updateSettingWithAutoSave("selectedLeader", undefined);
