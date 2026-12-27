@@ -797,11 +797,6 @@ export class ChordProEditor extends ChordDrawer {
    * expanded block when projecting onto its ellipsis preview, and vice versa).
    */
   private instructedSectionGroups?: number[];
-  /**
-   * Label text for each instructed item (same index as
-   * `instructedSectionGroups`). Used as fallback for empty grid tags.
-   */
-  private instructedSectionLabels?: string[];
 
   private systemPasteContent = "";
   private clipboardTextArea: HTMLTextAreaElement | null = null;
@@ -1253,7 +1248,6 @@ export class ChordProEditor extends ChordDrawer {
   };
   private hyphenationUnsubscribe: (() => void) | null = null;
   private songLanguage: string | undefined;
-  private readonly rxStartsWithChord: RegExp;
 
   private midiPlayer?: MidiPlaybackState;
   private localeHandler?: (s: string) => string;
@@ -1295,7 +1289,6 @@ export class ChordProEditor extends ChordDrawer {
     this.printSurface = !!options?.print;
     this.viewportAlignedTitle = !!options?.viewportAlignedTitle && !this.printSurface;
     this.commentDisplay = options?.commentDisplay ?? "SHOW";
-    this.rxStartsWithChord = new RegExp("^" + system.chordLikeRegexPattern);
 
     if (eventHandlers) {
       this.onChange = eventHandlers.UpdateChordProData ? (s) => eventHandlers.UpdateChordProData?.(s) : null;
@@ -2263,7 +2256,6 @@ export class ChordProEditor extends ChordDrawer {
     this.displaySequence = undefined;
     this.displayLines = undefined;
     this.instructedSectionGroups = undefined;
-    this.instructedSectionLabels = undefined;
   }
 
   private invalidateStyleSemantics() {
@@ -6930,19 +6922,6 @@ export class ChordProEditor extends ChordDrawer {
     return span.offsetWidth;
   }
 
-  /**
-   * Metadata text width for a directive's own font, without a mounted input: the
-   * shared row width has to be known before any row is styled.
-   */
-  private measureMetaText(font: string, text: string) {
-    const span = this.ensureMetaMeasureSpan();
-    span.style.font = font;
-    span.style.letterSpacing = "normal";
-    span.style.textTransform = "none";
-    span.textContent = text && text.length > 0 ? text : " ";
-    return span.offsetWidth;
-  }
-
   private updateMetaInputWidth(styleName: string, valueOverride?: string) {
     const el = this.metaInputs.get(styleName);
     if (!el) return;
@@ -7204,10 +7183,6 @@ export class ChordProEditor extends ChordDrawer {
     const rv: string[] = [];
     list.forEach((key) => rv.push(key));
     return rv;
-  }
-
-  private findSection(_sectionName: string) {
-    return null;
   }
 
   private getInstructionsDocument() {
@@ -7955,7 +7930,6 @@ export class ChordProEditor extends ChordDrawer {
     if (!this.displayLines) {
       this.displayLines = sequence.lines.map((entry) => entry.line);
       this.instructedSectionGroups = sequence.groups;
-      this.instructedSectionLabels = sequence.labels;
     }
     return this.displayLines;
   }

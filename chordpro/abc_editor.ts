@@ -82,7 +82,7 @@ export class AbcWysiwygEditor {
   }
 
   constructor(
-    private parentElement: HTMLElement,
+    _parentElement: HTMLElement,
     private callbacks: AbcEditorCallbacks = {},
     isDark = false,
     localize?: (s: string) => string,

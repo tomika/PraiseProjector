@@ -319,7 +319,7 @@ function decomposeSteps(stepsDesc: string, trimParenthesis: boolean = false) {
   if (needsReorder) {
     const tmp = new Map<number, { n: number; s: string }>();
     const ta: number[] = [];
-    steps.forEach((value, key) => ta.push(key));
+    steps.forEach((_value, key) => ta.push(key));
     for (const key of ta.sort((a, b) => a - b)) {
       const v = steps.get(key);
       if (v) tmp.set(key, v);

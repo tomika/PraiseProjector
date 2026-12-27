@@ -97,10 +97,6 @@ export class ChordSelector {
   private pianoVariant = 0;
   private guitarHitBoxes: NoteHitBox[] = [];
   private pianoHitBoxes: NoteHitBox[] = [];
-  private readonly headerWidth = 12;
-  private readonly zeroWidth = 10;
-  private readonly fretWidth = 40;
-  private readonly fretHeight = 22;
   private chordLayoutGenerator: ChordLayoutGenerator;
   private inModalState = false;
   private readOnly = false;

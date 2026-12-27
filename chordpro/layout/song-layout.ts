@@ -697,7 +697,7 @@ function layoutLyrics(
   return { pending: false, rows };
 }
 
-function layoutGrid(plan: DisplayPlan, occurrence: DisplayOccurrence, measured: ReadonlyMap<string, { width: number; height: number }>): LayoutGrid {
+function layoutGrid(occurrence: DisplayOccurrence, measured: ReadonlyMap<string, { width: number; height: number }>): LayoutGrid {
   const runs: LayoutGridRun[] = [];
   const caretStops: RowCaretStop[] = [];
   let x = 0;
@@ -741,13 +741,12 @@ function layoutGrid(plan: DisplayPlan, occurrence: DisplayOccurrence, measured: 
 }
 
 function layoutComment(
-  plan: DisplayPlan,
   occurrence: DisplayOccurrence,
   measured: ReadonlyMap<string, { width: number; height: number }>,
   inset: number
 ): { width: number; height: number; caretStops: RowCaretStop[]; runs?: LayoutGridRun[] } {
   if (occurrence.gridRuns.length) {
-    const runs = layoutGrid(plan, occurrence, measured);
+    const runs = layoutGrid(occurrence, measured);
     return {
       width: runs.width + 2 * inset,
       height: runs.height,
@@ -848,11 +847,11 @@ export function layoutSong(plan: DisplayPlan, measurer: TextMeasurer, options: S
       continue;
     }
 
-    const grid = occurrence.kind === "grid" ? layoutGrid(plan, occurrence, measured) : undefined;
+    const grid = occurrence.kind === "grid" ? layoutGrid(occurrence, measured) : undefined;
     // A comment's background hugs its text (the canvas painted it per glyph)
     // with a small inset, instead of banding the whole content column.
     const commentInset = occurrence.kind === "comment" ? commentChipInset(plan.display) : 0;
-    const comment = occurrence.kind === "comment" ? layoutComment(plan, occurrence, measured, commentInset) : undefined;
+    const comment = occurrence.kind === "comment" ? layoutComment(occurrence, measured, commentInset) : undefined;
     const blockSize = grid ?? comment ?? measured.get(`${occurrence.id}:block`) ?? { width: 0, height: 0 };
     const extraCommentHeight = occurrence.kind === "comment" ? plan.display.chordLineHeight / 2 : 0;
     const textHeight = Math.max(plan.display.lyricsLineHeight, blockSize.height);
