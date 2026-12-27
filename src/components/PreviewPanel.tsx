@@ -1140,6 +1140,8 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       const state = plannedPictures.get(reference);
       return !!state && !state.picture;
     };
+    // The Image tab names the planned picture only when it is missing: one on show needs no explanation
+    const lostPicture = plannedPicture && isPictureLost(plannedPicture.reference) ? plannedPicture : undefined;
     /** What stands behind the text of a list row: the picture itself in the real slide preview, otherwise a faint sign of it. */
     const rowPictureLayer = (picture: PlannedPicture | undefined, telling: boolean) => {
       if (!picture) return null;
@@ -2488,16 +2490,13 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         case "image":
           return (
             <div className="tab-pane-content">
-              {(planOverridden || plannedPicture || choosesMessagePicture || choosesSectionPicture) && (
+              {(planOverridden || lostPicture || choosesMessagePicture || choosesSectionPicture) && (
                 <div className="planned-picture-bar" data-tutorial-id="planned-picture-bar">
                   <span>
                     {planOverridden
                       ? t("PlannedPictureOverridden")
-                      : plannedPicture
-                        ? t(isPictureLost(plannedPicture.reference) ? "PlannedPictureLost" : "PlannedPictureShown").replace(
-                            "{name}",
-                            plannedPicture.name
-                          )
+                      : lostPicture
+                        ? t("PlannedPictureLost").replace("{name}", lostPicture.name)
                         : t(choosesSectionPicture ? "SectionPictureHint" : "MessagePictureHint")}
                   </span>
                   {choosesSectionPicture && (
