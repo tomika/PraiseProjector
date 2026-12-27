@@ -284,9 +284,20 @@
 
 .format-col .btn-group .btn > .button-icon,
 .format-col .btn-group .btn > i {
-  width: min(var(--button-icon-size), 100cqi);
-  height: min(var(--button-icon-size), 100cqi);
-  font-size: min(var(--button-icon-size), 100cqi);
+  width: var(--button-icon-size);
+  max-width: 100%;
+  height: var(--button-icon-size);
+  font-size: var(--button-icon-size);
+}
+
+/* An old Android WebView has no container units; without this check it would drop the sizes altogether. */
+@supports (width: 1cqi) {
+  .format-col .btn-group .btn > .button-icon,
+  .format-col .btn-group .btn > i {
+    width: min(var(--button-icon-size), 100cqi);
+    height: min(var(--button-icon-size), 100cqi);
+    font-size: min(var(--button-icon-size), 100cqi);
+  }
 }
 
 /* Keep glow in front when active and adjacent buttons overlap in btn-group. */
