@@ -12,6 +12,7 @@ import LeaderDataMergeDialog from "./LeaderDataMergeDialog";
 import "./DBSyncDialog.css";
 import { SyncRequest, SyncResponse } from "../../common/pp-types";
 import { useTooltips } from "../localization/TooltipContext";
+import { useCompactRow } from "../hooks/useCompactRow";
 import { suppressCloudNetworkToast } from "../utils/cloudNetworkToastSuppression";
 import { parseCloudProfilesSyncResponse } from "../../common/settings-profiles-cloud";
 import {
@@ -36,6 +37,17 @@ enum SyncItemType {
   /** An account settings profile (no conflicts: the later change wins). */
   SettingsProfile = "settings-profile",
 }
+
+/** The item list. Its Compare buttons keep only their icon while a title does not fit beside the label. */
+const SyncItemList: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const listRef = useRef<HTMLDivElement>(null);
+  const compact = useCompactRow(listRef);
+  return (
+    <div ref={listRef} className={`sync-list ${compact ? "sync-list-compact" : ""}`}>
+      {children}
+    </div>
+  );
+};
 
 type SyncDecision = "upload" | "revert" | "skip";
 
@@ -1443,7 +1455,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
                 return (
                   <div
                     key={item.id}
-                    className={`sync-item ${interactive ? "sync-item-interactive" : ""}`}
+                    className={`sync-item ${interactive ? "sync-item-interactive" : ""} ${hasRecentCompare ? "sync-item-comparable" : ""}`}
                     onDoubleClick={() => handleItemDoubleClick(item)}
                     title={interactive ? tt("dbsync_dblclk_resolve") : undefined}
                   >
@@ -1471,14 +1483,16 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
                     )}
                     {hasRecentCompare && (
                       <button
-                        className="btn btn-sm btn-outline-info sync-item-resolve-btn"
+                        className="btn btn-sm btn-outline-info sync-item-resolve-btn sync-item-compare-btn"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleRecentCompareClick(item);
                         }}
-                        title={t("Compare") || "Compare"}
+                        title={t("Compare")}
+                        aria-label={t("Compare")}
                       >
-                        {t("Compare") || "Compare"}
+                        <i className="fa fa-columns" aria-hidden="true"></i>
+                        <span className="sync-item-compare-label">{t("Compare")}</span>
                       </button>
                     )}
                   </div>
@@ -1657,7 +1671,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
                     )}
                   </div>
                 </div>
-                {items.length > 0 && <div className="sync-list">{renderGroups()}</div>}
+                {items.length > 0 && <SyncItemList>{renderGroups()}</SyncItemList>}
                 {deviceProfilesNote}
                 {/* Bulk conflict resolution buttons at bottom */}
                 {hasConflicts && state === SyncState.Complete && (

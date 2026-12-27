@@ -159,6 +159,32 @@
   color: white;
 }
 
+/* In the full form a row is as wide as its title and its labelled button, so
+   that useCompactRow sees when they do not fit; the compact form drops the
+   label and lets the title give way with an ellipsis. */
+.sync-list:not(.sync-list-compact) .sync-item-comparable {
+  min-width: max-content;
+}
+
+.sync-list-compact .sync-item-compare-label {
+  display: none;
+}
+
+.sync-item .sync-item-compare-btn {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+/* A text-sized icon instead of the global toolbar icon size (`.btn i`). */
+.sync-item .sync-item-compare-btn i {
+  width: auto;
+  height: auto;
+  font-size: 1em;
+}
+
 .sync-item-action {
   color: #007bff;
   font-weight: bold;
