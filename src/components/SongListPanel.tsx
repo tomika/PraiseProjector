@@ -212,17 +212,30 @@ interface CategoryNode {
   expanded: boolean;
 }
 
-interface SongListPanelState {
-  filter: string;
-  categories: CategoryNode[];
-  selectedSong: Song | null;
+/** The tree's filters and ordering. They live in the settings only, so they are
+ *  kept over a restart and follow a settings profile switch. */
+interface SongListViewOptions {
   showSongs: boolean; // Show items with chords (miShowSong)
   showTextOnly: boolean; // Show text-only items (miShowText)
   showScoreOnly: boolean; // Show score-only (ABC notation only) items
   showMarked: boolean; // Show marked items (miShowMarked)
-  showPreferredOnly?: never; // removed - use preferenceFilter
-  preferenceFilter: "all" | "preferred-only" | "show-ignored"; // Filter mode for song list
-  orderMode: "alphabetical" | "recent" | "cost"; // miAlphabeticalOrder, miRecentOrder, miCostOrder
+  preferenceFilter: Settings["preferenceFilter"];
+  orderMode: Settings["songListOrder"]; // miAlphabeticalOrder, miRecentOrder, miCostOrder
+}
+
+const viewOptionsOf = (settings: Settings): SongListViewOptions => ({
+  showSongs: settings.songListShowSongs ?? true,
+  showTextOnly: settings.songListShowTextOnly ?? true,
+  showScoreOnly: settings.songListShowScoreOnly ?? true,
+  showMarked: settings.songListShowMarked ?? true,
+  preferenceFilter: settings.preferenceFilter ?? "all",
+  orderMode: settings.songListOrder ?? "cost",
+});
+
+interface SongListPanelState {
+  filter: string;
+  categories: CategoryNode[];
+  selectedSong: Song | null;
   contextMenuVisible: boolean;
   contextMenuX: number;
   contextMenuY: number;
@@ -610,10 +623,7 @@ const GroupFolderNode: React.FC<{
 };
 
 // Methods exposed for external access
-export type SongListViewState = Pick<
-  SongListPanelState,
-  "showSongs" | "showTextOnly" | "showScoreOnly" | "showMarked" | "orderMode" | "preferenceFilter"
-> & {
+export type SongListViewState = SongListViewOptions & {
   query: string;
   songLanguageFilter: string[] | null;
   hasHiddenFilter: boolean;
@@ -831,16 +841,10 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
   }
 
   public getSongListState(): SongListViewState {
-    const { filter, showSongs, showTextOnly, showScoreOnly, showMarked, orderMode, preferenceFilter } = this.state;
     const languages = this.props.settings.songLanguageFilter;
     return {
-      query: filter,
-      showSongs,
-      showTextOnly,
-      showScoreOnly,
-      showMarked,
-      orderMode,
-      preferenceFilter,
+      query: this.state.filter,
+      ...viewOptionsOf(this.props.settings),
       songLanguageFilter: languages ? [...languages] : null,
       hasHiddenFilter: this.hasHiddenTreeFilter(!!this.props.selectedLeader),
     };
@@ -909,12 +913,6 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
       // 3-panel modes by remounting the panel trees) would otherwise start with
       // no selection at all — no highlight, and no adjacent songs.
       selectedSong: props.selectedSong ?? null,
-      showSongs: true, // Default checked (miShowSong)
-      showTextOnly: true, // Default checked (miShowText)
-      showScoreOnly: true,
-      showMarked: true, // Default checked (miShowMarked)
-      preferenceFilter: props.settings.preferenceFilter ?? "all",
-      orderMode: "cost", // Default to LessCostMatch
       contextMenuVisible: false,
       contextMenuX: 0,
       contextMenuY: 0,
@@ -1048,16 +1046,8 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
       this.updateCategories();
     }
 
-    // Only update if songs prop changed, but filter/order settings didn't
-    if (
-      prevProps.songs !== this.props.songs &&
-      prevState.filter === this.state.filter &&
-      prevState.showSongs === this.state.showSongs &&
-      prevState.showTextOnly === this.state.showTextOnly &&
-      prevState.showScoreOnly === this.state.showScoreOnly &&
-      prevState.showMarked === this.state.showMarked &&
-      prevState.orderMode === this.state.orderMode
-    ) {
+    // Only update if songs prop changed, but the filter text didn't
+    if (prevProps.songs !== this.props.songs && prevState.filter === this.state.filter) {
       this.updateCategories();
     }
 
@@ -1068,7 +1058,8 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
       prevSettings.useTextSimilarities !== nextSettings.useTextSimilarities ||
       prevSettings.traditionalSearchCaseSensitive !== nextSettings.traditionalSearchCaseSensitive ||
       prevSettings.traditionalSearchWholeWords !== nextSettings.traditionalSearchWholeWords ||
-      JSON.stringify(prevSettings.songLanguageFilter) !== JSON.stringify(nextSettings.songLanguageFilter)
+      JSON.stringify(prevSettings.songLanguageFilter) !== JSON.stringify(nextSettings.songLanguageFilter) ||
+      JSON.stringify(viewOptionsOf(prevSettings)) !== JSON.stringify(viewOptionsOf(nextSettings))
     ) {
       this.updateCategories();
     }
@@ -1388,15 +1379,9 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
   }
 
   cyclePreferenceFilter() {
-    this.setState(
-      (prevState) => {
-        const next =
-          prevState.preferenceFilter === "all" ? "preferred-only" : prevState.preferenceFilter === "preferred-only" ? "show-ignored" : "all";
-        this.props.updateSettingWithAutoSave?.("preferenceFilter", next);
-        return { preferenceFilter: next };
-      },
-      () => this.updateCategories()
-    );
+    const { preferenceFilter } = viewOptionsOf(this.props.settings);
+    const next = preferenceFilter === "all" ? "preferred-only" : preferenceFilter === "preferred-only" ? "show-ignored" : "all";
+    this.props.updateSettingWithAutoSave?.("preferenceFilter", next);
   }
 
   toggleCategory(reason: FoundReason) {
@@ -1503,7 +1488,8 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
 
   async updateCategories() {
     const requestSeq = ++this.updateCategoriesRequestSeq;
-    const { filter, showSongs, showTextOnly, showScoreOnly, showMarked, preferenceFilter, orderMode } = this.state;
+    const { filter } = this.state;
+    const { showSongs, showTextOnly, showScoreOnly, showMarked, preferenceFilter, orderMode } = viewOptionsOf(this.props.settings);
     const db = Database.getInstance();
 
     // Map orderMode to SongOrder enum
@@ -2132,8 +2118,8 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
   }
 
   renderContextMenu() {
-    const { contextMenuVisible, contextMenuX, contextMenuY, showSongs, showTextOnly, showScoreOnly, showMarked, orderMode, selectedSong } =
-      this.state;
+    const { contextMenuVisible, contextMenuX, contextMenuY, selectedSong } = this.state;
+    const { showSongs, showTextOnly, showScoreOnly, showMarked, orderMode } = viewOptionsOf(this.props.settings);
     const { t } = this.props;
     const { tt } = this.props;
 
@@ -2202,7 +2188,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
             <div
               className="songlist-context-menu-item"
               onClick={() => {
-                this.setState({ showMarked: !showMarked }, () => this.updateCategories());
+                this.props.updateSettingWithAutoSave?.("songListShowMarked", !showMarked);
                 this.hideContextMenu();
               }}
             >
@@ -2212,7 +2198,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
             <div
               className="songlist-context-menu-item"
               onClick={() => {
-                this.setState({ showSongs: !showSongs }, () => this.updateCategories());
+                this.props.updateSettingWithAutoSave?.("songListShowSongs", !showSongs);
                 this.hideContextMenu();
               }}
             >
@@ -2222,7 +2208,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
             <div
               className="songlist-context-menu-item"
               onClick={() => {
-                this.setState({ showTextOnly: !showTextOnly }, () => this.updateCategories());
+                this.props.updateSettingWithAutoSave?.("songListShowTextOnly", !showTextOnly);
                 this.hideContextMenu();
               }}
             >
@@ -2232,7 +2218,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
             <div
               className="songlist-context-menu-item"
               onClick={() => {
-                this.setState({ showScoreOnly: !showScoreOnly }, () => this.updateCategories());
+                this.props.updateSettingWithAutoSave?.("songListShowScoreOnly", !showScoreOnly);
                 this.hideContextMenu();
               }}
             >
@@ -2245,7 +2231,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
             <div
               className="songlist-context-menu-item"
               onClick={() => {
-                this.setState({ orderMode: "alphabetical" }, () => this.updateCategories());
+                this.props.updateSettingWithAutoSave?.("songListOrder", "alphabetical");
                 this.hideContextMenu();
               }}
             >
@@ -2256,7 +2242,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
             <div
               className="songlist-context-menu-item"
               onClick={() => {
-                this.setState({ orderMode: "recent" }, () => this.updateCategories());
+                this.props.updateSettingWithAutoSave?.("songListOrder", "recent");
                 this.hideContextMenu();
               }}
             >
@@ -2267,7 +2253,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
             <div
               className="songlist-context-menu-item"
               onClick={() => {
-                this.setState({ orderMode: "cost" }, () => this.updateCategories());
+                this.props.updateSettingWithAutoSave?.("songListOrder", "cost");
                 this.hideContextMenu();
               }}
             >
@@ -2335,7 +2321,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
    *  context-menu content toggles, the preferred-only mode and the song-language
    *  setting. They are easy to forget, so the tree shows a filter watermark. */
   private hasHiddenTreeFilter(hasLeader: boolean): boolean {
-    const { showSongs, showTextOnly, showScoreOnly, showMarked, preferenceFilter } = this.state;
+    const { showSongs, showTextOnly, showScoreOnly, showMarked, preferenceFilter } = viewOptionsOf(this.props.settings);
     return (
       !showSongs ||
       !showTextOnly ||
@@ -2347,7 +2333,8 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
   }
 
   render() {
-    const { filter, selectedSong, preferenceFilter, showInlineSearchOptions } = this.state;
+    const { filter, selectedSong, showInlineSearchOptions } = this.state;
+    const { preferenceFilter } = viewOptionsOf(this.props.settings);
     const hasLeader = !!this.props.selectedLeader;
     const searchMethod = this.props.settings.searchMethod;
     const isTraditionalSearch = searchMethod === "traditional";

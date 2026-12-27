@@ -281,6 +281,12 @@ export interface Settings {
 
   // Preference filter mode for the song list
   preferenceFilter: "all" | "preferred-only" | "show-ignored";
+  // Content filters and ordering of the song list (its context menu)
+  songListShowMarked: boolean;
+  songListShowSongs: boolean; // Songs with chords
+  songListShowTextOnly: boolean;
+  songListShowScoreOnly: boolean;
+  songListOrder: "alphabetical" | "recent" | "cost";
 
   // QR Code settings
   qrCodeInPreview: boolean;

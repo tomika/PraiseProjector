@@ -300,11 +300,11 @@ export const fullViewTutorial: TutorialDefinition = {
             ".song-list-panel",
             tx(
               "Tartalmi és nyelvi szűrők",
-              "Alapértelmezésben minden daltípus engedélyezett. A helyi menü Szűrő almenüjében külön kapcsolhatók az akkordos, csak szöveges, csak kottás és megjelölt elemek. Az Általános beállítások dalnyelvi szűrője is szűkít; hiányzó dalnál ezeket és a kedveltségi szűrőt is ellenőrizd.",
+              "Alapértelmezésben minden daltípus engedélyezett. A helyi menü Szűrő almenüjében külön kapcsolhatók az akkordos, csak szöveges, csak kottás és megjelölt elemek. A Beállítások → Keresés oldalon megadott dalnyelvek is szűkítik a listát; hiányzó dalnál ezeket és a kedveltségi szűrőt is ellenőrizd. A Rendezés almenüben a dalok sorrendjét választhatod ki. A szűrőket és a rendezést a program megjegyzi, így újraindítás után is érvényben maradnak.",
               "Content and language filters",
-              "All song types are enabled by default. The context menu's Filter submenu separately includes songs with chords, text-only, score-only and marked entries. General settings also has a song-language filter; if a song is missing, check these and the preference filter."
+              "All song types are enabled by default. The context menu's Filter submenu separately includes songs with chords, text-only, score-only and marked entries. The song languages set in Settings → Searching also limit the list; if a song is missing, check these and the preference filter. The Ordering submenu sets the order of the songs. The app remembers the filters and the ordering, so they stay in effect after a restart."
             ),
-            { helpIcons: ["fa fa-filter", IconType.CHECKBOX_CHECKED, IconType.CHECKBOX_EMPTY] }
+            { helpIcons: ["fa fa-filter", "fa fa-sort", IconType.CHECKBOX_CHECKED, IconType.CHECKBOX_EMPTY] }
           ),
           s(
             "song-active-filter",

@@ -61,6 +61,7 @@ const PAGE_LABELS: Record<string, string> = {
   preview: "Preview panel → Format tab",
   sessions: "Sessions dialog",
   "song-tree": "Song library → filter beside the search box",
+  "song-tree-menu": "Song library → context menu",
   playlist: "Playlist panel → context menu",
 };
 
@@ -112,6 +113,11 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
     values: ["all", "preferred-only", "show-ignored"],
     writable: false,
   },
+  { ...bool("songListShowMarked", "song-tree-menu", "SongListShowMarkedItems"), writable: false },
+  { ...bool("songListShowSongs", "song-tree-menu", "SongListShowSongItems"), writable: false },
+  { ...bool("songListShowTextOnly", "song-tree-menu", "SongListShowTextOnlyItems"), writable: false },
+  { ...bool("songListShowScoreOnly", "song-tree-menu", "SongListShowScoreOnlyItems"), writable: false },
+  { ...choice("songListOrder", "song-tree-menu", "SongListOrdering", ["alphabetical", "recent", "cost"]), writable: false },
   bool("fullViewPlaylistShowButtons", "playlist", "PlaylistShowButtons"),
   bool("fullViewPlaylistShowKey", "playlist", "PlaylistShowKey"),
   bool("playlistShowUnreachableVersionMarks", "playlist", "SettingsPlaylistShowUnreachableVersionMarks"),

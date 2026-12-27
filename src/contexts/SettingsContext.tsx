@@ -247,6 +247,11 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       songLanguageFilter: DEFAULT_SONG_LANGUAGE_FILTER,
       leaderProfileUpdateMode: "allSources", // Allow profile updates from all sources by default
       preferenceFilter: "all" as const, // Show all songs (excluding ignored) by default
+      songListShowMarked: true,
+      songListShowSongs: true,
+      songListShowTextOnly: true,
+      songListShowScoreOnly: true,
+      songListOrder: "cost" as const,
       // QR Code settings
       qrCodeInPreview: false, // Show QR code in preview by default
       qrCodeX: 85, // QR code X position (% of image width)
