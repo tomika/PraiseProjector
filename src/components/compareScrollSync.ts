@@ -160,7 +160,21 @@ export function matchingPosition(
   return target.contentHeight;
 }
 
-/** The `scrollTop` that shows the target's matching line at the height of the source's reference line. */
+/** The `scrollTop` at which the reference line is at a place of the content: the inverse of `scrollTop + referenceOffset`. */
+function scrollTopAt(position: number, viewHeight: number, contentHeight: number): number {
+  const range = contentHeight - viewHeight;
+  if (range <= viewHeight) return (position * range) / contentHeight;
+  if (position < viewHeight) return position / 2;
+  return position <= range ? position - viewHeight / 2 : (position - viewHeight + range) / 2;
+}
+
+/**
+ * The `scrollTop` that shows the target's matching line at the height of the source's reference line.
+ *
+ * The reference line moves down the view near both ends of the content. Over lines that the target
+ * lacks its matching place stands still meanwhile, so staying level would take the target backwards.
+ * It waits there instead, at the furthest place it has had to be at, until its line catches up.
+ */
 export function matchingScrollTop(
   scrollTop: number,
   pairs: readonly (readonly [number, number])[],
@@ -168,12 +182,37 @@ export function matchingScrollTop(
   target: PanelGeometry
 ): number {
   const range = Math.max(0, target.contentHeight - target.viewHeight);
-  const offset = referenceOffset(scrollTop, source.viewHeight, source.contentHeight);
-  const position = matchingPosition(scrollTop + offset, pairs, source, target);
-  // The views may begin at different heights. A line stays visible in the target even when the
-  // source shows its own at a height that the target does not reach.
-  const targetOffset = Math.min(target.viewHeight, Math.max(0, source.screenTop + offset - target.screenTop));
-  return Math.min(range, Math.max(0, position - targetOffset));
+  const { viewHeight, contentHeight } = source;
+  const levelTop = (top: number, matching?: number) => {
+    const offset = referenceOffset(top, viewHeight, contentHeight);
+    const position = matching ?? matchingPosition(top + offset, pairs, source, target);
+    // The views may begin at different heights. A line stays visible in the target even when the
+    // source shows its own at a height that the target does not reach.
+    const targetOffset = Math.min(target.viewHeight, Math.max(0, source.screenTop + offset - target.screenTop));
+    return Math.min(range, Math.max(0, position - targetOffset));
+  };
+
+  let furthest = levelTop(scrollTop);
+  const sourceRange = contentHeight - viewHeight;
+  if (sourceRange <= 0) return furthest;
+  // Between these places the level position changes evenly, so the furthest one is at one of them:
+  // where the reference line starts or stops moving, where it enters the target's view, and the pairs.
+  const entry = target.screenTop - source.screenTop;
+  const turns = [viewHeight / 2, sourceRange - viewHeight / 2];
+  if (entry > 0 && entry < viewHeight) {
+    if (sourceRange <= viewHeight) turns.push((entry * sourceRange) / viewHeight);
+    else turns.push(entry < viewHeight / 2 ? entry : sourceRange - viewHeight + entry);
+  }
+  for (const turn of turns) if (turn > 0 && turn < scrollTop) furthest = Math.max(furthest, levelTop(turn));
+  for (const [from, to] of pairs) {
+    const position = source.centres[from];
+    const matching = target.centres[to];
+    if (position === undefined || matching === undefined) continue;
+    const turn = scrollTopAt(position, viewHeight, contentHeight);
+    if (turn >= scrollTop) break;
+    furthest = Math.max(furthest, levelTop(turn, matching));
+  }
+  return furthest;
 }
 
 /** Sideways the panels are at the same proportion of their own range; `null`: the source cannot scroll. */

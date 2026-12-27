@@ -151,6 +151,53 @@ test("both ends of the content belong together, and nothing jumps on the way", (
   }
 });
 
+test("a panel that lacks lines waits for its line instead of going back", () => {
+  const before = words(0, 24);
+  // From the 120 high view of 480 high content: a missing block near the beginning, near the end.
+  for (const [from, to] of [
+    [2, 7],
+    [18, 22],
+  ]) {
+    const after = [...before.slice(0, from), ...before.slice(to)];
+    const source = panel(before.length, 120);
+    const target = panel(after.length, 120);
+    const pairs = pairLines(before, after);
+    let last = 0;
+    let waited = 0;
+    for (let top = 0; top <= 360; top += 0.5) {
+      const next = matchingScrollTop(top, pairs, source, target);
+      assert.ok(next >= last - 1e-6, `back by ${last - next} at ${top}`);
+      if (next === last) waited++;
+      last = next;
+    }
+    assert.ok(waited > 0);
+    near(last, target.contentHeight - 120);
+  }
+  // Past the wait the lines are level again.
+  const pairs = pairLines(before, [...before.slice(0, 2), ...before.slice(7)]);
+  near(matchingScrollTop(200, pairs, panel(24, 120), panel(19, 120)), 100);
+});
+
+test("the panels never move against each other, whatever differs", () => {
+  let seed = 7;
+  const random = (limit: number) => (seed = (seed * 16807) % 2147483647) % limit;
+  for (let round = 0; round < 300; round++) {
+    const before = words(0, 5 + random(45));
+    const after = before.flatMap((line) => (random(5) === 0 ? [] : random(6) === 0 ? [line, `new${random(1000)}`] : [line]));
+    const pairs = pairLines(before, after);
+    const source = panel(before.length, 40 + random(400), random(60));
+    const target = panel(after.length, 40 + random(400), random(60));
+    const range = source.contentHeight - source.viewHeight;
+    let last = 0;
+    for (let top = 0; top <= range; top += 1) {
+      const next = matchingScrollTop(top, pairs, source, target);
+      assert.ok(next >= last - 1e-6, `round ${round}: back by ${last - next} at ${top}`);
+      last = next;
+    }
+    if (range > 0) near(matchingScrollTop(range, pairs, source, target), Math.max(0, target.contentHeight - target.viewHeight), `round ${round}`);
+  }
+});
+
 test("sideways the panels keep the same proportion", () => {
   assert.equal(matchingScrollLeft(50, 200, 100), 25);
   assert.equal(matchingScrollLeft(200, 200, 60), 60);
