@@ -15,6 +15,9 @@
   flex: 0 0 auto; /* Do not grow, do not shrink */
   width: 2.5rem;
   max-width: 2.5rem;
+  /* A low window crops the column. Unlike "hidden", "clip" cannot be scrolled: the focus on a
+     cropped button would move the buttons, or without either the whole playlist panel. */
+  overflow-y: clip;
   background-color: transparent;
 }
 
