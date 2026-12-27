@@ -71,7 +71,6 @@ interface ClientIdentity {
 export class WebServer {
   private app: express.Express;
   private server?: Server;
-  private bindAddress: string = getMachineIpAddress();
   private settings: WebServerSettings;
   private remoteHighlightController: string = "";
   private pendingHighlightRequests: Map<string, express.Response> = new Map();
@@ -1004,10 +1003,8 @@ export class WebServer {
 
   public start() {
     const port = this.settings.webServerPort;
-    const configuredHost = (this.settings.webServerDomainName || "").trim();
+    // Bind on all interfaces for reliability; the configured host is only advertised.
     const listenAddress = "0.0.0.0";
-    // Bind on all interfaces for reliability; advertise configured host when provided.
-    this.bindAddress = configuredHost || getMachineIpAddress();
 
     // Validate port number
     if (port < 1 || port > 65535) {
@@ -1019,7 +1016,7 @@ export class WebServer {
 
     try {
       this.server = this.app.listen(port, listenAddress, () => {
-        console.info(`[WebServer] Started on ${listenAddress}:${port} (advertised as ${this.bindAddress}:${port})`);
+        console.info(`[WebServer] Started on ${listenAddress}:${port} (advertised as ${this.getAddress()}:${port})`);
       });
 
       // Add error handler for server startup failures
@@ -1157,8 +1154,9 @@ export class WebServer {
     return { ...this.settings };
   }
 
+  /** The address to advertise: the configured one, otherwise the machine's present one. */
   public getAddress(): string {
-    return this.bindAddress;
+    return (this.settings.webServerDomainName || "").trim() || getMachineIpAddress();
   }
 
   public getPort(): number {

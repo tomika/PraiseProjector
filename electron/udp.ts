@@ -313,7 +313,7 @@ export class UdpServer {
       // keeps listed for a full liveness window before ageing it out.
       const settings = this.webServer.getSettings();
       const webUrl = this.webServer.isRunning()
-        ? `http://${settings.webServerDomainName || this.webServer.getAddress()}:${this.webServer.getPort()}${settings.webServerPath}`
+        ? `http://${this.webServer.getAddress()}:${this.webServer.getPort()}${settings.webServerPath}`
         : undefined;
       if (!this.ppdSessionEnabled && !webUrl) return;
 

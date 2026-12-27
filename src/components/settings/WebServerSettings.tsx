@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { buildLocalUrl, generateQRCodeSVG } from "../../hooks/useSessionUrl";
 import { Settings } from "../../types";
 import { useLocalization } from "../../localization/LocalizationContext";
-import { getLocalNetworkAddresses } from "../../services/hostDevicePpd";
+import { useLocalNetworkAddresses } from "../../hooks/useLocalNetworkAddresses";
 import "./WebServerSettings.css";
 
 interface WebServerSettingsProps {
@@ -18,37 +18,14 @@ interface UfwStatus {
 
 const WebServerSettings: React.FC<WebServerSettingsProps> = ({ settings, updateSetting }) => {
   const { t } = useLocalization();
-  const [networkAddresses, setNetworkAddresses] = useState<string[]>([]);
+  // An empty domain name stays empty: the links then follow the device's present address.
+  const networkAddresses = useLocalNetworkAddresses();
   const [domainDropdownOpen, setDomainDropdownOpen] = useState(false);
   const domainContainerRef = useRef<HTMLDivElement>(null);
   const [ufwStatus, setUfwStatus] = useState<UfwStatus | null>(null);
   const [ufwLoading, setUfwLoading] = useState(false);
   const [ufwResult, setUfwResult] = useState<{ success: boolean; error?: string } | null>(null);
   const [ufwCopied, setUfwCopied] = useState(false);
-
-  // Fetch machine's network addresses through the shared Electron/Android
-  // hostDevice contract.
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadNetworkAddresses = async () => {
-      const addresses = await getLocalNetworkAddresses();
-      if (!cancelled) setNetworkAddresses(addresses);
-    };
-
-    void loadNetworkAddresses();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Auto-populate domain name with most probable address when field is empty
-  useEffect(() => {
-    if (!settings.webServerDomainName && networkAddresses.length > 0) {
-      updateSetting("webServerDomainName", networkAddresses[0]);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [networkAddresses]);
 
   // Close domain dropdown when clicking outside its container
   useEffect(() => {
@@ -103,7 +80,7 @@ const WebServerSettings: React.FC<WebServerSettingsProps> = ({ settings, updateS
   };
 
   // Build the web server URL from settings
-  const webServerUrl = buildLocalUrl(settings);
+  const webServerUrl = buildLocalUrl({ ...settings, webServerDomainName: settings.webServerDomainName || networkAddresses[0] || "" });
 
   return (
     <div className="container-fluid">
@@ -171,6 +148,7 @@ const WebServerSettings: React.FC<WebServerSettingsProps> = ({ settings, updateS
                       className="form-control"
                       id="serverDomain"
                       value={settings.webServerDomainName}
+                      placeholder={networkAddresses[0]}
                       onChange={(e) => updateSetting("webServerDomainName", e.target.value)}
                       onFocus={() => networkAddresses.length > 0 && setDomainDropdownOpen(true)}
                       autoComplete="off"
@@ -223,7 +201,7 @@ const WebServerSettings: React.FC<WebServerSettingsProps> = ({ settings, updateS
                   className="btn btn-outline-secondary"
                   type="button"
                   onClick={() => {
-                    updateSetting("webServerDomainName", networkAddresses[0] ?? "localhost");
+                    updateSetting("webServerDomainName", "");
                     setDomainDropdownOpen(false);
                   }}
                 >

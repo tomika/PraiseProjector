@@ -1,6 +1,7 @@
 import { P2PSessionInfo } from "../types/electron.d";
 import { Display, type ListSongVersion, type ListSongVersionsRequest, type SongData } from "../../common/pp-types";
 import { listSongVersionsResponseCodec } from "../../common/pp-codecs";
+import { sortByLanRank } from "../../common/lan-address";
 import {
   PPD_CONTROL_CAPABILITIES,
   PPD_HOST_WATCH_TIMEOUT_SECONDS,
@@ -1421,27 +1422,10 @@ function broadcastFor(address: string, netmask: string): string | null {
   return ip.map((octet, i) => octet | (mask[i] ^ 255)).join(".");
 }
 
-/** Adapters unlikely to carry real LAN sessions (VM host-only / virtual / tunnel
- *  NICs). They stay in the picker but sort LAST so the default targets a real LAN. */
-const VIRTUAL_IFACE = /virtualbox|virtual|vmware|vmnet|hyper-?v|vethernet|host-only|docker|wsl|\btap\b|\btun\b|loopback|bluetooth/i;
-const HOST_ONLY_SUBNETS = [/^192\.168\.56\./]; // VirtualBox default
-
-function ifaceRank(iface: NetworkInterfaceDetail): number {
-  if (iface.address.startsWith("169.254.")) return 30;
-  if (HOST_ONLY_SUBNETS.some((pattern) => pattern.test(iface.address))) return 20;
-  if (VIRTUAL_IFACE.test(iface.name)) return 20;
-
-  if (iface.address.startsWith("192.168.")) return 0;
-  if (iface.address.startsWith("10.")) return 1;
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(iface.address)) return 1;
-
-  return 5;
-}
-
 /** Local IPv4 addresses suitable for advertising the embedded webserver,
  *  using the same LAN-first interface ordering as session discovery. */
 export const getLocalNetworkAddresses = async (): Promise<string[]> => {
-  const interfaces = (await getNetworkInterfaces()).slice().sort((a, b) => ifaceRank(a) - ifaceRank(b));
+  const interfaces = sortByLanRank(await getNetworkInterfaces());
   const addresses = interfaces.map((iface) => iface.address);
 
   const seen = new Set<string>();
@@ -1459,7 +1443,7 @@ export const getLocalBroadcastAddresses = async (): Promise<{ options: ScanAddre
   // Real LAN adapters first, virtual/host-only/link-local last, so the default
   // (options[0]) targets a usable subnet — all stay selectable in the combo. Each
   // option is labelled with its interface name so the user can tell NICs apart.
-  const interfaces = (await getNetworkInterfaces()).slice().sort((a, b) => ifaceRank(a) - ifaceRank(b));
+  const interfaces = sortByLanRank(await getNetworkInterfaces());
   let options: ScanAddressOption[] = [];
   for (const iface of interfaces) {
     const broadcast = broadcastFor(iface.address, iface.netmask);

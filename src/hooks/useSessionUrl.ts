@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useSettings } from "./useSettings";
+import { useLocalNetworkAddresses } from "./useLocalNetworkAddresses";
 import { useAuth } from "../contexts/AuthContext";
 import { useOnlineSession } from "../contexts/OnlineSessionContext";
 import { cloudApiHost } from "../config";
@@ -20,6 +21,8 @@ export type SessionUrlMode =
 /**
  * Pure helper — build the local webserver URL from settings.
  * Returns null when iWebEnabled is false.
+ * An empty domain name means the device's present address: the caller fills it in
+ * (`useLocalNetworkAddresses`), since the loopback fallback is of no use to others.
  * Exported so components that receive settings as props (e.g. WebServerSettings)
  * can use it without needing the hook.
  */
@@ -76,6 +79,7 @@ export function useSessionUrl(mode: SessionUrlMode = "auto"): string | null {
   const { settings } = useSettings();
   const { authStatus, user } = useAuth();
   const { guestSessionId, state } = useOnlineSession();
+  const [lanAddress = ""] = useLocalNetworkAddresses();
   const sessionOwnerId = authStatus === "authenticated" ? user?.leaderId : authStatus === "guest" ? guestSessionId : null;
   const cloudUrl = state.phase === "active" && sessionOwnerId ? buildCloudUrl(sessionOwnerId) : null;
 
@@ -86,9 +90,10 @@ export function useSessionUrl(mode: SessionUrlMode = "auto"): string | null {
   /* eslint-disable react-hooks/preserve-manual-memoization, react-hooks/exhaustive-deps */
   return useMemo(() => {
     const hasWebServerRuntime = isWebServerRuntimeAvailable();
+    const localUrl = () => buildLocalUrl({ ...settings, webServerDomainName: settings?.webServerDomainName || lanAddress });
 
     if (mode === "local") {
-      return buildLocalUrl(settings);
+      return localUrl();
     }
 
     if (mode === "cloud") {
@@ -97,9 +102,9 @@ export function useSessionUrl(mode: SessionUrlMode = "auto"): string | null {
 
     // "auto": prefer local when available
     if (hasWebServerRuntime && settings?.iWebEnabled) {
-      return buildLocalUrl(settings);
+      return localUrl();
     }
     return cloudUrl;
-  }, [mode, settings?.iWebEnabled, settings?.webServerDomainName, settings?.webServerPort, settings?.webServerPath, cloudUrl]);
+  }, [mode, settings?.iWebEnabled, settings?.webServerDomainName, settings?.webServerPort, settings?.webServerPath, lanAddress, cloudUrl]);
   /* eslint-enable react-hooks/preserve-manual-memoization, react-hooks/exhaustive-deps */
 }
