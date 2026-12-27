@@ -32,7 +32,7 @@
   color: var(--bs-body-color);
   cursor: pointer;
   font-size: 0.75rem;
-  opacity: 0;
+  opacity: 0.7;
   transition: opacity 0.15s ease;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
 }
@@ -53,19 +53,16 @@
   color: var(--bs-body-color);
   cursor: pointer;
   font-size: 0.75rem;
-  opacity: 0;
+  opacity: 0.7;
   transition: opacity 0.15s ease;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
 }
 
-.image-selector:hover .image-selector-expand-btn,
-.image-selector:hover .image-selector-settings-btn {
-  opacity: 0.7;
-}
-
 .image-selector-expand-btn:hover,
-.image-selector-settings-btn:hover {
-  opacity: 1 !important;
+.image-selector-expand-btn:focus-visible,
+.image-selector-settings-btn:hover,
+.image-selector-settings-btn:focus-visible {
+  opacity: 1;
   background: var(--bs-primary);
   border-color: var(--bs-primary);
   color: white;
@@ -73,7 +70,6 @@
 
 .image-selector-popup-header .image-selector-settings-btn {
   position: static;
-  opacity: 0.7;
 }
 
 .image-selector-toolbar {
@@ -161,9 +157,10 @@
   object-fit: cover;
 }
 
+/* At the bottom, since the buttons stand over the top corners */
 .image-selector-item .selection-check {
   position: absolute;
-  top: 2px;
+  bottom: 2px;
   right: 2px;
   width: 18px;
   height: 18px;
