@@ -427,9 +427,9 @@ export const clientViewTutorial: TutorialDefinition = {
             "#filterRow",
             tx(
               "Keresés és dalnyelv",
-              "Ha nem találod a dalt, amit keresel, nézd meg a teljes nézet Általános beállításaiban, milyen nyelvű dalokat engedélyeztél. A keresőmező kiürítése ezt a beállítást megtartja. Közös vetítés követésekor azok között a dalok között kereshetsz, amelyeket a vetítést megosztó személy elérhetővé tett.",
+              "Ha nem találod a dalt, amit keresel, nézd meg a teljes nézetben a Beállítások → Keresés oldalon, milyen nyelvű dalokat engedélyeztél. A keresőmező kiürítése ezt a beállítást megtartja. Közös vetítés követésekor azok között a dalok között kereshetsz, amelyeket a vetítést megosztó személy elérhetővé tett.",
               "Search and song language",
-              "If a song is missing, check the song languages selected in General settings in full view. Clearing the search box keeps that setting. When following a projection, you can search the songs made available by the person sharing it."
+              "If a song is missing, check the song languages selected in Settings → Searching in full view. Clearing the search box keeps that setting. When following a projection, you can search the songs made available by the person sharing it."
             )
           ),
           s(
