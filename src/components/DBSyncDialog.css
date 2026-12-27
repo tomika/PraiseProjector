@@ -15,6 +15,12 @@
   z-index: 1051;
 }
 
+/* The global dark button border is nearly invisible on the dialog background
+   (same fix as in the settings dialog). */
+[data-theme="dark"] .dbsync-dialog-backdrop {
+  --pp-button-border-color: #6c757d;
+}
+
 .sync-controls {
   margin-bottom: 20px;
 }
@@ -25,13 +31,30 @@
   gap: 10px;
 }
 
+/* One row of equal buttons whose labels may break between words. The global
+   .btn min-width would let a button shrink below its longest word, so it is
+   the longest word here; where these do not fit, the last button wraps. */
 .sync-bulk-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
 .sync-bulk-buttons .btn {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: min-content;
+}
+
+@media (max-width: 599.98px) {
+  .sync-bulk-buttons {
+    gap: 0.35rem;
+  }
+
+  .sync-bulk-buttons .btn {
+    padding: 0.35rem 0.4rem;
+    font-size: 0.85rem;
+    line-height: 1.25;
+  }
 }
 
 .sync-list {
