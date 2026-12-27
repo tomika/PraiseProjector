@@ -299,8 +299,9 @@
 
 .updated-song-select {
   width: auto;
-  min-width: 150px;
-  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
 }
 
 .updated-song-actions .btn {
