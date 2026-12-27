@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { formatMessage, messageDocument, messageText, plainMessage, type MessageDivision } from "../../../common/message-document";
 import { verseMark } from "../../../common/message-reference";
 import type { MessageFontMeasurer } from "../messageLayout";
-import { divideMessage, samePlace } from "../messageParts";
+import { divideMessage, samePlace, wholeMessageMinimumSize } from "../messageParts";
 
 /** Every character is as wide as its font size, and a line of size 10 is 11.5 high. */
 const measurer: MessageFontMeasurer = {
@@ -32,6 +32,20 @@ test("a whole message is divided only where the smallest font cannot hold it, in
   const message = plainMessage("a\nb\nc\nd\ne\nf\ng\nh");
   assert.deepEqual(divide(message, 10, 2, { minimumScale: 0.5, division: "whole" }), ["a\nb\nc\nd", "e\nf\ng\nh"]);
   assert.equal(divide(message, 10, 2, { minimumScale: 0.5 }).length, 4);
+});
+
+test("the smallest font of a whole message follows the picture, not the font size set", () => {
+  assert.equal(wholeMessageMinimumSize(121, 1920, 1080), 32.4);
+  assert.equal(wholeMessageMinimumSize(748, 1920, 1080), 32.4);
+  assert.equal(wholeMessageMinimumSize(121, 1080, 1920), 32.4);
+  // A smaller font set is kept, and a small picture has a lower limit
+  assert.equal(wholeMessageMinimumSize(20, 1920, 1080), 20);
+  assert.equal(wholeMessageMinimumSize(50, 160, 90), 6);
+});
+
+test("a whole message set in a very large font may be reduced below a tenth of it", () => {
+  const message = plainMessage(Array(20).fill("a").join("\n"));
+  assert.equal(divide(message, 10, 1, { minimumScale: 0.05, division: "whole" }).length, 1);
 });
 
 test("the text fills the parts evenly, line by line", () => {

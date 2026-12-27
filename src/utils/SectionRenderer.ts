@@ -4,11 +4,13 @@ import { cssFontFamily } from "../../common/system-fonts";
 import { qrCodeCacheService } from "../services/QRCodeCacheService";
 import type { MessageDocument } from "../../common/message-document";
 import { layoutMessage, type MessageFontMeasurer, type MessageFragment, type MessageLayout } from "./messageLayout";
-import { divideMessage, type MessagePartsInput } from "./messageParts";
+import { divideMessage, wholeMessageMinimumSize, type MessagePartsInput } from "./messageParts";
 
 export interface RenderSettings {
   /** The text with formatting of its own (a formatted message); drawn instead of the plain text. */
   formattedText?: MessageDocument;
+  /** A message kept in one picture: its font may become as small as can still be read (`wholeMessageMinimumSize`). */
+  wholeMessage?: boolean;
   lineColours?: (string | null)[];
   /** Contrast the line colours are moved to (`textColourContrast`); omitted = the saved one. */
   textColourContrast?: number;
@@ -179,6 +181,14 @@ export class SectionRenderer {
     return pointSize * userFontSize;
   }
 
+  /** The size in pixels below which the font is not reduced to make a text fit. */
+  private minimumFontSize(
+    { wholeMessage, renderWidth, renderHeight }: Pick<RenderSettings, "wholeMessage" | "renderWidth" | "renderHeight">,
+    fontSize: number
+  ): number {
+    return wholeMessage ? wholeMessageMinimumSize(fontSize, renderWidth, renderHeight) : Math.max(6, Math.floor(fontSize * 0.3));
+  }
+
   /**
    * Draws text with optimal font size, outline, and shadow (exact port from C# DrawString + GenerateProjectedImage)
    */
@@ -189,8 +199,7 @@ export class SectionRenderer {
     // Convert user font size to actual pixel size
     let fontSize = SectionRenderer.calculateActualFontSize(settings.fontSize, settings.renderWidth, settings.renderHeight);
 
-    // Calculate minimum font size (matching C# CalcMinFontSize logic)
-    const minFontSize = Math.max(6, Math.floor(fontSize * 0.3));
+    const minFontSize = this.minimumFontSize(settings, fontSize);
 
     // Main rendering loop (exact port from C# GenerateProjectedImage)
 
@@ -694,7 +703,7 @@ export class SectionRenderer {
     };
   }
 
-  /** The parts a message is projected in, one picture each; `minimumFontSize` is in pixels of the picture. */
+  /** The parts a message is projected in, one picture each; `minimumFontSize` (in pixels of the picture) does not concern a message kept whole. */
   divideMessage(
     document: MessageDocument,
     settings: RenderArea &
@@ -705,10 +714,14 @@ export class SectionRenderer {
     const { width, height } = this.calculateRenderRect(settings);
     const size = SectionRenderer.calculateActualFontSize(settings.fontSize, settings.renderWidth, settings.renderHeight);
     const font = { size, bold: settings.bold, italic: settings.italic };
-    const minimumScale = minimumFontSize(size) / size;
+    const { division, renderWidth, renderHeight } = settings;
+    const wholeMessage = division === "whole";
+    // Never smaller than the drawing goes, or a text said to fit would be cut off
+    const drawnMinimum = this.minimumFontSize({ wholeMessage, renderWidth, renderHeight }, size);
+    const minimumScale = (wholeMessage ? drawnMinimum : Math.max(drawnMinimum, minimumFontSize(size))) / size;
     return divideMessage(
       document,
-      { font, width, height, minimumScale, division: settings.division, reference: settings.reference, natural: settings.natural },
+      { font, width, height, minimumScale, division, reference: settings.reference, natural: settings.natural },
       this.messageMeasurer(settings.fontFamily)
     );
   }
@@ -722,7 +735,7 @@ export class SectionRenderer {
     const renderRect = this.calculateRenderRect(settings);
     const measurer = this.messageMeasurer(fontFamily);
     let fontSize = SectionRenderer.calculateActualFontSize(settings.fontSize, settings.renderWidth, settings.renderHeight);
-    const minFontSize = Math.max(6, Math.floor(fontSize * 0.3));
+    const minFontSize = this.minimumFontSize(settings, fontSize);
     let layout: MessageLayout;
     for (;;) {
       layout = layoutMessage(document, { size: fontSize, bold, italic }, renderRect.width, measurer);

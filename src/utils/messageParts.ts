@@ -25,6 +25,17 @@ export interface MessagePartsInput {
   natural: boolean;
 }
 
+/** The smallest letters of a message kept whole, as a share of the picture's shorter side. */
+const WHOLE_MESSAGE_LEAST_SIZE = 0.03;
+
+/**
+ * The smallest font a message kept whole is drawn with, in pixels of the picture. It depends only on
+ * what can still be read, not on the font size set or the limits of the song sections.
+ */
+export function wholeMessageMinimumSize(fontSize: number, renderWidth: number, renderHeight: number): number {
+  return Math.min(fontSize, Math.max(6, Math.min(renderWidth, renderHeight) * WHOLE_MESSAGE_LEAST_SIZE));
+}
+
 /** Offsets just after which a part may end, by how good a place that is. */
 function breakPlaces(document: MessageDocument): { at: number; rank: number }[] {
   const places: { at: number; rank: number }[] = [];
@@ -146,7 +157,7 @@ export function divideMessage(document: MessageDocument, input: MessagePartsInpu
   const { font, width, height, minimumScale, division, reference, natural } = input;
   if (width <= 0 || height <= 0) return [document];
   const layout = (part: MessageDocument, maxHeight: number, size = font.size) => layoutMessage(part, { ...font, size }, width, measurer, maxHeight);
-  const smallest = font.size * Math.min(1, Math.max(0.1, minimumScale));
+  const smallest = font.size * Math.min(1, minimumScale);
   const fits = (part: MessageDocument) => layout(part, height, smallest).height <= height;
   // Divided with the font size set, like a song; a whole message only when even the smallest font cannot hold it
   const partSize = division === "whole" ? smallest : font.size;

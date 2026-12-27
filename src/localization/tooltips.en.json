@@ -120,7 +120,7 @@
   "message_repeat": "At the end of a long message, shows this paragraph under every part (a Bible reference, for example)",
   "message_project": "Save the message and show it on the projection at once",
   "message_part_list": "Click a part to project it. The keys and the Controls tab step through the parts like the sections of a song.",
-  "message_division_whole": "Whole: the entire message is shown in one picture, with a smaller font if necessary. It is divided only when it does not fit even with the smallest font size allowed.",
+  "message_division_whole": "Whole: the entire message is shown in one picture, with a smaller font if necessary. It is divided only when it does not fit even with the smallest font that can still be read; the minimum font size of the sections does not matter here.",
   "message_division_auto": "Automatic: the font size stays as set, and a longer text is divided into as many parts as it needs, like song lyrics.",
   "message_division_verse": "By verse: every verse is a part of its own (every paragraph in a text without verse numbers).",
   "message_reference": "What the reference under a Bible passage names: the whole passage, only the verses on show, or nothing",

@@ -126,9 +126,9 @@ export const messageEditorSteps: readonly TutorialStep[] = [
     id("message-division"),
     tx(
       "Hosszú üzenet felosztása",
-      "Itt választhatod ki, hogyan jelenjen meg egy hosszú üzenet: {icon:fa fa-file-text-o} egyben, szükség szerint kisebb betűvel; {icon:fa fa-clone} automatikusan részekre osztva, a beállított betűmérettel; vagy {icon:fa fa-list-ol} versenként. Ha több része lesz, a gombok mellett látod, hány. Vetítés közben a szakaszlista fölött is átválthatsz.",
+      "Itt választhatod ki, hogyan jelenjen meg egy hosszú üzenet: {icon:fa fa-file-text-o} egyben, szükség szerint kisebb betűvel (csak akkor oszlik részekre, ha már olvashatatlanul apró lenne); {icon:fa fa-clone} automatikusan részekre osztva, a beállított betűmérettel; vagy {icon:fa fa-list-ol} versenként. Ha több része lesz, a gombok mellett látod, hány. Vetítés közben a szakaszlista fölött is átválthatsz.",
       "Divide a long message",
-      "Choose here how a long message is shown: {icon:fa fa-file-text-o} whole, with a smaller font if necessary; {icon:fa fa-clone} divided automatically at the font size set; or {icon:fa fa-list-ol} verse by verse. If it will have several parts, their number stands beside the buttons. You can also switch above the section list while the message is projected."
+      "Choose here how a long message is shown: {icon:fa fa-file-text-o} whole, with a smaller font if necessary (divided only when it would become too small to read); {icon:fa fa-clone} divided automatically at the font size set; or {icon:fa fa-list-ol} verse by verse. If it will have several parts, their number stands beside the buttons. You can also switch above the section list while the message is projected."
     ),
     { helpIcons: ["fa fa-file-text-o", "fa fa-clone", "fa fa-list-ol"], prepare: text }
   ),

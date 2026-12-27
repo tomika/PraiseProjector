@@ -1929,6 +1929,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
         const render = (renderer: SectionRenderer, text: string, lineColours?: readonly (string | undefined)[], formattedText?: MessageDocument) => {
           const renderSettings: RenderSettings = {
             ...(formattedText ? { formattedText } : {}),
+            ...(displayMessageEnabled && messageDivision === "whole" ? { wholeMessage: true } : {}),
             ...(lineColours?.some(Boolean) ? { lineColours: lineColours.map((colour) => colour ?? null) } : {}),
             textColourContrast: settings?.textColourContrast,
             textBandOpacity: settings?.textBandOpacity,
@@ -2024,6 +2025,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       projectedMessage,
       messageParts,
       messagePart,
+      messageDivision,
       fontsEpoch,
       freezePreview,
       showText,
