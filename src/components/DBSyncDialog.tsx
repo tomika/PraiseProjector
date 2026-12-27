@@ -1052,6 +1052,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
   );
 
   const handleItemDoubleClick = (item: SyncListItem) => {
+    if (canCompareRecentPulledItem(item)) return handleRecentCompareClick(item);
     if (item.type === SyncItemType.Song) {
       if (item.group === SyncItemGroup.Conflict) {
         // Song conflict - open CompareDialog in Conflict mode
@@ -1065,8 +1066,6 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
         // Leader conflict - open LeaderDataMergeDialog
         setLeaderMergeDialogItem(item);
       }
-    } else if (item.type === SyncItemType.SettingsProfile) {
-      openPulledSettingsProfileCompare(item);
     }
   };
 
@@ -1457,7 +1456,7 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
                     key={item.id}
                     className={`sync-item ${interactive ? "sync-item-interactive" : ""} ${hasRecentCompare ? "sync-item-comparable" : ""}`}
                     onDoubleClick={() => handleItemDoubleClick(item)}
-                    title={interactive ? tt("dbsync_dblclk_resolve") : undefined}
+                    title={interactive || hasRecentCompare ? tt("dbsync_dblclk_resolve") : undefined}
                   >
                     <div className="sync-item-icon">
                       {item.type === SyncItemType.Song ? (
