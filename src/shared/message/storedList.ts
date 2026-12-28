@@ -5,12 +5,15 @@ export interface StoredList<T> {
   /** Throws when it cannot be stored. */
   store(items: readonly T[]): void;
   subscribe(listener: () => void): () => void;
+  /** Something kept beside the list has changed. */
+  changed(): void;
 }
 
 export function storedList<T>(key: string, parse: (stored: string | null) => T[]): StoredList<T> {
   const event = `${key}-changed`;
   let cachedText: string | null = null;
   let cached: T[] = [];
+  const changed = () => void window.dispatchEvent(new Event(event));
   return {
     read() {
       const text = localStorage.getItem(key);
@@ -22,8 +25,9 @@ export function storedList<T>(key: string, parse: (stored: string | null) => T[]
     },
     store(items) {
       localStorage.setItem(key, JSON.stringify(items));
-      window.dispatchEvent(new Event(event));
+      changed();
     },
+    changed,
     subscribe(listener) {
       window.addEventListener(event, listener);
       window.addEventListener("storage", listener);

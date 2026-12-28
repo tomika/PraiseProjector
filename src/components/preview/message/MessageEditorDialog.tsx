@@ -16,6 +16,9 @@ import type { MessageEditorController, MessageEditorState } from "./messageEdito
 import type { MessageEditorSession } from "./messageEditorSession";
 import { changeMessageCategory, messageCategories, replaceEntry, subscribeMessageCategories } from "../../../shared/message/messageCategories";
 import { historyDocument } from "../../../shared/message/messageHistory";
+import { useBackLayer } from "../../../utils/useBackLayer";
+import { MessageCategoryNaming, type CategoryNaming } from "./MessageCategoryNaming";
+import { useStoreCategories } from "./useStoreCategories";
 import { MessageDivisionSwitch } from "../../../shared/message/MessageDivisionSwitch";
 import { MessageEditorWindow } from "./MessageEditorWindow";
 import { MessageHistoryPanel, type CategoryEntryPlace } from "./MessageHistoryPanel";
@@ -85,7 +88,8 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
 }) => {
   const { t } = useLocalization();
   const { tt, tl } = useTooltips();
-  const { showConfirm, showMessage } = useMessageBox();
+  const { showConfirm } = useMessageBox();
+  const storeCategories = useStoreCategories();
   const titleId = useId();
   const editor = useRef<MessageEditorController | null>(null);
   const modal = useRef<HTMLDivElement>(null);
@@ -110,7 +114,13 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
   const [place, setPlace] = useState(resumed?.place ?? null);
   const [followsPlace, setFollowsPlace] = useState(true);
   const categories = useSyncExternalStore(subscribeMessageCategories, messageCategories);
-  useEffect(() => onProgress?.({ pane, text: { draft, baseline, place } }), [onProgress, pane, draft, baseline, place]);
+  const [naming, setNaming] = useState<CategoryNaming | null>(resumed?.naming ?? null);
+  const afterNaming = useRef<(() => void) | undefined>(undefined);
+  const nameCategory = (next: CategoryNaming, onNamed?: () => void) => {
+    afterNaming.current = onNamed;
+    setNaming(next);
+  };
+  useEffect(() => onProgress?.({ pane, text: { draft, baseline, place, naming } }), [onProgress, pane, draft, baseline, place, naming]);
   // A button that went away with its choice (a passage taken over, a row removed) leaves the keys nowhere
   const keepFocus = useCallback(() => {
     const focused = document.activeElement;
@@ -118,7 +128,7 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
     const lost = !focused || focused === document.body || !focused.getClientRects().length;
     if (!tutorialPane && lost) modal.current?.focus({ preventScroll: true });
   }, [tutorialPane]);
-  useEffect(keepFocus, [draft, pane, keepFocus]);
+  useEffect(keepFocus, [draft, pane, naming, keepFocus]);
   const [offer, setOffer] = useState<PassageOffer | null>(null);
   const passage = offer && sameMessage(draft, baseline) && !sameMessage(draft, offer.document) ? offer : null;
   const result = passage?.document ?? draft;
@@ -148,14 +158,10 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
     if (sameMessage(draft, value)) onClose();
     else showConfirm(t("UnsavedChanges"), t("AskDiscardChanges"), onClose);
   };
+  useBackLayer(close);
   const save = (project: boolean) => {
     if (place && placeChanged && followsPlace) {
-      try {
-        changeMessageCategory(place.category, (category) => replaceEntry(category, place.entry, result));
-      } catch (error) {
-        console.error("Message", "Category not saved", error);
-        showMessage(t("MessageCategory"), t("MessageCategoryFailed"));
-      }
+      storeCategories(() => changeMessageCategory(place.category, (category) => replaceEntry(category, place.entry, result)));
     }
     onSave(result, project);
     onClose();
@@ -234,10 +240,12 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
                   }}
                   onReplace={(document) => replace(document)}
                   onOffer={setOffer}
+                  onNewCategory={(first, onNamed) => nameCategory({ first, name: "" }, onNamed)}
                 />
               ) : (
                 <MessageHistoryPanel
                   onChoose={replace}
+                  onName={nameCategory}
                   edited={messageText(result).trim() ? result : null}
                   onPicture={(message, chosen) => {
                     // The message being edited is kept again when it is saved, with the picture it has here
@@ -337,6 +345,7 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
             </button>
           </div>
         </MessageEditorWindow>
+        {naming && <MessageCategoryNaming naming={naming} onChange={setNaming} onNamed={() => afterNaming.current?.()} />}
       </div>
     </div>,
     document.body

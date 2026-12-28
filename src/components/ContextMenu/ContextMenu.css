@@ -103,3 +103,44 @@
   border-color: var(--pp-border-color);
   color: var(--pp-text-color);
 }
+
+/* The menu of a MenuButton: its items take the focus */
+.menu-button-list {
+  outline: none;
+}
+
+.menu-button-list .context-menu-item {
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.menu-button-list .context-menu-item:hover,
+.menu-button-list .context-menu-item:focus {
+  background: #f0f0f0;
+  outline: none;
+}
+
+.menu-button-list .context-menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.context-menu-heading {
+  padding: 4px 16px 6px;
+  color: #6c757d;
+  font-size: 0.8125rem;
+}
+
+[data-theme="dark"] .menu-button-list .context-menu-item:hover,
+[data-theme="dark"] .menu-button-list .context-menu-item:focus {
+  background: var(--pp-dropdown-hover);
+}
+
+[data-theme="dark"] .context-menu-heading {
+  color: var(--pp-text-muted);
+}

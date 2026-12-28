@@ -595,24 +595,6 @@
 }
 
 /* The list of the categories opens from the whole icon */
-.message-category-put {
-  display: grid;
-  place-items: center;
-}
-
-.message-category-put select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.message-category-put:focus-within {
-  outline: 2px solid var(--bs-primary);
-  outline-offset: 1px;
-}
-
 .message-category-put[data-in="false"] {
   opacity: 0.6;
 }
@@ -766,7 +748,18 @@
   background: var(--bs-body-bg);
   color: var(--bs-body-color);
   font-size: 0.875rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: left;
+}
+
+.message-category-select > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Bible */
@@ -964,7 +957,7 @@
   margin-top: 0;
 }
 
-.message-category-split > button {
+.message-category-split > button:first-child {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -973,7 +966,7 @@
   border-radius: 8px 0 0 8px;
 }
 
-.message-category-split > button > span {
+.message-category-split > button:first-child > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -985,7 +978,6 @@
 }
 
 .bible-actions-row .message-category-split > .message-category-split-list {
-  position: relative;
   display: grid;
   flex: none;
   place-items: center;
@@ -997,19 +989,6 @@
 
 .message-category-split-list:hover {
   background: var(--bs-secondary-bg);
-}
-
-.message-category-split-list:focus-within {
-  outline: 2px solid var(--bs-primary);
-  outline-offset: 1px;
-}
-
-.message-category-split-list select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  opacity: 0;
-  cursor: pointer;
 }
 
 .bible-actions-hint {

@@ -196,11 +196,13 @@ const FILLED_KEY = "pp-message-category-filled";
 function remember(key: string, id: string): void {
   try {
     localStorage.setItem(key, id);
+    list.changed();
   } catch {
     // Only a convenience
   }
 }
 
+// Their changes are announced like those of the categories
 /** The category last looked at in the list of the messages; "" for the earlier messages. */
 export const shownCategory = (): string => localStorage.getItem(SHOWN_KEY) ?? "";
 export const rememberShownCategory = (id: string): void => remember(SHOWN_KEY, id);

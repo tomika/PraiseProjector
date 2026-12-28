@@ -1,32 +1,38 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import type { MessageDocument } from "../../../../common/message-document";
-import { useMessageBox } from "../../../contexts/MessageBoxContext";
 import { useLocalization } from "../../../localization/LocalizationContext";
 import { useTooltips } from "../../../localization/TooltipContext";
 import {
-  addMessageCategory,
   addToMessageCategory,
   categoryToFill,
   messageCategories,
   rememberFilledCategory,
   subscribeMessageCategories,
 } from "../../../shared/message/messageCategories";
-import { openSelectByKeys } from "../../../utils/selectKeys";
-import { MessageCategoryDialog } from "./MessageCategoryDialog";
+import { MenuButton } from "../../ContextMenu/MenuButton";
+import { useStoreCategories } from "./useStoreCategories";
 
 const NEW_CATEGORY = "+";
 /** How long the button says that the message has been added (ms). */
 const ADDED_SHOWN = 1800;
 
+/** Asks for the name of a new category that starts with this message. */
+export type NameNewCategory = (first: MessageDocument, onNamed?: () => void) => void;
+
+interface MessageCategoryButtonProps {
+  document: MessageDocument;
+  onNewCategory: NameNewCategory;
+}
+
+const targetCategory = () => categoryToFill(messageCategories());
+
 /** Puts a message into the category chosen last; the list at its end puts it into another one. */
-export const MessageCategoryButton: React.FC<{ document: MessageDocument }> = ({ document }) => {
+export const MessageCategoryButton: React.FC<MessageCategoryButtonProps> = ({ document, onNewCategory }) => {
   const { t } = useLocalization();
   const { tt, tl } = useTooltips();
-  const { showMessage } = useMessageBox();
+  const store = useStoreCategories();
   const categories = useSyncExternalStore(subscribeMessageCategories, messageCategories);
-  const [chosen, setChosen] = useState<string | null>(null);
-  const target = categories.find(({ id }) => id === chosen) ?? categoryToFill(categories);
-  const [naming, setNaming] = useState(false);
+  const target = useSyncExternalStore(subscribeMessageCategories, targetCategory);
   const [added, setAdded] = useState<{ document: MessageDocument } | null>(null);
   useEffect(() => {
     if (!added) return;
@@ -34,25 +40,12 @@ export const MessageCategoryButton: React.FC<{ document: MessageDocument }> = ({
     return () => window.clearTimeout(timer);
   }, [added]);
 
-  const add = (put: () => string) => {
-    try {
-      const id = put();
-      rememberFilledCategory(id);
-      setChosen(id);
-      setAdded({ document });
-      setNaming(false);
-    } catch (error) {
-      console.error("Message", "Category not saved", error);
-      showMessage(t("MessageCategory"), t("MessageCategoryFailed"));
-    }
-  };
   const addTo = (id: string) => {
-    if (id === NEW_CATEGORY) setNaming(true);
-    else
-      add(() => {
-        addToMessageCategory(id, document);
-        return id;
-      });
+    if (id === NEW_CATEGORY) onNewCategory(document, () => setAdded({ document }));
+    else if (store(() => addToMessageCategory(id, document))) {
+      rememberFilledCategory(id);
+      setAdded({ document });
+    }
   };
   // Another passage chosen meanwhile has not been added
   const isAdded = added?.document === document;
@@ -73,28 +66,20 @@ export const MessageCategoryButton: React.FC<{ document: MessageDocument }> = ({
           {target ? t(isAdded ? "MessageCategoryAdded" : "MessageCategoryAddTo").replace("{name}", () => target.name) : t("MessageCategoryNewOption")}
         </span>
       </button>
-      <span className="message-button message-category-split-list">
+      <MenuButton
+        className="message-button message-category-split-list"
+        data-tutorial-id="message-category-fill-other"
+        title={tt("message_category_fill_other")}
+        aria-label={tl("message_category_fill_other")}
+        heading={t("MessageCategoryChoose")}
+        items={[
+          ...categories.map(({ id, name }) => ({ value: id, label: name })),
+          { value: NEW_CATEGORY, label: t("MessageCategoryNewOption"), separated: categories.length > 0 },
+        ]}
+        onSelect={addTo}
+      >
         <i className="fa fa-caret-down" />
-        <select
-          data-tutorial-id="message-category-fill-other"
-          title={tt("message_category_fill_other")}
-          aria-label={tl("message_category_fill_other")}
-          value=""
-          onKeyDown={openSelectByKeys}
-          onChange={(event) => addTo(event.target.value)}
-        >
-          <option value="" disabled>
-            {t("MessageCategoryChoose")}
-          </option>
-          {categories.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-          <option value={NEW_CATEGORY}>{t("MessageCategoryNewOption")}</option>
-        </select>
-      </span>
-      {naming && <MessageCategoryDialog onClose={() => setNaming(false)} onSave={(name) => add(() => addMessageCategory(name, [document]).id)} />}
+      </MenuButton>
     </span>
   );
 };

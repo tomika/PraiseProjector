@@ -1,4 +1,5 @@
 import type { MessageDocument } from "../../../../common/message-document";
+import type { CategoryNaming } from "./MessageCategoryNaming";
 import type { MessageEditorPane } from "./MessageEditorDialog";
 import type { CategoryEntryPlace } from "./MessageHistoryPanel";
 
@@ -10,7 +11,7 @@ import type { CategoryEntryPlace } from "./MessageHistoryPanel";
 export interface MessageEditorSession {
   pane: MessageEditorPane;
   /** Missing until the window has shown a text. */
-  text?: { draft: MessageDocument; baseline: MessageDocument; place: CategoryEntryPlace | null };
+  text?: { draft: MessageDocument; baseline: MessageDocument; place: CategoryEntryPlace | null; naming: CategoryNaming | null };
 }
 
 let session: MessageEditorSession | null = null;

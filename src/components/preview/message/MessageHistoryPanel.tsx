@@ -3,16 +3,13 @@ import type { MessageDocument } from "../../../../common/message-document";
 import { bibleSearchKey } from "../../../../common/bible";
 import type { PlannedPicture } from "../../../../common/image-fingerprint";
 import { messagePictures } from "../../../../common/message-pictures";
-import { useMessageBox } from "../../../contexts/MessageBoxContext";
 import { usePlannedPictures } from "../../../hooks/usePlannedPictures";
 import { useSettings } from "../../../hooks/useSettings";
 import { useLocalization } from "../../../localization/LocalizationContext";
 import { useTooltips } from "../../../localization/TooltipContext";
 import {
-  addMessageCategory,
   addToMessageCategory,
   changeMessageCategory,
-  deleteMessageCategory,
   messageCategories,
   moveEntry,
   setEntryPicture,
@@ -30,11 +27,12 @@ import {
   subscribeMessageHistory,
   toggleMessagePin,
 } from "../../../shared/message/messageHistory";
-import { MessageCategoryDialog } from "./MessageCategoryDialog";
+import { MenuButton } from "../../ContextMenu/MenuButton";
+import type { CategoryNaming } from "./MessageCategoryNaming";
 import { MessagePicturePanel } from "./MessagePicturePanel";
 import { MessageText } from "../../../shared/message/MessageText";
-import { openSelectByKeys } from "../../../utils/selectKeys";
 import { useRowDrag } from "./useRowDrag";
+import { useStoreCategories } from "./useStoreCategories";
 
 /** A search box helps only when the list is longer than what is in view. */
 const SEARCH_FROM = 8;
@@ -49,6 +47,8 @@ export interface CategoryEntryPlace {
 interface MessageHistoryPanelProps {
   /** `place`: the message comes from a category. */
   onChoose: (document: MessageDocument, place: CategoryEntryPlace | null) => void;
+  /** Opens the name window of a category. */
+  onName: (naming: CategoryNaming) => void;
   /** An earlier message has been given another picture, or none. */
   onPicture: (message: string, picture: PlannedPicture | null) => void;
   /** The message being edited, which can be put into the category; null while there is none. */
@@ -58,38 +58,24 @@ interface MessageHistoryPanelProps {
 const NO_IDS: readonly string[] = [];
 
 /** The earlier messages, or those of a category in their own order. */
-export const MessageHistoryPanel: React.FC<MessageHistoryPanelProps> = ({ onChoose, onPicture, edited }) => {
+export const MessageHistoryPanel: React.FC<MessageHistoryPanelProps> = ({ onChoose, onName, onPicture, edited }) => {
   const { t, language } = useLocalization();
   const { tt, tl } = useTooltips();
-  const { showConfirm, showMessage } = useMessageBox();
+  const store = useStoreCategories();
   const { settings } = useSettings();
   const history = useSyncExternalStore(subscribeMessageHistory, readMessageHistory);
   const categories = useSyncExternalStore(subscribeMessageCategories, messageCategories);
-  const [categoryId, setCategoryId] = useState(shownCategory);
+  const categoryId = useSyncExternalStore(subscribeMessageCategories, shownCategory);
   const category = categories.find(({ id }) => id === categoryId);
   const [query, setQuery] = useState("");
   /** The row a picture is being chosen for. */
   const [pictured, setPictured] = useState<string | null>(null);
-  /** The name window: for a new category, into which a message goes at once, or for the one on show. */
-  const [naming, setNaming] = useState<{ edit: boolean; first?: MessageDocument } | null>(null);
-
-  const showCategory = (id: string) => {
-    setCategoryId(id);
+  const [lastCategoryId, setLastCategoryId] = useState(categoryId);
+  if (categoryId !== lastCategoryId) {
+    setLastCategoryId(categoryId);
     setQuery("");
     setPictured(null);
-    rememberShownCategory(id);
-  };
-  /** The categories hold what cannot be found elsewhere: a failure must not go unnoticed. */
-  const store = (change: () => void) => {
-    try {
-      change();
-      return true;
-    } catch (error) {
-      console.error("Message", "Category not saved", error);
-      showMessage(t("MessageCategory"), t("MessageCategoryFailed"));
-      return false;
-    }
-  };
+  }
 
   const rows = useMemo(() => {
     if (category) return category.entries.map((entry) => ({ id: entry.id, entry, pinned: false }));
@@ -157,28 +143,32 @@ export const MessageHistoryPanel: React.FC<MessageHistoryPanelProps> = ({ onChoo
     return { picture: missing ?? planned.at(0), lost: !!missing };
   };
   const put = (target: string, document: MessageDocument) => {
-    if (target === NEW_CATEGORY) setNaming({ edit: false, first: document });
+    if (target === NEW_CATEGORY) onName({ first: document, name: "" });
     else if (store(() => addToMessageCategory(target, document))) rememberFilledCategory(target);
   };
 
   return (
     <>
       <div className="message-side-head message-history-head">
-        <select
+        <MenuButton
           className="message-category-select"
           data-tutorial-id="message-category"
           title={tt("message_category")}
-          aria-label={tl("message_category")}
-          value={category?.id ?? ""}
-          onChange={(event) => showCategory(event.target.value)}
+          aria-label={`${tl("message_category")}: ${category?.name ?? t("MessagePaneHistory")}`}
+          items={[
+            { value: "", label: t("MessagePaneHistory"), checked: !category },
+            ...categories.map(({ id, name, entries }, index) => ({
+              value: id,
+              label: `${name} (${entries.length})`,
+              checked: id === category?.id,
+              separated: !index,
+            })),
+          ]}
+          onSelect={rememberShownCategory}
         >
-          <option value="">{t("MessagePaneHistory")}</option>
-          {categories.map(({ id, name, entries }) => (
-            <option key={id} value={id}>
-              {`${name} (${entries.length})`}
-            </option>
-          ))}
-        </select>
+          <span>{category ? `${category.name} (${category.entries.length})` : t("MessagePaneHistory")}</span>
+          <i className="fa fa-caret-down" />
+        </MenuButton>
         {category && (
           <button
             type="button"
@@ -186,7 +176,7 @@ export const MessageHistoryPanel: React.FC<MessageHistoryPanelProps> = ({ onChoo
             data-tutorial-id="message-category-edit"
             title={tt("message_category_edit")}
             aria-label={tl("message_category_edit")}
-            onClick={() => setNaming({ edit: true })}
+            onClick={() => onName({ id: category.id, name: category.name })}
           >
             <i className="fa fa-pencil" />
           </button>
@@ -197,7 +187,7 @@ export const MessageHistoryPanel: React.FC<MessageHistoryPanelProps> = ({ onChoo
           data-tutorial-id="message-category-new"
           title={tt("message_category_new")}
           aria-label={tl("message_category_new")}
-          onClick={() => setNaming({ edit: false })}
+          onClick={() => onName({ name: "" })}
         >
           <i className="fa fa-plus" />
         </button>
@@ -263,27 +253,21 @@ export const MessageHistoryPanel: React.FC<MessageHistoryPanelProps> = ({ onChoo
                   </small>
                 </button>
                 {!category && (
-                  <span className="message-tool message-category-put" data-in={inCategory}>
+                  <MenuButton
+                    className="message-tool message-category-put"
+                    data-in={inCategory}
+                    data-tutorial-id="message-category-put"
+                    title={tt("message_category_put")}
+                    aria-label={tl("message_category_put")}
+                    heading={t("MessageCategoryChoose")}
+                    items={[
+                      ...categories.map((target) => ({ value: target.id, label: target.name })),
+                      { value: NEW_CATEGORY, label: t("MessageCategoryNewOption"), separated: categories.length > 0 },
+                    ]}
+                    onSelect={(target) => put(target, document)}
+                  >
                     <i className={`fa ${inCategory ? "fa-folder" : "fa-folder-o"}`} />
-                    <select
-                      data-tutorial-id="message-category-put"
-                      title={tt("message_category_put")}
-                      aria-label={tl("message_category_put")}
-                      value=""
-                      onKeyDown={openSelectByKeys}
-                      onChange={(event) => put(event.target.value, document)}
-                    >
-                      <option value="" disabled>
-                        {t("MessageCategoryChoose")}
-                      </option>
-                      {categories.map((target) => (
-                        <option key={target.id} value={target.id}>
-                          {target.name}
-                        </option>
-                      ))}
-                      <option value={NEW_CATEGORY}>{t("MessageCategoryNewOption")}</option>
-                    </select>
-                  </span>
+                  </MenuButton>
                 )}
                 <button
                   type="button"
@@ -350,40 +334,6 @@ export const MessageHistoryPanel: React.FC<MessageHistoryPanelProps> = ({ onChoo
             {t("MessageCategoryAddEdited")}
           </button>
         </div>
-      )}
-      {naming && (
-        <MessageCategoryDialog
-          name={naming.edit ? category?.name : undefined}
-          onClose={() => setNaming(null)}
-          onSave={(name) => {
-            const saved = store(() => {
-              if (naming.edit && category) changeMessageCategory(category.id, (current) => (current.name === name ? current : { ...current, name }));
-              else {
-                const added = addMessageCategory(name, naming.first && [naming.first]);
-                // A message put away from the list leaves the user there
-                if (naming.first) rememberFilledCategory(added.id);
-                else showCategory(added.id);
-              }
-            });
-            if (saved) setNaming(null);
-          }}
-          onDelete={
-            naming.edit && category
-              ? () =>
-                  showConfirm(
-                    t("MessageCategoryDelete"),
-                    t("MessageCategoryDeleteConfirm")
-                      .replace("{name}", () => category.name)
-                      .replace("{count}", String(category.entries.length)),
-                    () => {
-                      if (!store(() => deleteMessageCategory(category.id))) return;
-                      setNaming(null);
-                      showCategory("");
-                    }
-                  )
-              : undefined
-          }
-        />
       )}
     </>
   );

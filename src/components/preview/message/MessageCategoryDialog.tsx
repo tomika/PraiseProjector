@@ -1,21 +1,21 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocalization } from "../../../localization/LocalizationContext";
+import { useBackLayer } from "../../../utils/useBackLayer";
 import { categoryName, MESSAGE_CATEGORY_NAME_LENGTH } from "../../../shared/message/messageCategories";
 
 interface MessageCategoryDialogProps {
-  /** Missing for a new category. */
-  name?: string;
+  name: string;
+  onChange: (name: string) => void;
   onSave: (name: string) => void;
   onDelete?: () => void;
   onClose: () => void;
 }
 
 /** Names a message category. */
-export const MessageCategoryDialog: React.FC<MessageCategoryDialogProps> = ({ name = "", onSave, onDelete, onClose }) => {
+export const MessageCategoryDialog: React.FC<MessageCategoryDialogProps> = ({ name, onChange, onSave, onDelete, onClose }) => {
   const { t } = useLocalization();
   const titleId = useId();
-  const [text, setText] = useState(name);
   const input = useRef<HTMLInputElement>(null);
   // The keys go back to where they were, or at least to the window this one was opened from
   const [opener] = useState(() => ({ element: document.activeElement, window: document.activeElement?.closest("[role='dialog']") }));
@@ -27,7 +27,8 @@ export const MessageCategoryDialog: React.FC<MessageCategoryDialogProps> = ({ na
       if (target instanceof HTMLElement) target.focus();
     };
   }, [opener]);
-  const next = categoryName(text);
+  useBackLayer(onClose);
+  const next = categoryName(name);
   return createPortal(
     <div className="modal-backdrop show message-category-backdrop">
       <div
@@ -60,12 +61,12 @@ export const MessageCategoryDialog: React.FC<MessageCategoryDialogProps> = ({ na
                 ref={input}
                 className="form-control"
                 data-tutorial-id="message-category-name"
-                value={text}
+                value={name}
                 maxLength={MESSAGE_CATEGORY_NAME_LENGTH}
                 placeholder={t("MessageCategoryName")}
                 aria-label={t("MessageCategoryName")}
                 autoFocus
-                onChange={(event) => setText(event.target.value)}
+                onChange={(event) => onChange(event.target.value)}
               />
             </div>
             <div className="modal-footer py-2">
