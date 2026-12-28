@@ -1393,7 +1393,8 @@ export class CloudApiService {
     if (params.message) endpoint += `&message=${encodeURIComponent(params.message)}`;
     if (params.songId) endpoint += `&songId=${encodeURIComponent(params.songId)}`;
     if (params.ordered) endpoint += `&writeSeq=${encodeURIComponent(this.nextWriteSeq())}`;
-    const result = await this.apiCall<unknown>(endpoint, undefined, { allowEmpty: true });
+    // The cloud answers in JSON, a local webserver with the bare word OK
+    const result = this.normalizeDecodedValue(await this.apiCall<unknown>(endpoint, undefined, { responseType: "text" }));
     return typeof result === "string" ? result : "";
   }
 }

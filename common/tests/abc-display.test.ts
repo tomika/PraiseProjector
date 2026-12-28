@@ -29,6 +29,18 @@ test("display publish, query and remote highlight preserve ABC pages and explici
   assert.equal(requests.at(-1)!.url.searchParams.get("abcRange"), "null");
 });
 
+test("a highlight is answered in JSON by the cloud, in plain text or not at all by a local webserver", async (context) => {
+  const api = new CloudApiService();
+  for (const [body, expected] of [
+    ['"STALE"', "STALE"],
+    ["OK", "OK"],
+    ["", ""],
+  ]) {
+    context.mock.method(globalThis, "fetch", async () => new Response(body));
+    assert.equal(await api.sendHighlight({ from: 0, to: 1, leader: "" }), expected);
+  }
+});
+
 test("invalid wire ranges cannot select arbitrary or unbounded score rows", () => {
   for (const value of [
     null,
