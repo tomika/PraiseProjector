@@ -758,7 +758,8 @@
 .preview-button-column {
   justify-content: space-between;
   height: 100%;
-  overflow: auto;
+  /* The vertical scrollbar has room of its own; without this, a fraction of a pixel brings up a horizontal one */
+  overflow: hidden auto;
   background-color: transparent;
 }
 
