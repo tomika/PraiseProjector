@@ -5,6 +5,7 @@ import App from "./App";
 import LogViewerPage from "./components/LogViewerPage";
 import MessageBox from "./components/MessageBox";
 import PrintWindow from "./components/PrintWindow";
+import { MessageWindow } from "./components/MessageWindow";
 import { MessageBoxProvider, type MessageBoxConfig } from "./contexts/MessageBoxContext";
 import { LocalizationProvider } from "./localization/LocalizationContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -346,6 +347,7 @@ function PrintWindowShell() {
 // Check if this is the log viewer window (opened with #/logs hash)
 const isLogViewer = window.location.hash === "#/logs";
 const isPrintWindow = window.location.hash === "#/print";
+const isMessageWindow = window.location.hash === "#/message-window";
 
 // Installed hyphenation modules load when a song of their language is laid out.
 startHyphenationModules();
@@ -356,6 +358,12 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       <ThemeProvider>
         <LocalizationProvider>
           <LogViewerPage />
+        </LocalizationProvider>
+      </ThemeProvider>
+    ) : isMessageWindow ? (
+      <ThemeProvider>
+        <LocalizationProvider>
+          <MessageWindow />
         </LocalizationProvider>
       </ThemeProvider>
     ) : isPrintWindow ? (

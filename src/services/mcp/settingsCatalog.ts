@@ -14,7 +14,7 @@ import { McpToolError } from "./types";
 import { TEXT_COLOUR_CONTRAST_MAX, TEXT_COLOUR_CONTRAST_MIN } from "../../../common/text-colour-contrast";
 import { SONG_META_LAYOUTS } from "../../shared/metaLayoutSetting";
 import { OPTIONS_GRIP_OPACITY_MIN, OPTIONS_PANEL_OPACITY_MAX, OPTIONS_PANEL_OPACITY_MIN } from "../../shared/optionsPanelOpacity";
-import { MESSAGE_HISTORY_LIMIT_MAX, MESSAGE_HISTORY_LIMIT_MIN } from "../../components/preview/message/messageHistory";
+import { MESSAGE_HISTORY_LIMIT_MAX, MESSAGE_HISTORY_LIMIT_MIN } from "../../shared/message/messageHistory";
 
 export type SettingValueType = "boolean" | "number" | "string" | "enum" | "color" | "stringList";
 
@@ -158,6 +158,7 @@ export const SETTINGS_CATALOG: readonly SettingDescriptor[] = [
   choice("clientViewPageTurnMode", "performance", "PerformanceClientViewPageTurn", MODE),
   choice("clientViewLivePitchPreviewMode", "performance", "PerformanceLivePitchPreview", MODE),
   choice("uiAnimationMode", "performance", "PerformanceUiAnimations", MODE),
+  bool("animateRowDrag", "performance", "PerformanceRowDrag"),
   choice("playlistProjectionCheckMode", "performance", "PerformancePlaylistProjectionCheck", MODE),
   choice("projectedImageCacheMode", "performance", "PerformanceProjectedImageCache", MODE),
   {

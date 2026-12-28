@@ -3,9 +3,9 @@ import type { MessageDivision, MessageDocument } from "../../../../common/messag
 import type { MessageReferenceMode } from "../../../../common/message-reference";
 import { useLocalization } from "../../../localization/LocalizationContext";
 import { useTooltips } from "../../../localization/TooltipContext";
-import { MessageDivisionSwitch } from "./MessageDivisionSwitch";
-import { MessageReferenceButton } from "./MessageReferenceControls";
-import { MessageText } from "./MessageText";
+import { MessageDivisionSwitch } from "../../../shared/message/MessageDivisionSwitch";
+import { MessageReferenceButton } from "../../../shared/message/MessageReferenceControls";
+import { MessageText } from "../../../shared/message/MessageText";
 
 interface MessagePartListProps {
   parts: readonly MessageDocument[];

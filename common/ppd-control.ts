@@ -38,6 +38,14 @@ export const PPD_CONTROL_CAPABILITIES = [
   "list-song-versions.fetch",
 ] as const;
 
+/** Controlling the projected message: `command: "message_control"` with a `messageControl` payload,
+ *  the request and answer of POST /message_control. Said only by a host that projects messages. */
+export const PPD_MESSAGE_CAPABILITY = "message.control";
+
+/** What a host says it can do. */
+export const ppdControlCapabilities = (projectsMessages: boolean): string[] =>
+  projectsMessages ? [...PPD_CONTROL_CAPABILITIES, PPD_MESSAGE_CAPABILITY] : [...PPD_CONTROL_CAPABILITIES];
+
 export type PpdControlCapability = (typeof PPD_CONTROL_CAPABILITIES)[number];
 export type PpdAccessMode = "verify" | "request";
 export type PpdControlStatus = "ok" | "denied" | "invalid" | "unsupported" | "error";
@@ -80,13 +88,15 @@ export type PpdWireMessage = {
   granted?: boolean;
   status?: PpdControlStatus;
   error?: string;
-  command?: "display_update" | "song_update" | "highlight" | "settings_profiles" | "list_song_versions";
+  command?: "display_update" | "song_update" | "highlight" | "settings_profiles" | "list_song_versions" | "message_control";
   update?: PpdRemoteDisplayUpdate;
   highlight?: PpdHighlightUpdate;
   /** Settings profile request (command) or answer (result); validated by settings-profiles-sync.ts. */
   profiles?: unknown;
   /** List song versions request (command) or answer (result), as POST /list_song_versions. */
   versions?: unknown;
+  /** Message control request (command) or answer (result), as POST /message_control. */
+  messageControl?: unknown;
   /** Viewer → host (view/ack): the host settings profile active on the viewer ("" = none of the host's). */
   settingsProfile?: string;
 };
@@ -116,6 +126,10 @@ export type PpdControlHostCallbacks = {
   handleSettingsProfiles?(peer: PpdPeer, request: unknown): unknown | Promise<unknown>;
   /** Answers a leader's list song versions request; null when the payload is invalid. */
   handleListSongVersions?(peer: PpdPeer, request: unknown): unknown | Promise<unknown>;
+  /** Whether this host projects messages, so that a leader may control them. */
+  projectsMessages?(): boolean;
+  /** Answers a leader's message control request; null when the payload is invalid. */
+  handleMessageControl?(peer: PpdPeer, request: unknown): unknown | Promise<unknown>;
   onHighlightControllerChanged?(deviceId: string): void;
 };
 
@@ -225,10 +239,14 @@ export class PpdControlHost {
       op: "session",
       version: PPD_PROTOCOL_VERSION,
       device: this.callbacks.getHostId(),
-      capabilities: [...PPD_CONTROL_CAPABILITIES],
+      capabilities: ppdControlCapabilities(this.projectsMessages()),
       leaderModeAvailable: !!grant.leaderToken,
       token: grant.leaderToken,
     };
+  }
+
+  private projectsMessages(): boolean {
+    return !!this.callbacks.handleMessageControl && this.callbacks.projectsMessages?.() === true;
   }
 
   removePeer(peer: PpdPeer): void {
@@ -346,6 +364,13 @@ export class PpdControlHost {
       const versions = await this.callbacks.handleListSongVersions(peer, message.versions);
       if (versions == null) return this.result(message.requestId!, "invalid", "Invalid list song versions payload");
       return { ...this.result(message.requestId!, "ok"), versions };
+    }
+    if (message.command === "message_control") {
+      if (!grant.leaderToken || message.token !== grant.leaderToken) return this.result(message.requestId!, "denied");
+      if (!this.projectsMessages()) return this.result(message.requestId!, "unsupported", "Unsupported command");
+      const messageControl = await this.callbacks.handleMessageControl!(peer, message.messageControl);
+      if (messageControl == null) return this.result(message.requestId!, "invalid", "Invalid message control payload");
+      return { ...this.result(message.requestId!, "ok"), messageControl };
     }
     if (message.command === "highlight") {
       if (!isHighlightUpdate(message.highlight)) return this.result(message.requestId!, "invalid", "Invalid highlight payload");

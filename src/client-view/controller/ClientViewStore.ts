@@ -89,6 +89,7 @@ import type {
   ExternalSearchMode,
   LeaderDBProfile,
   LeaderIdentity,
+  MessageApi,
   NetworkState,
   OnlineSessionEntry,
   PlaylistEntry,
@@ -694,6 +695,12 @@ export interface ClientViewState {
   aboutOpen: boolean;
   /** The settings profiles dialog (More menu). */
   settingsProfilesOpen: boolean;
+  /** The window that chooses a message or a Bible passage to project is shown. */
+  messageDialogOpen: boolean;
+  /** `Display.messageState` of the controlled projection; "" without message control. */
+  messageState: string;
+  /** The part of the message on show (`Display.messageView`), unless it is too long. */
+  messageView: Display["messageView"];
   /** The save dialog of the working playlist (More → Save list), null while closed. */
   saveDialog: ClientViewSaveDialog | null;
   /** The animated-SVG name (images/<name>.svg) of the open confirmation dialog,
@@ -760,6 +767,7 @@ export function clientModalOpen(state: ClientViewState): boolean {
     state.instructionsEditorOpen ||
     state.aboutOpen ||
     state.settingsProfilesOpen ||
+    state.messageDialogOpen ||
     !!state.saveDialog ||
     !!state.confirmAnim
   );
@@ -901,6 +909,9 @@ function initialState(): ClientViewState {
     instructionsEditorText: "",
     aboutOpen: false,
     settingsProfilesOpen: false,
+    messageDialogOpen: false,
+    messageState: "",
+    messageView: undefined,
     saveDialog: null,
     confirmAnim: null,
     confirmText: null,
@@ -1056,6 +1067,8 @@ export class ClientViewStore {
       authed: this.api.auth.isAuthed(),
       leader: this.api.auth.currentLeader(),
       capabilities: this.api.getCapabilities(),
+      messageState: this.api.message.getState(),
+      messageView: this.api.message.getView(),
       display,
       transpose: display.transpose,
       capo: display.capo ?? 0,
@@ -1606,6 +1619,7 @@ export class ClientViewStore {
         else if (playlist.length && this.isProvisionalStartupSong()) void this.replaceProvisionalStartupSong(playlist);
       }),
       this.api.song.subscribeSongList((songs) => this.set({ songs })),
+      this.api.message.subscribeState((messageState) => this.set({ messageState, messageView: this.api.message.getView() })),
       this.api.song.listVersions?.subscribe(() => this.set({ listVersionsRevision: this.state.listVersionsRevision + 1 })) ?? (() => undefined)
     );
 
@@ -3307,6 +3321,19 @@ export class ClientViewStore {
 
   closeSettingsProfiles(): void {
     this.set({ settingsProfilesOpen: false });
+  }
+
+  get message(): MessageApi {
+    return this.api.message;
+  }
+
+  /** The app around a page served by a host has a window with its own Bibles and messages too. */
+  openMessageDialog(): void {
+    if (!this.api.message.openAppWindow()) this.set({ messageDialogOpen: true });
+  }
+
+  closeMessageDialog(): void {
+    this.set({ messageDialogOpen: false });
   }
 
   // ── save the working playlist (More → Save list) ─────────────────────────────

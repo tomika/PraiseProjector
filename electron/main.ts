@@ -1845,6 +1845,14 @@ ipcMain.on("sync-settings-profiles-rev", (_event, rev: unknown) => {
   getWebServerInstance()?.setSettingsProfilesRev(typeof rev === "string" ? rev : "");
 });
 
+// The projected message in short and its part on show from the renderer (announced in Display.messageState, messageView)
+ipcMain.on("sync-message-state", (_event, state: unknown, view: unknown) => {
+  getWebServerInstance()?.setMessageState(
+    typeof state === "string" ? state : "",
+    view && typeof view === "object" ? (view as Record<string, unknown>) : undefined
+  );
+});
+
 // Get connected clients from webserver (for leader-mode client selection)
 ipcMain.handle("get-connected-clients", (_event, countOnly = false) => {
   const webServer = getWebServerInstance();

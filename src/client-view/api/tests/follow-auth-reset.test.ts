@@ -54,6 +54,7 @@ function fixture({ name, code }: (typeof adapters)[number]) {
     applyLeaderHeaders() {},
     async syncChordProStyles() {},
     connectProfilesSync() {},
+    setMessageState() {},
     setDisplay: (display: Display) => (events.push("display"), displays.push(display)),
     relayFollowedDisplay: (display: Display) => (events.push("display"), displays.push(display)),
     setNetworkState: (state: NetworkState) => (events.push(state.status), states.push(state)),

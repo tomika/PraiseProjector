@@ -9,7 +9,7 @@
  * upper-left home button can switch back to the main UI.
  */
 
-import { useCallback, useEffect, useRef, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { useClientViewState, useClientViewStore, useOptionsPanelPreferences } from "../controller/ClientViewContext";
 import { activeZoomFontSize, canUseSessions, CHORD_MODES } from "../controller/ClientViewStore";
 import { AboutDialog } from "./AboutDialog";
@@ -37,6 +37,7 @@ import type { TutorialCommand, TutorialDetailSurface } from "../../tutorial/tuto
 import { catalogFamily } from "../../../common/hardware-action-catalog";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { SavePlaylistDialog } from "./SavePlaylistDialog";
+import { useMessageUi } from "./message/useMessageUi";
 
 /** How long (ms) after the window's last resize event the layout animates again. */
 const RESIZE_QUIET_MS = 150;
@@ -44,6 +45,7 @@ const RESIZE_QUIET_MS = 150;
 export function ClientView({ onHome }: { onHome?: () => void }) {
   const state = useClientViewState();
   const store = useClientViewStore();
+  const message = useMessageUi();
   const stopTransitionPlayback = useRef<(() => void) | null>(null);
   useEffect(
     () => () => {
@@ -55,7 +57,23 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
   // The toolbar Prev/Next buttons drive the same animated page-turn as a swipe,
   // which lives in SongView — reached here through an imperative handle.
   const songViewRef = useRef<SongViewHandle>(null);
-  const navigateSong = useCallback((next: boolean) => songViewRef.current?.navigate(next), []);
+  // While a message stands in the song's place, the one who leads steps through its parts instead.
+  const { projected } = message;
+  const messageUi = projected && message.ui;
+  const messageShown = !!messageUi && !projected.songShown;
+  // Nothing for a viewer: the song under the message would change unseen
+  const messageSteps = messageShown
+    ? { previous: projected.leads && projected.part > 0, next: projected.leads && projected.part < projected.parts - 1 }
+    : null;
+  const navigate = (next: boolean) => {
+    if (!messageSteps) songViewRef.current?.navigate(next);
+    else if (next ? messageSteps.next : messageSteps.previous) projected?.send({ op: "step", by: next ? 1 : -1 });
+  };
+  const latestNavigate = useRef(navigate);
+  useLayoutEffect(() => {
+    latestNavigate.current = navigate;
+  });
+  const navigateSong = useCallback((next: boolean) => latestNavigate.current(next), []);
   const feedback = useClientViewHardwareTarget(store, navigateSong);
   const { t } = useLocalization();
   const feedbackValues: Record<string, unknown> = {
@@ -129,6 +147,7 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
     };
     const previousZoomOpen = state.zoomDialogOpen;
     store.closeAbout();
+    store.closeMessageDialog();
     store.closeInstructionsEditor();
     store.closeLoginDialog();
     store.closeSessionsDialog();
@@ -241,13 +260,14 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
       )}
       <OptionsOverlay onHome={onHome} />
       <div className="mainTable">
-        <MainToolbar
-          pullRef={pull.containerRef}
-          onPrev={() => songViewRef.current?.navigate(false)}
-          onNext={() => songViewRef.current?.navigate(true)}
-        />
+        <MainToolbar pullRef={pull.containerRef} onPrev={() => navigateSong(false)} onNext={() => navigateSong(true)} messageSteps={messageSteps} />
         <PullRefreshSpinner phase={pull.phase} offset={pull.offset} progress={pull.progress} level={pull.level} />
-        <SongView ref={songViewRef} display={state.display} settings={state.displaySettings} dark={state.isDark} />
+        <div className="cv-song-area" data-message={messageShown || undefined}>
+          {messageUi && <messageUi.MessageBar projected={projected} />}
+          {/* Stays laid out under the message, so that it is there at once when it comes back. */}
+          <SongView ref={songViewRef} display={state.display} settings={state.displaySettings} dark={state.isDark} />
+          {messageShown && <messageUi.MessageView projected={projected} />}
+        </div>
         {/* Here, not beside the zoom panel: minimized, it is a button in the song view's corner (the modal is in the top layer). */}
         {state.transitionDialog && (
           <ChordTransitionDialog
@@ -264,6 +284,7 @@ export function ClientView({ onHome }: { onHome?: () => void }) {
       {state.aboutOpen && <AboutDialog />}
       {state.settingsProfilesOpen && <SettingsProfilesDialogCv onHome={onHome} />}
       {state.saveDialog && <SavePlaylistDialog />}
+      {message.ui && message.dialog && <message.ui.MessageDialog />}
       <SettingsProfilesSyncNotices />
       {state.confirmAnim && <ConfirmDialog />}
       {state.confirmText && <TextConfirmDialog />}

@@ -15,6 +15,7 @@
 import { RestListSongVersions } from "./listSongVersions";
 import type { DisplayListVersion } from "../../../../common/display-list-version";
 import { CloudApiService, cloudApi, isCloudApiErrorKind } from "../../../../common/cloudApi";
+import { parseCompactMessageState } from "../../../../common/message-control";
 import { getEmptyDisplay } from "../../../../common/pp-utils";
 import type { Display, OnlineSessionEntry, PlaylistEntry, SongData, SongEntry } from "../../../../common/pp-types";
 import type { ChordProStylesSettings } from "../../../../chordpro/chordpro_styles";
@@ -30,6 +31,7 @@ import {
   stopHostDevicePpdHosting,
   sendHostDevicePpdDisplayUpdate,
   isHostDevicePpdListSongVersionsAvailable,
+  isHostDevicePpdMessageControlAvailable,
   requestHostDevicePpdListSongVersions,
   sendHostDevicePpdHighlight,
   requestHostDevicePpdHighlightPermission,
@@ -200,6 +202,7 @@ export class RestCore {
   readonly songListEvents = new Emitter<SongEntry[]>();
   readonly playlistEvents = new Emitter<PlaylistEntry[]>();
   readonly networkEvents = new Emitter<NetworkState>();
+  readonly messageStateEvents = new Emitter<string>();
   readonly sessionEvents = new Emitter<OnlineSessionEntry[]>();
   readonly authEvents = new Emitter<boolean>();
   readonly capabilityEvents = new Emitter<ClientCapabilities>();
@@ -229,6 +232,10 @@ export class RestCore {
   private ppdAccess: PpdSessionAccess | null = null;
   /** Settings profile synchronization with the followed host (when it shares profiles). */
   private profilesSync: SettingsProfilesHostConnection | null = null;
+  /** `Display.messageState` as the followed host last sent it; undefined from an older one. */
+  private messageState: string | undefined;
+  /** Its part on show (`Display.messageView`). */
+  private messageView: Display["messageView"];
   private readonly ppdSongCache = new Map<string, SongData>();
   /** The songs loaded so far, by id (latest last), for {@link knownSongData}. */
   private readonly knownSongs = new Map<string, SongData>();
@@ -510,6 +517,7 @@ export class RestCore {
         ? (this.ppdAccess?.leaderModeAvailable ?? false)
         : (this.headerLeaderAvailable ?? (!lockedCloudFollower && this.config.hostAccess !== "GUEST")),
       leaderMode: this.leaderMode,
+      messageControl: ppdFollower ? isHostDevicePpdMessageControlAvailable() : !!parseCompactMessageState(this.messageState),
       lockedToSession: !!this.config.lockedToSession,
       fullEditorReachable: this.config.allowFullEditor !== false,
       standaloneDocument: this.config.entryMode !== "embedded",
@@ -558,6 +566,24 @@ export class RestCore {
 
   refreshCapabilities(): void {
     this.emitCapabilities();
+  }
+
+  getMessageState(): string {
+    return this.messageState ?? "";
+  }
+
+  getMessageView(): Display["messageView"] {
+    return this.messageView;
+  }
+
+  /** What the followed host says of its projected message; nothing from an older one and from the cloud. */
+  private setMessageState({ messageState: state, messageView: view }: Pick<Display, "messageState" | "messageView">): void {
+    this.messageView = view;
+    if (state === this.messageState) return;
+    const supported = !!parseCompactMessageState(this.messageState);
+    this.messageState = state;
+    if (supported !== !!parseCompactMessageState(state)) this.emitCapabilities();
+    this.messageStateEvents.emit(this.getMessageState());
   }
 
   isFollowingPpd(): boolean {
@@ -735,6 +761,7 @@ export class RestCore {
           if (stylesApi) void this.syncChordProStyles(stylesRev, token, controller.signal, stylesApi, undefined, stylesRev);
         }
         this.profilesSync?.announce(display.settingsProfilesRev);
+        this.setMessageState(display);
       },
       (reason: PpdWatchEndReason) => {
         this.ppdWatching = false;
@@ -787,12 +814,15 @@ export class RestCore {
       let forced = forceFirst;
       while (token === this.followToken && !controller.signal.aborted) {
         try {
-          const { display, ppHeaders } = await cloudApi.fetchDisplayQuery(this.display, {
-            leaderId: this.followLeaderId,
-            signal: controller.signal,
-            forced,
-            settingsProfileId: activeHostProfileId(),
-          });
+          const { display, ppHeaders } = await cloudApi.fetchDisplayQuery(
+            { ...this.display, messageState: this.messageState },
+            {
+              leaderId: this.followLeaderId,
+              signal: controller.signal,
+              forced,
+              settingsProfileId: activeHostProfileId(),
+            }
+          );
           forced = false;
           if (token !== this.followToken) return;
           this.applyLeaderHeaders(ppHeaders);
@@ -804,6 +834,7 @@ export class RestCore {
           });
           void this.syncChordProStyles(display.chordProStylesRev, token, controller.signal, cloudApi, this.followLeaderId);
           this.profilesSync?.announce(display.settingsProfilesRev);
+          this.setMessageState(display);
         } catch (error) {
           if (controller.signal.aborted || token !== this.followToken) return;
           // An auth reset cancels the request, but following remains active.
@@ -836,6 +867,7 @@ export class RestCore {
     if (stoppedPpdFollow) this.emitCapabilities();
     this.resetChordProStyles(true);
     this.connectProfilesSync(null, "");
+    this.setMessageState({});
   }
 
   /** Exit follow mode and restore the local client state without a page reload. */

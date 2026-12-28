@@ -125,6 +125,8 @@ export interface IElectronAPI {
   syncLeaderName?: (leaderName: string) => void;
   /** Announces the shared settings profiles revision to the webserver and PPD followers. */
   syncSettingsProfilesRev?: (rev: string) => void;
+  /** Announces the projected message in short and its part on show to the webserver and PPD followers. */
+  syncMessageState?: (state: string, view?: Record<string, unknown>) => void;
 
   // Internal Electron display window update (lossless frame)
   setDisplayWindowImage?: (

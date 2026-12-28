@@ -8,6 +8,7 @@
  *   - Open full editor → capabilities.canOpenFullEditor (browser/desktop only)
  *   - Clear and Save list → working playlist visible or always shown in settings,
  *                           with the respective playlist capability
+ *   - Project message  → capabilities.canProjectMessage (a message or Bible passage in place of the song)
  *   - Profiles         → always (settings profiles of the people sharing the device)
  *   - Song colours     → always (a switch: the song's and the instructions' colours;
  *                        not a song view option, so not in the zoom panel)
@@ -138,6 +139,13 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
       show: showPlaylistActions && caps.canPersistPlaylist,
       disabled: state.playlist.length === 0,
       run: () => void store.openSaveDialog(),
+    },
+    {
+      id: "message",
+      label: t("CvProjectMessage"),
+      image: "message.svg",
+      show: caps.canProjectMessage && !isViewingRemoteDisplay(state),
+      run: () => store.openMessageDialog(),
     },
     // Sessions hub — discover/attach + host controls live in the shared SessionsForm dialog.
     // App-mode only: Client mode is a fixed-source follower with no sessions hub.

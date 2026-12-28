@@ -48,6 +48,7 @@ import {
   type SettingsProfileUpdateResponse,
   type SettingsProfilesQueryResponse,
 } from "./settings-profiles-sync";
+import { messageControlAnswerCodec, type MessageControlAnswer, type MessageControlRequest } from "./message-control";
 
 const MAX_RETRIES = 3;
 const BASE_RETRY_DELAY_MS = 1000;
@@ -988,6 +989,7 @@ export class CloudApiService {
     if (display.message != null) command += "&message=" + encodeURIComponent(display.message);
     if (display.chordProStylesRev != null) command += "&chordpro_styles_rev=" + encodeURIComponent(display.chordProStylesRev);
     if (display.settingsProfilesRev != null) command += "&settings_profiles_rev=" + encodeURIComponent(display.settingsProfilesRev);
+    if (display.messageState != null) command += "&message_state=" + encodeURIComponent(display.messageState);
     if (options?.settingsProfileId !== undefined) command += "&settings_profile=" + encodeURIComponent(options.settingsProfileId);
     if (options?.leaderId && options?.sessionId) throw new Error("A display query cannot target both a leader and a guest session");
     if (options?.sessionId) command += "&session=" + encodeURIComponent(options.sessionId);
@@ -1316,6 +1318,13 @@ export class CloudApiService {
     // A local webserver answers its leaders only (the intent carries the leader token).
     const result = await this.apiCall<unknown>("/list_song_versions", request, { headers: { "X-PP-Intent": "control-update" } });
     return this.parseResponse(listSongVersionsResponseCodec, result);
+  }
+
+  /** Controls the projected message of a local webserver's host, for the clients that may lead
+   *  (message-control.ts). Only a host that announces `Display.messageState` has the route. */
+  async controlMessage(request: MessageControlRequest, options?: { timeoutMs?: number }): Promise<MessageControlAnswer> {
+    const result = await this.apiCall<unknown>("/message_control", request, { ...options, headers: { "X-PP-Intent": "control-update" } });
+    return this.parseResponse(messageControlAnswerCodec, result);
   }
 
   /** Of a list's song versions those the audience of the leader's public lists does

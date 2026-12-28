@@ -1,7 +1,15 @@
-import type { PlannedPicture } from "../../../../common/image-fingerprint";
-import { formattedMessage, isFormattedMessage, parseMessageDocument, plainMessage, type MessageDocument } from "../../../../common/message-document";
-import { setMessagePicture } from "../../../../common/message-pictures";
-import { readPersistedSettings } from "../../../services/settingsStore";
+import type { PlannedPicture } from "../../../common/image-fingerprint";
+import {
+  formattedMessage,
+  isFormattedMessage,
+  messageText,
+  parseMessageDocument,
+  plainMessage,
+  type MessageDocument,
+} from "../../../common/message-document";
+import { setMessagePicture } from "../../../common/message-pictures";
+import { readPersistedSettings } from "../../services/settingsStore";
+import { storedList } from "./storedList";
 
 /** The messages used lately on this device, newest first; the pinned ones stay. */
 
@@ -13,14 +21,12 @@ export interface MessageHistoryEntry {
   pinned?: true;
 }
 
-const KEY = "pp-message-history";
 /** `Settings.messageHistoryLimit`: how many messages are kept beside the pinned ones. */
 export const DEFAULT_MESSAGE_HISTORY_LIMIT = 30;
 export const MESSAGE_HISTORY_LIMIT_MIN = 10;
 export const MESSAGE_HISTORY_LIMIT_MAX = 200;
 /** A text corrected this soon takes the place of the one before the correction. */
 const REVISION_MS = 10 * 60 * 1000;
-const EVENT = "pp-message-history-changed";
 
 function isRevision(before: string, after: string): boolean {
   const longest = Math.max(before.length, after.length);
@@ -121,27 +127,15 @@ export function parseMessageHistory(stored: string | null): MessageHistoryEntry[
   }
 }
 
-let cachedText: string | null = null;
-let cached: MessageHistoryEntry[] = [];
+const list = storedList("pp-message-history", parseMessageHistory);
 
 /** The list; the same array until it changes. */
-export function readMessageHistory(): MessageHistoryEntry[] {
-  const text = localStorage.getItem(KEY);
-  if (text !== cachedText) {
-    cachedText = text;
-    cached = parseMessageHistory(text);
-  }
-  return cached;
-}
-
-function store(entries: readonly MessageHistoryEntry[]): void {
-  localStorage.setItem(KEY, JSON.stringify(entries));
-  window.dispatchEvent(new Event(EVENT));
-}
+export const readMessageHistory = list.read;
+export const subscribeMessageHistory = list.subscribe;
 
 function write(entries: readonly MessageHistoryEntry[]): void {
   try {
-    store(entries);
+    list.store(entries);
   } catch (error) {
     console.warn("Preview", "Message history not saved", error);
   }
@@ -154,11 +148,15 @@ export function rememberMessage(message: string, document?: MessageDocument): vo
   write(withMessage(readMessageHistory(), message, document, Date.now(), storedLimit()));
 }
 
+export function rememberDocument(document: MessageDocument): void {
+  rememberMessage(messageText(document), isFormattedMessage(document) ? document : undefined);
+}
+
 /** Throws when the list cannot be stored. */
 export function mergeIntoMessageHistory(incoming: readonly MessageHistoryEntry[]): MessageHistoryMerge {
   if (!incoming.length) return { messagesAdded: 0, messagesLeftOut: 0 };
   const { entries, ...result } = mergeMessageHistories(readMessageHistory(), incoming, storedLimit());
-  store(entries);
+  list.store(entries);
   return result;
 }
 
@@ -170,25 +168,21 @@ export function forgetMessage(entry: MessageHistoryEntry): void {
   write(readMessageHistory().filter((item) => item.message !== entry.message));
 }
 
-export function historyDocument(entry: MessageHistoryEntry): MessageDocument {
+/** The message of a stored entry, an earlier one or that of a category. */
+export function historyDocument(entry: Pick<MessageHistoryEntry, "message" | "document">): MessageDocument {
   return formattedMessage(entry.message, entry.document) ?? plainMessage(entry.message);
 }
 
 /** The entry with this background picture behind all of its text, or with none. */
-export function withEntryPicture({ document: _, ...entry }: MessageHistoryEntry, document: MessageDocument, picture: PlannedPicture | null) {
+export function withEntryPicture<T extends { message: string; document?: MessageDocument }>(
+  { document: _, ...entry }: T,
+  document: MessageDocument,
+  picture: PlannedPicture | null
+) {
   const next = setMessagePicture(document, picture);
   return isFormattedMessage(next) ? { ...entry, document: next } : entry;
 }
 
 export function setHistoryPicture(entry: MessageHistoryEntry, picture: PlannedPicture | null): void {
   write(readMessageHistory().map((item) => (item.message === entry.message ? withEntryPicture(item, historyDocument(item), picture) : item)));
-}
-
-export function subscribeMessageHistory(listener: () => void): () => void {
-  window.addEventListener(EVENT, listener);
-  window.addEventListener("storage", listener);
-  return () => {
-    window.removeEventListener(EVENT, listener);
-    window.removeEventListener("storage", listener);
-  };
 }

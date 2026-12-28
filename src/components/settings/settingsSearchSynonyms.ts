@@ -84,6 +84,7 @@ export const settingsSearchSynonyms: ReadonlyMap<string, Synonyms> = new Map(
     serverPort: { hu: ["HTTP portszám"], en: ["HTTP listening port"] },
     webServerAcceptLanClientsOnly: { hu: ["csak belső hálózat", "helyi kapcsolatok"], en: ["restrict to local network", "local connections only"] },
     allClientsAdmin: { hu: ["minden kliens rendszergazda"], en: ["grant every client admin rights"] },
+    animateRowDrag: { hu: ["húzás", "átrendezés", "sorrend", "üzenetkategória"], en: ["drag and drop", "reorder", "message category"] },
     uiAnimationMode: { hu: ["mozgás csökkentése", "felületi effektek"], en: ["reduce motion", "interface effects"] },
     disableHardwareAccelerationOnStartup: {
       hu: ["GPU gyorsítás kikapcsolása", "szoftveres megjelenítés"],

@@ -411,9 +411,23 @@ body,
 
 /* Song view --------------------------------------------------------------- */
 
-#swipe-handler {
+/* The song, and in its place the projected message under its own bar */
+.cv-song-area {
   position: relative;
   flex: 1 1 auto;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.cv-song-area[data-message] #swipe-handler {
+  visibility: hidden;
+}
+
+#swipe-handler {
+  position: relative;
+  grid-area: 2 / 1;
   min-height: 0;
   overflow: hidden;
   background: var(--cv-song-bg);
@@ -771,6 +785,16 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
     height: calc(var(--cv-blind-grip, 44px) - 8px);
   }
 
+  /* The grip reaches over the end of the message bar, whose buttons keep clear of it */
+  #mainView:not(.options-open) .message-bar-row {
+    padding-right: calc(var(--cv-grip-width) - 56px + 4px);
+  }
+  /* With the button rows down it stands farther in, below them: the buttons end before it */
+  #mainView.cv-strip-shift:not(.options-open) .message-bar-row,
+  #mainView.cv-strip-push:not(.options-open) .message-bar-row {
+    padding-right: calc(var(--cv-grip-open-right, 25%) + var(--cv-grip-width) - 56px + 4px);
+  }
+
   #mainView.options-open .mainTable {
     width: 50%;
   }
@@ -847,14 +871,27 @@ body[data-pp-tutorial-step="song-add"] .cv-navigation-tutorial-placeholder {
   overflow: visible;
 }
 
+/* Their box is higher than the rows (the hidden search field): what is seen below them stays in reach */
+#options.cv-blind.strip:not(.cv-blind-dragging) .options {
+  pointer-events: none;
+}
+
+#options.cv-blind.strip:not(.cv-blind-dragging) .cv-options-header {
+  pointer-events: auto;
+}
+
 /* The rows open above the song, or (setting clientViewOptionsStripPlacement) move it down:
    "reflow" shrinks the song area, so the song is laid out again for it; "shift" only
    offsets the area (its size, and so the layout, stays; .mainTable clips its bottom). */
-#mainView.cv-strip-push #swipe-handler {
+#mainView.cv-strip-push .cv-song-area {
   margin-top: var(--cv-strip-push, 0px);
 }
-#mainView.cv-strip-shift #swipe-handler {
+#mainView.cv-strip-shift .cv-song-area {
   top: var(--cv-strip-push, 0px);
+}
+/* A message is quickly laid out again: its end stays on the screen */
+#mainView.cv-strip-shift .message-view {
+  margin-bottom: var(--cv-strip-push, 0px);
 }
 
 .cv-blind-grip {

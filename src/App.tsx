@@ -80,6 +80,8 @@ import { isRight } from "fp-ts/lib/Either";
 import { DisplayUpdateRequest, WindowBounds } from "./types/electron";
 import { Settings } from "./types";
 import { enqueue } from "./utils/asyncQueue";
+import { useMessageControlHost } from "./services/messageControl/useMessageControlHost";
+import { handleMessageControl } from "./services/messageControl/messageProjector";
 import { Database, FormatFoundReason, SongOrder } from "../db-common/Database";
 import {
   answerListSongVersions,
@@ -294,6 +296,7 @@ const AppContent: React.FC = () => {
   // The local identity, not the session: an offline start is the same account.
   useSettingsProfileBindings(username, !isAuthLoading, leaderChoice);
   useSettingsProfilesHost();
+  useMessageControlHost(enqueue);
   useSettingsProfilesAccount();
   const { showToast } = useToast();
   const {
@@ -1831,6 +1834,14 @@ const AppContent: React.FC = () => {
           response = answer
             ? { status: 200, data: answer, headers: { "Content-Type": "application/json" } }
             : { status: 400, data: { error: "Invalid request" }, headers: { "Content-Type": "application/json" } };
+        } else if (apiRequest.method === "POST" && apiRequest.path === "/message_control") {
+          // The webserver lets only the clients that may lead ask; Bible texts are not to be kept.
+          const answer = await handleMessageControl(apiRequest.body);
+          response = {
+            status: answer ? 200 : 400,
+            data: answer ?? { error: "Invalid request" },
+            headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+          };
         } else if (apiRequest.method === "POST" && apiRequest.path === "/store_list") {
           type StoreListBody = {
             label?: string;

@@ -171,6 +171,20 @@ const PerformanceSettings: React.FC<PerformanceSettingsProps> = ({ settings, upd
           />
           <small className="form-text text-muted">{t("PerformanceUiAnimationsDescription")}</small>
         </div>
+
+        <div className="form-check">
+          <input
+            className="form-check-input"
+            type="checkbox"
+            id="animateRowDrag"
+            checked={settings.animateRowDrag}
+            onChange={(event) => updateSetting("animateRowDrag", event.target.checked)}
+          />
+          <label className="form-check-label" htmlFor="animateRowDrag">
+            {t("PerformanceRowDrag")}
+          </label>
+        </div>
+        <small className="form-text text-muted">{t("PerformanceRowDragDescription")}</small>
       </section>
 
       {window.electronAPI && (

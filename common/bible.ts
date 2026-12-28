@@ -137,6 +137,18 @@ function allVerses(book: BibleBook): VersePosition[] {
   return book.chapters.flatMap((verses, chapter) => verses.map((_, verse) => ({ chapter: chapter + 1, verse: verse + 1 })));
 }
 
+/** False for a passage from elsewhere that names verses the book lacks, or more of them than it has. */
+export function hasPassage(bible: BibleText, { book: number, ranges }: BiblePassage): boolean {
+  const book = bible.books.find((item) => item.number === number);
+  if (!book) return false;
+  const exists = ({ chapter, verse }: VersePosition) => verse >= 1 && verse <= lastVerse(book, chapter);
+  if (!ranges.every(({ from, to }) => exists(from) && exists(to) && !before(to, from))) return false;
+  // How many verses of the book stand up to this one
+  const upTo = ({ chapter, verse }: VersePosition) => book.chapters.slice(0, chapter - 1).reduce((sum, { length }) => sum + length, verse);
+  const count = ranges.reduce((sum, { from, to }) => sum + upTo(to) - upTo(from) + 1, 0);
+  return count <= upTo({ chapter: book.chapters.length, verse: lastVerse(book, book.chapters.length) });
+}
+
 /** The ranges after a verse has been clicked: a second click makes a range, `single` adds or removes only that verse. */
 export function clickVerse(book: BibleBook, ranges: readonly VerseRange[], clicked: VersePosition, single: boolean): VerseRange[] {
   const same = (a: VersePosition, b: VersePosition) => a.chapter === b.chapter && a.verse === b.verse;

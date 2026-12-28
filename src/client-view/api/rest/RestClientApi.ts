@@ -20,12 +20,14 @@ import type {
   ClientStorageScope,
   DeviceApi,
   DisplayApi,
+  MessageApi,
   PlaylistApi,
   SessionApi,
   SongApi,
   Unsubscribe,
 } from "../ClientApi";
 import { RestCore } from "./RestCore";
+import { createMessageApi } from "./messageApi";
 import { createAuthApi, createDeviceApi, createDisplayApi, createPlaylistApi, createSessionApi, createSongApi } from "./restPorts";
 
 export class RestClientApi implements ClientApi {
@@ -40,6 +42,7 @@ export class RestClientApi implements ClientApi {
   readonly session: SessionApi;
   readonly auth: AuthApi;
   readonly device: DeviceApi;
+  readonly message: MessageApi;
 
   constructor() {
     this.song = createSongApi(this.core);
@@ -48,6 +51,7 @@ export class RestClientApi implements ClientApi {
     this.session = createSessionApi(this.core);
     this.auth = createAuthApi(this.core);
     this.device = createDeviceApi();
+    this.message = createMessageApi(this.core);
   }
 
   get mode(): ClientMode {

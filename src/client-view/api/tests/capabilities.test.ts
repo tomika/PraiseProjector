@@ -34,6 +34,7 @@ function inputs(role: ClientRole, over: Partial<CapabilityInputs> = {}): Capabil
     leaderMode: false,
     lockedToSession: false,
     standaloneDocument: false,
+    messageControl: false,
     ...over,
   };
 }
@@ -162,4 +163,19 @@ test("AppDirect: login follows the auth bridge; no change-leader; full editor on
 test("AppDirect: online hosting follows the external-web-display toggle (not authed)", () => {
   assert.equal(deriveCapabilities(inputs("AppDirect", { externalWebDisplayEnabled: true, authed: false })).canHostOnlineSession, true);
   assert.equal(deriveCapabilities(inputs("AppDirect", { externalWebDisplayEnabled: false, authed: true })).canHostOnlineSession, false);
+});
+
+test("canProjectMessage: whoever controls the display, where the projection supports it", () => {
+  for (const role of ["AppDirect", "AppRest"] as const) {
+    assert.equal(deriveCapabilities(inputs(role)).canProjectMessage, false, role);
+    assert.equal(deriveCapabilities(inputs(role, { messageControl: true })).canProjectMessage, true, role);
+  }
+  for (const leaderRight of [false, true]) {
+    for (const leaderMode of [false, true]) {
+      for (const messageControl of [false, true]) {
+        const { canProjectMessage } = deriveCapabilities(inputs("ClientServed", { leaderRight, leaderMode, messageControl }));
+        assert.equal(canProjectMessage, leaderRight && leaderMode && messageControl);
+      }
+    }
+  }
 });

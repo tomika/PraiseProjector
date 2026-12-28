@@ -171,6 +171,8 @@ export interface Settings {
   clientViewPageTurnMode: PerformanceFeatureMode;
   clientViewLivePitchPreviewMode: PerformanceFeatureMode;
   uiAnimationMode: PerformanceFeatureMode;
+  /** A row dragged to its place in a list follows the pointer, and the others slide aside. */
+  animateRowDrag: boolean;
   playlistProjectionCheckMode: PerformanceFeatureMode;
   projectionRenderQualityMode: ProjectionRenderQualityMode;
   projectedImageCacheMode: PerformanceFeatureMode;

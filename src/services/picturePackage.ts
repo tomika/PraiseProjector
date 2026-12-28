@@ -10,17 +10,18 @@ import {
   type PicturePackageManifest,
 } from "../../common/picture-package";
 import {
-  mergeIntoMessageHistory,
-  parseMessageHistory,
-  type MessageHistoryEntry,
-  type MessageHistoryMerge,
-} from "../components/preview/message/messageHistory";
+  mergeIntoMessageCategories,
+  readMessageCategories,
+  type MessageCategory,
+  type MessageCategoryMerge,
+} from "../shared/message/messageCategories";
+import { mergeIntoMessageHistory, parseMessageHistory, type MessageHistoryEntry, type MessageHistoryMerge } from "../shared/message/messageHistory";
 import { IMAGE_FITS } from "../utils/imageFit";
 import { fingerprintsOfDataUrl, fingerprintsOfImage, getImage, listImages, notifyImagesChanged, storeImage } from "./ImageStorage";
 import { loadPicture, lookUpPicture, pairedReferences, pairMissingReferences, readCompleteLibrary } from "./plannedPictures";
 
 /**
- * Takes pictures and earlier messages to another device in one file (common/picture-package.ts).
+ * Takes pictures, earlier messages and message categories to another device in one file (common/picture-package.ts).
  * Pictures are given by their id in the image library, or by "ext:" and their path in the picture folder.
  */
 
@@ -69,10 +70,15 @@ function bytesOfDataUrl(dataUrl: string): { bytes: Uint8Array; mimeType: string 
   return { bytes, mimeType };
 }
 
+export interface PackagedMessages {
+  readonly messages: readonly MessageHistoryEntry[];
+  readonly categories: readonly MessageCategory[];
+}
+
 /** Makes the package; null when it was cancelled. */
 export async function createPicturePackage(
   pictures: PictureSelection["pictures"],
-  messages: readonly MessageHistoryEntry[],
+  { messages, categories }: PackagedMessages,
   onProgress: ReportProgress,
   isCancelled: IsCancelled
 ): Promise<{ file: Blob; pictures: number } | null> {
@@ -111,13 +117,13 @@ export async function createPicturePackage(
     packed.push({ file, name, mimeType, fit: picture.fit, fingerprints, references });
     await new Promise((resolve) => setTimeout(resolve));
   }
-  add(PACKAGE_MANIFEST, strToU8(formatPackageManifest({ pictures: packed, messages })));
+  add(PACKAGE_MANIFEST, strToU8(formatPackageManifest({ pictures: packed, messages, categories })));
   zip.end();
   if (failure) throw failure;
   return { file: new Blob([...parts, ...pending], { type: "application/zip" }), pictures: packed.length };
 }
 
-export interface PackageImportReport extends MessageHistoryMerge {
+export interface PackageImportReport extends MessageHistoryMerge, MessageCategoryMerge {
   /** Pictures new on this device. */
   readonly added: number;
   /** Pictures it already had. */
@@ -151,7 +157,7 @@ const isQuotaError = (error: unknown) => error instanceof DOMException && /quota
 /** Takes over what this device does not have yet. Throws a PicturePackageError for a file that is no package. */
 export async function importPicturePackage(file: Blob, onProgress: ReportProgress, isCancelled: IsCancelled): Promise<PackageImportReport> {
   const zip = new Uint8Array(await file.arrayBuffer());
-  const { pictures, messages } = readManifest(zip);
+  const { pictures, messages, categories } = readManifest(zip);
   const library = pictures.length ? [...(await readCompleteLibrary())] : [];
   const sizes = pictures.length ? await listImages() : [];
 
@@ -210,8 +216,9 @@ export async function importPicturePackage(file: Blob, onProgress: ReportProgres
     pairMissingReferences(references, library);
     if (added) notifyImagesChanged();
   }
-  const merged = cancelled ? { messagesAdded: 0, messagesLeftOut: 0 } : mergeIntoMessageHistory(parseMessageHistory(JSON.stringify(messages)));
-  return { added, known, failed, full, cancelled, ...merged };
+  const mergedCategories = mergeIntoMessageCategories(cancelled ? [] : readMessageCategories(categories));
+  const merged = mergeIntoMessageHistory(cancelled ? [] : parseMessageHistory(JSON.stringify(messages)));
+  return { added, known, failed, full, cancelled, ...mergedCategories, ...merged };
 }
 
 function dataUrlOf(blob: Blob): Promise<string> {

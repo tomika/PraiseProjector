@@ -47,7 +47,9 @@ export type WebServerSyncUpdate =
   | { kind: "leader"; leaderName: string }
   | { kind: "appAssets"; assets: string[] }
   /** The shared settings profiles revision announced to followers (`Display.settingsProfilesRev`). */
-  | { kind: "settingsProfilesRev"; rev: string };
+  | { kind: "settingsProfilesRev"; rev: string }
+  /** The projected message in short and its part on show, announced to followers (`Display.messageState`, `messageView`). */
+  | { kind: "messageState"; state: string; view?: Record<string, unknown> };
 
 export type WebServerConnectedClient = {
   id: string;

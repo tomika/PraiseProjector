@@ -1,5 +1,6 @@
 import type { MessageDocument } from "../../../../common/message-document";
 import type { MessageEditorPane } from "./MessageEditorDialog";
+import type { CategoryEntryPlace } from "./MessageHistoryPanel";
 
 /**
  * The open message editor window. It is kept outside the component, since turning a phone or tablet
@@ -9,7 +10,7 @@ import type { MessageEditorPane } from "./MessageEditorDialog";
 export interface MessageEditorSession {
   pane: MessageEditorPane;
   /** Missing until the window has shown a text. */
-  text?: { draft: MessageDocument; baseline: MessageDocument };
+  text?: { draft: MessageDocument; baseline: MessageDocument; place: CategoryEntryPlace | null };
 }
 
 let session: MessageEditorSession | null = null;

@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { formattedMessage, isFormattedMessage, messageText, plainMessage, type MessageDocument } from "../../../../common/message-document";
+import { formattedMessage, plainMessage, type MessageDocument } from "../../../../common/message-document";
 import { readableTextColour } from "../../../../chordpro/text-colour";
 import { useTheme } from "../../../contexts/ThemeContext";
 import { useSettings } from "../../../hooks/useSettings";
@@ -7,13 +7,15 @@ import { useLocalization } from "../../../localization/LocalizationContext";
 import { useTooltips, type TooltipKey } from "../../../localization/TooltipContext";
 import { MessageEditorDialog, type MessageEditorPane } from "./MessageEditorDialog";
 import { keepMessageEditorSession, messageEditorSession, type MessageEditorSession } from "./messageEditorSession";
-import { rememberMessage } from "./messageHistory";
+import { rememberDocument } from "../../../shared/message/messageHistory";
 import { MessageRichEditor } from "./MessageRichEditor";
 import { subscribeTutorialMessagePane, tutorialMessagePane } from "./tutorialMessageEditor";
 
 interface MessageTabProps {
   onFocus: (element: HTMLElement) => void;
   countParts: (document: MessageDocument) => number;
+  /** Stores the message. */
+  onSave: (document: MessageDocument) => void;
   /** The window was closed with a new message, which may have to be projected at once. */
   onSaved: (project: boolean) => void;
 }
@@ -25,7 +27,7 @@ const OPENERS: readonly { pane: MessageEditorPane; icon: string; tooltip: Toolti
 ];
 
 /** The Message tab: the text itself, and buttons that open it in a larger window with formatting, Bible and history. */
-export const MessageTab: React.FC<MessageTabProps> = ({ onFocus, countParts, onSaved }) => {
+export const MessageTab: React.FC<MessageTabProps> = ({ onFocus, countParts, onSave, onSaved }) => {
   const { settings, updateSettingWithAutoSave } = useSettings();
   const { t } = useLocalization();
   const { tt, tl } = useTooltips();
@@ -41,27 +43,18 @@ export const MessageTab: React.FC<MessageTabProps> = ({ onFocus, countParts, onS
   const stored = settings?.messageDocument;
   const document = useMemo(() => formattedMessage(message, stored) ?? plainMessage(message), [message, stored]);
 
-  const save = useCallback(
-    (next: MessageDocument) => {
-      const formatting = isFormattedMessage(next) ? next : undefined;
-      if (formatting || stored) updateSettingWithAutoSave("messageDocument", formatting);
-      updateSettingWithAutoSave("message", messageText(next));
-    },
-    [stored, updateSettingWithAutoSave]
-  );
   const shownColour = useCallback(
     (colour: string) => readableTextColour(colour, theme === "dark" ? "#212529" : "#ffffff", theme === "dark", 4.5) ?? colour,
     [theme]
   );
-  const remember = (used: MessageDocument) => rememberMessage(messageText(used), isFormattedMessage(used) ? used : undefined);
 
   return (
     <div className="tab-pane-content message-tab">
       <MessageRichEditor
         value={document}
-        onChange={save}
+        onChange={onSave}
         onFocus={onFocus}
-        onBlur={() => remember(document)}
+        onBlur={() => rememberDocument(document)}
         shownColour={shownColour}
         label={t("Message")}
         placeholder={t("EnterMessagePlaceholder")}
@@ -97,9 +90,9 @@ export const MessageTab: React.FC<MessageTabProps> = ({ onFocus, countParts, onS
           onReferenceChange={(mode) => updateSettingWithAutoSave("messageReference", mode)}
           onSave={(next, project) => {
             // The message replaced now can be found among the earlier ones
-            remember(document);
-            remember(next);
-            save(next);
+            rememberDocument(document);
+            rememberDocument(next);
+            onSave(next);
             onSaved(project);
           }}
           onClose={() => changeSession(null)}

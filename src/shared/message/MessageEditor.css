@@ -128,11 +128,24 @@
 }
 
 /* Which side panel is shown; on a narrow screen the text is one of the choices */
-.message-panes {
+.message-panes-row {
   grid-area: 1 / 1;
   display: flex;
-  gap: 2px;
+  align-items: center;
+  gap: 0.5rem;
   margin: 0.75rem 0.875rem 0;
+}
+
+.message-editor-layout .message-editor-close {
+  display: none;
+  flex: none;
+}
+
+.message-panes {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 2px;
   padding: 3px;
   border-radius: 9px;
   background: var(--bs-secondary-bg);
@@ -334,7 +347,6 @@
 /* Side panels */
 .message-side-head {
   display: flex;
-  flex-direction: column;
   gap: 0.5rem;
   padding: 0.75rem 0.875rem 0.5rem;
 }
@@ -368,6 +380,8 @@
 .message-search {
   position: relative;
   display: block;
+  flex: 3 1 0;
+  min-width: 0;
 }
 
 .message-search i {
@@ -523,6 +537,112 @@
   border-color: var(--bs-primary);
 }
 
+/* A category in its own order: the rows of a flex column can change places while one is dragged */
+.message-side-scroll.message-history {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.message-side-scroll.message-history > .message-history-item {
+  flex: none;
+}
+
+.message-history[data-sorting] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+/* Lifted above the others, which are not to show through it */
+.message-history-item[data-dragged] {
+  position: relative;
+  z-index: 1;
+  border-color: var(--bs-primary);
+  background: linear-gradient(var(--message-soft), var(--message-soft)) var(--message-chrome);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+/* The number of a category's message stands before its text, not in a line of its own */
+.message-history[data-numbered="true"] .message-history-text {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+}
+
+.message-history[data-numbered="true"] .message-history-text > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.message-history[data-numbered="true"] .message-history-text > small {
+  flex: none;
+  order: -1;
+}
+
+.message-history-item .message-category-handle {
+  cursor: grab;
+  touch-action: none;
+}
+
+.message-history-head {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.message-history-head .message-search {
+  flex: 1 0 100%;
+}
+
+/* The list of the categories opens from the whole icon */
+.message-category-put {
+  display: grid;
+  place-items: center;
+}
+
+.message-category-put select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.message-category-put:focus-within {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 1px;
+}
+
+.message-category-put[data-in="false"] {
+  opacity: 0.6;
+}
+
+.message-category-add {
+  display: flex;
+  padding: 0.5rem 0.875rem 0.75rem;
+  border-top: 1px solid var(--message-line);
+}
+
+.message-category-add .message-button {
+  flex: 1;
+}
+
+.message-category-update {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.message-category-backdrop.modal-backdrop.show {
+  background-color: rgba(0, 0, 0, 0.5) !important;
+  opacity: 1 !important;
+  z-index: 1070;
+}
+
+.message-category-backdrop .modal {
+  z-index: 1071;
+}
+
 .message-history-pictured {
   display: flex;
   align-items: center;
@@ -636,6 +756,19 @@
   color: var(--bs-secondary-color);
 }
 
+.message-category-select {
+  flex: 2 1 0;
+  min-width: 0;
+  height: 38px;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--message-line);
+  border-radius: 9px;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+}
+
 /* Bible */
 .bible-panel {
   flex: 1;
@@ -646,13 +779,16 @@
 
 .bible-translation {
   display: flex;
+  flex: 2 1 0;
+  min-width: 0;
+  align-items: center;
   gap: 0.25rem;
 }
 
 .bible-translation select {
   flex: 1;
   min-width: 0;
-  height: 32px;
+  height: 38px;
   border: 0;
   background: transparent;
   color: var(--bs-secondary-color);
@@ -813,6 +949,76 @@
   padding-inline: 0.5rem;
 }
 
+.bible-actions-take {
+  flex-wrap: wrap;
+}
+
+/* A button and, at its end, the list of the other choices */
+.message-category-split {
+  display: flex;
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.bible-actions-row .message-category-split > .message-button {
+  margin-top: 0;
+}
+
+.message-category-split > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 0;
+  border-radius: 8px 0 0 8px;
+}
+
+.message-category-split > button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-category-split > button[data-added] {
+  color: var(--bs-link-color);
+}
+
+.bible-actions-row .message-category-split > .message-category-split-list {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  padding: 0;
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+}
+
+.message-category-split-list:hover {
+  background: var(--bs-secondary-bg);
+}
+
+.message-category-split-list:focus-within {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: 1px;
+}
+
+.message-category-split-list select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.bible-actions-hint {
+  flex: 1;
+  min-width: 0;
+  color: var(--bs-secondary-color);
+  font-size: 0.8125rem;
+}
+
 .bible-hint {
   margin: 0;
   padding: 0.625rem 0.875rem;
@@ -868,6 +1074,13 @@
   background: var(--bs-danger-bg-subtle);
   color: var(--bs-danger-text-emphasis);
   font-size: 0.875rem;
+}
+
+.message-host-failed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
 .bible-manager-note {
@@ -1046,4 +1259,141 @@
 .message-editor-dialog[data-narrow] .message-history-transfer span,
 .message-editor-dialog[data-narrow] .message-history-transfer:not([data-pane="history"]) {
   display: none;
+}
+
+/* Low (a phone on its side): no header, one row of everything else */
+.message-editor-dialog[data-low] .modal-header {
+  display: none;
+}
+
+.message-editor-dialog[data-low] .message-editor-close {
+  display: block;
+}
+
+.message-editor-dialog[data-low] .message-panes-row {
+  margin: 0.375rem 0.625rem 0;
+}
+
+.message-editor-dialog[data-low] .message-side-head {
+  padding: 0.375rem 0.625rem 0.25rem;
+}
+
+/* The passage and what to do with it share a row */
+.message-editor-dialog[data-low] .bible-actions {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.25rem 0.625rem;
+}
+
+.message-editor-dialog[data-low] .bible-actions-row {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.message-editor-dialog[data-low] .bible-actions-row b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-editor-dialog[data-low] .bible-actions-take {
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+}
+
+.message-editor-dialog[data-low] .bible-actions-take > .message-button {
+  flex: none;
+  margin-top: 0;
+}
+
+.message-editor-dialog[data-low] .message-category-split {
+  flex: 1 1 0;
+}
+
+.message-editor-dialog[data-low] .message-category-add {
+  padding: 0.25rem 0.625rem;
+}
+
+.message-editor-dialog[data-low] .message-category-add .message-button {
+  padding-block: 0.125rem;
+}
+
+.message-editor-dialog[data-low] .message-main {
+  padding: 0.375rem 0.625rem;
+}
+
+.message-editor-dialog[data-low] .message-toolbar {
+  flex-wrap: nowrap;
+  margin-bottom: 0.25rem;
+}
+
+.message-editor-dialog[data-low] .message-editor-surface {
+  padding: 0.5rem 0.75rem;
+  font-size: 1.125rem;
+}
+
+.message-editor-dialog[data-low] .message-editor-footer {
+  flex-wrap: nowrap;
+  padding: 0.25rem 0.625rem;
+}
+
+.message-editor-dialog[data-low] .message-editor-footer .message-parts-info {
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.message-editor-dialog[data-low] .message-parts-info > span,
+.message-editor-dialog[data-low] .message-category-update,
+.message-editor-dialog[data-low] .message-category-update > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.message-editor-dialog[data-low] .message-editor-footer .message-button {
+  flex: none;
+  padding: 0.25rem 0.75rem;
+}
+
+/* The names of the choices stay for a screen reader */
+.message-editor-dialog[data-low] .message-division button span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.message-editor-dialog[data-low] .message-division button i {
+  margin: 0;
+}
+
+.message-editor-dialog[data-low] .message-reference-select {
+  position: relative;
+  flex: none;
+  padding: 0.25rem 0.5rem;
+}
+
+.message-editor-dialog[data-low] .message-reference-select select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+
+.message-editor-dialog[data-low] .message-reference-select:focus-within {
+  outline: 2px solid var(--bs-primary);
+}
+
+/* What a keyboard leaves of it: the field being typed into and what it finds */
+@media (max-height: 260px) {
+  .message-editor-dialog[data-low] .message-editor-footer,
+  .message-editor-dialog[data-low] .message-category-add,
+  .message-editor-dialog[data-low] .bible-path,
+  .message-editor-dialog[data-low] .bible-actions {
+    display: none;
+  }
 }

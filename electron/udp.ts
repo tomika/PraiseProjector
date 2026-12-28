@@ -160,6 +160,7 @@ export class UdpServer {
         return styles ? (styles as unknown as Display["chordProStyles"]) : undefined;
       },
       getSettingsProfilesRev: () => this.webServer.getSettingsProfilesRev(),
+      getMessageFields: () => this.webServer.getMessageFields(),
     };
     this.protocolHandler = new PpdProtocolHandler(hostInfo);
     // Start in leader mode by default (electron always hosts a session)

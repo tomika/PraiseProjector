@@ -7,7 +7,8 @@ import { messagePictures } from "../../common/message-pictures";
 import { isPersonalScheduleDate } from "../../common/personal-playlists";
 import { Database } from "../../db-common/Database";
 import type { Leader } from "../../db-common/Leader";
-import { historyDocument, readMessageHistory, type MessageHistoryEntry } from "../components/preview/message/messageHistory";
+import { messageCategories } from "../shared/message/messageCategories";
+import { historyDocument, readMessageHistory, type MessageHistoryEntry } from "../shared/message/messageHistory";
 import type { StringKey } from "../localization/LocalizationContext";
 import { referencesLostWithout } from "./plannedPictures";
 import { readPersistedSettings } from "./settingsStore";
@@ -73,7 +74,11 @@ function readSources(): PictureUseSources {
   return {
     playlist: Array.isArray(stored?.songs) ? stored.songs : [],
     leaders: [...database.getAllLeaders(), ...database.getPublicLeaders()],
-    messages: [...readMessageHistory(), ...(message ? [{ message, document: messageDocument, at: 0 }] : [])],
+    messages: [
+      ...readMessageHistory(),
+      ...messageCategories().flatMap(({ entries }) => entries),
+      ...(message ? [{ message, document: messageDocument, at: 0 }] : []),
+    ],
     from,
     titleOf: (songId) => database.getSongById(songId)?.Title,
   };

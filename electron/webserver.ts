@@ -95,6 +95,10 @@ export class WebServer {
   private leaderTokens: Map<string, string> = new Map(); // token UUID → client IP
   // Shared settings profiles revision, pushed by the renderer ("" when nothing is shared).
   private settingsProfilesRev = "";
+  // The projected message in short, pushed by the renderer ("" until it can project one).
+  private messageState = "";
+  // Its part on show, which changes only with the state.
+  private messageView: Record<string, unknown> | undefined;
   private static readonly CONTROL_INTENT_HEADER = "x-pp-intent";
   private static readonly CONTROL_INTENT_VALUE = "control-update";
   private static readonly LEADER_TOKEN_HEADER = "x-pp-token";
@@ -167,6 +171,19 @@ export class WebServer {
   setSettingsProfilesRev(rev: string): void {
     if (rev === this.settingsProfilesRev) return;
     this.settingsProfilesRev = rev;
+    flushAllDisplayChangeListeners();
+  }
+
+  /** What a display says of the projected message; the view is absent when it is off or too long. */
+  getMessageFields(): Pick<Display, "messageState" | "messageView"> {
+    return { messageState: this.messageState, messageView: this.messageView };
+  }
+
+  /** The projected message changed: wake the followers. */
+  setMessageState(state: string, view?: Record<string, unknown>): void {
+    this.messageView = view;
+    if (state === this.messageState) return;
+    this.messageState = state;
     flushAllDisplayChangeListeners();
   }
 
@@ -701,6 +718,7 @@ export class WebServer {
           chordProStylesRev: (req.query.chordpro_styles_rev as string) || "",
           // An older client does not send it: it waits as if it knew the current revision.
           settingsProfilesRev: typeof req.query.settings_profiles_rev === "string" ? req.query.settings_profiles_rev : this.settingsProfilesRev,
+          messageState: typeof req.query.message_state === "string" ? req.query.message_state : this.messageState,
         };
         if (typeof req.query.settings_profile === "string") this.setClientActiveProfile(clientIdentity.id, req.query.settings_profile);
 
@@ -713,6 +731,7 @@ export class WebServer {
           forced ||
           clientDisplay.chordProStylesRev !== stylesRev ||
           clientDisplay.settingsProfilesRev !== this.settingsProfilesRev ||
+          clientDisplay.messageState !== this.messageState ||
           !compareDisplays(clientDisplay, clientType !== "GUEST" ? currentDisplay : { ...currentDisplay, playlist_id: undefined })
             ? currentDisplay
             : undefined;
@@ -745,6 +764,7 @@ export class WebServer {
           // Always a copy: a flushed waiter gets the shared current display object itself.
           const displayToSend: Display = clientType !== "GUEST" ? { ...newDisplay } : { ...newDisplay, playlist: undefined, playlist_id: undefined }; // Hide playlist from non-admins
           displayToSend.settingsProfilesRev = this.settingsProfilesRev;
+          Object.assign(displayToSend, this.getMessageFields());
           if (this.settings.stylesToClients && stylesRev) {
             displayToSend.chordProStylesRev = stylesRev;
           } else {
@@ -961,9 +981,11 @@ export class WebServer {
       console.debug(`[WebServer (${req.socket.remoteAddress}:${req.socket.remotePort})] Generic POST to /${path}`, req.body);
 
       switch (path) {
-        // The versions of list songs: for the clients that may lead, as the cloud
+        // The projected message, with the host's Bibles and earlier messages (common/message-control.ts),
+        // and the versions of list songs: for the clients that may lead, as the cloud
         // gives them to the leader's profile readers (answered by the renderer).
         case "list_song_versions":
+        case "message_control":
         case "store_list":
           this.setCommonHeaders(res);
           if (!(await this.authorizeControlRequest(req, res))) break;

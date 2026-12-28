@@ -166,6 +166,9 @@ const webServerBridge: WebServerInterface = {
       case "settingsProfilesRev":
         ipcRenderer.send("sync-settings-profiles-rev", update.rev);
         return;
+      case "messageState":
+        ipcRenderer.send("sync-message-state", update.state, update.view);
+        return;
       default: {
         const unhandled: never = update;
         console.warn("[preload] unhandled webServer sync", unhandled);
@@ -360,6 +363,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // Shared settings profiles revision, announced to webserver and PPD followers
   syncSettingsProfilesRev: (rev: string) => {
     ipcRenderer.send("sync-settings-profiles-rev", rev);
+  },
+
+  // The projected message in short, announced to webserver and PPD followers
+  syncMessageState: (state: string, view?: Record<string, unknown>) => {
+    ipcRenderer.send("sync-message-state", state, view);
   },
 
   // Internal Electron display window update (lossless frame)

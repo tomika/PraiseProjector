@@ -1,5 +1,5 @@
 import React from "react";
-import type { MessageParagraph } from "../../../../common/message-document";
+import type { MessageParagraph } from "../../../common/message-document";
 
 /** A message in a list: verse numbers and emphasis are kept, sizes and colours are left to the list. */
 export const MessageText: React.FC<{ paragraphs: readonly MessageParagraph[] }> = ({ paragraphs }) => (

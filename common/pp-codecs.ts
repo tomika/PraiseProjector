@@ -355,6 +355,10 @@ export const displayCodec = uniType(
     chordProStyles: t.UnknownRecord,
     /** The host's shared settings profiles revision ("" when it shares none; absent from older hosts). */
     settingsProfilesRev: t.string,
+    /** The projected message in short (message-control.ts); "" where none can be projected, absent from older hosts. */
+    messageState: t.string,
+    /** The part of the message on show (`MessageView`), changing with `messageState`; absent when it is too long. */
+    messageView: t.UnknownRecord,
     /** The song's language: where the client may split its words into syllables. */
     language: t.string,
   }

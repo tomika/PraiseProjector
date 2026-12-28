@@ -11,7 +11,7 @@ import {
 import { readableTextColour, textColourPalette } from "../../../chordpro/text-colour";
 import "./ProjectingSettings.css";
 import SafeSlider from "../SafeSlider";
-import { MESSAGE_HISTORY_LIMIT_MAX, MESSAGE_HISTORY_LIMIT_MIN } from "../preview/message/messageHistory";
+import { MESSAGE_HISTORY_LIMIT_MAX, MESSAGE_HISTORY_LIMIT_MIN } from "../../shared/message/messageHistory";
 
 const MAX_MARGIN_SUM = 95;
 

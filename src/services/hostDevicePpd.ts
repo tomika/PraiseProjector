@@ -3,8 +3,8 @@ import { Display, type ListSongVersion, type ListSongVersionsRequest, type SongD
 import { listSongVersionsResponseCodec } from "../../common/pp-codecs";
 import { sortByLanRank } from "../../common/lan-address";
 import {
-  PPD_CONTROL_CAPABILITIES,
   PPD_HOST_WATCH_TIMEOUT_SECONDS,
+  PPD_MESSAGE_CAPABILITY,
   PPD_PROTOCOL_VERSION,
   PpdControlHost,
   type PpdHighlightUpdate,
@@ -17,6 +17,7 @@ import {
   isPpdPeerAllowlisted,
   isPpdWireMessage,
   normalizePpdWatchTimeoutSeconds,
+  ppdControlCapabilities,
   readPpdSessionAccess,
 } from "../../common/ppd-control";
 import { readPersistedSettings } from "./settingsStore";
@@ -30,6 +31,8 @@ import {
 } from "../../common/settings-profiles-sync";
 import { handlePpdSettingsProfilesRequest } from "./settingsProfileSync/hostPublisher";
 import { activeHostProfileId } from "./settingsProfileSync/clientSync";
+import { handleMessageControl, projectsMessages, publishedMessageState, publishedMessageView } from "./messageControl/messageProjector";
+import { parseMessageControlAnswer, type MessageControlAnswer, type MessageControlRequest } from "../../common/message-control";
 import { dispatchClientViewDisplayUpdate } from "./clientViewDisplayUpdate";
 
 type PpdMessage = PpdWireMessage;
@@ -445,6 +448,8 @@ const getControlHost = (): PpdControlHost => {
     },
     getSongData: (_peer, songId) => hostSongProvider?.(songId),
     handleListSongVersions: (_peer, request) => (hostListSongVersionsProvider ? hostListSongVersionsProvider(request) : []),
+    projectsMessages,
+    handleMessageControl: (_peer, request) => handleMessageControl(request),
     handleSettingsProfiles: (peer, payload) => {
       const request = parsePpdProfilesRequest(payload);
       return request ? handlePpdSettingsProfilesRequest({ kind: "ppd", peer }, request) : null;
@@ -555,7 +560,7 @@ const handleHostMessage = (packet: HostDevicePacket, message: PpdMessage): boole
                 id: message.id,
                 url,
                 version: PPD_PROTOCOL_VERSION,
-                capabilities: [...PPD_CONTROL_CAPABILITIES],
+                capabilities: ppdControlCapabilities(projectsMessages()),
               },
               packet.from,
               message.port ?? packet.port
@@ -612,7 +617,11 @@ const handleHostMessage = (packet: HostDevicePacket, message: PpdMessage): boole
 const pushDisplayToWatchers = async (): Promise<void> => {
   if (!hosting || !hostDisplayProvider) return;
   const nowMs = now();
-  const providedDisplay = hostDisplayProvider();
+  const providedDisplay: Display = {
+    ...hostDisplayProvider(),
+    messageState: projectsMessages() ? publishedMessageState() : undefined,
+    messageView: publishedMessageView() ?? undefined,
+  };
   const chordProStyles = providedDisplay.chordProStyles;
   const chordProStylesRev = providedDisplay.chordProStylesRev;
   const display = { ...providedDisplay, chordProStyles: undefined };
@@ -1599,6 +1608,24 @@ export const requestHostDevicePpdListSongVersions = async (request: ListSongVers
   );
   if (!listSongVersionsResponseCodec.is(result.versions)) throw new Error("Invalid PPD list song versions response");
   return result.versions;
+};
+
+/** Whether the followed PPD host lets this leader control its projected message. */
+export const isHostDevicePpdMessageControlAvailable = (): boolean =>
+  !!watchedSession &&
+  watchedAccess?.version === PPD_PROTOCOL_VERSION &&
+  !!watchedAccess.controlToken &&
+  watchedAccess.capabilities.includes(PPD_MESSAGE_CAPABILITY);
+
+/** The followed host's answer to POST /message_control, asked over the control plane. */
+export const requestHostDevicePpdMessageControl = async (request: MessageControlRequest): Promise<MessageControlAnswer> => {
+  if (!isHostDevicePpdMessageControlAvailable()) throw new Error("PPD message control is not available");
+  const result = requireOkResult(
+    await sendWatchedControlRequest({ op: "command", command: "message_control", messageControl: request, token: watchedAccess!.controlToken }, 8000)
+  );
+  const answer = parseMessageControlAnswer(result.messageControl);
+  if (!answer) throw new Error("Invalid PPD message control response");
+  return answer;
 };
 
 /** Whether the followed PPD host serves settings profile requests over the control plane. */

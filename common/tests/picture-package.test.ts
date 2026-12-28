@@ -15,6 +15,8 @@ test("the manifest gives back the pictures and messages, without what is not val
   };
   const messages = [{ message: "egy", at: 1 }];
   assert.deepEqual(parsePackageManifest(formatPackageManifest({ pictures: [picture], messages })), { pictures: [picture], messages });
+  const categories = [{ id: "c", name: "Vasárnap", entries: messages }];
+  assert.deepEqual(parsePackageManifest(formatPackageManifest({ pictures: [], messages, categories })), { pictures: [], messages, categories });
 
   const damaged = [
     null,

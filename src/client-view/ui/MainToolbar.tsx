@@ -72,10 +72,13 @@ const isWidePaneViewport = (): boolean => typeof window !== "undefined" && !shou
 export function MainToolbar({
   onPrev,
   onNext,
+  messageSteps,
   pullRef,
 }: {
   onPrev?: () => void;
   onNext?: () => void;
+  /** The arrows step through the parts of the projected message now, as far as there are any. */
+  messageSteps?: { previous: boolean; next: boolean } | null;
   /** Attaches the pull-to-refresh gesture (see usePullToRefresh) to the toolbar. */
   pullRef?: RefObject<HTMLDivElement>;
 }) {
@@ -98,8 +101,10 @@ export function MainToolbar({
   // turn itself uses (PageFlip.hasNeighbour / store.prevSong|nextSong), so the
   // greyed-out state cannot disagree with what a tap would actually do — both
   // simply no-op without a neighbour, so the handler stays wired as-is.
-  const canPrev = !!store.neighbourEntry(false);
-  const canNext = !!store.neighbourEntry(true);
+  const canPrev = messageSteps ? messageSteps.previous : !!store.neighbourEntry(false);
+  const canNext = messageSteps ? messageSteps.next : !!store.neighbourEntry(true);
+  const prevTitle = t(messageSteps ? "MessagePartPrevious" : canPrev ? "CvPreviousSong" : "CvNoPreviousSong");
+  const nextTitle = t(messageSteps ? "MessagePartNext" : canNext ? "CvNextSong" : "CvNoNextSong");
   const [wheel, setWheel] = useState<null | "transpose" | "capo">(null);
   // When the open wheel was summoned by a drag off its trigger, the in-flight
   // pointer to hand to it so it opens already turning (see useWheelDragOpen).
@@ -244,11 +249,11 @@ export function MainToolbar({
       <div
         id="btnPrev"
         className={`btnDiv${canPrev ? "" : " cv-disabled"}`}
-        title={t(canPrev ? "CvPreviousSong" : "CvNoPreviousSong")}
+        title={prevTitle}
         aria-disabled={!canPrev}
         onClick={() => (onPrev ? onPrev() : void store.prevSong())}
       >
-        <img className="btnImg" src={icon("left.svg")} alt={t("CvPreviousSong")} />
+        <img className="btnImg" src={icon("left.svg")} alt={prevTitle} />
       </div>
     ),
     // The options panel opens by its pull-down blind's grip (OptionsOverlay), which
@@ -379,11 +384,11 @@ export function MainToolbar({
       <div
         id="btnNext"
         className={`btnDiv${canNext ? "" : " cv-disabled"}`}
-        title={t(canNext ? "CvNextSong" : "CvNoNextSong")}
+        title={nextTitle}
         aria-disabled={!canNext}
         onClick={() => (onNext ? onNext() : void store.nextSong())}
       >
-        <img className="btnImg" src={icon("right.svg")} alt={t("CvNextSong")} />
+        <img className="btnImg" src={icon("right.svg")} alt={nextTitle} />
       </div>
     ),
   };

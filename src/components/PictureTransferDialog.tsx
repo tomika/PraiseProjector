@@ -16,7 +16,8 @@ import {
   type ReportProgress,
 } from "../services/picturePackage";
 import { registerPictureTransferOpener, type PictureTransferRequest } from "../services/pictureTransferBridge";
-import { historyDocument, readMessageHistory } from "./preview/message/messageHistory";
+import { markCategoriesShared, messageCategories } from "../shared/message/messageCategories";
+import { historyDocument, readMessageHistory } from "../shared/message/messageHistory";
 import "./PictureTransferDialog.css";
 
 interface PictureTransferDialogProps {
@@ -62,13 +63,15 @@ const LibraryGrid: React.FC<{ version: number; chosen: ReadonlySet<string>; onTo
 const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, listInstructions, onClose }) => {
   const { t } = useLocalization();
   const [history, setHistory] = useState(readMessageHistory);
+  const [categories, setCategories] = useState(messageCategories);
   const pinned = useMemo(() => history.filter((entry) => entry.pinned), [history]);
   const [images, setImages] = useState<Awaited<ReturnType<typeof listImages>>>([]);
   /** Counts the changes of the library made here. */
   const [libraryVersion, setLibraryVersion] = useState(0);
   const [takeList, setTakeList] = useState(request.take === "playlist");
   const [takeMessages, setTakeMessages] = useState(request.take === "messages");
-  const [onlyPinned, setOnlyPinned] = useState(pinned.length > 0);
+  /** Which messages: "all", "pinned", or the id of a category. */
+  const [scope, setScope] = useState(pinned.length > 0 ? "pinned" : "all");
   const [takeLibrary, setTakeLibrary] = useState(request.take === "library");
   const [onlyChosen, setOnlyChosen] = useState(!!request.images?.length);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(request.images));
@@ -83,7 +86,16 @@ const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, 
     const planned = listInstructions.flatMap((text) => picturesOfInstructions(text).map(({ picture }) => [picture.reference, picture] as const));
     return [...new Map(planned).values()];
   }, [listInstructions]);
-  const messages = useMemo(() => (!takeMessages ? [] : onlyPinned ? pinned : history), [takeMessages, onlyPinned, history, pinned]);
+  const noMessages = !history.length && !categories.length;
+  const messages = useMemo(
+    () => (!takeMessages ? [] : scope === "pinned" ? pinned : scope === "all" ? history : []),
+    [takeMessages, scope, history, pinned]
+  );
+  const takenCategories = useMemo(
+    () => (!takeMessages ? [] : categories.filter(({ id }) => scope === "all" || scope === id)),
+    [takeMessages, scope, categories]
+  );
+  const taken = useMemo(() => [...messages, ...takenCategories.flatMap(({ entries }) => entries)], [messages, takenCategories]);
 
   useEffect(() => {
     listImages().then(setImages, (error: unknown) => console.error("PictureTransfer", "Images not listed", error));
@@ -98,7 +110,7 @@ const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, 
 
   useEffect(() => {
     let current = true;
-    const planned = [...(takeList ? ofList : []), ...messages.flatMap((entry) => messagePictures(historyDocument(entry)))];
+    const planned = [...(takeList ? ofList : []), ...taken.flatMap((entry) => messagePictures(historyDocument(entry)))];
     const ofLibrary = takeLibrary ? images.filter(({ id }) => !onlyChosen || chosen.has(id)) : [];
     setSelection(null);
     selectPlannedPictures(planned).then(
@@ -110,7 +122,7 @@ const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, 
     return () => {
       current = false;
     };
-  }, [takeList, ofList, messages, takeLibrary, onlyChosen, chosen, images]);
+  }, [takeList, ofList, taken, takeLibrary, onlyChosen, chosen, images]);
 
   const toggleChosen = (id: string) =>
     setChosen((before) => {
@@ -171,10 +183,16 @@ const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, 
   const exportPackage = () =>
     work(t("PictureTransferExporting"), async (onProgress, isCancelled) => {
       if (!selection) return null;
-      const made = await createPicturePackage(selection.pictures, messages, onProgress, isCancelled);
+      const made = await createPicturePackage(selection.pictures, { messages, categories: takenCategories }, onProgress, isCancelled);
       if (!made || (await saveGeneratedFile(made.file, `praiseprojector-pictures-${today()}.zip`)) !== "saved") return null;
+      try {
+        if (takenCategories.length > 0) markCategoriesShared(takenCategories);
+      } catch (error) {
+        // Only a later import would tell their versions apart less well
+        console.warn("PictureTransfer", "The categories were not marked as taken", error);
+      }
       return {
-        text: t("PictureTransferExported").replace("{pictures}", String(made.pictures)).replace("{messages}", String(messages.length)),
+        text: t("PictureTransferExported").replace("{pictures}", String(made.pictures)).replace("{messages}", String(taken.length)),
       };
     });
 
@@ -184,6 +202,8 @@ const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, 
         .replace("{pictures}", String(report.added))
         .replace("{known}", String(report.known))
         .replace("{messages}", String(report.messagesAdded)),
+      report.categoriesTaken && t("PictureTransferCategoriesImported").replace("{n}", String(report.categoriesTaken)),
+      report.categoriesBeside.length && t("PictureTransferCategoriesBeside").replace("{names}", () => report.categoriesBeside.join(", ")),
       report.failed && t("PictureTransferFailedPictures").replace("{n}", String(report.failed)),
       report.full && t("PictureTransferFull"),
       report.cancelled && t("PictureTransferCancelled"),
@@ -198,12 +218,13 @@ const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, 
         return describe(await importPicturePackage(chosen, onProgress, isCancelled));
       } finally {
         setHistory(readMessageHistory());
+        setCategories(messageCategories());
         setLibraryVersion((version) => version + 1);
       }
     });
 
   const size = images.reduce((sum, image) => sum + (selection?.pictures.has(image.id) ? image.size : 0), selection?.folderBytes ?? 0);
-  const nothing = !!selection && selection.pictures.size === 0 && messages.length === 0;
+  const nothing = !!selection && selection.pictures.size === 0 && messages.length === 0 && takenCategories.length === 0;
 
   return createPortal(
     <div className="modal-backdrop show picture-transfer-backdrop">
@@ -244,8 +265,8 @@ const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, 
                       className="form-check-input"
                       id="pictureTransferMessages"
                       data-tutorial-id="picture-transfer-messages"
-                      disabled={!history.length}
-                      checked={takeMessages && history.length > 0}
+                      disabled={noMessages}
+                      checked={takeMessages && !noMessages}
                       onChange={(event) => setTakeMessages(event.target.checked)}
                     />
                     <label className="form-check-label" htmlFor="pictureTransferMessages">
@@ -256,12 +277,17 @@ const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, 
                     className="form-select form-select-sm"
                     data-tutorial-id="picture-transfer-message-scope"
                     aria-label={t("PictureTransferMessages")}
-                    disabled={!takeMessages || !history.length}
-                    value={onlyPinned ? "pinned" : "all"}
-                    onChange={(event) => setOnlyPinned(event.target.value === "pinned")}
+                    disabled={!takeMessages || noMessages}
+                    value={scope}
+                    onChange={(event) => setScope(event.target.value)}
                   >
                     <option value="pinned">{`${t("PictureTransferPinned")} (${pinned.length})`}</option>
-                    <option value="all">{`${t("PictureTransferAll")} (${history.length})`}</option>
+                    <option value="all">{`${t("PictureTransferAll")} (${history.length + categories.reduce((sum, { entries }) => sum + entries.length, 0)})`}</option>
+                    {categories.map(({ id, name, entries }) => (
+                      <option key={id} value={id}>
+                        {`${t("PictureTransferCategory").replace("{name}", () => name)} (${entries.length})`}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="picture-transfer-row">
@@ -303,7 +329,7 @@ const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, 
                       ? t("PictureTransferSummary")
                           .replace("{pictures}", String(selection.pictures.size))
                           .replace("{size}", formatBytes(size))
-                          .replace("{messages}", String(messages.length))
+                          .replace("{messages}", String(taken.length))
                       : t("PictureTransferCollecting")}
                   </span>
                   <button

@@ -38,6 +38,8 @@ export interface PpdHostInfo {
   getInlineChordProStyles(): Display["chordProStyles"];
   /** The shared settings profiles revision ("" when nothing is shared). */
   getSettingsProfilesRev?(): string;
+  /** What the display says of the projected message ("" state while none can be projected). */
+  getMessageFields?(): Pick<Display, "messageState" | "messageView">;
 }
 
 /** Tracks a remote viewer subscribed to our display (leader mode). */
@@ -295,6 +297,7 @@ export class PpdProtocolHandler {
     }
     // Always present (also empty), so a viewer can tell a host sharing nothing from an older host.
     if (this.host.getSettingsProfilesRev) clientDisplay.settingsProfilesRev = this.host.getSettingsProfilesRev();
+    Object.assign(clientDisplay, this.host.getMessageFields?.());
 
     return clientDisplay;
   }

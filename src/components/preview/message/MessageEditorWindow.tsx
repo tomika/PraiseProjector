@@ -51,7 +51,7 @@ function defaultFrame(viewport: ReturnType<typeof viewportSize>): DialogFrame {
 /**
  * The message editor's frame, behaving like the Settings dialog: moved by its header, resized around its
  * centre at the lower right corner, or filling the app's window.
- * A small app window it always fills. The place and size are kept on this device.
+ * A small app window it always fills, in a low one without its header. The place and size are kept on this device.
  */
 export const MessageEditorWindow: React.FC<MessageEditorWindowProps> = ({ titleId, title, onClose, children }) => {
   const { t } = useLocalization();
@@ -65,7 +65,8 @@ export const MessageEditorWindow: React.FC<MessageEditorWindowProps> = ({ titleI
     return () => window.removeEventListener("resize", update);
   }, []);
 
-  const small = viewport.width < TWO_PANES_WIDTH || viewport.height < ROOMY_HEIGHT;
+  const low = viewport.height < ROOMY_HEIGHT;
+  const small = viewport.width < TWO_PANES_WIDTH || low;
   const full = small || state.maximized;
   // The stored frame stays as the user left it, for a larger window
   const frame = state.frame ? fitDialogFrame(state.frame, viewport, MINIMUM) : defaultFrame(viewport);
@@ -104,6 +105,7 @@ export const MessageEditorWindow: React.FC<MessageEditorWindowProps> = ({ titleI
     <div
       className="modal-dialog message-editor-dialog"
       data-full={full || undefined}
+      data-low={low || undefined}
       data-narrow={(full ? viewport.width : frame.width) < TWO_PANES_WIDTH || undefined}
       style={full ? { left: 0, top: 0, width: "100%", height: "100%" } : frame}
     >

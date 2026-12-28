@@ -26,6 +26,8 @@ export interface PicturePackageManifest {
   readonly pictures: readonly PackagedPicture[];
   /** Entries of the message history, checked by their own reader. */
   readonly messages: readonly unknown[];
+  /** Message categories, checked by their own reader; versions up to 2.0.117 leave them out. */
+  readonly categories?: readonly unknown[];
 }
 
 /** unknown = no such package; newer = made by a version that writes them another way. */
@@ -37,8 +39,8 @@ export class PicturePackageError extends Error {
   }
 }
 
-export function formatPackageManifest({ pictures, messages }: PicturePackageManifest): string {
-  return JSON.stringify({ format: FORMAT, version: VERSION, pictures, messages }, null, 1);
+export function formatPackageManifest({ pictures, messages, categories = [] }: PicturePackageManifest): string {
+  return JSON.stringify({ format: FORMAT, version: VERSION, pictures, messages, ...(categories.length > 0 && { categories }) }, null, 1);
 }
 
 const fingerprintList = (value: unknown): string[] => (Array.isArray(value) ? value.filter(isImageFingerprint) : []);
@@ -67,7 +69,11 @@ export function parsePackageManifest(text: string): PicturePackageManifest {
       },
     ];
   });
-  return { pictures, messages: Array.isArray(data.messages) ? data.messages : [] };
+  return {
+    pictures,
+    messages: Array.isArray(data.messages) ? data.messages : [],
+    ...(Array.isArray(data.categories) && { categories: data.categories }),
+  };
 }
 
 const EXTENSIONS: Readonly<Record<string, string>> = { "image/jpeg": "jpg", "image/svg+xml": "svg" };

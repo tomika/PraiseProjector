@@ -18,6 +18,7 @@
  * layer knows or cares which one is in use.
  */
 
+import type { MessageControlAnswer, MessageControlRequest } from "../../../common/message-control";
 import type { PlaylistPlace, PlaylistVersionRefresh } from "../../../chordpro/playlist-version-refresh";
 import type {
   ChordSystemCode,
@@ -116,6 +117,9 @@ export interface ClientCapabilities {
   /** May edit the working playlist that drives the display. Same rule as
    *  canControlDisplay. */
   canEditWorkingPlaylist: boolean;
+  /** May project a message or a Bible passage in place of the song: canControlDisplay, with a
+   *  projection that supports it (see {@link MessageApi}). */
+  canProjectMessage: boolean;
   /**
    * May authenticate against the cloud. True only for the standalone website /
    * Android cloud app (App·Rest). False in the desktop embed (the surrounding
@@ -169,6 +173,7 @@ export const NO_CAPABILITIES: ClientCapabilities = {
   leaderModeAvailable: false,
   canControlDisplay: false,
   canEditWorkingPlaylist: false,
+  canProjectMessage: false,
   canLogin: false,
   canChangeLeader: false,
   canPersistPlaylist: false,
@@ -672,6 +677,28 @@ export interface DeviceApi {
  * The complete backend surface required by the client view. Implemented by the
  * Rest adapter (canonical) and, optionally, the Direct in-process adapter.
  */
+/** The projected message: a text or Bible passage shown in place of the song (common/message-control.ts). */
+export interface MessageApi {
+  /** `Display.messageState` of the projection this view controls; "" without message control. */
+  getState(): string;
+  /** `Display.messageView` that belongs to {@link getState}: the part on show, unless it is too long. */
+  getView(): Display["messageView"];
+  /** Emits on every change of {@link getState}. */
+  subscribeState(callback: (state: string) => void): Unsubscribe;
+  /** Rejects when the projection does not answer or refuses. */
+  request(request: MessageControlRequest): Promise<MessageControlAnswer>;
+  /** Whose Bibles and earlier messages can be chosen from: those of this device ("own": it projects
+   *  itself), those of the host, or both. */
+  content(): MessageContent;
+  /** The longest document (JSON bytes) the way to the projection carries. */
+  maxDocumentBytes(): number;
+  /** Opens the message window of the app around this page, which has Bibles and messages the page
+   *  cannot see. False: there is none, the page shows its own window. */
+  openAppWindow(): boolean;
+}
+
+export type MessageContent = "own" | "host" | "both";
+
 export interface ClientApi {
   /** Which data source the active backend represents. */
   readonly mode: ClientMode;
@@ -717,6 +744,7 @@ export interface ClientApi {
   readonly session: SessionApi;
   readonly auth: AuthApi;
   readonly device: DeviceApi;
+  readonly message: MessageApi;
 }
 
 /** Re-exported wire types so layers above import view DTOs from one module. */

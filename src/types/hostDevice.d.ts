@@ -14,6 +14,9 @@ export interface ElectronHostDevice {
   closeUdpPort?: (port: string) => void | Promise<void>;
   getHome?: () => string | Promise<string>;
   goHome?: () => void | Promise<void>;
+  /** Android, only for a page served by a host on the network (see services/messageControl/appMessageWindow.ts). */
+  openMessageWindow?: () => boolean;
+  answerMessageWindow?: (id: string, json: string) => void;
   setFullScreen?: (fs?: boolean) => boolean | Promise<boolean>;
   isFullScreen?: () => boolean | Promise<boolean>;
   /** Android: whether the device has a camera cutout the app can keep clear of. Missing on hosts without the option. */

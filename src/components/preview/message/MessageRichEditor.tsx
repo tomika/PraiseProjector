@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { MessageDocument } from "../../../../common/message-document";
 import { MessageEditorController, type MessageEditorState } from "./messageEditorController";
-import "./MessageEditor.css";
+import "../../../shared/message/MessageEditor.css";
 
 interface MessageRichEditorProps {
   value: MessageDocument;

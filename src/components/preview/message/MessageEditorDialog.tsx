@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { messageText, sameMessage, type MessageDivision, type MessageDocument } from "../../../../common/message-document";
 import { messagePictures } from "../../../../common/message-pictures";
@@ -14,11 +14,13 @@ import type { Settings } from "../../../types";
 import { BiblePanel, type PassageOffer } from "./BiblePanel";
 import type { MessageEditorController, MessageEditorState } from "./messageEditorController";
 import type { MessageEditorSession } from "./messageEditorSession";
-import { MessageDivisionSwitch } from "./MessageDivisionSwitch";
+import { changeMessageCategory, messageCategories, replaceEntry, subscribeMessageCategories } from "../../../shared/message/messageCategories";
+import { historyDocument } from "../../../shared/message/messageHistory";
+import { MessageDivisionSwitch } from "../../../shared/message/MessageDivisionSwitch";
 import { MessageEditorWindow } from "./MessageEditorWindow";
-import { MessageHistoryPanel } from "./MessageHistoryPanel";
+import { MessageHistoryPanel, type CategoryEntryPlace } from "./MessageHistoryPanel";
 import { MessagePictureButton } from "./MessagePictureButton";
-import { MessageReferenceSelect } from "./MessageReferenceControls";
+import { MessageReferenceSelect } from "../../../shared/message/MessageReferenceControls";
 import { MessageRichEditor } from "./MessageRichEditor";
 import { MessageToolbar } from "./MessageToolbar";
 
@@ -53,6 +55,15 @@ const PANES: readonly { pane: MessageEditorPane; icon: string; label: StringKey 
 ];
 const NO_STATE: MessageEditorState = { marks: {}, align: undefined, repeat: false, canUndo: false, canRedo: false, empty: false };
 
+/** Undoing by keys works in the whole window, except in a field with an undo of its own. */
+function undoStep(event: React.KeyboardEvent): "undo" | "redo" | undefined {
+  if (event.altKey || !(event.ctrlKey || event.metaKey)) return undefined;
+  if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.matches("input, textarea"))) return undefined;
+  const key = event.key.toLowerCase();
+  if (key === "z") return event.shiftKey ? "redo" : "undo";
+  return key === "y" && !event.shiftKey ? "redo" : undefined;
+}
+
 /**
  * The large message editor: Bible and earlier messages at the side, the text beside them. In a
  * narrow window one of the three is shown at a time.
@@ -74,7 +85,7 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
 }) => {
   const { t } = useLocalization();
   const { tt, tl } = useTooltips();
-  const { showConfirm } = useMessageBox();
+  const { showConfirm, showMessage } = useMessageBox();
   const titleId = useId();
   const editor = useRef<MessageEditorController | null>(null);
   const modal = useRef<HTMLDivElement>(null);
@@ -95,10 +106,25 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
   // The text as it was last put here whole. While nobody has changed it, a passage selected in the
   // Bible is what the user means, also without having pressed its button.
   const [baseline, setBaseline] = useState(resumed?.baseline ?? value);
-  useEffect(() => onProgress?.({ pane, text: { draft, baseline } }), [onProgress, pane, draft, baseline]);
+  /** The message of a category this text was opened from: the copy there may follow the changes. */
+  const [place, setPlace] = useState(resumed?.place ?? null);
+  const [followsPlace, setFollowsPlace] = useState(true);
+  const categories = useSyncExternalStore(subscribeMessageCategories, messageCategories);
+  useEffect(() => onProgress?.({ pane, text: { draft, baseline, place } }), [onProgress, pane, draft, baseline, place]);
+  // A button that went away with its choice (a passage taken over, a row removed) leaves the keys nowhere
+  const keepFocus = useCallback(() => {
+    const focused = document.activeElement;
+    // One just hidden still counts as focused
+    const lost = !focused || focused === document.body || !focused.getClientRects().length;
+    if (!tutorialPane && lost) modal.current?.focus({ preventScroll: true });
+  }, [tutorialPane]);
+  useEffect(keepFocus, [draft, pane, keepFocus]);
   const [offer, setOffer] = useState<PassageOffer | null>(null);
   const passage = offer && sameMessage(draft, baseline) && !sameMessage(draft, offer.document) ? offer : null;
   const result = passage?.document ?? draft;
+  const placeCategory = place && categories.find(({ id }) => id === place.category);
+  const placeEntry = placeCategory?.entries.find(({ id }) => id === place?.entry);
+  const placeChanged = !!placeEntry && !!messageText(result).trim() && !sameMessage(historyDocument(placeEntry), result);
   const counted = useDeferredValue(result);
   const allowedReferences = useMemo(() => referenceModes(result), [result]);
   const pictures = usePlannedPictures(
@@ -123,11 +149,21 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
     else showConfirm(t("UnsavedChanges"), t("AskDiscardChanges"), onClose);
   };
   const save = (project: boolean) => {
+    if (place && placeChanged && followsPlace) {
+      try {
+        changeMessageCategory(place.category, (category) => replaceEntry(category, place.entry, result));
+      } catch (error) {
+        console.error("Message", "Category not saved", error);
+        showMessage(t("MessageCategory"), t("MessageCategoryFailed"));
+      }
+    }
     onSave(result, project);
     onClose();
   };
-  const replace = (document: MessageDocument) => {
+  const replace = (document: MessageDocument, from: CategoryEntryPlace | null = null) => {
     editor.current?.replaceAll(document);
+    setPlace(from);
+    setFollowsPlace(true);
     setBaseline(document);
     setPane("text");
   };
@@ -141,8 +177,19 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
         aria-labelledby={titleId}
         tabIndex={-1}
         ref={modal}
+        onClick={(event) => {
+          // Not from a window opened over this one
+          if (modal.current?.contains(event.target as Node)) requestAnimationFrame(keepFocus);
+        }}
         onKeyDown={(event) => {
-          if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+          if (event.nativeEvent.isComposing) return;
+          const step = modal.current?.contains(event.target as Node) && undoStep(event);
+          if (step) {
+            event.preventDefault();
+            editor.current?.[step]();
+            return;
+          }
+          if (event.key !== "Escape") return;
           event.preventDefault();
           event.stopPropagation();
           close();
@@ -150,22 +197,32 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
       >
         <MessageEditorWindow titleId={titleId} title={t("MessageEditorTitle")} onClose={close}>
           <div className="message-editor-layout" data-pane={pane}>
-            <div className="message-panes" role="tablist">
-              {PANES.map(({ pane: target, icon, label }) => (
-                <button
-                  key={target}
-                  type="button"
-                  role="tab"
-                  data-pane={target}
-                  data-tutorial-id={`message-pane-${target}`}
-                  data-beside={side === target || undefined}
-                  aria-selected={pane === target || side === target}
-                  onClick={() => showPane(target)}
-                >
-                  <i className={`fa ${icon}`} />
-                  {t(label)}
-                </button>
-              ))}
+            <div className="message-panes-row">
+              <div className="message-panes" role="tablist">
+                {PANES.map(({ pane: target, icon, label }) => (
+                  <button
+                    key={target}
+                    type="button"
+                    role="tab"
+                    data-pane={target}
+                    data-tutorial-id={`message-pane-${target}`}
+                    data-beside={side === target || undefined}
+                    aria-selected={pane === target || side === target}
+                    onClick={() => showPane(target)}
+                  >
+                    <i className={`fa ${icon}`} />
+                    {t(label)}
+                  </button>
+                ))}
+              </div>
+              {/* In a low window, which has no header */}
+              <button
+                type="button"
+                className="btn-close message-editor-close"
+                data-tutorial-id="message-editor-close"
+                aria-label={t("Close")}
+                onClick={close}
+              />
             </div>
             <div className="message-side" data-tutorial-id="message-side">
               {side === "bible" ? (
@@ -175,12 +232,13 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
                     editor.current?.insert(document);
                     setPane("text");
                   }}
-                  onReplace={replace}
+                  onReplace={(document) => replace(document)}
                   onOffer={setOffer}
                 />
               ) : (
                 <MessageHistoryPanel
                   onChoose={replace}
+                  edited={messageText(result).trim() ? result : null}
                   onPicture={(message, chosen) => {
                     // The message being edited is kept again when it is saved, with the picture it has here
                     if (messageText(draft).trim() === message.trim()) editor.current?.setPicture(chosen);
@@ -238,6 +296,12 @@ export const MessageEditorDialog: React.FC<MessageEditorDialogProps> = ({
                 {passage && `${t("MessageUsesPassage").replace("{reference}", passage.reference)} `}
                 {(passage || !state.empty) && parts > 1 && t("MessagePartsInfo").replace("{count}", String(parts))}
               </span>
+              {placeCategory && placeChanged && (
+                <label className="message-category-update" data-tutorial-id="message-category-update" title={tt("message_category_update")}>
+                  <input type="checkbox" checked={followsPlace} onChange={(event) => setFollowsPlace(event.target.checked)} />
+                  <span>{t("MessageCategoryUpdate").replace("{name}", () => placeCategory.name)}</span>
+                </label>
+              )}
             </div>
             {side === "history" && (
               <button

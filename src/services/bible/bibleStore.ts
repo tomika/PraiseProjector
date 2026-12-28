@@ -7,7 +7,8 @@ import { readBibleModules } from "./bibleModule";
 
 /**
  * The Bibles of this device (IndexedDB). They stay here: most translations are protected, so an
- * imported text is never synchronized, shared with other devices or put into a backup.
+ * imported text is never synchronized, stored on other devices or put into a backup. The clients
+ * that lead this host's projection may read the chapter they open (messageControl/host.ts).
  */
 
 const store = localforage.createInstance({ name: "pp-bibles", storeName: "bibles" });
@@ -37,6 +38,12 @@ function readInstalled(): Promise<void> {
     if (!installed) setInstalled([]);
   });
   return loading;
+}
+
+/** The Bibles of this device, read when they have not been yet. */
+export async function loadInstalledBibles(): Promise<readonly BibleInfo[]> {
+  await readInstalled();
+  return installed ?? [];
 }
 
 export function installedBibles(): readonly BibleInfo[] | null {

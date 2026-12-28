@@ -1010,6 +1010,34 @@ export const clientViewTutorial: TutorialDefinition = {
             }
           ),
           s(
+            "more-message",
+            "[data-tutorial-id='client-more-message']",
+            tx(
+              "Üzenet és igeszakasz vetítése",
+              "Az Üzenet vetítése gombbal a dal helyett igeszakaszt, korábbi üzenetet vagy saját szöveget vetíthetsz, ugyanúgy, mintha a vetítő gépen indítanád.\n\nA {icon:fa fa-book} Biblia lapon keress igehelyre vagy szavakra, vagy lépj a könyvtől a fejezeten át a versekig. A {icon:fa fa-history} Korábbiak lapon a már vetített üzenetek közül választhatsz, vagy egy teljes nézetben összeállított kategóriából a megadott sorrendben: ha onnan vetítesz, az ablak legközelebb a következő üzenetet jelöli ki. A {icon:fa fa-pencil} Szöveg lapra pedig magad írhatsz. Végül nyomd meg a Vetítés gombot.\n\nHa egy másik gép vetítését vezeted, az alkalmazás ennek az eszköznek és a gépnek a bibliafordításait és üzeneteit is felkínálja, külön csoportban. Böngészőben csak a gépen lévők érhetők el.\n\nAmíg üzenet látszik, a dal helyén annak a szövege áll, a kivetített rész kiemelve; koppints egy másik részre, ha azt szeretnéd kivetíteni. Az előző és a következő gomb is a részek között lép. A fenti sávon a {icon:fa fa-sliders} a tördelést és az igehely módját mutatja, a {icon:fa fa-music} a dalt hozza vissza erre a képernyőre, miközben az üzenet kint marad, a {icon:fa fa-times} pedig a vetítést is visszaállítja a dalra. Aki csak követi a vetítést, a kivetített részt látja, és ő is átválthat a dalra.",
+              "Project a message or Bible passage",
+              "Use Project a message to show a Bible passage, an earlier message or a text of your own instead of the song, just as if you had started it on the projecting computer.\n\nOn the {icon:fa fa-book} Bible page, search for a reference or words, or go from the book through the chapter to the verses. The {icon:fa fa-history} Recent page lists the messages projected before, and the categories put together in full view in their set order: after projecting from one, the window selects its next message when you open it again. You can write your own on the {icon:fa fa-pencil} Text page. Then press Project.\n\nWhen you lead another computer's projection, the app offers the Bible translations and messages of this device and of that computer, in separate groups. In a browser, only those on the computer are available.\n\nWhile a message is shown, its text stands in the place of the song with the projected part highlighted; tap another part to project that one. The previous and next buttons step between the parts too. In the bar above, {icon:fa fa-sliders} shows the division and the reference mode, {icon:fa fa-music} brings the song back to this screen while the message stays projected, and {icon:fa fa-times} returns the projection to the song. Those who only follow see the part on show, and can switch to the song too."
+            ),
+            {
+              helpIcons: [
+                "images/message.svg",
+                "fa fa-book",
+                "fa fa-history",
+                "fa fa-pencil",
+                "fa fa-chevron-left",
+                "fa fa-chevron-right",
+                "fa fa-sliders",
+                "fa fa-music",
+                "fa fa-times",
+              ],
+              prepare: openClientMoreMenu,
+              unavailable: tl(
+                "Ha egy másik gép vetítését követed, üzenetet csak bekapcsolt vezető módban vetíthetsz, ha erre engedélyt kaptál. A gépen is olyan programváltozat kell, amely ezt már tudja.",
+                "When you follow another computer's projection, you can project a message only with leader mode on, if you were given permission. That computer also needs an app version that supports this."
+              ),
+            }
+          ),
+          s(
             "more-sessions",
             "[data-tutorial-id='client-more-sessions']",
             tx(

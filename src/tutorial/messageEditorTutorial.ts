@@ -14,9 +14,9 @@ export const messageEditorSteps: readonly TutorialStep[] = [
     [id("message-window-maximize"), ".message-editor-dialog .modal-header"],
     tx(
       "Az üzenetszerkesztő ablak",
-      "Az Üzenet lap jobb felső sarkában három gomb nyitja meg ezt az ablakot: az {icon:fa fa-expand} a szöveggel, a {icon:fa fa-book} a Bibliával, a {icon:fa fa-history} a korábbi üzenetekkel. A fejlécénél fogva mozgathatod, a jobb alsó sarkánál átméretezheted, az {icon:fa fa-window-maximize} gombbal pedig az egész alkalmazásra nagyíthatod. Keskeny ablakban a szöveg, a Biblia és a korábbi üzenetek közül egyszerre csak egy látszik; a fenti fülekkel válthatsz köztük.",
+      "Az Üzenet lap jobb felső sarkában három gomb nyitja meg ezt az ablakot: az {icon:fa fa-expand} a szöveggel, a {icon:fa fa-book} a Bibliával, a {icon:fa fa-history} a korábbi üzenetekkel. A fejlécénél fogva mozgathatod, a jobb alsó sarkánál átméretezheted, az {icon:fa fa-window-maximize} gombbal pedig az egész alkalmazásra nagyíthatod. Keskeny ablakban a szöveg, a Biblia és a korábbi üzenetek közül egyszerre csak egy látszik; a fenti fülekkel válthatsz köztük. Alacsony képernyőn, például fekvő telefonon, a fejléc elmarad.",
       "The message editor window",
-      "Three buttons at the top right of the Message tab open this window: {icon:fa fa-expand} with the text, {icon:fa fa-book} with the Bible and {icon:fa fa-history} with the recent messages. Move it by its header, resize it at its lower right corner, or let {icon:fa fa-window-maximize} fill the whole app with it. A narrow window shows only one of the text, the Bible and the recent messages at a time; switch between them with the tabs at the top."
+      "Three buttons at the top right of the Message tab open this window: {icon:fa fa-expand} with the text, {icon:fa fa-book} with the Bible and {icon:fa fa-history} with the recent messages. Move it by its header, resize it at its lower right corner, or let {icon:fa fa-window-maximize} fill the whole app with it. A narrow window shows only one of the text, the Bible and the recent messages at a time; switch between them with the tabs at the top. On a low screen, such as a phone on its side, there is no header."
     ),
     {
       helpIcons: ["fa fa-expand", "fa fa-book", "fa fa-history", "fa fa-window-maximize", "fa fa-window-restore"],
@@ -90,11 +90,11 @@ export const messageEditorSteps: readonly TutorialStep[] = [
     [id("message-bible-actions"), id("message-side")],
     tx(
       "Igeszakasz az üzenetbe",
-      "A kijelölt versek alatt döntheted el, hogy látszódjanak-e a versszámok ({icon:fa fa-superscript}), és új sorba kerüljön-e minden vers ({icon:fa fa-list-ol}). A szakaszt beszúrhatod a szövegbe a kurzorhoz, vagy lecserélheted vele az egész üzenetet. Ha a szöveghez még nem nyúltál, be sem kell illesztened: az OK és a Vetítés a kijelölt szakaszt használja.",
+      "A kijelölt versek alatt döntheted el, hogy látszódjanak-e a versszámok ({icon:fa fa-superscript}), és új sorba kerüljön-e minden vers ({icon:fa fa-list-ol}). A szakaszt beszúrhatod a szövegbe a kurzorhoz, vagy lecserélheted vele az egész üzenetet. Ha a szöveghez még nem nyúltál, be sem kell illesztened: az OK és a Vetítés a kijelölt szakaszt használja.\n\nA {icon:fa fa-folder-o} gombbal a szakaszt egyenesen egy kategóriába teheted, a legutóbb választottba. Másik vagy új kategóriát a gomb végén lévő {icon:fa fa-caret-down} listából választhatsz.",
       "Put the passage into the message",
-      "Below the selected verses, choose whether verse numbers are shown ({icon:fa fa-superscript}) and whether each verse starts a new line ({icon:fa fa-list-ol}). Insert the passage into the text at the cursor, or replace the whole message with it. If you have not touched the text yet, you need not insert it at all: OK and Project use the selected passage."
+      "Below the selected verses, choose whether verse numbers are shown ({icon:fa fa-superscript}) and whether each verse starts a new line ({icon:fa fa-list-ol}). Insert the passage into the text at the cursor, or replace the whole message with it. If you have not touched the text yet, you need not insert it at all: OK and Project use the selected passage.\n\nThe {icon:fa fa-folder-o} button puts the passage straight into a category, the one chosen last. Choose another or a new category from the {icon:fa fa-caret-down} list at the end of the button."
     ),
-    { helpIcons: ["fa fa-superscript", "fa fa-list-ol"], prepare: bible }
+    { helpIcons: ["fa fa-superscript", "fa fa-list-ol", "fa fa-folder-o", "fa fa-caret-down"], prepare: bible }
   ),
   s(
     "message-bible-reference",
@@ -120,6 +120,20 @@ export const messageEditorSteps: readonly TutorialStep[] = [
       "The messages you have used before are listed here. Click one to use or change it again. Those marked with the star ({icon:fa fa-star}) always stay at the top of the list; of the others the latest 30 are kept by default, which the Number of recent messages slider in Settings → Projecting changes. A message that differs from an earlier one only in spaces, punctuation, accents or letter case takes its place. The × button removes an entry.\n\nThe {icon:fa fa-image} button gives an earlier message a background picture or takes it away. It is grey while the message has no picture, and {icon:fa fa-exclamation-triangle} takes its place when the picture is not on this device."
     ),
     { helpIcons: ["fa fa-history", "fa fa-star", "fa fa-star-o", "fa fa-times", "fa fa-image", "fa fa-exclamation-triangle"], prepare: history }
+  ),
+  s(
+    "message-categories",
+    [id("message-category"), id("message-side")],
+    tx(
+      "Kategóriák",
+      "Az üzeneteket kategóriákba gyűjtheted, például egy prédikációhoz. Új kategóriát a {icon:fa fa-plus} gombbal hozhatsz létre, a mellette lévő listában válthatsz a korábbi üzenetek és a kategóriák között, a {icon:fa fa-pencil} gombbal pedig átnevezheted vagy törölheted a kiválasztottat.\n\nEgy korábbi üzenetet a {icon:fa fa-folder-o} gombbal tehetsz kategóriába; {icon:fa fa-folder} jelzi, ha már van ilyen. A kategória alján az éppen szerkesztett üzenetet is hozzáadhatod. A sorrendet a {icon:fa fa-bars} húzásával vagy az Alt+↑ és Alt+↓ billentyűkkel állíthatod.\n\nA kategóriában az üzenet másolata van, ezért a korábbiak törlése nem érinti. Ha innen nyitsz meg egy üzenetet és átírod, az ablak alján eldöntheted, hogy a kategóriában is módosuljon-e. Másik gépre a {icon:fa fa-exchange} Átvitel gombbal viheted át.",
+      "Categories",
+      "Messages can be collected into categories, for a sermon for example. The {icon:fa fa-plus} button creates a category, the list beside it switches between the recent messages and the categories, and {icon:fa fa-pencil} renames or deletes the selected one.\n\nPut a recent message into a category with {icon:fa fa-folder-o}; {icon:fa fa-folder} shows that it is in one already. The message being edited can be added at the bottom of the category. Set the order by dragging {icon:fa fa-bars}, or with Alt+↑ and Alt+↓.\n\nA category holds a copy of the message, so deleting it from the recent ones does not change it. If you open a message from here and rewrite it, you can choose at the bottom of the window whether it changes in the category too. Take categories to another device with the {icon:fa fa-exchange} Transfer button."
+    ),
+    {
+      helpIcons: ["fa fa-plus", "fa fa-pencil", "fa fa-folder-o", "fa fa-folder", "fa fa-bars", "fa fa-exchange"],
+      prepare: history,
+    }
   ),
   s(
     "message-division-choice",

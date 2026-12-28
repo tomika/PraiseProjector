@@ -156,6 +156,9 @@ const createLegacyElectronAdapter = (electronAPI: IElectronAPI): WebServerInterf
         case "settingsProfilesRev":
           electronAPI.syncSettingsProfilesRev?.(update.rev);
           return;
+        case "messageState":
+          electronAPI.syncMessageState?.(update.state, update.view);
+          return;
       }
     },
     query: async (request: WebServerQuery): Promise<WebServerQueryResult> => {

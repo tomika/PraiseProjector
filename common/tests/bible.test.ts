@@ -5,6 +5,7 @@ import {
   formatBibleReference,
   parseBibleReference,
   passageMessage,
+  hasPassage,
   passageVerses,
   searchBible,
   searchMatches,
@@ -76,6 +77,22 @@ test("a passage lists its verses across chapters, without the empty ones", () =>
     passageVerses(bible, passage).map(({ chapter, verse }) => `${chapter},${verse}`),
     ["2,4", "3,1", "3,2", "3,4"]
   );
+});
+
+test("a passage of another device has to exist in the book, and only once", () => {
+  const has = (from: [number, number], to: [number, number], times = 1) =>
+    hasPassage(bible, {
+      book: 500,
+      ranges: Array.from({ length: times }, () => ({ from: { chapter: from[0], verse: from[1] }, to: { chapter: to[0], verse: to[1] } })),
+    });
+  assert.equal(has([2, 4], [3, 4]), true);
+  assert.equal(has([3, 1], [1e15, 1]), false);
+  assert.equal(has([3, 1], [3, 1e15]), false);
+  assert.equal(has([3, 2], [3, 1]), false);
+  assert.equal(has([0, 1], [3, 1]), false);
+  assert.equal(has([1, 1], [3, 4], 200), false);
+  assert.equal(hasPassage(bible, { book: 999, ranges: [] }), false);
+  for (const typed of ["Jn 2,4-3,2", "Jn 3", "Jn 3,1.3"]) assert.equal(hasPassage(bible, parseBibleReference(bible.books, typed)!), true, typed);
 });
 
 test("a passage becomes a message with verse numbers and its reference", () => {

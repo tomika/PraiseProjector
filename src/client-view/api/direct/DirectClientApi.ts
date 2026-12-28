@@ -56,6 +56,8 @@ import {
   sendHostDevicePpdHighlight,
   requestHostDevicePpdHighlightPermission,
   requestHostDevicePpdSongData,
+  isHostDevicePpdMessageControlAvailable,
+  requestHostDevicePpdMessageControl,
 } from "../../../services/hostDevicePpd";
 import type { PpdSessionAccess, PpdWatchEndReason } from "../../../../common/ppd-control";
 import type { Display, SongData } from "../../../../common/pp-types";
@@ -77,6 +79,7 @@ import type {
   OnlineSessionEntry,
   PlaylistApi,
   SessionFeatureKey,
+  MessageApi,
   SessionApi,
   SongApi,
   SongEntry,
@@ -95,6 +98,13 @@ import { loadPpdSongLocalFirst } from "../../../services/ppdSongFallback";
 import { subscribeProjectionClientPresence } from "../../../services/projectionClientPresence";
 import { dispatchClientViewDisplayUpdate } from "../../../services/clientViewDisplayUpdate";
 import { DirectDisplaySource } from "./DirectDisplaySource";
+import { MESSAGE_DOCUMENT_BYTES_PPD, parseMessageControlAnswer } from "../../../../common/message-control";
+import {
+  handleMessageControl,
+  publishedMessageState,
+  publishedMessageView,
+  subscribePublishedMessageState,
+} from "../../../services/messageControl/messageProjector";
 import {
   answerListSongVersions,
   listVersionInfo,
@@ -162,6 +172,7 @@ export class DirectClientApi implements ClientApi {
   readonly auth: AuthApi = this.createAuthApi();
   readonly device: DeviceApi = createDeviceApi();
   readonly hostView: HostViewApi = this.createHostViewApi();
+  readonly message: MessageApi = this.createMessageApi();
 
   private chordProStyles: ChordProStylesSettings | null = null;
   private chordProStylesSignature = "";
@@ -201,6 +212,7 @@ export class DirectClientApi implements ClientApi {
       // No follower/leader toggle in an App role.
       leaderRight: ppdFollower ? (this.ppdAccess?.leaderModeAvailable ?? false) : false,
       leaderMode: ppdFollower && this.leaderMode,
+      messageControl: ppdFollower ? isHostDevicePpdMessageControlAvailable() : true,
       lockedToSession: false,
       // Always the panel inside the full view's document, never its own page.
       standaloneDocument: false,
@@ -373,6 +385,40 @@ export class DirectClientApi implements ClientApi {
           db.emitter.off("db-updated", callback);
         };
       },
+    };
+  }
+
+  /** The message of this app's own projection, or of the host followed over PPD. */
+  private createMessageApi(): MessageApi {
+    const getState = () => (this.isFollowingPpd() ? (this.displaySource.getCurrent().messageState ?? "") : publishedMessageState());
+    return {
+      getState,
+      getView: () => (this.isFollowingPpd() ? this.displaySource.getCurrent().messageView : (publishedMessageView() ?? undefined)),
+      subscribeState: (callback) => {
+        let last = getState();
+        const check = () => {
+          const next = getState();
+          if (next === last) return;
+          last = next;
+          callback(next);
+        };
+        const unsubscribes = [subscribePublishedMessageState(check), this.displaySource.subscribe(check)];
+        // Starting or leaving a session changes whose message it is
+        this.capabilityListeners.add(check);
+        return () => {
+          for (const unsubscribe of unsubscribes) unsubscribe();
+          this.capabilityListeners.delete(check);
+        };
+      },
+      request: async (request) => {
+        if (this.isFollowingPpd()) return requestHostDevicePpdMessageControl(request);
+        const answer = parseMessageControlAnswer(await handleMessageControl(request));
+        if (!answer) throw new Error("The message control request was refused");
+        return answer;
+      },
+      content: () => (this.isFollowingPpd() ? "both" : "own"),
+      maxDocumentBytes: () => (this.isFollowingPpd() ? MESSAGE_DOCUMENT_BYTES_PPD : Infinity),
+      openAppWindow: () => false,
     };
   }
 

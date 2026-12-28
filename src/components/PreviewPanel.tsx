@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useImperativeHandle, forwardRef, useCallback, useMemo, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { generateQRCodeSVG } from "../hooks/useSessionUrl";
 import "./PreviewPanel.css";
 import { PlaylistEntry } from "../../db-common/PlaylistEntry";
@@ -25,7 +26,8 @@ import { ChordProDocument, getChordSystem } from "../../chordpro/chordpro_base";
 import { keptState, useKeepState } from "../hooks/useKeepState";
 import { usePlannedPictures } from "../hooks/usePlannedPictures";
 import { referToPicture } from "../services/plannedPictures";
-import { rememberMessage } from "./preview/message/messageHistory";
+import { rememberDocument, rememberMessage } from "../shared/message/messageHistory";
+import { registerMessageProjector, setShownMessage, type MessageProjector } from "../services/messageControl/messageProjector";
 import { MessageListHeader, MessagePartList } from "./preview/message/MessagePartList";
 import { MessageTab } from "./preview/message/MessageTab";
 import {
@@ -1496,6 +1498,72 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       [sections, selectedSectionIndex, selectSectionIndex, runSectionCommand]
     );
 
+    /** Stores the message: its text, and its formatting where it has any. */
+    const saveMessage = useCallback(
+      (document: MessageDocument) => {
+        const formatting = isFormattedMessage(document) ? document : undefined;
+        if (formatting || settings?.messageDocument) updateSettingWithAutoSave("messageDocument", formatting);
+        updateSettingWithAutoSave("message", messageText(document));
+      },
+      [settings?.messageDocument, updateSettingWithAutoSave]
+    );
+    /** Projects the message just stored, from its beginning. Nothing may hold it back that this panel can switch. */
+    const showStoredMessage = () => {
+      setMessagePosition(MESSAGE_START);
+      setDisplayMessageEnabled(true);
+      setFreezePreview(false);
+      if (!showText) {
+        setShowText(true);
+        updateSettingWithAutoSave("showTextInPreview", true);
+      }
+      if (!projectorEnabled && !hasConnectedClients) triggerProjectorButtonFlash();
+    };
+
+    // The clients that lead, and the embedded client view, control the message through this
+    const messageControl = useRef<MessageProjector | null>(null);
+    messageControl.current = {
+      project: (document) => {
+        // The message replaced now can be found among the earlier ones
+        rememberDocument(shownMessage);
+        rememberDocument(document);
+        saveMessage(document);
+        showStoredMessage();
+      },
+      off: () => setDisplayMessageEnabled(false),
+      step: (by) => {
+        if (!inMessageParts) return;
+        if (by > 0) runSectionCommand("project-next-or-repeat");
+        else {
+          const previous = messageSections
+            .slice(0, messagePart)
+            .map(({ checked }) => checked)
+            .lastIndexOf(true);
+          if (previous >= 0) selectMessagePart(previous);
+        }
+      },
+      select: selectMessagePart,
+      setOptions: ({ division = messageDivision, reference = messageReference }) => {
+        keepMessagePlace(division, reference);
+        if (division !== messageDivision) updateSettingWithAutoSave("messageDivision", division);
+        if (reference !== messageReference) updateSettingWithAutoSave("messageReference", reference);
+      },
+    };
+    useEffect(() => {
+      // Applied at once, so that the next request finds what this one has done
+      const now = (run: (projector: MessageProjector) => void) => flushSync(() => run(messageControl.current!));
+      return registerMessageProjector({
+        project: (document) => now((panel) => panel.project(document)),
+        off: () => now((panel) => panel.off()),
+        step: (by) => now((panel) => panel.step(by)),
+        select: (part) => now((panel) => panel.select(part)),
+        setOptions: (options) => now((panel) => panel.setOptions(options)),
+      });
+    }, []);
+    useEffect(() => {
+      const shown = { document: shownMessage, parts: messageParts, part: messagePart, division: messageDivision, reference: messageReference };
+      setShownMessage(displayMessageEnabled ? shown : null);
+    }, [displayMessageEnabled, shownMessage, messageParts, messagePart, messageDivision, messageReference]);
+
     // Get background color for section based on display mode (matching C# StateColor logic)
     const getSectionBgColor = (mode: SectionDisplayMode): string => {
       switch (mode) {
@@ -2581,17 +2649,15 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
                 lastFocusedElementRef.current = element;
               }}
               countParts={countMessageParts}
+              onSave={saveMessage}
               onSaved={(project) => {
-                setMessagePosition(MESSAGE_START);
-                if (project) {
-                  // Nothing may hold the message back that this panel can switch
-                  setDisplayMessageEnabled(true);
-                  setFreezePreview(false);
-                  if (!showText) toggleButton(false, setShowText, "showTextInPreview");
-                  if (!projectorEnabled && !hasConnectedClients) triggerProjectorButtonFlash();
-                  // The keys step through the parts from here
-                  requestAnimationFrame(() => sectionListRef.current?.focus());
+                if (!project) {
+                  setMessagePosition(MESSAGE_START);
+                  return;
                 }
+                showStoredMessage();
+                // The keys step through the parts from here
+                requestAnimationFrame(() => sectionListRef.current?.focus());
               }}
             />
           );

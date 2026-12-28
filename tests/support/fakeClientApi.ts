@@ -114,6 +114,15 @@ export function createFakeClientApi(options: FakeClientApiOptions = {}): FakeCli
     getCapabilities: () => capabilities,
     subscribeCapabilities: capabilityChannel.subscribe,
     setLeaderMode: (enabled) => record("setLeaderMode", enabled),
+    message: {
+      getState: () => "",
+      getView: () => undefined,
+      subscribeState: (callback) => new Channel<string>().subscribeLazy(callback),
+      request: async (request) => (record("message.request", request), { status: "ok" }),
+      content: () => "own",
+      maxDocumentBytes: () => Infinity,
+      openAppWindow: () => false,
+    },
     song: {
       searchSongs: async (text) => (record("song.searchSongs", text), []),
       listAllSongs: async () => songs,

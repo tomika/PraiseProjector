@@ -71,6 +71,10 @@ export interface CapabilityInputs {
   /** Host app's "publish display to cloud" toggle — Direct canHostOnlineSession. */
   externalWebDisplayEnabled: boolean;
 
+  // ── every role ──
+  /** The projection this view controls lets its message be controlled too. */
+  messageControl: boolean;
+
   // ── both App roles ──
   /** PPD session feature toggle — gates local-session hosting (needs a bridge). */
   ppdSessionEnabled: boolean;
@@ -137,6 +141,7 @@ export function deriveCapabilities(input: CapabilityInputs): ClientCapabilities 
       leaderModeAvailable: input.leaderRight,
       canControlDisplay: controllable,
       canEditWorkingPlaylist: controllable,
+      canProjectMessage: controllable && input.messageControl,
       canLogin: false,
       canChangeLeader: false,
       canPersistPlaylist: false,
@@ -155,6 +160,7 @@ export function deriveCapabilities(input: CapabilityInputs): ClientCapabilities 
     leaderModeAvailable: false,
     canControlDisplay: true,
     canEditWorkingPlaylist: true,
+    canProjectMessage: input.messageControl,
     // The desktop embed can log in only when the host wired an auth bridge; the
     // web/cloud app always offers login and leader choice.
     canLogin: direct ? input.hasAuthBridge : true,

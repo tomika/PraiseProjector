@@ -1,7 +1,7 @@
 import React from "react";
-import type { MessageReferenceMode } from "../../../../common/message-reference";
-import { useLocalization, type StringKey } from "../../../localization/LocalizationContext";
-import { useTooltips, type TooltipKey } from "../../../localization/TooltipContext";
+import type { MessageReferenceMode } from "../../../common/message-reference";
+import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
+import { useTooltips, type TooltipKey } from "../../localization/tooltipTexts";
 
 interface MessageReferenceProps {
   mode: MessageReferenceMode;

@@ -1,7 +1,7 @@
 import React from "react";
-import { MESSAGE_DIVISIONS, type MessageDivision } from "../../../../common/message-document";
-import { useLocalization, type StringKey } from "../../../localization/LocalizationContext";
-import { useTooltips, type TooltipKey } from "../../../localization/TooltipContext";
+import { MESSAGE_DIVISIONS, type MessageDivision } from "../../../common/message-document";
+import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
+import { useTooltips, type TooltipKey } from "../../localization/tooltipTexts";
 
 interface MessageDivisionSwitchProps {
   division: MessageDivision;
@@ -35,7 +35,7 @@ export const MessageDivisionSwitch: React.FC<MessageDivisionSwitchProps> = ({ di
             onClick={() => onChange(choice)}
           >
             <i className={`fa ${icon}`} />
-            {labels && t(label)}
+            {labels && <span>{t(label)}</span>}
           </button>
         );
       })}
