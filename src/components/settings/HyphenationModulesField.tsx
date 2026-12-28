@@ -12,6 +12,7 @@ import {
 } from "../../services/hyphenation/hyphenationModules";
 import { SongLanguageLabel } from "../SongLanguageSelect";
 import "./HyphenationModulesField.css";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 function ModuleLabel({ module }: { module: HyphenationModule }) {
   return (
@@ -134,6 +135,7 @@ function HyphenationModulesDialog({ installed, onClose }: { installed: readonly 
     }
   };
 
+  useBackLayer(onClose);
   const closeOnOutside = (event: React.MouseEvent) => {
     if (event.target === event.currentTarget) onClose();
   };

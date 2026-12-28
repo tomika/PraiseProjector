@@ -9,6 +9,7 @@ import {
 } from "./leaderGroupTree";
 import { useLocalization } from "../localization/LocalizationContext";
 import "./LeaderPicker.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 interface PickerSection {
   id: string;
@@ -79,6 +80,8 @@ export function GroupedPicker({
     setOpen(false);
     trigger.current?.focus();
   }
+
+  useBackLayer(close, { open });
 
   return (
     <div

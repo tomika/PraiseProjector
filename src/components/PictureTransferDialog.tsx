@@ -19,6 +19,7 @@ import { registerPictureTransferOpener, type PictureTransferRequest } from "../s
 import { markCategoriesShared, messageCategories } from "../shared/message/messageCategories";
 import { historyDocument, readMessageHistory } from "../shared/message/messageHistory";
 import "./PictureTransferDialog.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 interface PictureTransferDialogProps {
   request: PictureTransferRequest;
@@ -136,6 +137,7 @@ const PictureTransferDialog: React.FC<PictureTransferDialogProps> = ({ request, 
     if (busy) cancelled.current = true;
     else onClose();
   };
+  useBackLayer(close);
   const latestClose = useRef(close);
   useEffect(() => {
     latestClose.current = close;

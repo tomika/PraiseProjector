@@ -41,6 +41,7 @@ import { TypesenseClient } from "../../common/typesense-client";
 import { isWebServerRuntimeAvailable } from "../services/webServerBridge";
 import { shutdownHostDevicePpd } from "../services/hostDevicePpd";
 import { getAssetPath } from "../utils/assetPath";
+import { useBackLayer } from "../utils/useBackLayer";
 
 interface SettingsFormProps {
   onClose: () => void;
@@ -410,11 +411,25 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
     };
   }, [isDragging, dragOffset]);
 
+  const editingProfile = profilesDraft.state.profiles.find((profile) => profile.id === profilesDraft.editingId);
+
+  const handleCancel = () => {
+    // Revert all changes and close
+    revertSettings();
+    revertLeaders();
+    // A reset applied theme and language live: Cancel takes them back too.
+    const beforeReset = liveChoicesBeforeReset.current;
+    if (beforeReset) {
+      theme.setThemeSetting(beforeReset.theme);
+      setLanguageSetting(beforeReset.language);
+    }
+    onClose();
+  };
+  useBackLayer(handleCancel);
+
   if (!settings) {
     return <div>Loading...</div>;
   }
-
-  const editingProfile = profilesDraft.state.profiles.find((profile) => profile.id === profilesDraft.editingId);
 
   const handleOk = async () => {
     // Validate typesense if user just switched to it
@@ -441,19 +456,6 @@ const SettingsForm: React.FC<SettingsFormProps> = ({ onClose, initialTab, initia
     } finally {
       setSaving(false);
     }
-  };
-
-  const handleCancel = () => {
-    // Revert all changes and close
-    revertSettings();
-    revertLeaders();
-    // A reset applied theme and language live: Cancel takes them back too.
-    const beforeReset = liveChoicesBeforeReset.current;
-    if (beforeReset) {
-      theme.setThemeSetting(beforeReset.theme);
-      setLanguageSetting(beforeReset.language);
-    }
-    onClose();
   };
 
   const handleResetToDefaults = async () => {

@@ -19,6 +19,7 @@ import { convertHistoryEntriesToSongsWithHistory } from "./compareDialogUtils";
 import { buildSongShareUrl, sharePublicLink } from "../services/shareService";
 import { useMenuViewportFit, type MenuAnchor } from "./ContextMenu/menuPlacement";
 import "./SongListPanel.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 const CompareDialog = React.lazy(() => import("./CompareDialog"));
 
@@ -88,8 +89,13 @@ export const setAddSongToPlaylist = (callback: (song: Song) => void) => {
  * class can reuse the shared placement hook: the menu is moved to stay inside
  * the client area and gets a scrollbar when it is bigger than the client area.
  */
-const SongListContextMenuPanel: React.FC<{ anchor: { x: number; y: number }; children: React.ReactNode }> = ({ anchor, children }) => {
+const SongListContextMenuPanel: React.FC<{ anchor: { x: number; y: number }; onClose: () => void; children: React.ReactNode }> = ({
+  anchor,
+  onClose,
+  children,
+}) => {
   const { ref, style } = useMenuViewportFit<HTMLDivElement>(anchor);
+  useBackLayer(onClose);
 
   return (
     <div
@@ -2141,7 +2147,7 @@ class SongListPanel extends React.Component<SongListPanelProps, SongListPanelSta
             this.hideContextMenu();
           }}
         />
-        <SongListContextMenuPanel anchor={{ x: contextMenuX, y: contextMenuY }}>
+        <SongListContextMenuPanel anchor={{ x: contextMenuX, y: contextMenuY }} onClose={this.hideContextMenu}>
           {/* Preference row — only shown when a leader and song are selected */}
           {leader && selectedSong && (
             <>

@@ -8,6 +8,7 @@ import { hostBibles, localBibles, type MessageControlSend } from "../../services
 import { BibleBrowser, type BibleGroup, type ChosenPassage } from "../bible/BibleBrowser";
 import { MessagePicker, type CategoryPlace, type EarlierMessage } from "./MessagePicker";
 import "./messageControl.css";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 /** Whose Bibles and messages are offered: this device's ("own": it projects itself), the host's, or both. */
 export type MessageComposerContent = "own" | "host" | "both";
@@ -105,6 +106,7 @@ export const MessageComposer: React.FC<MessageComposerProps> = ({ content, send,
     [own, hostSource, ownLabel, hostLabel]
   );
 
+  useBackLayer(onClose);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;

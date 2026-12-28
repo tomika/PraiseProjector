@@ -44,6 +44,7 @@ import { ppConvErrorText, ppConvStatusText } from "../../services/ppConv/ppConvS
 import { formatInstallerDuration, PP_CONV_PHASE_KEYS } from "../../services/ppConv/ppConvLocalService";
 import { usePpConvServiceFlow, type ServicePrompt, type ServicePromptAnswer } from "./usePpConvServiceFlow";
 import { useFitWizardHeader } from "./useFitWizardHeader";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 const CompareDialog = lazy(() => import("../CompareDialog"));
 
@@ -1398,6 +1399,9 @@ export const SongImporterWizard: React.FC<SongImporterWizardProps> = ({ database
       setCurrentTab(Math.max(minTabIndex, target));
     }
   }, [currentTab, isChordProDirectFlow, minTabIndex]);
+
+  // Step by step, so that a converted song is not lost at once
+  useBackLayer(() => (currentTab > minTabIndex ? handlePrevious() : onClose()));
 
   const waitsForService = servicePending && currentTab === 0 && !!selectedFile && mayUsePpConv(selectedFile);
 

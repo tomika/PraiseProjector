@@ -14,6 +14,7 @@ import { unpublishedListNote, unpublishedListSongs } from "../../services/public
 import type { StoredPlaylistChange } from "../api/ClientApi";
 import { useClientViewStore } from "../controller/ClientViewContext";
 import { icon } from "./assets";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 const changeErrors: Record<string, StringKey> = {
   EXPIRED: "PlaylistTooOldToStore",
@@ -182,6 +183,7 @@ export function StoredPlaylistRenameDialog({ profile, playlist, onClose }: { pro
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const nameError = validatePersonalName(name);
+  useBackLayer(() => !busy && onClose());
   const duplicate = profile.playlists.some((other) => other !== playlist && samePersonalName(personalNameFromLabel(other.label), name));
   const nameErrorMessage = nameError
     ? t(nameErrors[nameError]).replace("{0}", String(PERSONAL_NAME_MAX_LENGTH))

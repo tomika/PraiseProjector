@@ -7,6 +7,7 @@ import { CLIENT_VIEW_PROFILE_PARTICIPANT } from "../services/settingsProfiles";
 import { PROFILE_SETTING_DESCRIPTORS, type ProfileSettingLabel } from "./settings/profiles/profileSettingDescriptors";
 import { createProfileValueLabels } from "./settings/profiles/profileValueLabels";
 import "./SettingsProfileCompareDialog.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 /**
  * Two versions of an account settings profile side by side (the database
@@ -42,6 +43,7 @@ const SettingsProfileCompareDialog: React.FC<SettingsProfileCompareDialogProps> 
   onClose,
 }) => {
   const { t } = useLocalization();
+  useBackLayer(onClose);
   const [showUnchanged, setShowUnchanged] = useState(false);
   const rows = useMemo(() => diffProfileDocs(left, right), [left, right]);
   const visible = showUnchanged ? rows : rows.filter((row) => row.changed);

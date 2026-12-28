@@ -26,6 +26,7 @@ import { ensureChordProAssets } from "../utils/loadChordProAssets";
 import { useUnsavedChanges } from "../hooks/useUnsavedChanges";
 import { useCompactRow } from "../hooks/useCompactRow";
 import "./InstructionsEditor.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 const NARROW_SCREEN_COLLAPSE_RIGHT_PX = 900;
 const EYE_OPEN = "👁";
@@ -246,6 +247,7 @@ export function InstructionsEditor({
   const close = () => {
     if (!saving) onClose();
   };
+  useBackLayer(close);
 
   const handleSave = async () => {
     if (!editorRef.current || actionsDisabled) return;

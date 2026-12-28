@@ -22,6 +22,7 @@
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./SessionsForm.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 /** The three discovered-session kinds shown in the type column. */
 export type SessionKind = "ppd" | "webclient" | "online";
@@ -177,6 +178,8 @@ export function SessionsForm({
   const darkClass = isDark ? " dark" : "";
   const [touchRevealedToggleId, setTouchRevealedToggleId] = useState<string | null>(null);
   const [qrPopup, setQrPopup] = useState<{ title: string; url: string } | null>(null);
+  useBackLayer(onClose);
+  useBackLayer(() => setQrPopup(null), { open: !!qrPopup });
   const [copiedQrUrl, setCopiedQrUrl] = useState<string | null>(null);
   const suppressNextIconClickRef = useRef<string | null>(null);
 

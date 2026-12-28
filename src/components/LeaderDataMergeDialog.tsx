@@ -12,6 +12,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { useDialogResize } from "../hooks/useDialogResize";
 import "./DialogChrome.css";
 import "./LeaderDataMergeDialog.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 interface PreferenceConflict {
   songId: string;
@@ -61,6 +62,7 @@ const LeaderDataMergeDialog: React.FC<LeaderDataMergeDialogProps> = ({
   preferRemoteByDefault = false,
 }) => {
   const { t } = useLocalization();
+  useBackLayer(onCancel);
   const effectiveLocalLabel = localLabel || t("LeaderMergeLocal");
   const effectiveRemoteLabel = remoteLabel || t("LeaderMergeRemote");
   const dialogRef = useRef<HTMLDivElement>(null);

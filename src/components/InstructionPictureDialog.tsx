@@ -6,6 +6,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import { loadPicture, pairPicture, referToPicture, type LoadedPicture } from "../services/plannedPictures";
 import ImageSelector from "./preview/ImageSelector";
 import "./InstructionPictureDialog.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 interface InstructionPictureDialogProps {
   target: InstructionPictureTarget;
@@ -42,6 +43,7 @@ const Candidates: React.FC<{ ids: readonly string[]; label: string; onChoose: (i
 /** Chooses the picture a section, or the whole song, is projected with. */
 const InstructionPictureDialog: React.FC<InstructionPictureDialogProps> = ({ target, uses, pictures, onSet, onClose }) => {
   const { t } = useLocalization();
+  useBackLayer(onClose);
   const { section, passes } = target;
   const [pass, setPass] = useState(target.pass ?? 0);
   const own = ownPicture(uses, section, pass);

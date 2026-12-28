@@ -2,6 +2,8 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocalization } from "../localization/LocalizationContext";
 import "./MessageBox.css";
+import { BACK_LEVEL_MESSAGE_BOX } from "../../common/back-navigation";
+import { useBackLayer } from "../utils/useBackLayer";
 
 interface MessageBoxProps {
   title?: string;
@@ -32,6 +34,8 @@ const MessageBox: React.FC<MessageBoxProps> = ({
   confirmDanger,
 }) => {
   const { t } = useLocalization();
+  // A notice is acknowledged; a question that must be answered stays
+  useBackLayer(() => (onCancel ?? (onNo ? undefined : onConfirm))?.(), { level: BACK_LEVEL_MESSAGE_BOX });
 
   // Use localized defaults if not provided
   const displayTitle = title || t("Confirm");

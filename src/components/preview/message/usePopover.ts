@@ -1,7 +1,9 @@
 import { useEffect, type RefObject } from "react";
+import { useBackLayer } from "../../../utils/useBackLayer";
 
 /** Closes what a toolbar button has opened: a press outside `area`, or Escape (`byKey`), which then closes nothing else. */
 export function usePopover(open: boolean, area: RefObject<HTMLElement | null>, close: (byKey: boolean) => void): void {
+  useBackLayer(() => close(true), { open });
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (event: PointerEvent) => {

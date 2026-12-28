@@ -39,6 +39,7 @@ import {
 import { removeDiacretics } from "../../common/stringTools";
 import { weekStartLocale } from "../../common/utils";
 import "./SchedulePicker.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 type ScheduleAction =
   | { style: "text"; okLabel: string; cancelLabel: string }
@@ -371,6 +372,8 @@ export function SchedulePicker({
     setRenamingTime(null);
     setRenameError(null);
   };
+
+  useBackLayer(() => (renamingTime === null ? onCancel() : cancelRename()));
 
   const commitRename = async (item: SchedulePersonalItem) => {
     if (!personalLists?.onRename) return;

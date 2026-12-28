@@ -14,6 +14,7 @@ import type { DeviceInfo } from "../api/ClientApi";
 import { requestTutorialStart } from "../../tutorial/tutorialEvents";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 import { PRAISEPROJECTOR_WEBSITE_URL } from "../../../common/site-urls";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 declare const __APP_VERSION__: string;
 declare const __APP_COMMIT__: string;
@@ -51,6 +52,7 @@ function getDeviceInfoLines(info: DeviceInfo | null, t: (key: StringKey) => stri
 export function AboutDialog() {
   const store = useClientViewStore();
   const { t } = useLocalization();
+  useBackLayer(() => store.closeAbout());
 
   const version = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "0.0.0";
   const commit = typeof __APP_COMMIT__ !== "undefined" ? __APP_COMMIT__ : "";

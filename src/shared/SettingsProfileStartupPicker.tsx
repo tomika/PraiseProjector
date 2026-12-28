@@ -12,6 +12,7 @@ import { markSettingsProfileStartupAsked, shouldAskSettingsProfileAtStartup, swi
 import { readThemeSetting } from "../services/settingsStore";
 import { SettingsProfileBadge, useSettingsProfileName } from "./SettingsProfilesDialog";
 import "./SettingsProfilesDialog.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 function prefersDark(): boolean {
   const theme = readThemeSetting();
@@ -32,6 +33,7 @@ export function SettingsProfileStartupPicker() {
     switchSettingsProfile(id);
   };
 
+  useBackLayer(() => choose(state.activeId), { open: open && profiles.length >= 2 });
   useEffect(() => {
     if (!open || profiles.length < 2) return;
     const onKeyDown = (event: KeyboardEvent) => {

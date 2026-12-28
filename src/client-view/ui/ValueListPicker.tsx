@@ -13,6 +13,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useModalOutsideDismiss } from "./modalPopupEvents";
 import type { WheelPickerProps } from "./WheelPicker";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 const ITEM_H = 36;
 const MIN_WIDTH = 72;
@@ -47,6 +48,7 @@ function computePlace(anchor: HTMLElement, count: number): ListPlace {
 }
 
 export function ValueListPicker({ values, value, format, valueText, onChange, onClose, anchor, ariaLabel, dark }: WheelPickerProps) {
+  useBackLayer(onClose);
   const listRef = useRef<HTMLDivElement | null>(null);
   const idPrefix = useId();
   const indexOfValue = (v: number) => Math.max(0, values.indexOf(v));

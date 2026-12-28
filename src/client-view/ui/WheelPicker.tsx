@@ -10,6 +10,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { armPostCloseEventFence, useModalOutsideDismiss } from "./modalPopupEvents";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 export interface WheelPickerProps {
   /** Ordered values, rendered top→bottom or left→right in array order. */
@@ -121,6 +122,7 @@ export function WheelPicker({
   ariaLabel,
   dark,
 }: WheelPickerProps) {
+  useBackLayer(onClose);
   const clampIndex = (i: number) => Math.max(0, Math.min(values.length - 1, i));
   const indexOfValue = (v: number) => {
     const i = values.indexOf(v);

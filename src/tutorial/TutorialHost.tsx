@@ -36,6 +36,8 @@ import { getTutorialUiCopy } from "./tutorialUiCopy";
 import "./tutorial.css";
 import { splitInlineIcons } from "./tutorialInlineIcons";
 import { assetBase } from "../client-view/ui/assets";
+import { BACK_LEVEL_TUTORIAL } from "../../common/back-navigation";
+import { useBackLayer } from "../utils/useBackLayer";
 
 /** A tutorial text with its icons drawn in place (tutorialInlineIcons.ts). */
 function TutorialText({ text }: { text: string }) {
@@ -539,6 +541,7 @@ export function TutorialHost({ view, onBeforeStart, onCommand }: TutorialHostPro
     };
   }, []);
 
+  useBackLayer(() => closeTutorial(false), { open: phase !== "closed", level: BACK_LEVEL_TUTORIAL });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "F1" && phaseRef.current === "closed" && hostIsVisible()) {

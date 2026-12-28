@@ -4,6 +4,7 @@ import { SONG_LANGUAGE_CODES, SONG_LANGUAGE_COUNTRIES, songLanguageName, toggleS
 import { useLocalization } from "../localization/LocalizationContext";
 import flagsUrl from "../assets/song-language-flags.svg";
 import "./SongLanguageSelect.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 type Props = { id?: string; label?: string; disabled?: boolean; frequent?: readonly string[] | null } & (
   | { multiple: true; value: readonly string[] | null; onChange: (value: string[] | null) => void }
@@ -103,6 +104,7 @@ export default function SongLanguageSelect(props: Props) {
     setOpen(false);
     toggle.current?.focus();
   };
+  useBackLayer(close, { open: isOpen });
   // In the filter, the checked languages are the restriction; every language
   // (null) checks only "All". Removing the last language selects every language.
   const selected = (code: string) => (props.multiple ? filter?.includes(code) === true : props.value === code);

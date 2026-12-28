@@ -39,6 +39,7 @@ import { useLocalization } from "../../localization/LocalizationContext";
 import { useSettingsProfiles, useVisibleSettingsProfiles } from "../../hooks/useSettingsProfiles";
 import { activeSettingsProfile } from "../../services/settingsProfileModel";
 import { SettingsProfileBadge, useSettingsProfileName } from "../../shared/SettingsProfilesDialog";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 /** Whether this client view can switch to the full view (embedded, or a full editor to open). */
 export function canSwitchToFullView(state: ClientViewState, onHome?: () => void): boolean {
@@ -86,6 +87,7 @@ export function MoreMenu({ onHome }: { onHome?: () => void }) {
   const { t } = useLocalization();
   const state = useClientViewState();
   const [open, setOpen] = useState(false);
+  useBackLayer(() => setOpen(false), { open });
   const profiles = useSettingsProfiles();
   const visibleProfiles = useVisibleSettingsProfiles(profiles);
   const profileName = useSettingsProfileName();

@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { useMenuViewportFit } from "./menuPlacement";
 import "./ContextMenu.css";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 export interface ContextMenuItem {
   label: string;
@@ -28,6 +29,8 @@ interface ContextMenuProps {
 export const ContextMenu: React.FC<ContextMenuProps> = ({ items, position, maxHeight, maxWidth, onSelect, onClose }) => {
   // Keeps the whole menu inside the client area, and scrolls it when it cannot fit.
   const { ref: menuRef, style } = useMenuViewportFit<HTMLDivElement>({ x: position.x, y: position.y }, { maxWidth, maxHeight });
+
+  useBackLayer(onClose);
 
   useEffect(() => {
     const handlePointerOutside = (e: MouseEvent | TouchEvent | PointerEvent) => {

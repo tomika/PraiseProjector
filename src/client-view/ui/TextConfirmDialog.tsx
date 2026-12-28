@@ -13,11 +13,13 @@
 import { useEffect } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { useLocalization } from "../../localization/LocalizationContext";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 export function TextConfirmDialog() {
   const store = useClientViewStore();
   const state = useClientViewState();
   const { t } = useLocalization();
+  useBackLayer(() => store.resolveTextConfirm(false));
   const request = state.confirmText;
 
   useEffect(() => {

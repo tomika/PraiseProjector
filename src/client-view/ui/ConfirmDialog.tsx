@@ -13,10 +13,12 @@ import { useEffect, useState } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { icon, makeEmbeddedSvgTransparent } from "./assets";
 import { useLocalization } from "../../localization/LocalizationContext";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 export function ConfirmDialog() {
   const store = useClientViewStore();
   const { t } = useLocalization();
+  useBackLayer(() => store.resolveConfirm(false));
   const state = useClientViewState();
   const anim = state.confirmAnim;
   // Held false until the embedded SVG has loaded AND its canvas has been painted,

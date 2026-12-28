@@ -5,6 +5,7 @@ import { useSettings } from "../../hooks/useSettings";
 import { useLocalization } from "../../localization/LocalizationContext";
 import { useTooltips } from "../../localization/TooltipContext";
 import "./ImageSelector.css";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 interface ExternalImage {
   path: string;
@@ -233,6 +234,7 @@ const ImageSelector: React.FC<ImageSelectorProps> = ({ selectedImageId, onSelect
 
   const hasImages = internalImages.length > 0 || externalImages.length > 0;
   const [isExpanded, setIsExpanded] = useState(false);
+  useBackLayer(() => setIsExpanded(false), { open: isExpanded });
 
   // Render the image grid content (shared between normal and expanded view)
   const renderImageGrid = (expandedMode: boolean = false) => (

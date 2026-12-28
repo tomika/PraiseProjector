@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
 import "./AuthDialog.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 interface AuthDialogProps {
   /** May be async — while the returned promise is pending the dialog stays open in a locked "signing in" state. */
@@ -119,6 +120,8 @@ const AuthDialog: React.FC<AuthDialogProps> = ({ onConfirm, onCancel, onLogout, 
     setShowPassword(false);
     onCancel();
   };
+
+  useBackLayer(handleCancel);
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {

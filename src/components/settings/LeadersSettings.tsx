@@ -5,6 +5,7 @@ import { Leaders, Leader } from "../../../db-common";
 import SongPreferencesEditor from "./SongPreferencesEditor";
 import { useLocalization } from "../../localization/LocalizationContext";
 import "./LeadersSettings.css";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 interface LeadersSettingsProps {
   settings: Settings;
@@ -57,6 +58,8 @@ const LeadersSettings: React.FC<LeadersSettingsProps> = ({
     setShowAddDialog(false);
     setNewLeaderName("");
   };
+
+  useBackLayer(handleAddCancel, { open: showAddDialog });
 
   const selectedLeader = selectedLeaderId !== null ? leaders.find(selectedLeaderId) : null;
   // Enable Remove button when a leader is selected (matching C# UpdateLeaderData)

@@ -3,6 +3,7 @@ import { useLocalization } from "../localization/LocalizationContext";
 import eulaEn from "../localization/eula.en.html?raw";
 import eulaHu from "../localization/eula.hu.html?raw";
 import "./EulaDialog.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 /** EULA last-updated date extracted from the HTML. Used to detect EULA changes and re-prompt acceptance. */
 const eulaDateMatch = eulaEn.match(/(\d{4}-\d{2}-\d{2})/);
@@ -21,6 +22,7 @@ interface EulaDialogProps {
 
 const EulaDialog: React.FC<EulaDialogProps> = ({ onAccept, onDecline, onClose, viewOnly = false }) => {
   const { language, t } = useLocalization();
+  useBackLayer(() => onClose?.(), { open: viewOnly });
   const eulaHtml = language === "hu" ? eulaHu : eulaEn;
 
   return (

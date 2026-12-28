@@ -70,6 +70,7 @@ import { FontFamilyPicker } from "./preview/FontFamilyPicker";
 import { createWheelStepper } from "../utils/wheelStepper";
 import { cssFontFamily } from "../../common/system-fonts";
 import { getProjectionClientPresenceSnapshot, subscribeProjectionClientPresence } from "../services/projectionClientPresence";
+import { useBackLayer } from "../utils/useBackLayer";
 
 type PreviewTab = "format" | "image" | "message" | "controls";
 type PreviewPanelCollapseMode = Settings["previewPanelCollapseMode"];
@@ -2720,6 +2721,7 @@ const PreviewPanel = forwardRef<PreviewPanelMethods, PreviewPanelProps>(
       [settings?.qrCodeInPreview, qrCodeUrl, openQrContextMenuAt]
     );
 
+    useBackLayer(() => setQrContextMenu(null), { open: !!qrContextMenu });
     // Close the QR context menu when clicking outside or pressing Escape
     useEffect(() => {
       if (!qrContextMenu) return;

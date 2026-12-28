@@ -4,6 +4,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useLocalization } from "../localization/LocalizationContext";
 import { registerShareDialogOpener, ShareDialogRequest } from "../services/shareDialogBridge";
 import "./ShareDialog.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 interface ShareDialogProps {
   request: ShareDialogRequest;
@@ -17,6 +18,7 @@ interface ShareDialogProps {
  */
 const ShareDialog: React.FC<ShareDialogProps> = ({ request, onClose }) => {
   const { t } = useLocalization();
+  useBackLayer(onClose);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {

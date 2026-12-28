@@ -1,6 +1,7 @@
 import { allChordInfo, all_modifiers, ChordLayoutGenerator, createChordInfo, stepsToModifier, type ChordInfo } from "./allchords";
 import { ChordProChordBase, ChordSystem, getChordSystem } from "./chordpro_base";
 import { ChordDetails, NoteSystemCode } from "./note_system";
+import { addBackLayer } from "../common/back-navigation";
 import { makeDark, makeReadonly, makeVisible } from "../common/utils";
 import { abcjs, isAbcjsLoaded, loadAbcjs } from "./abcjs-lazy";
 import { NoteHitBox } from "./ui_base";
@@ -99,6 +100,7 @@ export class ChordSelector {
   private pianoHitBoxes: NoteHitBox[] = [];
   private chordLayoutGenerator: ChordLayoutGenerator;
   private inModalState = false;
+  private removeBackLayer?: () => void;
   private readOnly = false;
   /** `mode: "SHOW"` selectors stay disabled whatever a dialog's read-only state. */
   private readonly showOnly: boolean;
@@ -851,6 +853,8 @@ export class ChordSelector {
     // Esc closes it like its × (a changed chord asks first). Captured, so the
     // page's own Esc handlers (clearing the projected section) never see it.
     window.addEventListener("keydown", this.handleEscape, true);
+    this.removeBackLayer?.();
+    this.removeBackLayer = addBackLayer(() => this.closeDialog(false, true));
 
     // When opening from a hidden state (or inside another modal), CSS layout can settle one
     // or two frames later. Re-sync intrinsic canvas sizes to avoid crushed chord charts.
@@ -990,6 +994,8 @@ export class ChordSelector {
     window.removeEventListener("scroll", this.handleViewportChange, { capture: true });
     window.removeEventListener("resize", this.handleViewportChange);
     window.removeEventListener("keydown", this.handleEscape, true);
+    this.removeBackLayer?.();
+    this.removeBackLayer = undefined;
   }
 
   private readonly handleEscape = (event: KeyboardEvent) => {

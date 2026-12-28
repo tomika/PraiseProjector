@@ -10,6 +10,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
@@ -44,6 +45,14 @@ import {
   readClientViewListRowFontSize,
   writeClientViewListRowFontSize,
 } from "../../shared/listRowFontSize";
+import { useBackLayer } from "../../utils/useBackLayer";
+
+const subscribeResize = (listener: () => void) => {
+  window.addEventListener("resize", listener);
+  return () => window.removeEventListener("resize", listener);
+};
+/** The open panel stands beside the song, so it is no window over it. */
+const hasSidePane = () => !shouldUsePagingLayout(window.innerWidth, window.innerHeight);
 
 export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
   const store = useClientViewStore();
@@ -58,6 +67,8 @@ export function OptionsOverlay({ onHome }: { onHome?: () => void }) {
   // App mode while watching a session is view-only until the PPD host grants
   // display control. A granted leader uses the normal editable browser below.
   const appWatching = isAppWatching(state);
+  const sidePane = useSyncExternalStore(subscribeResize, hasSidePane);
+  useBackLayer(() => store.setOptionsStage("closed"), { open: state.optionsStrip || (state.optionsOpen && !sidePane) });
   const viewer = isViewingRemoteDisplay(state);
   const canEdit = state.capabilities.canEditWorkingPlaylist;
   const editingPlaylist = canEdit && state.listMode === "playlist";

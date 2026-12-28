@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useBackLayer } from "../../../utils/useBackLayer";
 
 interface Props {
   title: string;
@@ -24,6 +25,7 @@ export function HardwareDialog({ title, closeLabel, className, onClose, children
       if (previous?.isConnected) previous.focus();
     };
   }, []);
+  useBackLayer(onClose);
   const closeOnOutside = (event: React.MouseEvent) => {
     if (event.target === event.currentTarget) onClose();
   };

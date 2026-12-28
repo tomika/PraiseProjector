@@ -9,6 +9,7 @@ import { useLocalization, StringKey } from "../localization/LocalizationContext"
 import ChordProEditor from "./ChordProEditor/ChordProEditor";
 import { useCompareScrollSync } from "./useCompareScrollSync";
 import "./CompareDialog.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 // Result type for Import mode decisions
 export interface ImportDecision {
@@ -103,6 +104,7 @@ const CompareDialog: React.FC<CompareDialogProps> = ({
   const compareViewRef = useRef<HTMLDivElement>(null);
   useCompareScrollSync(compareViewRef);
 
+  useBackLayer(() => onClose());
   // Esc is the × button, except while something is typed or a window stands over this one.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

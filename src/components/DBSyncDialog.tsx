@@ -27,6 +27,7 @@ import {
 import type { SyncedProfileDoc } from "../../common/settings-profiles-sync";
 import { readSettingsProfiles } from "../services/settingsProfiles";
 import { DEFAULT_SETTINGS_PROFILE_ID } from "../services/settingsProfileModel";
+import { useBackLayer } from "../utils/useBackLayer";
 
 const CompareDialog = lazy(() => import("./CompareDialog"));
 const SettingsProfileCompareDialog = lazy(() => import("./SettingsProfileCompareDialog"));
@@ -1553,6 +1554,9 @@ const DBSyncDialog: React.FC<DBSyncDialogProps> = ({
     }
     closeDialog(false);
   };
+
+  useBackLayer(() => void handleHeaderClose());
+  useBackLayer(handleCancelUpdatedSongsDialog, { open: showUpdatedSongsDialog });
 
   // The device profiles (besides the default one) stay on this device: say so while
   // signed in, so a profile missing from the synchronization is no surprise.

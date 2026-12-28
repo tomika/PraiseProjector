@@ -9,6 +9,7 @@ import { useSettings } from "../hooks/useSettings";
 import { acknowledgeHeldSong, unacknowledgedHeldSongs } from "../state/heldSongsStore";
 import type { SongCheckDecision } from "./CompareDialog";
 import "./SongCheckDialog.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 const CompareDialog = React.lazy(() => import("./CompareDialog"));
 
@@ -48,6 +49,7 @@ const stateIcon = (state: PendingSongState): string => {
 
 const SongCheckDialog: React.FC<SongCheckDialogProps> = ({ onClose }) => {
   const { t } = useLocalization();
+  useBackLayer(onClose);
   const { username } = useAuth();
   const { showConfirmAsync, showMessage } = useMessageBox();
   const { settings } = useSettings();

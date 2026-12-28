@@ -44,6 +44,7 @@ import { songViewMode, songViewSlotKey } from "../../../common/song-view-sets";
 import { songViewSlotLabel } from "../../shared/songViewSetLabel";
 import { useLocalization, type StringKey } from "../../localization/LocalizationContext";
 import { SONG_META_LAYOUT_CHOICES } from "../../shared/metaLayoutSetting";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 const WRAP_MODES: ReadonlyArray<{ value: SongWrapMode; label: StringKey; icon: string }> = [
   { value: "NONE", label: "CvWrapNone", icon: "wrap-none.svg" },
@@ -672,6 +673,8 @@ export function FloatingZoomPanel() {
   const store = useClientViewStore();
   const { zoomDialogOpen, optionsOpen } = useClientViewState();
   const open = zoomDialogOpen && !optionsOpen;
+  // Also when it opens in the options panel
+  useBackLayer(() => store.closeZoomDialog(), { open: zoomDialogOpen });
   const ref = useRef<HTMLDivElement>(null);
   useFloatingDrag(ref, open);
 

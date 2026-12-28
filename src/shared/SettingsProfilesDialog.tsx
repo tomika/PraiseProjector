@@ -44,6 +44,7 @@ import {
   type SettingsProfileSource,
 } from "../services/settingsProfileModel";
 import "./SettingsProfilesDialog.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 /** The localized display name (the built-in default profile has no stored name). */
 export function useSettingsProfileName(): (profile: SettingsProfile) => string {
@@ -184,6 +185,7 @@ export function SettingsProfilesDialog({
     if (editorKey) nameInputRef.current?.focus();
   }, [editorKey]);
 
+  useBackLayer(() => (editor ? setEditor(null) : onClose()));
   useEffect(() => {
     if (confirming) return;
     const onKeyDown = (event: KeyboardEvent) => {

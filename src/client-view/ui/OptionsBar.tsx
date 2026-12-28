@@ -23,6 +23,7 @@ import { ZoomPanel } from "./ZoomDialog";
 import { icon } from "./assets";
 import { useAutoFitScale } from "./useAutoFitScale";
 import { useLongPress } from "./useLongPress";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 const CHORD_BOX_ICON: Record<ChordBoxKind, string> = {
   "": "am.svg",
@@ -84,6 +85,7 @@ export function OptionsBar({ onHome }: { onHome?: () => void }) {
   const notationHint = inferredKey ? `${notationLabel}. ${t("ClientViewEstimatedKeyMarker")}` : notationLabel;
   const hotkeyClass = (control: string) => (state.hotkeyActiveControl === control ? " cv-hotkey-active" : "");
   const [chordBoxMenuOpen, setChordBoxMenuOpen] = useState(false);
+  useBackLayer(() => setChordBoxMenuOpen(false), { open: chordBoxMenuOpen });
   // Narrow panel: shrink the bar (both rows by ONE shared factor, so they keep
   // matching) until every chord option fits, instead of letting the row ends —
   // Close and the more-menu — overflow the panel's right edge.

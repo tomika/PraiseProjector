@@ -30,6 +30,7 @@ import {
   drawTransitionChordDiagram,
   showTransitionChordDialog,
 } from "./transitionChordTools";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 const STYLE_ICONS = {
   pop: "transition-electric-guitar.svg",
@@ -230,6 +231,7 @@ export function ChordTransitionDialog({
     setChordDialogOpen(true);
   };
 
+  useBackLayer(() => (chordDialogOpen ? closeTransitionChordDialog() : store.dismissChordTransition()), { open: !minimized });
   const minimize = () => {
     setPreview(null);
     if (chordDialogOpen) closeTransitionChordDialog();

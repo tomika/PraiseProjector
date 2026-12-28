@@ -8,10 +8,12 @@
 import { useEffect, useRef } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { useLocalization } from "../../localization/LocalizationContext";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 export function HighlightOpacityDialog() {
   const store = useClientViewStore();
   const { t } = useLocalization();
+  useBackLayer(() => store.closeHighlightOpacityDialog());
   const state = useClientViewState();
   const opacity = state.highlightOpacity;
   const fillRef = useRef<HTMLDivElement>(null);

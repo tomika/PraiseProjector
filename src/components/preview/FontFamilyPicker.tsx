@@ -4,6 +4,7 @@ import { buildFontRows, cssFontFamily, mergeFontFamilies, type FontRow } from ".
 import type { FontFamilyLists } from "../../services/systemFonts";
 import { useLocalization } from "../../localization/LocalizationContext";
 import "./FontFamilyPicker.css";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 /** Row height in px; the list is windowed, so only the rows in view are drawn (and load their font). */
 const ROW_HEIGHT = 32;
@@ -120,6 +121,8 @@ export const FontFamilyPicker: React.FC<FontFamilyPickerProps> = ({ value, basic
     setOpen(false);
     if (refocus) buttonRef.current?.focus();
   }, []);
+
+  useBackLayer(() => close(true), { open });
 
   const openList = useCallback(() => {
     openingRef.current += 1;

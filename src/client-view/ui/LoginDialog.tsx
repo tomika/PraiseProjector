@@ -15,12 +15,14 @@ import type { FormEvent } from "react";
 import { useClientViewState, useClientViewStore } from "../controller/ClientViewContext";
 import { icon, makeEmbeddedSvgTransparent } from "./assets";
 import { useLocalization } from "../../localization/LocalizationContext";
+import { useBackLayer } from "../../utils/useBackLayer";
 
 type AuthResultAnim = "access-granted" | "access-denied";
 
 export function LoginDialog() {
   const store = useClientViewStore();
   const { t } = useLocalization();
+  useBackLayer(() => store.closeLoginDialog());
   const state = useClientViewState();
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");

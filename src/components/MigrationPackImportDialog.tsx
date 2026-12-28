@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useLocalization } from "../localization/LocalizationContext";
 import type { DatabaseSummary, MigrationPackDatabase } from "../services/migrationPack";
 import "./MigrationPackImportDialog.css";
+import { useBackLayer } from "../utils/useBackLayer";
 
 export interface MigrationPackImportItem extends MigrationPackDatabase {
   /**
@@ -27,6 +28,7 @@ interface MigrationPackImportDialogProps {
  */
 const MigrationPackImportDialog: React.FC<MigrationPackImportDialogProps> = ({ items, currentUsername, keptCopies = 0, onImport, onClose }) => {
   const { t } = useLocalization();
+  useBackLayer(onClose);
   const [selected, setSelected] = useState<Set<string>>(() => new Set(items.filter((item) => item.local === null).map((item) => item.username)));
 
   const toggle = (username: string) => {

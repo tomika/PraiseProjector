@@ -15,6 +15,7 @@ import { MessageComposer } from "../../../shared/message/MessageComposer";
 import { useClientViewState, useClientViewStore } from "../../controller/ClientViewContext";
 import { MessageView, usePartOnShow } from "./MessageView";
 import type { ProjectedMessage } from "./useMessageUi";
+import { useBackLayer } from "../../../utils/useBackLayer";
 
 export { MessageView };
 
@@ -116,6 +117,7 @@ function LeaderBar({ projected, dark }: { projected: ProjectedMessage; dark: boo
   const details = useMessageDetails(rev);
   const { title } = usePartOnShow();
   const [open, setOpen] = useState(false);
+  useBackLayer(() => setOpen(false), { open });
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
